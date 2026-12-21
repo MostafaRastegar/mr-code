@@ -1,0 +1,33 @@
+{
+  "skills": {
+    "rust-best-practices": {
+      "commit": "7bb6475737811c4e20d6cee177d582b091ad44e0",
+      "computedHash": "7e12e68aa50152eb7ba9ea1f88ca5380c846ea0175f8ab6788bb79b7faf12ca0",
+      "skillPath": "skills/rust-best-practices/SKILL.md",
+      "source": "apollographql/skills",
+      "sourceType": "github"
+    },
+    "tauri-v2": {
+      "commit": "35e7f7deae689e12b94f9c242b8f59efe0f66476",
+      "computedHash": "785f2858f21d8d6757c136dded755da9ebb16d292391defcb7171e445c03e77d",
+      "skillPath": ".claude/skills/tauri-v2/SKILL.md",
+      "source": "nodnarbnitram/claude-code-extensions",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5b2570ca07db182833ba721f0f2c4482370a91a2d4b494050c3388fb8efe6a05",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "zustand": {
+      "commit": "d09b0faf2cb56d00c24686c0c44054f5a0c28b78",
+      "computedHash": "188ee251ff36d9bdceda4b11f8fe1964f87509168abae7e956f4e6170f2e45dd",
+      "skillPath": ".agents/skills/zustand/SKILL.md",
+      "source": "lobehub/lobehub",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
