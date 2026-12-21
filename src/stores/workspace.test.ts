@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { get } from 'svelte/store';
+import { get } from '../lib/store';
 import { flattenVisibleTree, type FileNode, type VirtualTreeRow } from './workspace';
 
 function createWorkspaceStore() {

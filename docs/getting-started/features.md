@@ -1,4 +1,4 @@
-# DSCode Features - Current Status
+# MRCode Features - Current Status
 
 ## ✅ Implemented Features (v0.1.0)
 
@@ -15,7 +15,7 @@
 - ✅ **File Explorer**
   - Tree view with directories and files
   - Auto-sorted (directories first, alphabetical)
-  - File type icons (Rust 🦀, TS 📘, JS 📜, Svelte 🔶)
+  - File type icons (Rust 🦀, TS 📘, JS 📜, React 🔶)
   - Expandable/collapsible directories
   - Click to open files
   - "Open Folder" dialog integration
@@ -69,7 +69,7 @@
   - Notifications icon
 
 ### State Management
-- ✅ **Svelte Stores**
+- ✅ **Zustand Stores**
   - `editorStore` - Open files, tabs, Monaco instance
   - `workspaceStore` - File tree, selected file, root path
 
@@ -172,7 +172,7 @@
 ## 📊 Current Statistics
 
 **Lines of Code:**
-- Frontend (TypeScript/Svelte): ~1,200 lines
+- Frontend (TypeScript/React): ~1,200 lines
 - Backend (Rust): ~400 lines
 - Total: ~1,600 lines
 
@@ -223,7 +223,7 @@
 
 ## 🚀 How to Test Current Features
 
-### 1. Start DSCode
+### 1. Start MRCode
 ```bash
 npm run tauri:dev
 ```
@@ -270,11 +270,11 @@ npm run tauri:dev
 - Shows recently opened files when empty
 
 ### 9. Test File Watching
-- Open a file in DSCode
+- Open a file in MRCode
 - Edit the same file in another editor (VS Code, vim, etc.)
 - Save the external changes
-- Watch DSCode auto-reload the file
-- Note: Won't reload if you have unsaved changes in DSCode
+- Watch MRCode auto-reload the file
+- Note: Won't reload if you have unsaved changes in MRCode
 
 ## 🐛 Known Issues
 
@@ -309,4 +309,4 @@ Based on Tauri architecture:
 9. ✅ **Quick Open** - Ctrl+P for fast file navigation
 10. ✅ **File Watching** - Auto-reload on external changes
 
-DSCode is now a **powerful code editor** with advanced navigation! 🚀
+MRCode is now a **powerful code editor** with advanced navigation! 🚀

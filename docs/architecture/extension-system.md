@@ -11,7 +11,7 @@
 
 ## Overview
 
-DSCode's extension system supports **three types of extensions**:
+MRCode's extension system supports **three types of extensions**:
 
 1. **VS Code Extensions** (JavaScript/TypeScript) - Full compatibility
 2. **Native Rust Extensions** - High performance
@@ -132,8 +132,8 @@ impl ExtensionScanner {
         let mut extensions = Vec::new();
 
         for path in &self.search_paths {
-            // ~/.dscode/extensions
-            // /usr/share/dscode/extensions
+            // ~/.mrcode/extensions
+            // /usr/share/mrcode/extensions
             // ./extensions (built-in)
 
             for entry in std::fs::read_dir(path).unwrap() {
@@ -307,16 +307,16 @@ impl VSCodeAPI {
 globalThis.vscode = {
     window: {
         showInformationMessage: async (message) => {
-            return await __dscode_ipc_call('window.showInformationMessage', [message]);
+            return await __mrcode_ipc_call('window.showInformationMessage', [message]);
         },
         showErrorMessage: async (message) => {
-            return await __dscode_ipc_call('window.showErrorMessage', [message]);
+            return await __mrcode_ipc_call('window.showErrorMessage', [message]);
         },
         // ... all other APIs
     },
     workspace: {
         openTextDocument: async (uri) => {
-            return await __dscode_ipc_call('workspace.openTextDocument', [uri.toString()]);
+            return await __mrcode_ipc_call('workspace.openTextDocument', [uri.toString()]);
         },
         // ... all other APIs
     },
@@ -324,7 +324,7 @@ globalThis.vscode = {
 };
 
 // IPC call function (injected by runtime)
-async function __dscode_ipc_call(method, args) {
+async function __mrcode_ipc_call(method, args) {
     const request = {
         method,
         args,
@@ -332,7 +332,7 @@ async function __dscode_ipc_call(method, args) {
     };
 
     // Send via nng (implemented in Rust, exposed to JS)
-    const response = await __dscode_send_ipc(JSON.stringify(request));
+    const response = await __mrcode_send_ipc(JSON.stringify(request));
     return JSON.parse(response);
 }
 ```
@@ -359,7 +359,7 @@ impl DenoEngine {
             module_loader: Some(Rc::new(ExtensionModuleLoader::new())),
             extensions: vec![
                 // Inject our IPC bridge as a Deno extension
-                dscode_extension::init_ops(),
+                mrcode_extension::init_ops(),
             ],
             ..Default::default()
         });
@@ -408,7 +408,7 @@ impl DenoEngine {
 
 // Deno extension for IPC
 #[op]
-async fn op_dscode_ipc_call(method: String, args: Value) -> Result<Value, AnyError> {
+async fn op_mrcode_ipc_call(method: String, args: Value) -> Result<Value, AnyError> {
     // Get IPC client from op state
     let ipc = /* get from state */;
 
@@ -423,8 +423,8 @@ async fn op_dscode_ipc_call(method: String, args: Value) -> Result<Value, AnyErr
 }
 
 deno_core::extension!(
-    dscode_extension,
-    ops = [op_dscode_ipc_call],
+    mrcode_extension,
+    ops = [op_mrcode_ipc_call],
 );
 ```
 
@@ -456,7 +456,7 @@ impl NodeEngine {
         // Send initialization message
         channel.send(Message::Init {
             extension_id: ext.id.clone(),
-            api_socket: format!("ipc:///tmp/dscode-api.ipc"),
+            api_socket: format!("ipc:///tmp/mrcode-api.ipc"),
         }).await?;
 
         self.processes.insert(ext.id.clone(), child);
@@ -733,7 +733,7 @@ See [vscode-compat.md](vscode-compat.md) for marketplace details.
 ### Local Extensions
 
 ```
-~/.dscode/extensions/
+~/.mrcode/extensions/
     publisher.extension-1.0.0/
         package.json
         extension.js

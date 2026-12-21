@@ -1,6 +1,6 @@
 # Rust Backend Architecture
 
-The DSCode Rust backend is the core of the application, built on **Tauri v2** and organized into 48 command modules following a consistent **registry + ops** pattern. This document catalogs every module, explains the architectural patterns, and lists key dependencies.
+The MRCode Rust backend is the core of the application, built on **Tauri v2** and organized into 48 command modules following a consistent **registry + ops** pattern. This document catalogs every module, explains the architectural patterns, and lists key dependencies.
 
 ---
 

@@ -1,0 +1,40 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  background-color: var(--color-bg);
+}
+
+.app .layout {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.app .sidebar-container {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app .main-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+}
+
+.app .editor-container {
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app .panel-container {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}

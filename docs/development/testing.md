@@ -1,6 +1,6 @@
 # Testing Guide
 
-This document describes the test infrastructure for DSCode.
+This document describes the test infrastructure for MRCode.
 
 ## Overview
 
@@ -190,7 +190,7 @@ cargo test
 ## Test Structure
 
 ```
-dscode/
+mrcode/
 ├── extension-host/
 │   ├── src/
 │   │   └── __tests__/

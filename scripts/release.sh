@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# release.sh — Create a new DSCode release
+# release.sh — Create a new MRCode release
 #
 # Usage:
 #   ./scripts/release.sh <version>        # e.g. ./scripts/release.sh 0.2.0
@@ -70,7 +70,7 @@ fi
 TAG="v${VERSION}"
 
 echo "========================================"
-echo "  DSCode Release Script"
+echo "  MRCode Release Script"
 echo "========================================"
 echo "  Version: $VERSION"
 echo "  Tag:     $TAG"
@@ -176,8 +176,8 @@ if [[ "$DRY_RUN" == "false" ]]; then
     bump_cargo_version "Cargo.toml"
     bump_cargo_version "src-tauri/Cargo.toml"
     bump_cargo_version "monaco-wasm/Cargo.toml"
-    bump_cargo_version "crates/dscode-core/python/Cargo.toml"
-    bump_cargo_version "crates/dscode-session/Cargo.toml"
+    bump_cargo_version "crates/mrcode-core/python/Cargo.toml"
+    bump_cargo_version "crates/mrcode-session/Cargo.toml"
     bump_cargo_version "examples/custom-editor/Cargo.toml"
 
     # Update src-tauri/tauri.conf.json version
@@ -199,7 +199,7 @@ if [[ "$DRY_RUN" == "false" ]]; then
     fi
 
     # Update Python pyproject.toml versions
-    for pyproject in "crates/dscode-core/python/pyproject.toml" "packages/pypi/pyproject.toml"; do
+    for pyproject in "crates/mrcode-core/python/pyproject.toml" "packages/pypi/pyproject.toml"; do
         if [[ -f "$pyproject" ]] && command -v sed >/dev/null 2>&1; then
             sed -i '' "s/^version = \"[^\"]*\"/version = \"${VERSION}\"/" "$pyproject" 2>/dev/null || \
                 sed -i "s/^version = \"[^\"]*\"/version = \"${VERSION}\"/" "$pyproject"
@@ -221,10 +221,10 @@ else
     echo "    - Cargo.toml (workspace + path deps)"
     echo "    - src-tauri/Cargo.toml (package + path deps)"
     echo "    - monaco-wasm/Cargo.toml"
-    echo "    - crates/dscode-core/python/Cargo.toml (package + path deps)"
-    echo "    - crates/dscode-session/Cargo.toml (path deps)"
+    echo "    - crates/mrcode-core/python/Cargo.toml (package + path deps)"
+    echo "    - crates/mrcode-session/Cargo.toml (path deps)"
     echo "    - examples/custom-editor/Cargo.toml (path deps)"
-    echo "    - crates/dscode-core/python/pyproject.toml"
+    echo "    - crates/mrcode-core/python/pyproject.toml"
     echo "    - packages/pypi/pyproject.toml"
     echo "    - packages/npm/package.json"
     echo "    - src-tauri/tauri.conf.json"

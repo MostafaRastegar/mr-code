@@ -1,6 +1,6 @@
-# Releasing DSCode
+# Releasing MRCode
 
-This document describes how to create a new DSCode release, how the automated CI/CD pipeline works, and how to configure the OIDC-based publishing integrations.
+This document describes how to create a new MRCode release, how the automated CI/CD pipeline works, and how to configure the OIDC-based publishing integrations.
 
 ## Table of Contents
 
@@ -17,7 +17,7 @@ This document describes how to create a new DSCode release, how the automated CI
 
 ## Overview
 
-DSCode uses a **tag-triggered release pipeline**:
+MRCode uses a **tag-triggered release pipeline**:
 
 1. A maintainer runs `./scripts/release.sh <version>` locally.
 2. The script bumps versions, runs checks, builds, commits, tags, and pushes.
@@ -25,13 +25,13 @@ DSCode uses a **tag-triggered release pipeline**:
 
 All publishing to crates.io, PyPI, and npm uses **OIDC-based trusted publishing** where possible, eliminating long-lived API tokens from repository secrets.
 
-> **Important:** Two new packages — `dscode-app` on npm and `dscode-app` on PyPI — are **binary wrappers** that download the platform-native DSCode application from GitHub Releases. These are distinct from the internal library packages (`dscode-extension-host`, `@dscode/monaco-wasm`, `dscode-core`).
+> **Important:** Two new packages — `mrcode-app` on npm and `mrcode-app` on PyPI — are **binary wrappers** that download the platform-native MRCode application from GitHub Releases. These are distinct from the internal library packages (`mrcode-extension-host`, `@mrcode/monaco-wasm`, `mrcode-core`).
 
 ## Making a Release
 
 ### Prerequisites
 
-- You have push access to `main` on `dmware-net/dscode`.
+- You have push access to `main` on `dmware-net/mrcode`.
 - Your working tree is clean.
 - You are on the `main` branch.
 - All CI checks on `main` are green.
@@ -53,7 +53,7 @@ The script will:
    - `Cargo.toml` (workspace + path deps)
    - `src-tauri/Cargo.toml` and `tauri.conf.json`
    - `package.json` (root + extension-host + monaco-wasm + packages/npm)
-   - `crates/dscode-core/python/pyproject.toml`
+   - `crates/mrcode-core/python/pyproject.toml`
    - `packages/pypi/pyproject.toml`
    - Lock files (`package-lock.json`)
 3. Run frontend checks (`npm run check`).
@@ -74,9 +74,9 @@ The following workflows run automatically after the tag is pushed:
 |----------|---------|--------------|
 | `release.yml` | Push tag `v*` | Builds Tauri installers for macOS (Intel + Apple Silicon), Linux (x86_64 + aarch64), and Windows (x86_64). Creates portable archives (`.tar.gz`, `.zip`, `.AppImage`) for wrapper packages. Creates a GitHub Release with artifacts. Generates build attestations via OIDC. |
 | `publish-crates.yml` | Release `published` | Publishes Rust library crates to crates.io in dependency order using OIDC Trusted Publishing. |
-| `publish-python.yml` | Release `published` | Builds `dscode-core` wheels (Rust Python bindings). Publishes `dscode-app` binary wrapper to PyPI using OIDC Trusted Publishing. |
-| `publish-npm.yml` | Release `published` | Publishes `dscode-extension-host` and `@dscode/monaco-wasm` library packages. Publishes `dscode-app` binary wrapper to npm with provenance attestations. |
-| `homebrew.yml` | Release `published` | Bumps the `dscode` cask in `dipankar/homebrew-tap`. |
+| `publish-python.yml` | Release `published` | Builds `mrcode-core` wheels (Rust Python bindings). Publishes `mrcode-app` binary wrapper to PyPI using OIDC Trusted Publishing. |
+| `publish-npm.yml` | Release `published` | Publishes `mrcode-extension-host` and `@mrcode/monaco-wasm` library packages. Publishes `mrcode-app` binary wrapper to npm with provenance attestations. |
+| `homebrew.yml` | Release `published` | Bumps the `mrcode` cask in `dipankar/homebrew-tap`. |
 
 ### Release Artifacts
 
@@ -93,7 +93,7 @@ The following workflows run automatically after the tag is pushed:
 The `release.yml` workflow uses `actions/attest-build-provenance` to cryptographically sign every installer using GitHub's OIDC identity. Users can verify an artifact with:
 
 ```bash
-gh attestation verify path/to/DSCode.dmg --owner dipankar
+gh attestation verify path/to/MRCode.dmg --owner dipankar
 ```
 
 ## OIDC & Trusted Publishing Setup
@@ -109,18 +109,18 @@ crates.io supports **Trusted Publishing** (RFC #3691). Instead of a long-lived `
 3. Click **Add** → select **GitHub**.
 4. Enter:
    - Repository owner: `dipankar`
-   - Repository name: `dscode`
+   - Repository name: `mrcode`
    - Workflow: `publish-crates.yml`
    - Environment: `release` (optional, but recommended)
 5. Save.
 
 **Repeat for each crate:**
-- `dscode-core`
-- `dscode-lsp`
-- `dscode-dap`
-- `dscode-extension-host`
-- `dscode-terminal`
-- `dscode-session`
+- `mrcode-core`
+- `mrcode-lsp`
+- `mrcode-dap`
+- `mrcode-extension-host`
+- `mrcode-terminal`
+- `mrcode-session`
 
 > **Tip:** One Trusted Publishing configuration on crates.io can cover multiple crates in the same repository. You only need to add each crate once.
 
@@ -130,26 +130,26 @@ After setup, published crates will display a **"VIA GITHUB"** badge on crates.io
 
 PyPI supports **Trusted Publishing** (OIDC). No API tokens are stored in GitHub secrets.
 
-**One-time setup for `dscode-core` (Python bindings):**
+**One-time setup for `mrcode-core` (Python bindings):**
 
-1. Go to `https://pypi.org/manage/project/dscode-core/settings/publishing/`.
+1. Go to `https://pypi.org/manage/project/mrcode-core/settings/publishing/`.
 2. Click **Add**.
 3. Enter:
    - Publisher: `GitHub`
    - Owner: `dipankar`
-   - Repository name: `dscode`
+   - Repository name: `mrcode`
    - Workflow name: `publish-python.yml`
    - Environment name: `release` (optional)
 4. Save.
 
-**One-time setup for `dscode-app` (binary wrapper):**
+**One-time setup for `mrcode-app` (binary wrapper):**
 
-1. Go to `https://pypi.org/manage/project/dscode-app/settings/publishing/`.
+1. Go to `https://pypi.org/manage/project/mrcode-app/settings/publishing/`.
 2. Click **Add**.
 3. Enter:
    - Publisher: `GitHub`
    - Owner: `dipankar`
-   - Repository name: `dscode`
+   - Repository name: `mrcode`
    - Workflow name: `publish-python.yml`
    - Environment name: `release` (optional)
 4. Save.
@@ -175,13 +175,13 @@ npm does **not** support fully tokenless OIDC publishing. However, npm **provena
 - The `publish-npm.yml` workflow passes `--provenance` to `npm publish`.
 - The workflow has `id-token: write` permission, enabling the OIDC attestation.
 - Authentication still requires an **automation token** (`NPM_AUTOMATION_TOKEN` secret) scoped to:
-  - `dscode-extension-host`
-  - `@dscode/monaco-wasm`
-  - `dscode-app` (binary wrapper)
+  - `mrcode-extension-host`
+  - `@mrcode/monaco-wasm`
+  - `mrcode-app` (binary wrapper)
 
-**Initial manual publish for `dscode-app`:**
+**Initial manual publish for `mrcode-app`:**
 
-If this is the first time publishing the `dscode-app` binary wrapper package:
+If this is the first time publishing the `mrcode-app` binary wrapper package:
 
 ```bash
 cd packages/npm
@@ -194,11 +194,11 @@ Subsequent releases will be handled automatically by `publish-npm.yml`.
 
 ## Homebrew Tap
 
-The `homebrew.yml` workflow automatically bumps the `dscode` cask in `dipankar/homebrew-tap` after each release.
+The `homebrew.yml` workflow automatically bumps the `mrcode` cask in `dipankar/homebrew-tap` after each release.
 
 **Prerequisites:**
 
-1. The cask file `Casks/dscode.rb` must exist in `dipankar/homebrew-tap`.
+1. The cask file `Casks/mrcode.rb` must exist in `dipankar/homebrew-tap`.
 2. A GitHub secret `HOMEBREW_TAP_TOKEN` must be configured with:
    - `contents:write`
    - `pull_requests:write`
@@ -209,7 +209,7 @@ If the cask does not exist yet, create it manually first:
 ```bash
 brew tap-new dipankar/homebrew-tap
 cd $(brew --repo dipankar/homebrew-tap)
-# Create Casks/dscode.rb manually
+# Create Casks/mrcode.rb manually
 ```
 
 ## Debugging Failed Releases
@@ -249,7 +249,7 @@ gh workflow run publish-npm.yml
 
 1. **Yank the crates.io version** (if already published):
    ```bash
-   cargo yank -p dscode-core --version 0.3.0
+   cargo yank -p mrcode-core --version 0.3.0
    ```
 2. **Delete the GitHub Release** from the Releases page.
 3. **Delete the git tag**:
@@ -258,15 +258,15 @@ gh workflow run publish-npm.yml
    ```
 4. **Unpublish from npm** (within 72 hours):
    ```bash
-   npm unpublish dscode-extension-host@0.3.0
-   npm unpublish @dscode/monaco-wasm@0.3.0
-   npm unpublish dscode-app@0.3.0
+   npm unpublish mrcode-extension-host@0.3.0
+   npm unpublish @mrcode/monaco-wasm@0.3.0
+   npm unpublish mrcode-app@0.3.0
    ```
 5. **Yank the PyPI release**:
    ```bash
    pip install pypi-cleanup
-   pypi-cleanup -u <username> -p dscode-core -r 0.3.0
-   pypi-cleanup -u <username> -p dscode-app -r 0.3.0
+   pypi-cleanup -u <username> -p mrcode-core -r 0.3.0
+   pypi-cleanup -u <username> -p mrcode-app -r 0.3.0
    ```
 
 ### Rotating secrets

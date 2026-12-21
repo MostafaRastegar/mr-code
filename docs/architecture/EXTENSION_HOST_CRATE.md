@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document outlines the architecture for packaging the DSCode extension host as an independent, reusable crate that provides VS Code extension compatibility for any Rust application.
+This document outlines the architecture for packaging the MRCode extension host as an independent, reusable crate that provides VS Code extension compatibility for any Rust application.
 
 ## Crate Name: `vscode-extension-host`
 
@@ -388,7 +388,7 @@ We'll track VS Code API compatibility with a test matrix:
 
 ---
 
-## Migration Guide for DSCode
+## Migration Guide for MRCode
 
 1. Add `vscode-extension-host` as dependency
 2. Remove inline extension host code

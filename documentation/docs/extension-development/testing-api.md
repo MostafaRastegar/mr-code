@@ -1,6 +1,6 @@
 # Testing API
 
-DSCode implements the `vscode.tests` namespace, enabling extensions to integrate test frameworks into the editor's test explorer. Extensions can discover tests, run them, report results, and display them in the Test Explorer view.
+MRCode implements the `vscode.tests` namespace, enabling extensions to integrate test frameworks into the editor's test explorer. Extensions can discover tests, run them, report results, and display them in the Test Explorer view.
 
 **Source:** `extension-host/src/api/testing.ts`
 
@@ -81,7 +81,7 @@ controller.items.add(suite);
 
 ## Run Profiles
 
-Run profiles define how tests are executed. DSCode supports three profile kinds:
+Run profiles define how tests are executed. MRCode supports three profile kinds:
 
 | Kind | Enum Value | Description |
 |------|-----------|-------------|

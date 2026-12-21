@@ -1,4 +1,4 @@
-use dscode_terminal::{
+use mrcode_terminal::{
     TerminalError, TerminalInfo, TerminalManager, TerminalOptions, TerminalProfile,
 };
 use std::sync::Mutex;

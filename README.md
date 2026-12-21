@@ -1,31 +1,31 @@
-# DSCode
+# MRCode
 
 > **The code editor you can take apart.**
 > A familiar VS Code experience on top of a Rust core that ships as libraries — swap the editor, replace the terminal, or embed the whole session in your own app.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![CI](https://github.com/dmware-net/dscode/actions/workflows/ci.yml/badge.svg)](https://github.com/dmware-net/dscode/actions/workflows/ci.yml)
+[![CI](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml/badge.svg)](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/rust-%23000000.svg?style=flat&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Tauri](https://img.shields.io/badge/tauri-%2324C8DB.svg?style=flat&logo=tauri&logoColor=white)](https://tauri.app/)
-[![Svelte](https://img.shields.io/badge/svelte-%23f1413d.svg?style=flat&logo=svelte&logoColor=white)](https://svelte.dev/)
+[![Next.js](https://img.shields.io/badge/Next.js-000000?style=flat&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 
 **Ecosystem**
 
-[![crates.io: dscode-core](https://img.shields.io/crates/v/dscode-core?label=dscode-core)](https://crates.io/crates/dscode-core)
-[![crates.io: dscode-lsp](https://img.shields.io/crates/v/dscode-lsp?label=dscode-lsp)](https://crates.io/crates/dscode-lsp)
-[![crates.io: dscode-dap](https://img.shields.io/crates/v/dscode-dap?label=dscode-dap)](https://crates.io/crates/dscode-dap)
-[![crates.io: dscode-extension-host](https://img.shields.io/crates/v/dscode-extension-host?label=dscode-extension-host)](https://crates.io/crates/dscode-extension-host)
-[![crates.io: dscode-terminal](https://img.shields.io/crates/v/dscode-terminal?label=dscode-terminal)](https://crates.io/crates/dscode-terminal)
-[![crates.io: dscode-session](https://img.shields.io/crates/v/dscode-session?label=dscode-session)](https://crates.io/crates/dscode-session)
-[![npm: @dscode/monaco-wasm](https://img.shields.io/npm/v/@dscode/monaco-wasm?label=monaco-wasm)](https://www.npmjs.com/package/@dscode/monaco-wasm)
-[![npm: dscode-extension-host](https://img.shields.io/npm/v/dscode-extension-host?label=extension-host)](https://www.npmjs.com/package/dscode-extension-host)
-[![PyPI: dscode-core](https://img.shields.io/pypi/v/dscode-core?label=dscode-core%20python)](https://pypi.org/project/dscode-core/)
+[![crates.io: mrcode-core](https://img.shields.io/crates/v/mrcode-core?label=mrcode-core)](https://crates.io/crates/mrcode-core)
+[![crates.io: mrcode-lsp](https://img.shields.io/crates/v/mrcode-lsp?label=mrcode-lsp)](https://crates.io/crates/mrcode-lsp)
+[![crates.io: mrcode-dap](https://img.shields.io/crates/v/mrcode-dap?label=mrcode-dap)](https://crates.io/crates/mrcode-dap)
+[![crates.io: mrcode-extension-host](https://img.shields.io/crates/v/mrcode-extension-host?label=mrcode-extension-host)](https://crates.io/crates/mrcode-extension-host)
+[![crates.io: mrcode-terminal](https://img.shields.io/crates/v/mrcode-terminal?label=mrcode-terminal)](https://crates.io/crates/mrcode-terminal)
+[![crates.io: mrcode-session](https://img.shields.io/crates/v/mrcode-session?label=mrcode-session)](https://crates.io/crates/mrcode-session)
+[![npm: @mrcode/monaco-wasm](https://img.shields.io/npm/v/@mrcode/monaco-wasm?label=monaco-wasm)](https://www.npmjs.com/package/@mrcode/monaco-wasm)
+[![npm: mrcode-extension-host](https://img.shields.io/npm/v/mrcode-extension-host?label=extension-host)](https://www.npmjs.com/package/mrcode-extension-host)
+[![PyPI: mrcode-core](https://img.shields.io/pypi/v/mrcode-core?label=mrcode-core%20python)](https://pypi.org/project/mrcode-core/)
 
 ---
 
 ## Built for two audiences
 
-| If you want to… | DSCode gives you |
+| If you want to… | MRCode gives you |
 |---|---|
 | **Edit code, fast** | A VS Code-like desktop app with sub-second startup and ~60% less memory |
 | **Keep your existing extensions** | A full Node.js extension host with the `vscode.*` API, sandboxed by default |
@@ -43,7 +43,7 @@
 - **Familiar UI.** Monaco editor, xterm.js terminal, VS Code theme compatibility, ARIA-correct components.
 - **Cross-platform.** macOS, Linux, and Windows.
 
-> Download a prebuilt release from the [**Releases**](https://github.com/dmware-net/dscode/releases) page, or build from source — see [Quickstart](#quickstart).
+> Download a prebuilt release from the [**Releases**](https://github.com/dmware-net/mrcode/releases) page, or build from source — see [Quickstart](#quickstart).
 
 ---
 
@@ -53,18 +53,18 @@ Every subsystem is a separate crate with a clean API. `cargo add` what you need,
 
 ```toml
 [dependencies]
-dscode-core           = "0.3"   # rope text buffer, app directories
-dscode-lsp            = "0.3"   # LSP client, manager, pool
-dscode-dap            = "0.3"   # Debug Adapter Protocol
-dscode-terminal       = "0.3"   # PTY lifecycle, event sender trait
-dscode-extension-host = "0.3"   # sandbox, IPC, permissions, rate limiter
-dscode-session        = "0.3"   # workspace, configuration, lifecycle
+mrcode-core           = "0.3"   # rope text buffer, app directories
+mrcode-lsp            = "0.3"   # LSP client, manager, pool
+mrcode-dap            = "0.3"   # Debug Adapter Protocol
+mrcode-terminal       = "0.3"   # PTY lifecycle, event sender trait
+mrcode-extension-host = "0.3"   # sandbox, IPC, permissions, rate limiter
+mrcode-session        = "0.3"   # workspace, configuration, lifecycle
 ```
 
-Beyond Rust: `npm i @dscode/monaco-wasm`, `pip install dscode-core`.
+Beyond Rust: `npm i @mrcode/monaco-wasm`, `pip install mrcode-core`.
 
 ```rust
-use dscode_core::{TextBuffer, AppDirectories};
+use mrcode_core::{TextBuffer, AppDirectories};
 
 let buffer = TextBuffer::new("Hello, world!");
 println!("{} chars", buffer.len_chars());
@@ -74,7 +74,7 @@ println!("Config dir: {:?}", dirs.config_dir);
 ```
 
 ```rust
-use dscode_lsp::LspManager;
+use mrcode_lsp::LspManager;
 
 #[tokio::main]
 async fn main() {
@@ -86,7 +86,7 @@ async fn main() {
 Each crate has optional Tauri integration via a feature flag, so the same crate works in a desktop app or a headless CI runner:
 
 ```toml
-dscode-terminal = { version = "0.3", features = ["tauri"] }
+mrcode-terminal = { version = "0.3", features = ["tauri"] }
 ```
 
 See the [**Library Guide**](docs/library-guide.md) for the full tour.
@@ -95,12 +95,12 @@ See the [**Library Guide**](docs/library-guide.md) for the full tour.
 
 | Crate | What it gives you | Install |
 |---|---|---|
-| [`dscode-core`](https://crates.io/crates/dscode-core) | Rope-based `TextBuffer`, `AppDirectories`, `CoreError` | `cargo add dscode-core` |
-| [`dscode-lsp`](https://crates.io/crates/dscode-lsp) | LSP client, manager, connection pool | `cargo add dscode-lsp` |
-| [`dscode-dap`](https://crates.io/crates/dscode-dap) | Debug Adapter Protocol client, manager, pool | `cargo add dscode-dap` |
-| [`dscode-extension-host`](https://crates.io/crates/dscode-extension-host) | Host manager, IPC, sandbox, permissions, rate limiter, secrets | `cargo add dscode-extension-host` |
-| [`dscode-terminal`](https://crates.io/crates/dscode-terminal) | Terminal manager, PTY lifecycle, `TerminalEventSender` trait | `cargo add dscode-terminal` |
-| [`dscode-session`](https://crates.io/crates/dscode-session) | Session manager, extension lifecycle, workspace, configuration | `cargo add dscode-session` |
+| [`mrcode-core`](https://crates.io/crates/mrcode-core) | Rope-based `TextBuffer`, `AppDirectories`, `CoreError` | `cargo add mrcode-core` |
+| [`mrcode-lsp`](https://crates.io/crates/mrcode-lsp) | LSP client, manager, connection pool | `cargo add mrcode-lsp` |
+| [`mrcode-dap`](https://crates.io/crates/mrcode-dap) | Debug Adapter Protocol client, manager, pool | `cargo add mrcode-dap` |
+| [`mrcode-extension-host`](https://crates.io/crates/mrcode-extension-host) | Host manager, IPC, sandbox, permissions, rate limiter, secrets | `cargo add mrcode-extension-host` |
+| [`mrcode-terminal`](https://crates.io/crates/mrcode-terminal) | Terminal manager, PTY lifecycle, `TerminalEventSender` trait | `cargo add mrcode-terminal` |
+| [`mrcode-session`](https://crates.io/crates/mrcode-session) | Session manager, extension lifecycle, workspace, configuration | `cargo add mrcode-session` |
 
 ---
 
@@ -111,18 +111,18 @@ See the [**Library Guide**](docs/library-guide.md) for the full tour.
 | **Editor** | Monaco (via `monaco-wasm`) | A WebGL renderer, a Vim core, or a plain textarea |
 | **Extension host** | Node.js + NNG IPC | A Wasm runtime, a Lua engine, or nothing at all |
 | **Terminal** | xterm.js + `portable-pty` | Alacritty, your own ANSI parser, or a remote SSH session |
-| **UI framework** | Svelte 4 | React, Solid, Vue, or raw DOM |
-| **Session state** | `dscode-session` with Tauri | The same crate without Tauri, for headless CI |
-| **Text storage** | `ropey` (`dscode-core::TextBuffer`) | A gap buffer, a piece table, or a CRDT |
-| **LSP client** | `dscode-lsp::LspManager` | Direct `LspClient` use, or a custom protocol handler |
+| **UI framework** | Next.js 16 (React 19) | React, Solid, Vue, or raw DOM |
+| **Session state** | `mrcode-session` with Tauri | The same crate without Tauri, for headless CI |
+| **Text storage** | `ropey` (`mrcode-core::TextBuffer`) | A gap buffer, a piece table, or a CRDT |
+| **LSP client** | `mrcode-lsp::LspManager` | Direct `LspClient` use, or a custom protocol handler |
 
 ### Recipes
 
-- **Headless CI runner** — use `dscode-session` without the `tauri` feature to scan workspaces, run extensions, and emit diagnostics as JSON.
-- **Custom terminal UI** — implement `TerminalEventSender` from `dscode-terminal` and forward PTY output to a websocket, a log file, or your own renderer.
-- **Embed in your own Tauri app** — pull in `dscode-session` with the `tauri` feature and you have the full IDE session inside your application.
-- **Write a different LSP client** — `dscode-lsp` exposes `LspClient` directly if you'd rather build a bespoke manager.
-- **Build a live theme editor** — combine `dscode-core::AppDirectories` with the CSS-custom-property theme layer to preview themes in real time.
+- **Headless CI runner** — use `mrcode-session` without the `tauri` feature to scan workspaces, run extensions, and emit diagnostics as JSON.
+- **Custom terminal UI** — implement `TerminalEventSender` from `mrcode-terminal` and forward PTY output to a websocket, a log file, or your own renderer.
+- **Embed in your own Tauri app** — pull in `mrcode-session` with the `tauri` feature and you have the full IDE session inside your application.
+- **Write a different LSP client** — `mrcode-lsp` exposes `LspClient` directly if you'd rather build a bespoke manager.
+- **Build a live theme editor** — combine `mrcode-core::AppDirectories` with the CSS-custom-property theme layer to preview themes in real time.
 
 Code examples for each are in [docs/library-guide.md](docs/library-guide.md).
 
@@ -144,9 +144,9 @@ Code examples for each are in [docs/library-guide.md](docs/library-guide.md).
 ┌──────────────────────────────────────────────────────────────┐
 │             Tauri Window (WebKit/Chromium)                   │
 │  ┌────────────────────────────────────────────────────────┐  │
-│  │   Frontend (Svelte 4 + TypeScript)                     │  │
+│  │   Frontend (Next.js + TypeScript)                     │  │
 │  │   - Monaco Editor                                      │  │
-│  │   - Svelte Components (38 components)                  │  │
+│  │   - React Components (38 components)                  │  │
 │  │   - CSS Custom Properties (VS Code theme compat)       │  │
 │  │   - ARIA accessibility, focus traps                    │  │
 │  └──────────────────────┬─────────────────────────────────┘  │
@@ -162,20 +162,20 @@ Code examples for each are in [docs/library-guide.md](docs/library-guide.md).
 ┌─────────────▼────────────────────────────────────────────────┐
 │  Cargo Workspace Library Crates                              │
 │  ┌──────────────┐ ┌──────────────┐ ┌──────────────────────┐  │
-│  │ dscode-core  │ │  dscode-lsp  │ │    dscode-dap        │  │
+│  │ mrcode-core  │ │  mrcode-lsp  │ │    mrcode-dap        │  │
 │  │ TextBuffer   │ │  LspClient   │ │    DebugAdapter      │  │
 │  │ AppDirs      │ │  LspManager  │ │    DebugManager      │  │
 │  │ CoreError    │ │  LspPool     │ │    DapPool           │  │
 │  └──────────────┘ └──────────────┘ └──────────────────────┘  │
 │  ┌──────────────────────┐ ┌──────────────┐                   │
-│  │ dscode-extension-host│ │ dscode-term  │                   │
+│  │ mrcode-extension-host│ │ mrcode-term  │                   │
 │  │ HostManager          │ │ TermManager  │                   │
 │  │ IPC + Sandbox        │ │ PTY          │                   │
 │  │ Permissions + Rate   │ │ EventSender  │                   │
 │  │ Secrets + Validator  │ │ TermError    │                   │
 │  └──────────────────────┘ └──────────────┘                   │
 │  ┌──────────────────────────────────────────────────────────┐│
-│  │ dscode-session                                           ││
+│  │ mrcode-session                                           ││
 │  │ ConfigStore, ExtensionLifecycle, Workspace, Documents,   ││
 │  │ Contributions, EventEmitter, SessionState                ││
 │  └──────────────────────────────────────────────────────────┘│
@@ -192,7 +192,7 @@ Code examples for each are in [docs/library-guide.md](docs/library-guide.md).
 
 ### Stack at a glance
 
-**Frontend** — Svelte 4, Monaco Editor, xterm.js, lucide-svelte, CSS custom properties for VS Code theme compatibility.
+**Frontend** — Next.js 16 (React 19), Zustand, Monaco Editor, xterm.js, @tabler/icons-react, CSS custom properties for VS Code theme compatibility.
 
 **Backend (Rust)** — Tauri 2.1, Tauri Commands + [NNG](https://nng.nanomsg.org/) for out-of-process IPC, [ropey](https://github.com/cessen/ropey) text buffers, [tree-sitter](https://tree-sitter.github.io/) parsing, [tower-lsp](https://github.com/ebkalderon/tower-lsp), [git2](https://github.com/rust-lang/git2-rs), [portable-pty](https://github.com/wez/wezterm/tree/main/pty), [tracing](https://github.com/tokio-rs/tracing), [thiserror](https://github.com/dtolnay/thiserror), ripgrep-based search.
 
@@ -214,8 +214,8 @@ Code examples for each are in [docs/library-guide.md](docs/library-guide.md).
 ### Build and run
 
 ```bash
-git clone https://github.com/dmware-net/dscode.git
-cd dscode
+git clone https://github.com/dmware-net/mrcode.git
+cd mrcode
 npm install
 
 npm run tauri:dev        # development with hot reload
@@ -224,15 +224,15 @@ npm run tauri:build      # production bundle
 
 Production artefacts land in:
 
-- **macOS:** `src-tauri/target/release/bundle/macos/DSCode.app`
-- **Linux:** `src-tauri/target/release/bundle/deb/dscode_*_amd64.deb`
-- **Windows:** `src-tauri/target/release/bundle/msi/DSCode_*_x64.msi`
+- **macOS:** `src-tauri/target/release/bundle/macos/MRCode.app`
+- **Linux:** `src-tauri/target/release/bundle/deb/mrcode_*_amd64.deb`
+- **Windows:** `src-tauri/target/release/bundle/msi/MRCode_*_x64.msi`
 
 ### Test and lint
 
 ```bash
 cargo test --workspace                       # all crate tests
-cargo test -p dscode-core                    # one crate
+cargo test -p mrcode-core                    # one crate
 cargo clippy --workspace -- -D warnings      # lint
 ```
 
@@ -241,15 +241,15 @@ cargo clippy --workspace -- -D warnings      # lint
 ## Project layout
 
 ```
-dscode/
+mrcode/
 ├── Cargo.toml                # workspace root
 ├── crates/
-│   ├── dscode-core/          # TextBuffer, AppDirectories
-│   ├── dscode-lsp/           # LSP client, manager, pool
-│   ├── dscode-dap/           # Debug Adapter Protocol
-│   ├── dscode-extension-host/# Extension host management
-│   ├── dscode-terminal/      # Terminal manager
-│   └── dscode-session/       # Session management
+│   ├── mrcode-core/          # TextBuffer, AppDirectories
+│   ├── mrcode-lsp/           # LSP client, manager, pool
+│   ├── mrcode-dap/           # Debug Adapter Protocol
+│   ├── mrcode-extension-host/# Extension host management
+│   ├── mrcode-terminal/      # Terminal manager
+│   └── mrcode-session/       # Session management
 ├── src-tauri/                # Tauri binary (the default app)
 │   └── src/
 │       ├── main.rs
@@ -258,7 +258,7 @@ dscode/
 │       └── commands/         # 45 Tauri command modules
 ├── monaco-wasm/              # Monaco WASM bindings
 ├── extension-host/           # Node.js extension runtime
-├── src/                      # Svelte frontend (38 components)
+├── src/                      # Next.js frontend (38 components)
 ├── packages/                 # npm and pypi bindings
 └── docs/                     # Documentation
 ```
@@ -267,7 +267,7 @@ dscode/
 
 ## Extension compatibility
 
-DSCode's extension host isn't a compatibility shim — it's a **full Node.js runtime** speaking the same IPC protocol as VS Code. Extensions are first-class citizens, but they're also sandboxed and observable.
+MRCode's extension host isn't a compatibility shim — it's a **full Node.js runtime** speaking the same IPC protocol as VS Code. Extensions are first-class citizens, but they're also sandboxed and observable.
 
 | Extension type | Compatibility | Notes |
 |---|---|---|
@@ -280,7 +280,7 @@ DSCode's extension host isn't a compatibility shim — it's a **full Node.js run
 
 **Language providers supported with full two-way IPC:** Hover, Completion, Diagnostics, SignatureHelp, Rename, CodeLens, CodeActions, Formatting, DocumentHighlights, FoldingRanges, SemanticTokens, DocumentSymbols, WorkspaceSymbols, Definitions, References, DocumentLinks, ColorPresentations, InlineCompletions.
 
-**Extras DSCode adds on top of the VS Code API:**
+**Extras MRCode adds on top of the VS Code API:**
 
 - **Sandbox declarations** — extensions declare filesystem, network, and shell permissions in `package.json`. Denied by default.
 - **Rate limiting** — built-in per-extension quota.
@@ -319,7 +319,7 @@ See [SECURITY.md](SECURITY.md) for the disclosure process.
 
 ## Contributing
 
-DSCode is a community project. Contributions are welcome — whether you're fixing a bug, adding a feature, or replacing an entire subsystem.
+MRCode is a community project. Contributions are welcome — whether you're fixing a bug, adding a feature, or replacing an entire subsystem.
 
 **Adding a new crate**
 

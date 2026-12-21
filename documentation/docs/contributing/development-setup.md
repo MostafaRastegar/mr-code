@@ -1,7 +1,7 @@
 # Development Setup
 
 This guide covers IDE configuration, project structure, debugging workflows, and
-environment variables for DSCode development.
+environment variables for MRCode development.
 
 ---
 
@@ -9,17 +9,17 @@ environment variables for DSCode development.
 
 !!! tip "Yes, we know"
     Using VS Code to develop a VS Code alternative is perfectly reasonable.
-    The `rust-analyzer` and Svelte extension ecosystem in VS Code is unmatched.
-    Once DSCode reaches feature parity, we encourage dogfooding with DSCode itself.
+    The `rust-analyzer` and React extension ecosystem in VS Code is unmatched.
+    Once MRCode reaches feature parity, we encourage dogfooding with MRCode itself.
 
 ### VS Code (recommended)
 
 Download [Visual Studio Code](https://code.visualstudio.com/) and install the
 extensions listed below.
 
-### DSCode (dogfooding)
+### MRCode (dogfooding)
 
-If you already have a working DSCode build, you can use it for frontend
+If you already have a working MRCode build, you can use it for frontend
 development. Rust-analyzer support requires the extension host to be running.
 
 ---
@@ -31,7 +31,6 @@ Install these extensions for the best development experience:
 | Extension | ID | Purpose |
 |-----------|----|---------|
 | **rust-analyzer** | `rust-lang.rust-analyzer` | Rust language support, inline errors, code actions |
-| **Svelte for VS Code** | `svelte.svelte-vscode` | Svelte component syntax, intellisense |
 | **ESLint** | `dbaeumer.vscode-eslint` | JavaScript/TypeScript linting |
 | **Prettier** | `esbenp.prettier-vscode` | Code formatting |
 | **Tauri** | `tauri-apps.tauri-vscode` | Tauri-specific tooling and snippets |
@@ -49,8 +48,8 @@ Create or update `.vscode/settings.json` for consistent formatting:
     "editor.defaultFormatter": "rust-lang.rust-analyzer",
     "editor.formatOnSave": true
   },
-  "[svelte]": {
-    "editor.defaultFormatter": "svelte.svelte-vscode",
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
     "editor.formatOnSave": true
   },
   "[typescript]": {
@@ -63,10 +62,7 @@ Create or update `.vscode/settings.json` for consistent formatting:
   },
   "rust-analyzer.check.command": "clippy",
   "rust-analyzer.cargo.features": "all",
-  "eslint.validate": ["javascript", "typescript", "svelte"],
-  "files.associations": {
-    "*.svelte": "svelte"
-  }
+  "eslint.validate": ["javascript", "typescript", "typescriptreact"]
 }
 ```
 
@@ -75,24 +71,24 @@ Create or update `.vscode/settings.json` for consistent formatting:
 ## Project Structure
 
 ```
-dscode/
-+-- src/                        # Frontend (Svelte + TypeScript)
-|   +-- main.ts                 # Application entry point
-|   +-- App.svelte              # Root Svelte component
+mrcode/
++-- src/                        # Frontend (Next.js + React + TypeScript)
+|   +-- app/                    # Next.js App Router (layout, page, globals.css)
 |   +-- app.css                 # Global styles
 |   +-- components/             # UI components
-|   |   +-- EditorArea.svelte       # Monaco editor wrapper
-|   |   +-- ActivityBar.svelte      # Left sidebar activity icons
-|   |   +-- Sidebar.svelte          # Explorer, search, git panels
-|   |   +-- StatusBar.svelte        # Bottom status bar
-|   |   +-- Terminal.svelte         # Integrated terminal (xterm.js)
-|   |   +-- CommandPalette.svelte   # Ctrl+Shift+P command palette
-|   |   +-- GitView.svelte          # Git integration panel
-|   |   +-- DebugView.svelte        # Debug panel
-|   |   +-- SearchView.svelte       # File/text search
-|   |   +-- ExtensionView.svelte    # Extension manager
+|   |   +-- AppShell.tsx         # Root React component
+|   |   +-- EditorArea.tsx       # Monaco editor wrapper
+|   |   +-- ActivityBar.tsx      # Left sidebar activity icons
+|   |   +-- Sidebar.tsx          # Explorer, search, git panels
+|   |   +-- StatusBar.tsx        # Bottom status bar
+|   |   +-- Terminal.tsx         # Integrated terminal (xterm.js)
+|   |   +-- CommandPalette.tsx   # Ctrl+Shift+P command palette
+|   |   +-- GitView.tsx          # Git integration panel
+|   |   +-- DebugView.tsx        # Debug panel
+|   |   +-- SearchView.tsx       # File/text search
+|   |   +-- ExtensionView.tsx    # Extension manager
 |   |   +-- ...
-|   +-- stores/                 # Svelte stores (reactive state)
+|   +-- stores/                 # Zustand-backed stores (reactive state)
 |   |   +-- editor.ts               # Editor state
 |   |   +-- workspace.ts            # Workspace/file tree state
 |   |   +-- debug.ts                # Debugger state
@@ -156,8 +152,7 @@ dscode/
 +-- documentation/              # MkDocs Material documentation
 |   +-- docs/                   # Markdown source files
 |   +-- mkdocs.yml              # Site configuration
-+-- vite.config.ts              # Vite build configuration
-+-- svelte.config.js            # Svelte preprocessor config
++-- next.config.ts              # Next.js build configuration
 +-- tsconfig.json               # TypeScript configuration
 +-- package.json                # Frontend dependencies & scripts
 ```
@@ -205,14 +200,14 @@ graph LR
    a recompile and app restart.
 
 3. **Open DevTools** -- press ++f12++ or ++ctrl+shift+i++ inside the running
-   DSCode window to inspect the frontend.
+   MRCode window to inspect the frontend.
 
 4. **Run checks before committing:**
 
     ```bash
     npm run lint          # ESLint
     npm run format        # Prettier
-    npm run check         # svelte-check
+    npm run check         # tsc --noEmit
     cd src-tauri && cargo clippy  # Rust lints
     cd src-tauri && cargo fmt --check  # Rust formatting
     ```
@@ -259,7 +254,7 @@ Create `.vscode/launch.json`:
 ```bash
 cd src-tauri
 cargo build
-lldb target/debug/dscode
+lldb target/debug/mrcode
 
 # Inside lldb
 (lldb) breakpoint set --name main
@@ -268,14 +263,14 @@ lldb target/debug/dscode
 
 ### Rust logging
 
-DSCode uses the `RUST_LOG` environment variable for log levels:
+MRCode uses the `RUST_LOG` environment variable for log levels:
 
 ```bash
 # Show all debug logs
 RUST_LOG=debug npm run tauri:dev
 
 # Show logs for specific modules
-RUST_LOG=dscode::commands=debug,dscode::lsp=trace npm run tauri:dev
+RUST_LOG=mrcode::commands=debug,mrcode::lsp=trace npm run tauri:dev
 
 # Show only warnings and errors
 RUST_LOG=warn npm run tauri:dev
@@ -292,20 +287,20 @@ supports Chrome DevTools:
 
 1. Press ++f12++ or ++ctrl+shift+i++ (++cmd+option+i++ on macOS) in the app window.
 2. The DevTools panel opens with full access to:
-    - **Elements** -- inspect the Svelte-rendered DOM
+    - **Elements** -- inspect the React-rendered DOM
     - **Console** -- view `console.log()` output and errors
     - **Network** -- monitor IPC calls and resource loading
-    - **Sources** -- set breakpoints in TypeScript/Svelte source maps
+    - **Sources** -- set breakpoints in TypeScript/React source maps
     - **Performance** -- profile rendering and script execution
 
-### Svelte DevTools
+### React DevTools
 
-For Svelte-specific state inspection, install the
-[Svelte DevTools](https://chrome.google.com/webstore/detail/svelte-devtools/ckolcbmkjpjmangdbmnkpjigpkddpogn)
+For React-specific state inspection, install the
+[React DevTools](https://react.dev/learn/react-developer-tools)
 browser extension. It works within Tauri's DevTools and allows you to:
 
 - Inspect component hierarchy
-- View and edit Svelte store values
+- View and edit Zustand store values
 - Monitor reactive updates
 
 ---
@@ -329,15 +324,15 @@ Then open `chrome://inspect` in Chrome and connect to the Node.js debugger.
 
 ### Logging IPC messages
 
-Set the `DSCODE_EXT_DEBUG` environment variable to log all IPC traffic between
+Set the `MRCODE_EXT_DEBUG` environment variable to log all IPC traffic between
 the Rust backend and extension host:
 
 ```bash
-DSCODE_EXT_DEBUG=1 npm run tauri:dev
+MRCODE_EXT_DEBUG=1 npm run tauri:dev
 ```
 
 This prints all request/response pairs flowing through the NNG sockets in
-`ipc:///tmp/dscode-ext-*.ipc`.
+`ipc:///tmp/mrcode-ext-*.ipc`.
 
 ---
 
@@ -348,9 +343,8 @@ This prints all request/response pairs flowing through the NNG sockets in
 | `RUST_LOG` | `info` | Rust log level (`trace`, `debug`, `info`, `warn`, `error`) |
 | `RUST_BACKTRACE` | `0` | Show Rust backtraces on panic (`1` for short, `full` for complete) |
 | `TAURI_DEBUG` | _(unset)_ | Set to `1` to enable debug mode in production builds |
-| `DSCODE_EXT_DEBUG` | _(unset)_ | Enable extension host IPC logging |
-| `DSCODE_LOG_DIR` | Platform default | Override log file directory |
-| `VITE_DEV_SERVER_URL` | `http://localhost:1420` | Override the Vite dev server URL |
+| `MRCODE_EXT_DEBUG` | _(unset)_ | Enable extension host IPC logging |
+| `MRCODE_LOG_DIR` | Platform default | Override log file directory |
 | `CARGO_INCREMENTAL` | `1` | Enable/disable incremental Rust compilation |
 | `RUSTC_WRAPPER` | _(unset)_ | Set to `sccache` for build caching |
 

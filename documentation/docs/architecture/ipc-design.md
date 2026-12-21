@@ -1,6 +1,6 @@
 # IPC System Design
 
-DSCode uses a two-layer IPC (Inter-Process Communication) architecture to connect its three main processes. This document covers the design, message formats, performance characteristics, and error handling of both IPC layers.
+MRCode uses a two-layer IPC (Inter-Process Communication) architecture to connect its three main processes. This document covers the design, message formats, performance characteristics, and error handling of both IPC layers.
 
 ---
 
@@ -9,7 +9,7 @@ DSCode uses a two-layer IPC (Inter-Process Communication) architecture to connec
 ```mermaid
 graph LR
     subgraph "Renderer Process"
-        UI[Svelte UI]
+        UI[React UI]
     end
 
     subgraph "Main Process (Rust)"
@@ -36,13 +36,13 @@ graph LR
 
 ## Layer 1: Tauri IPC (Frontend <-> Backend)
 
-Tauri IPC connects the Svelte frontend running in the WebView to the Rust backend. Commands are invoked from JavaScript and handled by Rust functions annotated with `#[tauri::command]`.
+Tauri IPC connects the Next.js frontend running in the WebView to the Rust backend. Commands are invoked from JavaScript and handled by Rust functions annotated with `#[tauri::command]`.
 
 ### Command Invocation
 
 ```mermaid
 sequenceDiagram
-    participant Frontend as Svelte Component
+    participant Frontend as React Component
     participant Bridge as Tauri WebView Bridge
     participant Handler as Rust Command Handler
     participant State as Managed State
@@ -83,12 +83,12 @@ In addition to request/response commands, Tauri provides an event system for pus
 sequenceDiagram
     participant Rust as Rust Backend
     participant Bridge as Tauri Event Bus
-    participant Svelte as Svelte Component
+    participant React as React Component
 
     Note over Rust: Terminal PTY produces output
     Rust->>Bridge: app.emit("terminal-data:terminal-1", data)
-    Bridge->>Svelte: Event listener fires
-    Svelte->>Svelte: Update xterm.js display
+    Bridge->>React: Event listener fires
+    React->>React: Update xterm.js display
 ```
 
 **Backend (Rust) -- emitting an event:**
@@ -114,7 +114,7 @@ const unlisten = await listen(`terminal-data:${terminalId}`, (event) => {
 ```
 
 !!! info "Command Registration"
-    DSCode registers over **300 individual commands** through the `tauri::generate_handler!` macro in `main.rs`. Each command is a `#[tauri::command]` annotated async function.
+    MRCode registers over **300 individual commands** through the `tauri::generate_handler!` macro in `main.rs`. Each command is a `#[tauri::command]` annotated async function.
 
 ---
 
@@ -124,7 +124,7 @@ The second IPC layer uses **NNG (nanomsg-next-generation)** for communication be
 
 ### Socket Architecture
 
-DSCode establishes **two independent NNG socket pairs** for bidirectional communication:
+MRCode establishes **two independent NNG socket pairs** for bidirectional communication:
 
 ```mermaid
 graph TB
@@ -138,8 +138,8 @@ graph TB
         EREQ["REQ socket<br/>Connects to Rust"]
     end
 
-    REQ -->|"ipc:///tmp/dscode-ext-out.ipc<br/>Rust sends, ExtHost replies"| EREP
-    EREQ -->|"ipc:///tmp/dscode-ext-in.ipc<br/>ExtHost sends, Rust replies"| REP
+    REQ -->|"ipc:///tmp/mrcode-ext-out.ipc<br/>Rust sends, ExtHost replies"| EREP
+    EREQ -->|"ipc:///tmp/mrcode-ext-in.ipc<br/>ExtHost sends, Rust replies"| REP
 ```
 
 | Socket Pair | Rust Role | ExtHost Role | Purpose |
@@ -173,7 +173,7 @@ pub struct IPCMessage {
 
 ### NNG Messaging Patterns
 
-DSCode uses and supports several NNG messaging patterns:
+MRCode uses and supports several NNG messaging patterns:
 
 | Pattern | Protocol | Use Case |
 |---|---|---|
@@ -255,7 +255,7 @@ Both IPC layers currently use JSON serialization via `serde_json`:
 
 ### Planned: rkyv (Zero-Copy Deserialization)
 
-For the NNG layer, DSCode plans to adopt **rkyv** for zero-copy deserialization on performance-critical paths:
+For the NNG layer, MRCode plans to adopt **rkyv** for zero-copy deserialization on performance-critical paths:
 
 ```rust
 // Future: rkyv zero-copy deserialization
@@ -287,7 +287,7 @@ A complete example showing how a hover request flows through the system:
 ```mermaid
 sequenceDiagram
     participant Monaco as Monaco Editor
-    participant Svelte as Svelte Component
+    participant React as React Component
     participant Tauri as Tauri IPC
     participant Rust as Rust Command Handler
     participant Registry as LanguageFeaturesRegistry
@@ -295,8 +295,8 @@ sequenceDiagram
     participant ExtHost as Extension Host
     participant Ext as Python Extension
 
-    Monaco->>Svelte: onHover(position)
-    Svelte->>Tauri: invoke("invoke_hover_provider", {uri, line, col})
+    Monaco->>React: onHover(position)
+    React->>Tauri: invoke("invoke_hover_provider", {uri, line, col})
     Tauri->>Rust: Deserialize args
     Rust->>Registry: Get hover providers for language
     Registry-->>Rust: Provider list
@@ -307,8 +307,8 @@ sequenceDiagram
     ExtHost->>NNG: IPCMessage response (REP)
     NNG-->>Rust: Hover data
     Rust-->>Tauri: Serialize response
-    Tauri-->>Svelte: JSON result
-    Svelte-->>Monaco: Display hover tooltip
+    Tauri-->>React: JSON result
+    React-->>Monaco: Display hover tooltip
 ```
 
 ---
@@ -402,7 +402,7 @@ flowchart TD
 
 ### IPC Socket Permissions
 
-- NNG IPC sockets are created in `/tmp/dscode-*.ipc` with restrictive file permissions
+- NNG IPC sockets are created in `/tmp/mrcode-*.ipc` with restrictive file permissions
 - Only the current user can access the socket files
 - The Extension Host's sandbox configuration controls whether IPC sockets can be created
 

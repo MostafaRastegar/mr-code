@@ -1,6 +1,6 @@
 # Integrated Terminal
 
-DSCode includes a fully featured integrated terminal so you can run shell commands, build scripts, and interactive programs without leaving the editor. The terminal is rendered by [xterm.js](https://xtermjs.org/) on the frontend (`Terminal.svelte`) and backed by a native pseudo-terminal (PTY) managed by the Rust `TerminalManager` through `terminal_ops` commands.
+MRCode includes a fully featured integrated terminal so you can run shell commands, build scripts, and interactive programs without leaving the editor. The terminal is rendered by [xterm.js](https://xtermjs.org/) on the frontend (`Terminal.tsx`) and backed by a native pseudo-terminal (PTY) managed by the Rust `TerminalManager` through `terminal_ops` commands.
 
 ---
 
@@ -8,7 +8,7 @@ DSCode includes a fully featured integrated terminal so you can run shell comman
 
 The integrated terminal stack consists of two layers:
 
-- **Frontend** -- `Terminal.svelte` wraps an xterm.js instance with add-ons for fit, search, and Unicode support. User keystrokes are sent to the backend via Tauri IPC (`write_to_terminal`), and output from the PTY is streamed back as events.
+- **Frontend** -- `Terminal.tsx` wraps an xterm.js instance with add-ons for fit, search, and Unicode support. User keystrokes are sent to the backend via Tauri IPC (`write_to_terminal`), and output from the PTY is streamed back as events.
 - **Backend** -- The Rust `TerminalManager` creates and manages PTY processes using the `portable-pty` crate. Each terminal instance runs a real shell process (bash, zsh, PowerShell, etc.) with full TTY semantics, including signal handling and job control.
 
 ---
@@ -33,7 +33,7 @@ You can also open a terminal from:
 
 ## Multiple Terminals
 
-DSCode supports multiple concurrent terminal instances. Each terminal runs in its own PTY process and can use a different shell.
+MRCode supports multiple concurrent terminal instances. Each terminal runs in its own PTY process and can use a different shell.
 
 ### Managing Terminals
 
@@ -67,7 +67,7 @@ You can split a terminal horizontally to view two terminals side by side within 
 
 ## Terminal Profiles
 
-Terminal profiles define which shell to use and how to launch it. DSCode auto-detects available shells on your system.
+Terminal profiles define which shell to use and how to launch it. MRCode auto-detects available shells on your system.
 
 ### Default Profiles
 
@@ -261,4 +261,4 @@ The xterm.js `fit` add-on calculates the correct number of columns and rows base
 | Navigate split panes | ++alt+left++ / ++alt+right++ |
 
 !!! warning
-    If the terminal does not respond to input, the shell process may have crashed. Check the terminal tab for an error indicator and create a new terminal if needed. You can also check the DSCode developer console (++ctrl+shift+i++) for error details.
+    If the terminal does not respond to input, the shell process may have crashed. Check the terminal tab for an error indicator and create a new terminal if needed. You can also check the MRCode developer console (++ctrl+shift+i++) for error details.

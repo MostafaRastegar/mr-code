@@ -1,13 +1,13 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/dscode-core",
-    "crates/dscode-core/python",
-    "crates/dscode-lsp",
-    "crates/dscode-dap",
-    "crates/dscode-extension-host",
-    "crates/dscode-session",
-    "crates/dscode-terminal",
+    "crates/mrcode-core",
+    "crates/mrcode-core/python",
+    "crates/mrcode-lsp",
+    "crates/mrcode-dap",
+    "crates/mrcode-extension-host",
+    "crates/mrcode-session",
+    "crates/mrcode-terminal",
     "src-tauri",
     "monaco-wasm",
 ]
@@ -17,10 +17,10 @@ version = "0.3.0"
 edition = "2021"
 rust-version = "1.78"
 license = "MIT"
-repository = "https://github.com/dipankar/dscode"
-homepage = "https://github.com/dipankar/dscode"
-documentation = "https://docs.rs/dscode-core"
-authors = ["DSCode Contributors"]
+repository = "https://github.com/dipankar/mrcode"
+homepage = "https://github.com/dipankar/mrcode"
+documentation = "https://docs.rs/mrcode-core"
+authors = ["MRCode Contributors"]
 
 [workspace.dependencies]
 serde = { version = "1.0", features = ["derive"] }

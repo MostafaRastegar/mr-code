@@ -1,6 +1,6 @@
 # Extension System Architecture
 
-DSCode's extension system enables third-party developers to extend the editor with new languages, themes, debuggers, and tools. The system is designed for **VS Code compatibility** while providing **stronger security guarantees** through capability-based permissions and OS-level sandboxing.
+MRCode's extension system enables third-party developers to extend the editor with new languages, themes, debuggers, and tools. The system is designed for **VS Code compatibility** while providing **stronger security guarantees** through capability-based permissions and OS-level sandboxing.
 
 ---
 
@@ -82,8 +82,8 @@ let mut cmd = Command::new("node");
 cmd.arg(extension_host_path);
 
 // IPC URLs for bidirectional NNG communication
-cmd.env("DSCODE_IPC_URL", outgoing_ipc_url);
-cmd.env("DSCODE_INCOMING_IPC_URL", incoming_ipc_url);
+cmd.env("MRCODE_IPC_URL", outgoing_ipc_url);
+cmd.env("MRCODE_INCOMING_IPC_URL", incoming_ipc_url);
 
 // Sandboxing applied before spawn
 let sandbox_config = SandboxConfig::default();
@@ -241,7 +241,7 @@ Extensions declare when they should be activated in their `package.json`:
 ```
 
 !!! tip "Lazy Activation"
-    DSCode strongly encourages lazy activation. Extensions using `*` activation receive a performance warning in the marketplace listing. The `onStartupFinished` event is preferred for extensions that need to run at startup.
+    MRCode strongly encourages lazy activation. Extensions using `*` activation receive a performance warning in the marketplace listing. The `onStartupFinished` event is preferred for extensions that need to run at startup.
 
 ---
 
@@ -455,6 +455,6 @@ sequenceDiagram
 !!! info "Extension Storage"
     Extensions are installed to the platform-specific application data directory:
 
-    - **Linux:** `~/.local/share/dscode/extensions/`
-    - **macOS:** `~/Library/Application Support/dscode/extensions/`
-    - **Windows:** `%APPDATA%\dscode\extensions\`
+    - **Linux:** `~/.local/share/mrcode/extensions/`
+    - **macOS:** `~/Library/Application Support/mrcode/extensions/`
+    - **Windows:** `%APPDATA%\mrcode\extensions\`

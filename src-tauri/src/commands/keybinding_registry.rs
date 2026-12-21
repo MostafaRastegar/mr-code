@@ -248,7 +248,7 @@ impl KeybindingRegistry {
                 args: None,
             },
             Keybinding {
-                command: "dscode.toggleResourceMetrics".to_string(),
+                command: "mrcode.toggleResourceMetrics".to_string(),
                 key: format!("{}+Shift+M", modifier),
                 when: None,
                 platform: None,

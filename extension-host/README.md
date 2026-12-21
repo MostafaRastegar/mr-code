@@ -1,12 +1,12 @@
-# DSCode Extension Host
+# MRCode Extension Host
 
-[![npm version](https://img.shields.io/npm/v/dscode-extension-host.svg)](https://www.npmjs.com/package/dscode-extension-host)
-[![CI](https://github.com/dmware-net/dscode/actions/workflows/ci.yml/badge.svg)](https://github.com/dmware-net/dscode/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/mrcode-extension-host.svg)](https://www.npmjs.com/package/mrcode-extension-host)
+[![CI](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml/badge.svg)](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 A **VS Code-compatible extension host** for running VS Code extensions in any editor or IDE. This package provides a Node.js runtime that implements the VS Code Extension API, enabling existing VS Code extensions to run with minimal or no modifications.
 
-Part of [DSCode](https://github.com/dmware-net/dscode) — a fully hackable Visual Studio Code alternative built in Rust.
+Part of [MRCode](https://github.com/dmware-net/mrcode) — a fully hackable Visual Studio Code alternative built in Rust.
 
 ## Architecture
 
@@ -48,18 +48,18 @@ Part of [DSCode](https://github.com/dmware-net/dscode) — a fully hackable Visu
 ## Installation
 
 ```bash
-npm install dscode-extension-host
+npm install mrcode-extension-host
 ```
 
 ## Quick Start
 
 ```typescript
-import { ExtensionHost } from 'dscode-extension-host';
+import { ExtensionHost } from 'mrcode-extension-host';
 
 const host = new ExtensionHost();
 await host.start();
 
-// Extensions are loaded from ~/.dscode/extensions by default
+// Extensions are loaded from ~/.mrcode/extensions by default
 ```
 
 ## VS Code API Compatibility
@@ -285,9 +285,9 @@ interface ExtensionContext {
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `DSCODE_IPC_URL` | Outgoing IPC URL | `ipc:///tmp/dscode-extension-host.ipc` |
-| `DSCODE_INCOMING_IPC_URL` | Incoming IPC URL | `ipc:///tmp/dscode-incoming-extension-host.ipc` |
-| `DSCODE_EXTENSIONS_DIR` | Extensions directory | `~/.dscode/extensions` |
+| `MRCODE_IPC_URL` | Outgoing IPC URL | `ipc:///tmp/mrcode-extension-host.ipc` |
+| `MRCODE_INCOMING_IPC_URL` | Incoming IPC URL | `ipc:///tmp/mrcode-incoming-extension-host.ipc` |
+| `MRCODE_EXTENSIONS_DIR` | Extensions directory | `~/.mrcode/extensions` |
 
 ## Testing
 

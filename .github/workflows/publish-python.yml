@@ -1,6 +1,6 @@
 name: Publish Python Package
 
-# Builds and publishes Python wheels for dscode-core to PyPI.
+# Builds and publishes Python wheels for mrcode-core to PyPI.
 # Uses maturin for building Rust-based Python packages.
 # Triggered after a GitHub Release is published.
 #
@@ -8,8 +8,8 @@ name: Publish Python Package
 #
 # Prerequisites:
 #   - Configure Trusted Publishing on PyPI:
-#     https://pypi.org/manage/project/dscode-core/settings/publishing/
-#     Add a new publisher: GitHub → dipankar/dscode → publish-python.yml
+#     https://pypi.org/manage/project/mrcode-core/settings/publishing/
+#     Add a new publisher: GitHub → dipankar/mrcode → publish-python.yml
 
 on:
   release:
@@ -50,16 +50,16 @@ jobs:
         run: |
           VERSION="${{ github.event.inputs.version }}"
           # Check Cargo.toml version
-          CARGO_VERSION=$(grep '^version = ' crates/dscode-core/Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
+          CARGO_VERSION=$(grep '^version = ' crates/mrcode-core/Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
           if [ "$CARGO_VERSION" != "$VERSION" ]; then
-            echo "Error: dscode-core Cargo version is $CARGO_VERSION, expected $VERSION"
+            echo "Error: mrcode-core Cargo version is $CARGO_VERSION, expected $VERSION"
             exit 1
           fi
 
       - name: Build wheels
         uses: PyO3/maturin-action@v1
         with:
-          working-directory: crates/dscode-core/python
+          working-directory: crates/mrcode-core/python
           target: ${{ matrix.target }}
           args: --release --out dist
           sccache: "true"
@@ -68,7 +68,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.os }}-${{ matrix.target }}
-          path: crates/dscode-core/python/dist
+          path: crates/mrcode-core/python/dist
 
   publish:
     needs: build
@@ -92,7 +92,7 @@ jobs:
           args: dist/*
         # No MATURIN_PYPI_TOKEN needed — Trusted Publishing uses OIDC automatically
 
-  publish-dscode-wrapper:
+  publish-mrcode-wrapper:
     runs-on: ubuntu-latest
     if: github.event_name == 'release'
     environment: release
@@ -112,7 +112,7 @@ jobs:
           VERSION="${{ github.event.inputs.version }}"
           PY_VERSION=$(grep '^version = ' packages/pypi/pyproject.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
           if [ "$PY_VERSION" != "$VERSION" ]; then
-            echo "Error: dscode-app PyPI version is $PY_VERSION, expected $VERSION"
+            echo "Error: mrcode-app PyPI version is $PY_VERSION, expected $VERSION"
             exit 1
           fi
 
@@ -122,7 +122,7 @@ jobs:
           cd packages/pypi
           python -m build
 
-      - name: Publish dscode-app wrapper to PyPI
+      - name: Publish mrcode-app wrapper to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: packages/pypi/dist

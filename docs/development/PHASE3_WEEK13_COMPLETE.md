@@ -327,7 +327,7 @@ Extension               ThemeManager              Backend         UI (File Explo
 
 ### Theme APIs Implemented
 
-| VS Code API | DSCode Status | Notes |
+| VS Code API | MRCode Status | Notes |
 |-------------|---------------|-------|
 | Extension `contributes.themes` | ✅ Complete | Color theme contributions |
 | Extension `contributes.iconThemes` | ✅ Complete | Icon theme contributions |
@@ -589,7 +589,7 @@ All features built on existing Rust standard library and Tauri event system.
 
 ## Conclusion
 
-Phase 3, Week 13 successfully establishes comprehensive theme support for DSCode. With color themes, icon themes, and product icon themes, extensions can now:
+Phase 3, Week 13 successfully establishes comprehensive theme support for MRCode. With color themes, icon themes, and product icon themes, extensions can now:
 
 **Visual Customization**:
 - Contribute light and dark color themes
@@ -604,7 +604,7 @@ Phase 3, Week 13 successfully establishes comprehensive theme support for DSCode
 - Customize IDE appearance completely
 - Accessibility support with high contrast themes
 
-The architecture provides thread-safe theme management, event-driven theme switching, and clean CSS custom property integration. This foundation enables extensions to provide rich visual customization options, making DSCode visually adaptable to any user preference.
+The architecture provides thread-safe theme management, event-driven theme switching, and clean CSS custom property integration. This foundation enables extensions to provide rich visual customization options, making MRCode visually adaptable to any user preference.
 
 **Phase 3 Progress**: 1/4 weeks complete (25%)
 

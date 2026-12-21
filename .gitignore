@@ -3,8 +3,9 @@ node_modules/
 extension-host/node_modules/
 
 # Build output
+out/
+.next/
 dist/
-dist-ssr/
 extension-host/dist/
 extension-host/build/
 extension-host/lib/
@@ -43,6 +44,7 @@ bin/node-*
 Thumbs.db
 
 # Editor artifacts
+*.tsbuildinfo
 .vscode/*
 !.vscode/extensions.json
 .idea/
@@ -51,12 +53,6 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
-
-# Svelte
-.svelte-kit/
-
-# Vite
-node_modules/.vite-cache/
 
 # AI assistant configs
 .claude/
@@ -67,3 +63,6 @@ documentation/site/
 # Package locks (optional - uncomment if you want to track them)
 # package-lock.json
 # extension-host/package-lock.json
+
+# Generated WASM tokenizer assets (npm run wasm:build)
+public/monaco-wasm/

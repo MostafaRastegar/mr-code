@@ -1,11 +1,11 @@
 # Notebook API
 
-DSCode implements the `vscode.notebooks` namespace in the extension host, enabling extensions to provide interactive notebook experiences similar to Jupyter notebooks. Extensions can define notebook types, execute cells, and produce rich outputs.
+MRCode implements the `vscode.notebooks` namespace in the extension host, enabling extensions to provide interactive notebook experiences similar to Jupyter notebooks. Extensions can define notebook types, execute cells, and produce rich outputs.
 
 **Source:** `extension-host/src/api/notebooks.ts`
 
 !!! warning "Frontend rendering incomplete"
-    The extension host API for notebooks is implemented, but the **frontend notebook renderer** in DSCode is not yet complete. Extensions can register notebook controllers and process cell executions, but visual rendering of notebook documents in the editor is limited. Full notebook rendering is planned for a future release.
+    The extension host API for notebooks is implemented, but the **frontend notebook renderer** in MRCode is not yet complete. Extensions can register notebook controllers and process cell executions, but visual rendering of notebook documents in the editor is limited. Full notebook rendering is planned for a future release.
 
 ---
 

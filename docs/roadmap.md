@@ -1,13 +1,13 @@
-# DSCode Development Roadmap
+# MRCode Development Roadmap
 
-> A drop-in replacement for VS Code built with Tauri + Rust + Svelte
+> A drop-in replacement for VS Code built with Tauri + Rust + React
 
 ## Current Status (v0.1.0-alpha)
 
 ### ✅ Completed
 - **Core Architecture**
   - Tauri + Rust backend
-  - Svelte frontend
+  - Next.js frontend
   - Component-based UI (ActivityBar, Sidebar, Editor, Panel, StatusBar)
 
 - **Extension System Foundation**
@@ -272,7 +272,7 @@
 - [x] Extension host IPC bug fixes (stdout/stderr separation)
 
 **Implementation Details:**
-- Created `ExtensionGallery.svelte` component (521 lines) with full UI
+- Created `ExtensionGallery.tsx` component (521 lines) with full UI
 - Modal overlay pattern with backdrop and click-outside-to-close
 - Search integration with `search_marketplace` Tauri command
 - Extension card grid layout with responsive design
@@ -351,7 +351,7 @@
 
 **Implementation Details:**
 - Backend: TerminalManager with portable-pty for cross-platform PTY
-- Frontend: Terminal.svelte component with xterm.js
+- Frontend: Terminal.tsx component with xterm.js
 - IPC: Event-based communication (terminal-data, terminal-closed events)
 - Features:
   - Multiple terminal tabs in PanelArea
@@ -506,18 +506,18 @@
 
 ### 9.1 Library Extraction & Workspace
 - [ ] A1: Create Cargo workspace
-- [ ] A2: Extract dscode-core crate (text_buffer, config, shared types)
-- [ ] A3: Extract dscode-extension-host crate (manager, IPC, sandbox, permissions, rate limiter, secrets)
-- [ ] A4: Extract dscode-lsp crate (client, manager, pool)
-- [ ] A5: Extract dscode-dap crate (adapter, manager, pool, types)
-- [ ] A6: Extract dscode-terminal crate (manager, PTY lifecycle)
-- [ ] A7: Extract dscode-session crate (manager, IPC, extensions, documents, config, workspace)
+- [ ] A2: Extract mrcode-core crate (text_buffer, config, shared types)
+- [ ] A3: Extract mrcode-extension-host crate (manager, IPC, sandbox, permissions, rate limiter, secrets)
+- [ ] A4: Extract mrcode-lsp crate (client, manager, pool)
+- [ ] A5: Extract mrcode-dap crate (adapter, manager, pool, types)
+- [ ] A6: Extract mrcode-terminal crate (manager, PTY lifecycle)
+- [ ] A7: Extract mrcode-session crate (manager, IPC, extensions, documents, config, workspace)
 - [ ] A8: Update binary crate dependencies
 - [ ] A9: Update imports and module structure
 - [ ] A10: Write per-crate READMEs
 
 ### 9.2 Error Handling & API Hygiene
-- [ ] B1: Define typed error enums for all crates (DscodeCoreError, LspError, DapError, ExtensionHostError, SessionError, TerminalError)
+- [ ] B1: Define typed error enums for all crates (MrcodeCoreError, LspError, DapError, ExtensionHostError, SessionError, TerminalError)
 - [ ] B2: Replace 614 String errors with typed errors
 - [ ] B3: Fix 104 .expect() panic-prone calls on Mutex locks
 - [ ] B4: Add pub(crate) visibility boundaries to library crates
@@ -530,12 +530,12 @@
 - [ ] C4: Add #[tracing::instrument] spans to key async operations
 
 ### 9.4 Test Coverage
-- [ ] D1: dscode-core unit tests
-- [ ] D2: dscode-extension-host unit tests
-- [ ] D3: dscode-lsp unit tests
-- [ ] D4: dscode-dap unit tests
-- [ ] D5: dscode-terminal unit tests
-- [ ] D6: dscode-session unit tests
+- [ ] D1: mrcode-core unit tests
+- [ ] D2: mrcode-extension-host unit tests
+- [ ] D3: mrcode-lsp unit tests
+- [ ] D4: mrcode-dap unit tests
+- [ ] D5: mrcode-terminal unit tests
+- [ ] D6: mrcode-session unit tests
 - [ ] D7: Integration tests (LSP, extension host, terminal)
 - [ ] D8: Cross-platform CI (ubuntu/macos/windows)
 
@@ -552,7 +552,7 @@
 - [ ] F3: Cargo publishing setup (metadata, dry-run, docs.rs)
 - [ ] F4: npm extension-host publishing
 - [ ] F5: npm monaco-wasm publishing
-- [ ] F6: PyPI publishing (dscode-core Python bindings via PyO3/maturin)
+- [ ] F6: PyPI publishing (mrcode-core Python bindings via PyO3/maturin)
 - [ ] F7: Tauri build in CI
 
 ### 9.7 Documentation & Public Readiness
@@ -569,7 +569,7 @@
 - [ ] H3: ARIA attributes for accessibility (20 components)
 - [ ] H4: Focus traps for 8 modal components
 - [ ] H5: Screen reader announcements
-- [ ] H6: Svelte component tests
+- [ ] H6: React component tests
 
 **Deliverable:** Publishable crates on cargo.io, npm, and PyPI with proper documentation, tests, and security hardening. Target: v1.0.0.
 
@@ -609,9 +609,9 @@
 - Full documentation
 - Production release
 - **Public Launch (Phase 9):**
-  - Library crates on cargo.io (dscode-core, dscode-lsp, dscode-dap, dscode-extension-host, dscode-session, dscode-terminal)
-  - npm packages (dscode-extension-host, monaco-wasm)
-  - PyPI package (dscode-core Python bindings)
+  - Library crates on cargo.io (mrcode-core, mrcode-lsp, mrcode-dap, mrcode-extension-host, mrcode-session, mrcode-terminal)
+  - npm packages (mrcode-extension-host, monaco-wasm)
+  - PyPI package (mrcode-core Python bindings)
   - Branded loading screen
   - Security hardening (Windows sandbox, VSIX verification, encrypted secrets)
   - Cross-platform CI/CD
@@ -691,11 +691,11 @@ MIT License - See [LICENSE](LICENSE) file for details.
 **Milestone 3.1 – Activation & Commands**
 - Implement full activation event handling (onLanguage, onCommand, file system events, view/debug triggers).
 - Route command registration/execution across Tauri ↔ Node, expose registered commands to the UI, respect enable/disable scopes & workspace trust.
-- Deliverable: Marketplace extensions that activate on language/command events run their command implementations inside DSCode.
+- Deliverable: Marketplace extensions that activate on language/command events run their command implementations inside MRCode.
 
 **Milestone 3.2 – UI & Contribution Surface**
 - Support contributed views (activity bar, tree views, status items), quick pick/input, notifications, output channels, webviews.
-- Emit session events for contributed UI so Svelte renders them; provide default containers for tree views and webviews.
+- Emit session events for contributed UI so React renders them; provide default containers for tree views and webviews.
 - Deliverable: Extensions like GitLens show their explorer panes/menus and react to user interaction.
 
 **Milestone 3.3 – Languages & Debug**

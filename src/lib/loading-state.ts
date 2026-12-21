@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { writable } from './store';
 
 export interface LoadingState {
   [key: string]: boolean;

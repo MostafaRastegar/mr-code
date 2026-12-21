@@ -71,7 +71,7 @@ export class EnvironmentAPIImpl implements EnvironmentAPI {
   readonly onDidChangeTelemetryEnabled = this._onDidChangeTelemetryEnabled.event;
   readonly onDidChangeLogLevel = this._onDidChangeLogLevel.event;
 
-  readonly appName = 'DSCode';
+  readonly appName = 'MRCode';
   readonly appRoot = '/';
   readonly appHost = 'desktop';
   readonly language = 'en';

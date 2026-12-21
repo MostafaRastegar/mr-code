@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { writable } from '../lib/store';
 
 export interface InputBoxState {
   id: string;

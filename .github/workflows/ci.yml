@@ -47,14 +47,14 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # The dscode binary (src-tauri) requires external Node.js binaries.
+      # The mrcode binary (src-tauri) requires external Node.js binaries.
       # It is tested in the build and tauri-build jobs. We exclude it here
       # to avoid needing Tauri deps and Node.js downloads on every platform.
-      - run: cargo check --workspace --exclude dscode
+      - run: cargo check --workspace --exclude mrcode
 
-      - run: cargo clippy --workspace --exclude dscode -- -D warnings
+      - run: cargo clippy --workspace --exclude mrcode -- -D warnings
 
-      - run: cargo test --workspace --exclude dscode
+      - run: cargo test --workspace --exclude mrcode
 
   extension-host:
     runs-on: ubuntu-latest
@@ -195,7 +195,7 @@ jobs:
           if-no-files-found: warn
 
   # Dry-run only the leaf crates that have no internal path dependencies.
-  # Dependent crates (dscode-session, dscode) will fail dry-run because
+  # Dependent crates (mrcode-session, mrcode) will fail dry-run because
   # their dependencies aren't yet on crates.io. They are tested via
   # cargo check --workspace in the 'rust' and 'build' jobs.
   publish-dry-run:
@@ -213,16 +213,16 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Publish dry-run dscode-core
-        run: cargo publish -p dscode-core --dry-run --allow-dirty
-      - name: Publish dry-run dscode-lsp
-        run: cargo publish -p dscode-lsp --dry-run --allow-dirty
-      - name: Publish dry-run dscode-dap
-        run: cargo publish -p dscode-dap --dry-run --allow-dirty
-      - name: Publish dry-run dscode-extension-host
-        run: cargo publish -p dscode-extension-host --dry-run --allow-dirty
-      - name: Publish dry-run dscode-terminal
-        run: cargo publish -p dscode-terminal --dry-run --allow-dirty
+      - name: Publish dry-run mrcode-core
+        run: cargo publish -p mrcode-core --dry-run --allow-dirty
+      - name: Publish dry-run mrcode-lsp
+        run: cargo publish -p mrcode-lsp --dry-run --allow-dirty
+      - name: Publish dry-run mrcode-dap
+        run: cargo publish -p mrcode-dap --dry-run --allow-dirty
+      - name: Publish dry-run mrcode-extension-host
+        run: cargo publish -p mrcode-extension-host --dry-run --allow-dirty
+      - name: Publish dry-run mrcode-terminal
+        run: cargo publish -p mrcode-terminal --dry-run --allow-dirty
 
   fmt:
     runs-on: ubuntu-latest
@@ -243,8 +243,8 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      # Exclude dscode binary (requires external Node.js binaries for Tauri build)
-      - run: cargo doc --workspace --exclude dscode --all-features --no-deps
+      # Exclude mrcode binary (requires external Node.js binaries for Tauri build)
+      - run: cargo doc --workspace --exclude mrcode --all-features --no-deps
         env:
           # -D warnings is temporarily relaxed due to pre-existing doc warnings.
           RUSTDOCFLAGS: "--cfg docsrs"
@@ -259,8 +259,8 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      # Exclude dscode binary (requires external Node.js binaries for Tauri build)
-      - run: cargo test --doc --workspace --exclude dscode --all-features
+      # Exclude mrcode binary (requires external Node.js binaries for Tauri build)
+      - run: cargo test --doc --workspace --exclude mrcode --all-features
 
   all-features:
     runs-on: ubuntu-latest
@@ -272,8 +272,8 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      # Exclude dscode binary (requires external Node.js binaries for Tauri build)
-      - run: cargo check --workspace --exclude dscode --all-features
+      # Exclude mrcode binary (requires external Node.js binaries for Tauri build)
+      - run: cargo check --workspace --exclude mrcode --all-features
 
   deny:
     runs-on: ubuntu-latest

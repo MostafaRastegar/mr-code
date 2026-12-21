@@ -1,4 +1,4 @@
-import { writable, get } from 'svelte/store';
+import { writable, get } from '../lib/store';
 
 export type WindowPromptLevel = 'info' | 'warning' | 'error';
 

@@ -88,7 +88,7 @@ import { SecretStorageImpl } from '../api/authentication';
  *   Backend (Rust): Tracks extension.active in SessionState. Updated only
  *     AFTER successful IPC response from extension host. If host crashes,
  *     backend state becomes stale until manually reconciled.
- *   Frontend (Svelte): Receives SessionEvent::ExtensionLoaded/Unloaded.
+ *   Frontend (React): Receives SessionEvent::ExtensionLoaded/Unloaded.
  *     Shows whatever backend tells it. If backend is stale, frontend is stale.
  *   Recovery: On host restart, backend should call scan_extensions() +
  *     load_auto_start_extensions() which re-synchronizes all three layers.

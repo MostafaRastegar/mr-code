@@ -1,16 +1,16 @@
 ---
 title: Configuration Options
-description: Complete reference for all DSCode settings -- editor, workbench, terminal, files, search, git, extensions, and telemetry.
+description: Complete reference for all MRCode settings -- editor, workbench, terminal, files, search, git, extensions, and telemetry.
 ---
 
 # Configuration Options
 
-DSCode stores its configuration in JSON files. Settings can be scoped to the user level or to individual workspaces.
+MRCode stores its configuration in JSON files. Settings can be scoped to the user level or to individual workspaces.
 
 | Scope | File Location |
 |---|---|
-| **User settings** | `~/.config/dscode/settings.json` (Linux), `~/Library/Application Support/dscode/settings.json` (macOS), `%APPDATA%\dscode\settings.json` (Windows) |
-| **Workspace settings** | `<workspace>/.dscode/settings.json` |
+| **User settings** | `~/.config/mrcode/settings.json` (Linux), `~/Library/Application Support/mrcode/settings.json` (macOS), `%APPDATA%\mrcode\settings.json` (Windows) |
+| **Workspace settings** | `<workspace>/.mrcode/settings.json` |
 
 Workspace settings override user settings. Open the settings editor with ++ctrl+comma++ (++cmd+comma++ on macOS) or edit the JSON file directly.
 
@@ -122,7 +122,7 @@ Settings for the integrated terminal (xterm.js + portable-pty).
 
 ## Files Settings
 
-Settings that control how DSCode handles files, encoding, and auto-save.
+Settings that control how MRCode handles files, encoding, and auto-save.
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
@@ -169,7 +169,7 @@ Settings for the built-in Git integration (powered by the `git2` crate).
 | Setting | Type | Default | Description |
 |---|---|---|---|
 | `git.enabled` | `boolean` | `true` | Enable Git features |
-| `git.path` | `string \| null` | `null` | Path to the Git executable (DSCode uses libgit2 internally, but some operations can fall back to the CLI) |
+| `git.path` | `string \| null` | `null` | Path to the Git executable (MRCode uses libgit2 internally, but some operations can fall back to the CLI) |
 | `git.autofetch` | `boolean \| string` | `false` | Auto-fetch from remotes. Values: `false`, `true`, `"all"` |
 | `git.autofetchPeriod` | `number` | `180` | Auto-fetch interval in seconds |
 | `git.confirmSync` | `boolean` | `true` | Ask for confirmation before synchronizing (push/pull) |
@@ -207,7 +207,7 @@ Settings for the extension system and marketplace.
 | `telemetry.telemetryLevel` | `string` | `"all"` | Controls what telemetry data is collected. Values: `"off"`, `"crash"`, `"error"`, `"all"` |
 
 !!! info "Privacy by default"
-    DSCode collects minimal, anonymous usage telemetry to improve the editor. No code, file contents, or file names are ever transmitted. Set `telemetry.telemetryLevel` to `"off"` to disable all data collection.
+    MRCode collects minimal, anonymous usage telemetry to improve the editor. No code, file contents, or file names are ever transmitted. Set `telemetry.telemetryLevel` to `"off"` to disable all data collection.
 
 ---
 

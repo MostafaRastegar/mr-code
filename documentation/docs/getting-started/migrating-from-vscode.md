@@ -1,16 +1,16 @@
 # Migrating from VS Code
 
-This guide walks you through migrating from Visual Studio Code to DSCode. DSCode is designed to feel familiar -- your keybindings, themes, snippets, and most extensions carry over directly.
+This guide walks you through migrating from Visual Studio Code to MRCode. MRCode is designed to feel familiar -- your keybindings, themes, snippets, and most extensions carry over directly.
 
 ---
 
-## Step 1: Install DSCode
+## Step 1: Install MRCode
 
-Download and install DSCode for your platform from the [installation guide](installation.md), or build from source:
+Download and install MRCode for your platform from the [installation guide](installation.md), or build from source:
 
 === "macOS"
 
-    Download the `.dmg` from GitHub Releases and drag DSCode to Applications.
+    Download the `.dmg` from GitHub Releases and drag MRCode to Applications.
 
 === "Linux"
 
@@ -24,7 +24,7 @@ Download and install DSCode for your platform from the [installation guide](inst
 
 ## Step 2: Import Settings
 
-DSCode uses the same `settings.json` format as VS Code. Copy your configuration files:
+MRCode uses the same `settings.json` format as VS Code. Copy your configuration files:
 
 === "macOS"
 
@@ -32,15 +32,15 @@ DSCode uses the same `settings.json` format as VS Code. Copy your configuration 
     # VS Code settings location
     # ~/Library/Application Support/Code/User/
 
-    # Copy to DSCode
+    # Copy to MRCode
     cp ~/Library/Application\ Support/Code/User/settings.json \
-       ~/Library/Application\ Support/dscode/settings.json
+       ~/Library/Application\ Support/mrcode/settings.json
 
     cp ~/Library/Application\ Support/Code/User/keybindings.json \
-       ~/Library/Application\ Support/dscode/keybindings.json
+       ~/Library/Application\ Support/mrcode/keybindings.json
 
     cp -r ~/Library/Application\ Support/Code/User/snippets/ \
-       ~/Library/Application\ Support/dscode/snippets/
+       ~/Library/Application\ Support/mrcode/snippets/
     ```
 
 === "Linux"
@@ -49,10 +49,10 @@ DSCode uses the same `settings.json` format as VS Code. Copy your configuration 
     # VS Code settings location
     # ~/.config/Code/User/
 
-    # Copy to DSCode
-    cp ~/.config/Code/User/settings.json ~/.config/dscode/settings.json
-    cp ~/.config/Code/User/keybindings.json ~/.config/dscode/keybindings.json
-    cp -r ~/.config/Code/User/snippets/ ~/.config/dscode/snippets/
+    # Copy to MRCode
+    cp ~/.config/Code/User/settings.json ~/.config/mrcode/settings.json
+    cp ~/.config/Code/User/keybindings.json ~/.config/mrcode/keybindings.json
+    cp -r ~/.config/Code/User/snippets/ ~/.config/mrcode/snippets/
     ```
 
 === "Windows"
@@ -61,20 +61,20 @@ DSCode uses the same `settings.json` format as VS Code. Copy your configuration 
     # VS Code settings location
     # %APPDATA%\Code\User\
 
-    # Copy to DSCode
-    Copy-Item "$env:APPDATA\Code\User\settings.json" "$env:APPDATA\dscode\settings.json"
-    Copy-Item "$env:APPDATA\Code\User\keybindings.json" "$env:APPDATA\dscode\keybindings.json"
-    Copy-Item -Recurse "$env:APPDATA\Code\User\snippets" "$env:APPDATA\dscode\snippets"
+    # Copy to MRCode
+    Copy-Item "$env:APPDATA\Code\User\settings.json" "$env:APPDATA\mrcode\settings.json"
+    Copy-Item "$env:APPDATA\Code\User\keybindings.json" "$env:APPDATA\mrcode\keybindings.json"
+    Copy-Item -Recurse "$env:APPDATA\Code\User\snippets" "$env:APPDATA\mrcode\snippets"
     ```
 
 !!! note "Unrecognized settings"
-    Not all VS Code settings keys are recognized by DSCode yet. Unrecognized settings are silently ignored and will not cause errors. Core `editor.*`, `workbench.*`, `terminal.*`, and `files.*` settings have high compatibility.
+    Not all VS Code settings keys are recognized by MRCode yet. Unrecognized settings are silently ignored and will not cause errors. Core `editor.*`, `workbench.*`, `terminal.*`, and `files.*` settings have high compatibility.
 
 ---
 
 ## Step 3: Install Extensions
 
-DSCode uses the **Open VSX Registry** instead of the Microsoft Visual Studio Marketplace. Most popular extensions are available on both, but some Microsoft-exclusive extensions may not be present.
+MRCode uses the **Open VSX Registry** instead of the Microsoft Visual Studio Marketplace. Most popular extensions are available on both, but some Microsoft-exclusive extensions may not be present.
 
 ### Check Extension Availability
 
@@ -94,9 +94,9 @@ Install extensions one by one or use the CLI:
 
 ```bash
 # Install from the marketplace
-dscode --install-extension rust-lang.rust-analyzer
-dscode --install-extension esbenp.prettier-vscode
-dscode --install-extension dbaeumer.vscode-eslint
+mrcode --install-extension rust-lang.rust-analyzer
+mrcode --install-extension esbenp.prettier-vscode
+mrcode --install-extension dbaeumer.vscode-eslint
 ```
 
 ### Common Extension Mapping
@@ -111,14 +111,14 @@ dscode --install-extension dbaeumer.vscode-eslint
 | C/C++ (ms-vscode) | **Not available** | Use `clangd` instead |
 | Live Share | **Not available** | VS Code-exclusive |
 | GitHub Copilot | **Not compatible** | VS Code-specific API |
-| Remote SSH | **Not available** | DSCode remote development is planned |
+| Remote SSH | **Not available** | MRCode remote development is planned |
 | Jupyter | Available | Extension host API works; frontend rendering incomplete |
 
 ---
 
 ## Step 4: Verify Your Workspace
 
-Open your project in DSCode and verify key workflows:
+Open your project in MRCode and verify key workflows:
 
 ### Tasks
 
@@ -136,7 +136,7 @@ Test your `.vscode/launch.json` debug configurations:
 3. Press ++f5++ to start debugging.
 
 !!! warning
-    Debug stepping (step over, step into, step out) is currently stubbed in DSCode. Breakpoints, continue, pause, and stop work correctly.
+    Debug stepping (step over, step into, step out) is currently stubbed in MRCode. Breakpoints, continue, pause, and stop work correctly.
 
 ### Keybindings
 
@@ -151,7 +151,7 @@ Test your custom keyboard shortcuts:
 
 Understanding the differences helps set expectations:
 
-| Area | VS Code | DSCode |
+| Area | VS Code | MRCode |
 |------|---------|--------|
 | **Runtime** | Electron (bundled Chromium + Node.js) | Tauri v2 (native webview + Rust) |
 | **Memory usage** | 300-500 MB | ~50 MB |
@@ -171,22 +171,22 @@ Understanding the differences helps set expectations:
 
 ??? failure "Extension fails to activate"
     - Check the Extension Host log in the Output panel for API compatibility errors.
-    - The extension may depend on VS Code APIs not yet implemented in DSCode. See the [Compatibility Matrix](../reference/vscode-compatibility-matrix.md).
+    - The extension may depend on VS Code APIs not yet implemented in MRCode. See the [Compatibility Matrix](../reference/vscode-compatibility-matrix.md).
     - Try an older version of the extension that may use fewer APIs.
 
 ??? failure "Settings key not recognized"
-    - DSCode silently ignores unrecognized settings. If a feature is not working as expected, check whether the corresponding setting is supported.
+    - MRCode silently ignores unrecognized settings. If a feature is not working as expected, check whether the corresponding setting is supported.
     - Core editor, terminal, and file settings have high compatibility. Some workbench layout and advanced settings may differ.
 
 ??? failure "Theme looks different"
-    - DSCode supports VS Code TextMate color themes. If colors appear slightly different, it may be due to differences in the webview rendering engine (WebKit/WebView2 vs. Chromium).
+    - MRCode supports VS Code TextMate color themes. If colors appear slightly different, it may be due to differences in the webview rendering engine (WebKit/WebView2 vs. Chromium).
     - Workbench colors are fully supported. Token colors use the same TextMate grammar system.
 
 ??? failure "Git pull fails with 'Merge required'"
-    - DSCode's built-in `git pull` only supports fast-forward merges. If your branch has diverged, use the integrated terminal to run `git pull --rebase` or `git merge` manually.
+    - MRCode's built-in `git pull` only supports fast-forward merges. If your branch has diverged, use the integrated terminal to run `git pull --rebase` or `git merge` manually.
 
 ??? failure "Extension requires Electron APIs"
-    - Extensions using `require('electron')` will not work. DSCode provides equivalent functionality through the `vscode.env` namespace.
+    - Extensions using `require('electron')` will not work. MRCode provides equivalent functionality through the `vscode.env` namespace.
     - Check if the extension has an Open VSX version that may have been adapted for non-Electron editors.
 
 ---
@@ -197,8 +197,8 @@ If you encounter issues during migration:
 
 - **Search the docs** -- Use the search bar at the top of this site.
 - **Check the FAQ** -- Common questions are answered in the [FAQ](../faq.md).
-- **Report issues** -- File a bug report at [GitHub Issues](https://github.com/dmware-net/dscode/issues) with the `vscode-compat` label.
-- **Community** -- Ask questions in [GitHub Discussions](https://github.com/dmware-net/dscode/discussions).
+- **Report issues** -- File a bug report at [GitHub Issues](https://github.com/dmware-net/mrcode/issues) with the `vscode-compat` label.
+- **Community** -- Ask questions in [GitHub Discussions](https://github.com/dmware-net/mrcode/discussions).
 
 ---
 
@@ -206,4 +206,4 @@ If you encounter issues during migration:
 
 - [VS Code Compatibility Matrix](../reference/vscode-compatibility-matrix.md) -- detailed API coverage
 - [Installing Extensions](../extensions/installing-extensions.md) -- extension management guide
-- [Quick Start](quick-start.md) -- get productive with DSCode in five minutes
+- [Quick Start](quick-start.md) -- get productive with MRCode in five minutes

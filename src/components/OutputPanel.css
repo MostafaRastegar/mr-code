@@ -1,0 +1,79 @@
+.output-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  background-color: var(--bg-primary);
+}
+
+.output-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-secondary);
+}
+
+.channel-select {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.channel-select:focus {
+  outline: none;
+  border-color: var(--accent-color);
+}
+
+.output-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.output-action {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  border-radius: 3px;
+}
+
+.output-action:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.output-content {
+  flex: 1;
+  overflow-y: auto;
+  font-family: 'Fira Code', 'Consolas', monospace;
+  font-size: 13px;
+  padding: 8px;
+  line-height: 1.5;
+}
+
+.empty-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-tertiary);
+}
+
+.output-line {
+  padding: 2px 0;
+  color: var(--text-primary);
+}
+
+.output-message {
+  white-space: pre-wrap;
+  word-break: break-word;
+}

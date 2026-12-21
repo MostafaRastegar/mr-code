@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug in DSCode
+description: Report a bug in MRCode
 labels: [bug]
 body:
   - type: input
@@ -47,7 +47,7 @@ body:
     id: os
     attributes:
       label: Operating System
-      description: Which OS are you running DSCode on?
+      description: Which OS are you running MRCode on?
       options:
         - macOS
         - Windows
@@ -57,8 +57,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: DSCode Version
-      description: The version of DSCode you are using
+      label: MRCode Version
+      description: The version of MRCode you are using
       placeholder: e.g. 0.1.0
     validations:
       required: true

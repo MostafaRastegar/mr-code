@@ -1,13 +1,13 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DSCode",
+  "productName": "MRCode",
   "version": "0.3.0",
-  "identifier": "com.dscode.devtool",
+  "identifier": "com.mrcode.devtool",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
+    "frontendDist": "../out"
   },
   "bundle": {
     "active": true,
@@ -47,7 +47,7 @@
   "app": {
     "windows": [
       {
-        "title": "DSCode",
+        "title": "MRCode",
         "width": 1400,
         "height": 900,
         "minWidth": 800,
@@ -58,7 +58,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: https://asset.localhost; font-src 'self' data:; connect-src 'self' ipc: https://ipc.localhost ws://localhost:1420; worker-src 'self' blob:",
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: https://asset.localhost; font-src 'self' data:; connect-src 'self' ipc: https://ipc.localhost ws://localhost:1420; worker-src 'self' blob:",
       "capabilities": [
         {
           "identifier": "main-capability",

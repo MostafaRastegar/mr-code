@@ -1,6 +1,6 @@
 # Authentication API
 
-DSCode implements the `vscode.authentication` namespace, enabling extensions to authenticate with external services (GitHub, Azure, etc.) and securely store credentials. The authentication API integrates with DSCode's `SecretStorage` for token persistence using the OS keychain.
+MRCode implements the `vscode.authentication` namespace, enabling extensions to authenticate with external services (GitHub, Azure, etc.) and securely store credentials. The authentication API integrates with MRCode's `SecretStorage` for token persistence using the OS keychain.
 
 **Source:** `extension-host/src/api/authentication.ts`
 
@@ -151,7 +151,7 @@ export function activate(context: vscode.ExtensionContext) {
 
 ## SecretStorage Integration
 
-DSCode's authentication system integrates with `SecretStorage` for secure token persistence. The `SecretStorage` uses the OS-native keychain:
+MRCode's authentication system integrates with `SecretStorage` for secure token persistence. The `SecretStorage` uses the OS-native keychain:
 
 | Platform | Backend |
 |----------|---------|

@@ -1,11 +1,11 @@
 ---
 title: Publishing Extensions
-description: Package, version, and publish your DSCode extension to the Open VSX registry. Includes CI/CD setup for automated releases.
+description: Package, version, and publish your MRCode extension to the Open VSX registry. Includes CI/CD setup for automated releases.
 ---
 
 # Publishing Extensions
 
-Once your extension is ready for the world, you can package it as a `.vsix` file and publish it to the **Open VSX** registry -- the open-source extension marketplace that DSCode uses.
+Once your extension is ready for the world, you can package it as a `.vsix` file and publish it to the **Open VSX** registry -- the open-source extension marketplace that MRCode uses.
 
 ---
 
@@ -89,7 +89,7 @@ Make sure all required manifest fields are properly set in `package.json`:
 
 1. Your Open VSX publisher ID. Create one at [open-vsx.org](https://open-vsx.org).
 2. Path to a 128x128 PNG icon relative to the project root.
-3. Minimum VS Code API version. DSCode 0.1.0 supports `^1.85.0`.
+3. Minimum VS Code API version. MRCode 0.1.0 supports `^1.85.0`.
 4. Categories determine where the extension appears in the marketplace. Valid categories: `Programming Languages`, `Snippets`, `Linters`, `Themes`, `Debuggers`, `Formatters`, `Keymaps`, `SCM Providers`, `Other`, `Extension Packs`, `Language Packs`, `Data Science`, `Machine Learning`, `Visualization`, `Notebooks`, `Education`, `Testing`.
 5. Keywords improve discoverability in search. Maximum 5 keywords.
 
@@ -162,8 +162,8 @@ my-extension-1.0.0.vsix
 Before publishing, install the `.vsix` locally and test it:
 
 ```bash
-# Install in DSCode
-dscode --install-extension my-extension-1.0.0.vsix
+# Install in MRCode
+mrcode --install-extension my-extension-1.0.0.vsix
 
 # Or via the UI
 # Extensions sidebar > ... menu > Install from VSIX...
@@ -181,7 +181,7 @@ Verify that:
 
 ## Publishing to Open VSX
 
-DSCode uses the [Open VSX Registry](https://open-vsx.org) as its extension marketplace.
+MRCode uses the [Open VSX Registry](https://open-vsx.org) as its extension marketplace.
 
 ### Step 1: Create a Publisher Account
 
@@ -224,10 +224,10 @@ After publishing, your extension should appear at:
 https://open-vsx.org/extension/<publisher>/<extension-name>
 ```
 
-Users can then install it from DSCode's extension marketplace or via the CLI:
+Users can then install it from MRCode's extension marketplace or via the CLI:
 
 ```bash
-dscode --install-extension publisher.extension-name
+mrcode --install-extension publisher.extension-name
 ```
 
 ---
@@ -316,7 +316,7 @@ Pre-release versions use the convention:
 - `1.2.0-beta.2` -- updated pre-release
 - `1.2.0` -- stable release incorporating pre-release changes
 
-In DSCode, users can opt into pre-release versions per extension:
+In MRCode, users can opt into pre-release versions per extension:
 
 ```
 Extensions sidebar > My Extension > Switch to Pre-Release Version

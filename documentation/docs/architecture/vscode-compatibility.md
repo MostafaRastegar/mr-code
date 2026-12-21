@@ -1,6 +1,6 @@
 # VS Code Compatibility
 
-DSCode aims for **95%+ compatibility** with the most popular VS Code extensions. This document details the API coverage, extension marketplace strategy, configuration compatibility, and known differences.
+MRCode aims for **95%+ compatibility** with the most popular VS Code extensions. This document details the API coverage, extension marketplace strategy, configuration compatibility, and known differences.
 
 ---
 
@@ -13,7 +13,7 @@ pie title API Namespace Coverage Target
     "Planned" : 10
 ```
 
-DSCode targets compatibility with the **top 200 most-installed VS Code extensions** on Open VSX. The goal is not to replicate every internal VS Code API, but to support the public extension API surface that the vast majority of extensions depend on.
+MRCode targets compatibility with the **top 200 most-installed VS Code extensions** on Open VSX. The goal is not to replicate every internal VS Code API, but to support the public extension API surface that the vast majority of extensions depend on.
 
 ---
 
@@ -101,11 +101,11 @@ DSCode targets compatibility with the **top 200 most-installed VS Code extension
 
 ### Open VSX Registry
 
-DSCode uses the **Open VSX Registry** as its primary extension marketplace:
+MRCode uses the **Open VSX Registry** as its primary extension marketplace:
 
 ```mermaid
 graph LR
-    DSCode[DSCode Client] <-->|"REST API"| OpenVSX[Open VSX Registry<br/>open-vsx.org]
+    MRCode[MRCode Client] <-->|"REST API"| OpenVSX[Open VSX Registry<br/>open-vsx.org]
     OpenVSX <--> VSIX[.vsix Packages]
 ```
 
@@ -120,11 +120,11 @@ graph LR
 | Private registries | Planned |
 
 !!! info "Why Open VSX?"
-    The VS Code Marketplace (marketplace.visualstudio.com) restricts access to VS Code and its derivatives. DSCode uses the Open VSX Registry, an open-source alternative that hosts many popular extensions. Most well-known extensions are available on both marketplaces.
+    The VS Code Marketplace (marketplace.visualstudio.com) restricts access to VS Code and its derivatives. MRCode uses the Open VSX Registry, an open-source alternative that hosts many popular extensions. Most well-known extensions are available on both marketplaces.
 
 ### VSIX Package Compatibility
 
-DSCode supports the standard `.vsix` extension package format:
+MRCode supports the standard `.vsix` extension package format:
 
 ```
 extension.vsix (ZIP archive)
@@ -148,14 +148,14 @@ extension.vsix (ZIP archive)
 
 ## Configuration Compatibility
 
-DSCode reads and writes VS Code-compatible configuration files:
+MRCode reads and writes VS Code-compatible configuration files:
 
 ### settings.json
 
 ```json
-// User settings: ~/.config/dscode/settings.json (Linux)
-//                ~/Library/Application Support/dscode/settings.json (macOS)
-//                %APPDATA%\dscode\settings.json (Windows)
+// User settings: ~/.config/mrcode/settings.json (Linux)
+//                ~/Library/Application Support/mrcode/settings.json (macOS)
+//                %APPDATA%\mrcode\settings.json (Windows)
 {
     "editor.fontSize": 14,
     "editor.tabSize": 4,
@@ -210,7 +210,7 @@ DSCode reads and writes VS Code-compatible configuration files:
 ```
 
 !!! tip "Platform-Aware Keybindings"
-    DSCode's `KeybindingRegistry` handles platform-specific key resolution automatically. `Ctrl` on Linux/Windows maps to `Cmd` on macOS following VS Code conventions. The `when` clause evaluator supports `isMac`, `isLinux`, `isWindows` context keys.
+    MRCode's `KeybindingRegistry` handles platform-specific key resolution automatically. `Ctrl` on Linux/Windows maps to `Cmd` on macOS following VS Code conventions. The `when` clause evaluator supports `isMac`, `isLinux`, `isWindows` context keys.
 
 ### tasks.json
 
@@ -249,9 +249,9 @@ DSCode reads and writes VS Code-compatible configuration files:
         {
             "type": "lldb",
             "request": "launch",
-            "name": "Debug DSCode",
+            "name": "Debug MRCode",
             "cargo": {
-                "args": ["build", "--bin=dscode"]
+                "args": ["build", "--bin=mrcode"]
             },
             "args": [],
             "cwd": "${workspaceFolder}"
@@ -271,7 +271,7 @@ DSCode reads and writes VS Code-compatible configuration files:
 
 ## Theme Compatibility
 
-DSCode supports VS Code's TextMate-based theme format:
+MRCode supports VS Code's TextMate-based theme format:
 
 ### Color Theme Format
 
@@ -330,7 +330,7 @@ app.manage(ThemeRegistry::new(app_handle.clone()));
 
 ## Snippet Compatibility
 
-DSCode supports VS Code snippet format:
+MRCode supports VS Code snippet format:
 
 ```json
 // snippets/javascript.json
@@ -373,9 +373,9 @@ DSCode supports VS Code snippet format:
 
 ### Intentional Differences
 
-| Feature | VS Code | DSCode | Reason |
+| Feature | VS Code | MRCode | Reason |
 |---|---|---|---|
-| **Electron APIs** | Available | Not available | DSCode uses Tauri, not Electron |
+| **Electron APIs** | Available | Not available | MRCode uses Tauri, not Electron |
 | **`node_modules` access** | Direct `require()` | Sandboxed | Security: extensions run in sandbox |
 | **Proposed APIs** | Available with flag | Not supported | Unstable APIs are not implemented |
 | **Chat/Copilot API** | Available | Not planned | VS Code-specific AI integration |
@@ -386,28 +386,28 @@ DSCode supports VS Code snippet format:
 
 | Extension | Issue | Workaround |
 |---|---|---|
-| Extensions using Electron `require()` | `require('electron')` not available | Use DSCode extension APIs instead |
-| Extensions with native Node modules | May need recompilation | Provide pre-built binaries for DSCode |
+| Extensions using Electron `require()` | `require('electron')` not available | Use MRCode extension APIs instead |
+| Extensions with native Node modules | May need recompilation | Provide pre-built binaries for MRCode |
 | Extensions using internal VS Code APIs | `vscode.xxx._internal` not available | Use public API equivalents |
-| Extensions requiring specific VS Code version | Version check may fail | DSCode reports compatible version range |
+| Extensions requiring specific VS Code version | Version check may fail | MRCode reports compatible version range |
 
 !!! warning "Electron Dependency"
-    Extensions that directly depend on Electron APIs (such as `require('electron').shell` or `require('electron').clipboard`) will not work. DSCode provides equivalent functionality through the `vscode.env` namespace.
+    Extensions that directly depend on Electron APIs (such as `require('electron').shell` or `require('electron').clipboard`) will not work. MRCode provides equivalent functionality through the `vscode.env` namespace.
 
 ---
 
 ## Migration Guide from VS Code
 
-### Step 1: Install DSCode
+### Step 1: Install MRCode
 
-Download and install DSCode from the official website. DSCode is available for macOS, Linux, and Windows.
+Download and install MRCode from the official website. MRCode is available for macOS, Linux, and Windows.
 
 ### Step 2: Import Settings
 
-DSCode can automatically import your VS Code settings:
+MRCode can automatically import your VS Code settings:
 
 1. Open Command Palette (Ctrl+Shift+P / Cmd+Shift+P)
-2. Run "DSCode: Import VS Code Settings"
+2. Run "MRCode: Import VS Code Settings"
 3. Select which settings to import:
     - [x] User settings (settings.json)
     - [x] Keybindings (keybindings.json)
@@ -417,7 +417,7 @@ DSCode can automatically import your VS Code settings:
 
 ### Step 3: Install Extensions
 
-DSCode will show a list of your VS Code extensions and their availability on Open VSX:
+MRCode will show a list of your VS Code extensions and their availability on Open VSX:
 
 ```
 Importing Extensions:
@@ -431,7 +431,7 @@ Importing Extensions:
 
 ### Step 4: Verify Workspace
 
-Open your workspace in DSCode and verify:
+Open your workspace in MRCode and verify:
 
 1. **Tasks:** Check that `.vscode/tasks.json` tasks run correctly
 2. **Debug:** Verify `.vscode/launch.json` configurations work
@@ -442,7 +442,7 @@ Open your workspace in DSCode and verify:
 
 If you encounter incompatibilities, report them:
 
-- GitHub Issues: [github.com/dmware-net/dscode/issues](https://github.com/dmware-net/dscode/issues)
+- GitHub Issues: [github.com/dmware-net/mrcode/issues](https://github.com/dmware-net/mrcode/issues)
 - Tag with `vscode-compat` label
 - Include the extension name and the specific API that fails
 
@@ -450,7 +450,7 @@ If you encounter incompatibilities, report them:
 
 ## Compatibility Testing
 
-DSCode maintains an automated compatibility test suite that validates API coverage:
+MRCode maintains an automated compatibility test suite that validates API coverage:
 
 ```rust
 // test_runner_registry.rs -- API usage validation

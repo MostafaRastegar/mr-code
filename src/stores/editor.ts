@@ -1,4 +1,5 @@
-import { writable } from 'svelte/store';
+import { writable } from '../lib/store';
+import { getMonacoInstance } from '../lib/monaco-instance';
 
 /**
  * STATE MACHINE: DocumentLifecycle
@@ -34,7 +35,7 @@ import { writable } from 'svelte/store';
  *   Closing  -> Closed    (Monaco model disposed, tab removed)
  *
  * Concurrency:
- *   Svelte store updates are synchronous within their update callbacks.
+ *   Store updates are synchronous within their update callbacks.
  *   No races possible — this is purely UI state.
  *   However, the save operation is async (IPC to backend). Between initiating
  *   save and receiving confirmation, the user can continue editing, which
@@ -84,22 +85,22 @@ interface EditorState {
   openFiles: Map<string, OpenFile>;
   tabs: EditorTab[];
   activeTabId: string | null;
-  monacoInstance: any | null;
   autoSaveEnabled: boolean;
   autoSaveDelay: number;
 }
 
 function disposeModelForPath(path: string): void {
-  try {
-    const monaco = require('monaco-editor');
-    const uri = monaco.Uri.parse(`file://${path}`);
-    const model = monaco.editor.getModel(uri);
-    if (model) {
-      model.dispose();
-    }
-  } catch {
-    // Monaco not loaded yet, nothing to dispose
-  }
+  void import('monaco-editor')
+    .then((monaco) => {
+      const uri = monaco.Uri.parse(`file://${path}`);
+      const model = monaco.editor.getModel(uri);
+      if (model) {
+        model.dispose();
+      }
+    })
+    .catch(() => {
+      // Monaco not loaded yet, nothing to dispose
+    });
 }
 
 /** Derive tab isDirty from the OpenFile state for backward compatibility. */
@@ -109,17 +110,17 @@ function deriveTabDirty(tabs: EditorTab[], path: string, fileState: DocumentStat
 }
 
 function createEditorStore() {
-  const { subscribe, update } = writable<EditorState>({
+  const { subscribe, update, getState } = writable<EditorState>({
     openFiles: new Map(),
     tabs: [],
     activeTabId: null,
-    monacoInstance: null,
     autoSaveEnabled: false,
     autoSaveDelay: 1000,
   });
 
   return {
     subscribe,
+    getState,
     openFile: (path: string, content: string, language: string = 'typescript') => {
       update((state) => {
         const id = path;
@@ -165,7 +166,10 @@ function createEditorStore() {
         state.openFiles.delete(tab.path);
         state.tabs.splice(index, 1);
 
-        disposeModelForPath(tab.path);
+        const monacoInstance = getMonacoInstance();
+        if (monacoInstance) {
+          disposeModelForPath(tab.path);
+        }
 
         if (state.activeTabId === tabId) {
           if (state.tabs.length > 0) {
@@ -173,8 +177,8 @@ function createEditorStore() {
             state.activeTabId = newActiveTab.id;
           } else {
             state.activeTabId = null;
-            if (state.monacoInstance) {
-              state.monacoInstance.setValue('');
+            if (monacoInstance) {
+              monacoInstance.setValue('');
             }
           }
         }
@@ -231,13 +235,6 @@ function createEditorStore() {
 
         state.tabs = deriveTabDirty(state.tabs, path, 'Saving');
 
-        return state;
-      });
-    },
-
-    setMonacoInstance: (instance: any) => {
-      update((state) => {
-        state.monacoInstance = instance;
         return state;
       });
     },
@@ -311,31 +308,25 @@ function createEditorStore() {
     },
 
     navigateToLine: (line: number, column: number = 1) => {
-      let state: EditorState;
-      const unsubscribe = subscribe((s) => {
-        state = s;
-      });
-
-      if (state!.monacoInstance) {
+      const monacoInstance = getMonacoInstance();
+      if (monacoInstance) {
         // Reveal the line in the center
-        state!.monacoInstance.revealLineInCenter(line);
+        monacoInstance.revealLineInCenter(line);
 
         // Set cursor position
-        state!.monacoInstance.setPosition({ lineNumber: line, column });
+        monacoInstance.setPosition({ lineNumber: line, column });
 
         // Focus the editor
-        state!.monacoInstance.focus();
+        monacoInstance.focus();
 
         // Optionally, select the whole line for highlighting
-        state!.monacoInstance.setSelection({
+        monacoInstance.setSelection({
           startLineNumber: line,
           startColumn: 1,
           endLineNumber: line,
-          endColumn: state!.monacoInstance.getModel()?.getLineMaxColumn(line) || 1,
+          endColumn: monacoInstance.getModel()?.getLineMaxColumn(line) || 1,
         });
       }
-
-      unsubscribe();
     },
   };
 }

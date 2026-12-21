@@ -1,23 +1,23 @@
 # Quick Start
 
-Get productive with DSCode in under five minutes. This guide walks you through
+Get productive with MRCode in under five minutes. This guide walks you through
 the core workflows you will use every day.
 
 ---
 
-## Launching DSCode
+## Launching MRCode
 
-After [installing DSCode](installation.md), launch it from your terminal:
+After [installing MRCode](installation.md), launch it from your terminal:
 
 ```bash
-dscode .
+mrcode .
 ```
 
 Or open the application directly from your system launcher (Applications on
 macOS, application menu on Linux, Start Menu on Windows). If you are building
 from source, use `cargo tauri dev` to launch the development build.
 
-When DSCode opens for the first time, you will see the **Welcome** tab with
+When MRCode opens for the first time, you will see the **Welcome** tab with
 links to documentation, recent projects, and configuration options.
 
 ![Welcome Screen](../assets/screenshots/welcome-screen.png){ .screenshot }
@@ -26,7 +26,7 @@ links to documentation, recent projects, and configuration options.
 
 ## Opening a Folder
 
-DSCode is project-oriented -- most features work best when you have a folder
+MRCode is project-oriented -- most features work best when you have a folder
 open.
 
 === "Menu"
@@ -39,10 +39,10 @@ open.
 
 === "Terminal"
 
-    Launch DSCode with a folder argument:
+    Launch MRCode with a folder argument:
 
     ```bash
-    dscode /path/to/your/project
+    mrcode /path/to/your/project
     ```
 
 Once a folder is open, the **Explorer** sidebar displays the file tree on the
@@ -61,7 +61,7 @@ left.
 
 ### Basic Editing
 
-DSCode uses the **Monaco Editor** -- the same editing engine behind VS Code.
+MRCode uses the **Monaco Editor** -- the same editing engine behind VS Code.
 Everything you already know works here:
 
 - **Undo / Redo** -- ++ctrl+z++ / ++ctrl+shift+z++ (++cmd+z++ / ++cmd+shift+z++
@@ -72,7 +72,7 @@ Everything you already know works here:
 
 !!! tip "For VS Code users"
     If you are coming from VS Code, your muscle memory transfers directly.
-    DSCode mirrors the default VS Code keybindings, so shortcuts like
+    MRCode mirrors the default VS Code keybindings, so shortcuts like
     ++ctrl+d++ (select next occurrence) and ++ctrl+shift+l++ (select all
     occurrences) work the same way.
 
@@ -80,7 +80,7 @@ Everything you already know works here:
 
 ## The Command Palette
 
-The **Command Palette** is the fastest way to access any command in DSCode.
+The **Command Palette** is the fastest way to access any command in MRCode.
 
 Open it with ++ctrl+shift+p++ (or ++cmd+shift+p++ on macOS), then start
 typing to filter the list:
@@ -120,7 +120,7 @@ The terminal opens at the root of your current workspace and supports:
 !!! tip "Running build commands"
     The integrated terminal is perfect for running build tools, test suites,
     and dev servers without leaving the editor. Try `npm run dev`, `cargo
-    build`, or `python app.py` right inside DSCode.
+    build`, or `python app.py` right inside MRCode.
 
 ---
 
@@ -135,7 +135,7 @@ Extensions add language support, themes, debuggers, and more.
 
 ![Extensions Sidebar](../assets/screenshots/extensions-sidebar.png){ .screenshot }
 
-DSCode supports a wide range of VS Code-compatible extensions. See
+MRCode supports a wide range of VS Code-compatible extensions. See
 [Installing Extensions](../extensions/installing-extensions.md) for more
 details.
 
@@ -192,7 +192,7 @@ These shortcuts will cover most of your daily editing needs:
 
 ## Source Control Quick Start
 
-DSCode has built-in Git support. Here is how to stage, commit, and diff in
+MRCode has built-in Git support. Here is how to stage, commit, and diff in
 three steps:
 
 1. **Open the Source Control view** -- Press ++ctrl+shift+g++ (++cmd+shift+g++
@@ -206,7 +206,7 @@ Click any changed file in the SCM view to open a side-by-side diff showing
 exactly what has changed.
 
 !!! tip
-    DSCode's Git is powered by the `git2` Rust crate -- no external `git`
+    MRCode's Git is powered by the `git2` Rust crate -- no external `git`
     binary is required. See the full
     [Git Integration](../user-guide/git-integration.md) guide for details.
 
@@ -214,7 +214,7 @@ exactly what has changed.
 
 ## Language Intelligence Quick Start
 
-When you open a file in a supported language, DSCode automatically starts
+When you open a file in a supported language, MRCode automatically starts
 the appropriate language server and provides intelligent features:
 
 - **Hover** -- Hold your cursor over a symbol to see its type, documentation,
@@ -226,7 +226,7 @@ the appropriate language server and provides intelligent features:
   definition. Press ++alt+f12++ (++option+f12++ on macOS) to peek at the
   definition inline.
 
-DSCode ships with 4 built-in language servers (Python, Rust, Go, JSON).
+MRCode ships with 4 built-in language servers (Python, Rust, Go, JSON).
 Install additional language extensions from the marketplace for other
 languages.
 
@@ -234,7 +234,7 @@ languages.
 
 ## Customization Quick Start
 
-Make DSCode yours in under a minute:
+Make MRCode yours in under a minute:
 
 - **Change theme** -- Open the Command Palette (++ctrl+shift+p++) and type
   `Color Theme`, then select from the list. Dark and light themes are
@@ -246,18 +246,18 @@ Make DSCode yours in under a minute:
   `keybindings.json` directly.
 
 !!! note "For VS Code users"
-    DSCode reads the same `settings.json` and `keybindings.json` formats as
+    MRCode reads the same `settings.json` and `keybindings.json` formats as
     VS Code. You can copy your existing configuration files to
-    `~/.config/dscode/` (Linux), `~/Library/Application Support/dscode/`
-    (macOS), or `%APPDATA%\dscode\` (Windows) to get started immediately.
+    `~/.config/mrcode/` (Linux), `~/Library/Application Support/mrcode/`
+    (macOS), or `%APPDATA%\mrcode\` (Windows) to get started immediately.
 
     Key differences from VS Code:
 
-    - DSCode uses the **Open VSX** marketplace instead of the Microsoft
+    - MRCode uses the **Open VSX** marketplace instead of the Microsoft
       marketplace. Most popular extensions are available on both.
     - Remote development (SSH, WSL, containers) is **not yet available**.
     - Some VS Code-proprietary APIs are not implemented (~75% API coverage).
-    - DSCode uses significantly less memory (~50 MB vs. 300-500 MB) and
+    - MRCode uses significantly less memory (~50 MB vs. 300-500 MB) and
       starts faster (<100ms vs. 1-3 seconds).
 
     See [Migrating from VS Code](migrating-from-vscode.md) for a complete
@@ -270,4 +270,4 @@ Make DSCode yours in under a minute:
 Now that you know the basics, try building something! Head to
 [Your First Project](first-project.md) for a hands-on tutorial, or explore
 the [User Guide](../user-guide/editor-features.md) for a deeper look at
-DSCode's features.
+MRCode's features.

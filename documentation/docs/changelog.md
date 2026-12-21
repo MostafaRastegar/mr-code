@@ -1,11 +1,11 @@
 ---
 title: Changelog
-description: A chronological record of all notable changes to DSCode, following the Keep a Changelog format.
+description: A chronological record of all notable changes to MRCode, following the Keep a Changelog format.
 ---
 
 # Changelog
 
-All notable changes to DSCode are documented in this file.
+All notable changes to MRCode are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
@@ -26,7 +26,7 @@ Work in progress for the next release. See the [Roadmap](roadmap.md) for planned
 
 ## [0.1.0-alpha] - 2025-11-01
 
-Initial alpha release of DSCode. This release establishes the core editing experience, extension system, terminal, git integration, and language intelligence features.
+Initial alpha release of MRCode. This release establishes the core editing experience, extension system, terminal, git integration, and language intelligence features.
 
 ### Added
 
@@ -34,7 +34,7 @@ Initial alpha release of DSCode. This release establishes the core editing exper
 
 - **Monaco Editor integration** with full support for IntelliSense, multi-cursor editing, minimap, bracket matching, code folding, and 200+ built-in language grammars
 - **Tauri v2 backend** with 48 Rust command modules covering file operations, git, terminal, search, debugging, themes, keybindings, and more
-- **Svelte frontend** with reactive UI shell, split views, and panel management
+- **Next.js frontend** with reactive UI shell, split views, and panel management
 - **File operations** -- open, save, save as, rename, delete, and move with async Rust I/O
 - **Tab management** -- multi-tab editing with dirty indicators, tab reordering, and tab context menus
 - **Command palette** with fuzzy search across all registered commands
@@ -156,13 +156,13 @@ See the [Roadmap](roadmap.md) for the full development plan. Key priorities for 
 
 ## Contributors
 
-DSCode is built by a growing community of contributors. Thank you to everyone who has contributed code, reported bugs, tested pre-release builds, and provided feedback.
+MRCode is built by a growing community of contributors. Thank you to everyone who has contributed code, reported bugs, tested pre-release builds, and provided feedback.
 
-- See the full list of contributors on [GitHub](https://github.com/dmware-net/dscode/graphs/contributors)
+- See the full list of contributors on [GitHub](https://github.com/dmware-net/mrcode/graphs/contributors)
 - Want to contribute? Check out the [Contributing Guide](contributing/building-from-source.md)
 
 ---
 
 <!-- Link definitions -->
-[Unreleased]: https://github.com/dmware-net/dscode/compare/v0.1.0-alpha...HEAD
-[0.1.0-alpha]: https://github.com/dmware-net/dscode/releases/tag/v0.1.0-alpha
+[Unreleased]: https://github.com/dmware-net/mrcode/compare/v0.1.0-alpha...HEAD
+[0.1.0-alpha]: https://github.com/dmware-net/mrcode/releases/tag/v0.1.0-alpha

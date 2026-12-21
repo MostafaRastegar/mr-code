@@ -1,12 +1,12 @@
 {
-  "name": "dscode-app",
+  "name": "mrcode-app",
   "version": "0.3.0",
-  "description": "DSCode — a fast, hackable Visual Studio Code alternative built in Rust. Installs the native binary automatically.",
+  "description": "MRCode — a fast, hackable Visual Studio Code alternative built in Rust. Installs the native binary automatically.",
   "keywords": [
     "vscode",
     "code-editor",
     "ide",
-    "dscode",
+    "mrcode",
     "tauri",
     "rust",
     "visual-studio-code",
@@ -15,18 +15,18 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/dipankar/dscode",
+    "url": "https://github.com/dipankar/mrcode",
     "directory": "packages/npm"
   },
   "bugs": {
-    "url": "https://github.com/dipankar/dscode/issues"
+    "url": "https://github.com/dipankar/mrcode/issues"
   },
-  "homepage": "https://github.com/dipankar/dscode#readme",
+  "homepage": "https://github.com/dipankar/mrcode#readme",
   "engines": {
     "node": ">=18.0.0"
   },
   "bin": {
-    "dscode": "./bin/dscode.js"
+    "mrcode": "./bin/mrcode.js"
   },
   "scripts": {
     "postinstall": "node install.js",

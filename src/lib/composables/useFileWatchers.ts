@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../tauri';
 
 export function useFileWatchers() {
   const watchedFiles = new Set<string>();

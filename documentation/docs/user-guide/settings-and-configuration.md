@@ -1,6 +1,6 @@
 # Settings and Configuration
 
-DSCode uses a layered configuration system managed by the Rust `ConfigurationRegistry` with support for user-level, workspace-level, and workspace-folder-level settings. The `SettingsModal.svelte` component provides the graphical settings UI, while settings are persisted as JSON files on disk.
+MRCode uses a layered configuration system managed by the Rust `ConfigurationRegistry` with support for user-level, workspace-level, and workspace-folder-level settings. The `SettingsModal.tsx` component provides the graphical settings UI, while settings are persisted as JSON files on disk.
 
 ---
 
@@ -12,7 +12,7 @@ Open the Settings UI with ++ctrl+comma++ (or ++cmd+comma++ on macOS), or through
 2. Type `Preferences: Open Settings (UI)`.
 3. Press ++enter++.
 
-The Settings UI (`SettingsModal.svelte`, backed by `settings_ui_ops` and `settings_ui_registry` in the Rust backend) displays settings in a searchable, categorized list. Each setting shows:
+The Settings UI (`SettingsModal.tsx`, backed by `settings_ui_ops` and `settings_ui_registry` in the Rust backend) displays settings in a searchable, categorized list. Each setting shows:
 
 - **Name** and description
 - **Current value** (editable inline)
@@ -27,7 +27,7 @@ The Settings UI (`SettingsModal.svelte`, backed by `settings_ui_ops` and `settin
 
 ## User vs. Workspace Settings
 
-DSCode supports three configuration scopes, defined in the Rust `ConfigurationRegistry`:
+MRCode supports three configuration scopes, defined in the Rust `ConfigurationRegistry`:
 
 ```rust
 pub enum ConfigurationScope {
@@ -39,25 +39,25 @@ pub enum ConfigurationScope {
 
 ### User Settings
 
-- Apply globally to all projects you open in DSCode.
+- Apply globally to all projects you open in MRCode.
 - Stored in your platform-specific configuration directory:
 
 === "macOS"
 
     ```
-    ~/Library/Application Support/com.dscode.app/settings.json
+    ~/Library/Application Support/com.mrcode.app/settings.json
     ```
 
 === "Linux"
 
     ```
-    ~/.config/com.dscode.app/settings.json
+    ~/.config/com.mrcode.app/settings.json
     ```
 
 === "Windows"
 
     ```
-    %APPDATA%\com.dscode.app\settings.json
+    %APPDATA%\com.mrcode.app\settings.json
     ```
 
 ### Workspace Settings
@@ -132,8 +132,8 @@ The `settings.json` file is a standard JSON object where keys are dot-separated 
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
-| `workbench.colorTheme` | string | `"DSCode Dark"` | Active color theme |
-| `workbench.iconTheme` | string | `"dscode-icons"` | Active file icon theme |
+| `workbench.colorTheme` | string | `"MRCode Dark"` | Active color theme |
+| `workbench.iconTheme` | string | `"mrcode-icons"` | Active file icon theme |
 | `workbench.productIconTheme` | string | `"Default"` | Active product icon theme |
 
 ### File Settings
@@ -250,7 +250,7 @@ pub struct ConfigurationChangeEvent {
 The frontend `configuration.ts` module listens for these events and updates the relevant stores and components reactively. This ensures the editor, terminal, and other components immediately reflect configuration changes without requiring a restart.
 
 !!! note
-    Some settings (such as `editor.fontFamily` or `terminal.integrated.fontFamily`) take effect immediately. Others (such as extension-specific settings) may require the extension to reload. DSCode will prompt you when a reload is needed.
+    Some settings (such as `editor.fontFamily` or `terminal.integrated.fontFamily`) take effect immediately. Others (such as extension-specific settings) may require the extension to reload. MRCode will prompt you when a reload is needed.
 
 ---
 

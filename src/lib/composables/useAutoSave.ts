@@ -1,4 +1,4 @@
-import { get } from 'svelte/store';
+import { get } from '../store';
 import { editorStore } from '../../stores/editor';
 
 export function useAutoSave() {

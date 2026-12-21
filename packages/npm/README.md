@@ -1,23 +1,23 @@
-# dscode
+# mrcode
 
-[![npm version](https://img.shields.io/npm/v/dscode.svg)](https://www.npmjs.com/package/dscode)
-[![CI](https://github.com/dmware-net/dscode/actions/workflows/ci.yml/badge.svg)](https://github.com/dmware-net/dscode/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/mrcode.svg)](https://www.npmjs.com/package/mrcode)
+[![CI](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml/badge.svg)](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Install [DSCode](https://github.com/dmware-net/dscode) — a fast, hackable Visual Studio Code alternative built with Rust and Tauri — directly from npm.
+Install [MRCode](https://github.com/dmware-net/mrcode) — a fast, hackable Visual Studio Code alternative built with Rust and Tauri — directly from npm.
 
 ## Install
 
 ```bash
-npm install -g dscode
+npm install -g mrcode
 ```
 
 ## Usage
 
-After installation, launch DSCode from your terminal:
+After installation, launch MRCode from your terminal:
 
 ```bash
-dscode
+mrcode
 ```
 
 The package downloads the correct platform-native binary automatically:
@@ -26,7 +26,7 @@ The package downloads the correct platform-native binary automatically:
 - **Linux** (x86_64 / aarch64): `.AppImage`
 - **Windows** (x86_64): `.zip` / `.msi` / `.exe`
 
-If you installed with `--ignore-scripts`, the binary is downloaded on first `dscode` invocation.
+If you installed with `--ignore-scripts`, the binary is downloaded on first `mrcode` invocation.
 
 ## Requirements
 
@@ -36,15 +36,15 @@ If you installed with `--ignore-scripts`, the binary is downloaded on first `dsc
 ## How it works
 
 1. `npm install` triggers a `postinstall` script.
-2. The script queries GitHub Releases for the latest DSCode version.
+2. The script queries GitHub Releases for the latest MRCode version.
 3. It downloads the platform-specific asset (`.dmg`, `.AppImage`, `.zip`, etc.).
-4. The asset is extracted into `node_modules/dscode/dist/` (or the global npm prefix).
-5. Running `dscode` launches the extracted binary.
+4. The asset is extracted into `node_modules/mrcode/dist/` (or the global npm prefix).
+5. Running `mrcode` launches the extracted binary.
 
 ## Uninstall
 
 ```bash
-npm uninstall -g dscode
+npm uninstall -g mrcode
 ```
 
 ## License

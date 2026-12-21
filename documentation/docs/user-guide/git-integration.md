@@ -1,6 +1,6 @@
 # Git Integration
 
-DSCode includes built-in Git support powered by the [`git2`](https://docs.rs/git2/) Rust crate. All Git operations run natively in the Rust backend through the `git_ops` module -- no external `git` binary is required. The frontend presents Git state through the `GitView.svelte`, `DiffViewer.svelte`, `GitHistoryPanel.svelte`, and `BranchSwitcher.svelte` components.
+MRCode includes built-in Git support powered by the [`git2`](https://docs.rs/git2/) Rust crate. All Git operations run natively in the Rust backend through the `git_ops` module -- no external `git` binary is required. The frontend presents Git state through the `GitView.tsx`, `DiffViewer.tsx`, `GitHistoryPanel.tsx`, and `BranchSwitcher.tsx` components.
 
 ---
 
@@ -26,7 +26,7 @@ If you open a folder that is not a Git repository, the SCM view offers an **Init
 
 1. Open the Source Control view (++ctrl+shift+g++).
 2. Click **Initialize Repository**.
-3. DSCode calls `git_init` in the Rust backend, which runs `Repository::init()` from `git2`.
+3. MRCode calls `git_init` in the Rust backend, which runs `Repository::init()` from `git2`.
 
 You can also initialize a repository from the Command Palette:
 
@@ -41,7 +41,7 @@ You can also initialize a repository from the Command Palette:
 
 ## Staging Changes
 
-Staging prepares files for the next commit. DSCode provides several ways to stage files:
+Staging prepares files for the next commit. MRCode provides several ways to stage files:
 
 | Action | How |
 |---|---|
@@ -99,7 +99,7 @@ Click any changed file in the SCM view to open a diff showing what has changed.
 
 ### Side-by-Side Diff
 
-The default diff view (`DiffViewer.svelte`) shows the old version on the left and the new version on the right, with additions highlighted in green and deletions in red.
+The default diff view (`DiffViewer.tsx`) shows the old version on the left and the new version on the right, with additions highlighted in green and deletions in red.
 
 ### Inline Diff
 
@@ -119,7 +119,7 @@ Switch to inline (unified) diff mode by clicking the inline diff toggle button i
 
 ## Branch Management
 
-The current branch is displayed in the Status Bar at the bottom of the window (`StatusBar.svelte`). Click it to open the `BranchSwitcher.svelte` component.
+The current branch is displayed in the Status Bar at the bottom of the window (`StatusBar.tsx`). Click it to open the `BranchSwitcher.tsx` component.
 
 ### Creating a Branch
 
@@ -133,7 +133,7 @@ Or via the Command Palette: ++ctrl+shift+p++ then type `Git: Create Branch`.
 
 1. Click the branch name in the Status Bar.
 2. Select the target branch from the list.
-3. DSCode calls `git_checkout_branch` in the backend.
+3. MRCode calls `git_checkout_branch` in the backend.
 
 ### Deleting a Branch
 
@@ -149,11 +149,11 @@ Use the Command Palette: ++ctrl+shift+p++ then type `Git: Delete Branch`.
 !!! warning "Pull is fast-forward only"
     The built-in `git_pull` command only supports **fast-forward** merges. If the remote branch has diverged from your local branch, pull will return an error: *"Merge required -- not yet implemented."* In this case, use the integrated terminal to run `git pull --rebase` or `git merge` manually.
 
-When a merge or rebase produces conflicts, DSCode highlights the conflicting files in the SCM view with a `C` (conflicted) status indicator. Note that merge conflict UI applies to conflicts produced by **external tools, rebases, or manual merges** run in the terminal -- the built-in pull command does not produce merge conflicts because it only performs fast-forward merges.
+When a merge or rebase produces conflicts, MRCode highlights the conflicting files in the SCM view with a `C` (conflicted) status indicator. Note that merge conflict UI applies to conflicts produced by **external tools, rebases, or manual merges** run in the terminal -- the built-in pull command does not produce merge conflicts because it only performs fast-forward merges.
 
 ### Resolving Conflicts
 
-1. Open the conflicted file. DSCode highlights the conflict markers:
+1. Open the conflicted file. MRCode highlights the conflict markers:
 
     ```
     <<<<<<< HEAD
@@ -194,7 +194,7 @@ Click a gutter indicator to see an inline diff of that specific change, with opt
 
 ## File Decorations
 
-DSCode applies visual decorations to files in the Explorer and editor tabs to indicate their Git status:
+MRCode applies visual decorations to files in the Explorer and editor tabs to indicate their Git status:
 
 | Decoration | Meaning |
 |---|---|
@@ -252,4 +252,4 @@ The frontend polls this command to keep the UI in sync. Change events are also e
 | Unstage file | `-` icon in SCM view |
 
 !!! note
-    DSCode's Git integration does not require a system `git` installation because it uses the `git2` Rust library directly. However, some advanced operations (such as interactive rebase or GPG signing) may still require the `git` CLI to be installed.
+    MRCode's Git integration does not require a system `git` installation because it uses the `git2` Rust library directly. However, some advanced operations (such as interactive rebase or GPG signing) may still require the `git` CLI to be installed.

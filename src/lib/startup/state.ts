@@ -27,8 +27,8 @@
  *                           Error ──► SessionConnecting (retry)
  *
  * Transitions:
- *   Idle -> Booting            (main.ts starts executing)
- *   Booting -> Mounted          (Svelte app mounted to #app)
+ *   Idle -> Booting            (app entry starts executing)
+ *   Booting -> Mounted          (React app mounted to the DOM)
  *   Booting -> Error            (module-level import failure)
  *   Mounted -> ShellReady        (AppShellController initialized, layout painted)
  *   Mounted -> Error             (shell init failure)
@@ -46,9 +46,9 @@
  *   Error -> SessionConnecting              (retry initialization)
  *
  * Concurrency:
- *   Svelte store updates are synchronous. Async backend calls (session init,
+ *   Store updates are synchronous. Async backend calls (session init,
  *   extension loading) happen between state transitions. The store itself
- *   is single-threaded via Svelte's reactive model.
+ *   is single-threaded via React's state model.
  *
  * Splash Visibility:
  *   The splash screen is visible during: Idle, Booting, Mounted, ShellReady,

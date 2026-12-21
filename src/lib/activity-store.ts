@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { writable } from './store';
 
 // Built-in activity IDs
 export type BuiltInActivityId = 'explorer' | 'search' | 'scm' | 'debug' | 'extensions';

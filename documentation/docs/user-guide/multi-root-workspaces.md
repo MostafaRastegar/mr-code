@@ -1,6 +1,6 @@
 # Multi-Root Workspaces
 
-DSCode supports **multi-root workspaces**, allowing you to work with multiple project folders in a single editor window. This is useful when you have related projects (e.g., a frontend and backend repository) that you want to navigate and search across simultaneously.
+MRCode supports **multi-root workspaces**, allowing you to work with multiple project folders in a single editor window. This is useful when you have related projects (e.g., a frontend and backend repository) that you want to navigate and search across simultaneously.
 
 ---
 
@@ -87,7 +87,7 @@ In a multi-root workspace, settings can be scoped to individual folders or appli
 
 | Scope | Location | Applies To |
 |-------|----------|-----------|
-| **User** | `~/.config/dscode/settings.json` | All workspaces |
+| **User** | `~/.config/mrcode/settings.json` | All workspaces |
 | **Workspace** | `*.code-workspace` file | Current workspace session |
 | **Folder** | `.vscode/settings.json` in each folder | Files within that folder |
 
@@ -138,7 +138,7 @@ This event fires when:
 
 ## Search Across Folders
 
-When you use **Find in Files** (++ctrl+shift+f++), DSCode searches across all workspace folders by default. You can restrict the search to specific folders using include patterns:
+When you use **Find in Files** (++ctrl+shift+f++), MRCode searches across all workspace folders by default. You can restrict the search to specific folders using include patterns:
 
 ```
 ./frontend/**    # Search only in the frontend folder
@@ -173,7 +173,7 @@ Multi-root workspaces can be saved as a `.code-workspace` file for easy reopenin
 Open a workspace file with:
 
 ```bash
-dscode myproject.code-workspace
+mrcode myproject.code-workspace
 ```
 
 ---

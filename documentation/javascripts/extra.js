@@ -1,4 +1,4 @@
-// DSCode Documentation - Minimal Enhancements
+// MRCode Documentation - Minimal Enhancements
 
 // Add external link icons
 document.addEventListener("DOMContentLoaded", function () {

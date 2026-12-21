@@ -278,7 +278,7 @@ Extension                Frontend                Backend
 
 ### Workspace APIs Implemented
 
-| VS Code API | DSCode Status | Notes |
+| VS Code API | MRCode Status | Notes |
 |-------------|---------------|-------|
 | `workspace.workspaceFolders` | ✅ Complete | Get workspace folders |
 | `workspace.updateWorkspaceFolders` | ✅ Complete | Add/remove folders |
@@ -516,7 +516,7 @@ const results = await workspaceManager.findText({
 
 ## Conclusion
 
-Phase 2, Week 9 successfully establishes the workspace and file system foundation for DSCode. With comprehensive folder management, configuration system, file decorations, and powerful search capabilities, extensions can now:
+Phase 2, Week 9 successfully establishes the workspace and file system foundation for MRCode. With comprehensive folder management, configuration system, file decorations, and powerful search capabilities, extensions can now:
 
 **Workspace Management**:
 - Manage multi-folder workspaces

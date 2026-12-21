@@ -1,6 +1,6 @@
 # Debugging
 
-DSCode provides an integrated debugging experience through the Debug Adapter Protocol (DAP). The Rust backend (`debug_ops` and `DebugManager`) manages debug sessions, while the frontend components -- `DebugView.svelte`, `DebugToolbar.svelte`, `DebugConsole.svelte`, `VariablesPanel.svelte`, and `CallStackPanel.svelte` -- provide the visual interface.
+MRCode provides an integrated debugging experience through the Debug Adapter Protocol (DAP). The Rust backend (`debug_ops` and `DebugManager`) manages debug sessions, while the frontend components -- `DebugView.tsx`, `DebugToolbar.tsx`, `DebugConsole.tsx`, `VariablesPanel.tsx`, and `CallStackPanel.tsx` -- provide the visual interface.
 
 ---
 
@@ -28,7 +28,7 @@ Debug launch configurations are defined in a `launch.json` file inside the `.vsc
 1. Open the Debug view (++ctrl+shift+d++).
 2. Click **create a launch.json file** if one does not exist, or click the gear icon to edit the existing one.
 3. Select a debug environment (e.g., Node.js, Python, Rust) from the list.
-4. DSCode generates a template configuration.
+4. MRCode generates a template configuration.
 
 ### Example Configurations
 
@@ -164,7 +164,7 @@ pub struct SourceBreakpoint {
 
 ## Stepping Through Code
 
-Once execution is paused at a breakpoint, use the Debug Toolbar (`DebugToolbar.svelte`) to control execution flow:
+Once execution is paused at a breakpoint, use the Debug Toolbar (`DebugToolbar.tsx`) to control execution flow:
 
 | Action | Shortcut | Description |
 |---|---|---|
@@ -202,7 +202,7 @@ pub enum DebugState {
 
 ## Variables Panel
 
-The Variables panel (`VariablesPanel.svelte`) displays the values of variables in the current scope when execution is paused.
+The Variables panel (`VariablesPanel.tsx`) displays the values of variables in the current scope when execution is paused.
 
 Variables are organized into scopes:
 
@@ -237,7 +237,7 @@ The expression is re-evaluated each time execution pauses. Watch expressions per
 
 ## Call Stack
 
-The Call Stack panel (`CallStackPanel.svelte`) shows the chain of function calls that led to the current execution point.
+The Call Stack panel (`CallStackPanel.tsx`) shows the chain of function calls that led to the current execution point.
 
 - Each frame displays the **function name**, **file name**, and **line number**.
 - Click a frame to navigate to that location in the editor and see the variables in that frame's scope.
@@ -247,7 +247,7 @@ The Call Stack panel (`CallStackPanel.svelte`) shows the chain of function calls
 
 ## Debug Console
 
-The Debug Console (`DebugConsole.svelte`) provides an interactive REPL for evaluating expressions during a debug session.
+The Debug Console (`DebugConsole.tsx`) provides an interactive REPL for evaluating expressions during a debug session.
 
 - Open it with ++ctrl+shift+y++ or from the Panel Area tabs.
 - Type expressions at the prompt and press ++enter++ to evaluate them.
@@ -269,11 +269,11 @@ The Debug Console (`DebugConsole.svelte`) provides an interactive REPL for evalu
 
 ## Debug Adapter Protocol (DAP) Support
 
-DSCode implements the [Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/), the same protocol used by VS Code. This means DSCode can work with any DAP-compliant debug adapter.
+MRCode implements the [Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/), the same protocol used by VS Code. This means MRCode can work with any DAP-compliant debug adapter.
 
 ### Supported Debug Adapters
 
-Through extensions, DSCode supports debuggers for many languages:
+Through extensions, MRCode supports debuggers for many languages:
 
 | Language | Debug Adapter | Extension |
 |---|---|---|
@@ -285,10 +285,10 @@ Through extensions, DSCode supports debuggers for many languages:
 | Java | Java Debug Server | Java extension |
 | C# / .NET | OmniSharp | C# extension |
 
-### How DAP Works in DSCode
+### How DAP Works in MRCode
 
 1. The Rust `DebugManager` creates a `DebugSession` and launches the appropriate debug adapter process.
-2. DSCode communicates with the adapter using the DAP JSON protocol over stdin/stdout.
+2. MRCode communicates with the adapter using the DAP JSON protocol over stdin/stdout.
 3. Frontend components display session state (breakpoints, variables, call stack) received from the adapter.
 4. User actions (continue, step, etc.) are translated into DAP requests and sent to the adapter.
 
@@ -318,4 +318,4 @@ pub fn create_debug_session(
 | Open Debug Console | ++ctrl+shift+y++ |
 
 !!! warning
-    Ensure the appropriate debug adapter extension is installed before starting a debug session. If no adapter is available for your language, DSCode will display an error prompting you to install one from the extension marketplace.
+    Ensure the appropriate debug adapter extension is installed before starting a debug session. If no adapter is available for your language, MRCode will display an error prompting you to install one from the extension marketplace.

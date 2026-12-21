@@ -1,4 +1,4 @@
-use dscode_core::CoreError;
+use mrcode_core::CoreError;
 use grep_matcher::Matcher;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::sinks::UTF8;

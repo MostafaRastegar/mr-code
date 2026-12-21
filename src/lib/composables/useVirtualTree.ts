@@ -1,4 +1,4 @@
-import { writable, derived, get } from 'svelte/store';
+import { writable, derived, get, type SubscribableStore } from '../store';
 import type { FileNode } from '../../stores/workspace';
 
 export interface VirtualTreeRow {
@@ -7,7 +7,7 @@ export interface VirtualTreeRow {
   depth: number;
 }
 
-export function useVirtualTree(fileTreeStore: import('svelte/store').Readable<FileNode[]>) {
+export function useVirtualTree(fileTreeStore: SubscribableStore<FileNode[]>) {
   const expandedPaths = writable<Set<string>>(new Set());
 
   const flatRows = derived(

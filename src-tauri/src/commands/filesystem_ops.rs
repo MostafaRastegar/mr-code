@@ -1,5 +1,5 @@
 use super::filesystem_registry::*;
-use dscode_core::CoreError;
+use mrcode_core::CoreError;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;

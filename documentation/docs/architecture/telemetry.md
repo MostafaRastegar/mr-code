@@ -1,6 +1,6 @@
 # Telemetry and Privacy
 
-DSCode follows a **privacy-first** approach to telemetry. All data collection is opt-in, minimal, and transparent. This document describes what data is collected, what is explicitly not collected, how the system works, and how users maintain full control.
+MRCode follows a **privacy-first** approach to telemetry. All data collection is opt-in, minimal, and transparent. This document describes what data is collected, what is explicitly not collected, how the system works, and how users maintain full control.
 
 ---
 
@@ -36,9 +36,9 @@ Telemetry is controlled through the settings system:
 ```json
 // settings.json
 {
-    "dscode.telemetry.level": "off",
-    "dscode.telemetry.crashReports": false,
-    "dscode.telemetry.performanceMetrics": false
+    "mrcode.telemetry.level": "off",
+    "mrcode.telemetry.crashReports": false,
+    "mrcode.telemetry.performanceMetrics": false
 }
 ```
 
@@ -47,19 +47,19 @@ Telemetry is controlled through the settings system:
 | Level | Description | Data Collected |
 |---|---|---|
 | `off` | **No telemetry** (default) | Nothing. No network requests are made. |
-| `crash` | Crash reports only | Stack traces, OS version, DSCode version |
+| `crash` | Crash reports only | Stack traces, OS version, MRCode version |
 | `error` | Crash reports + error telemetry | Above + unhandled errors, error frequency |
 | `all` | Full telemetry | Above + feature usage, performance metrics |
 
 !!! success "Default: Off"
-    DSCode ships with telemetry **completely disabled**. The first-run experience includes a clear, non-intrusive prompt explaining telemetry options. Users are never enrolled without explicit action.
+    MRCode ships with telemetry **completely disabled**. The first-run experience includes a clear, non-intrusive prompt explaining telemetry options. Users are never enrolled without explicit action.
 
 ### First-Run Prompt
 
 ```
-Welcome to DSCode!
+Welcome to MRCode!
 
-To help improve DSCode, you can optionally share anonymous usage data.
+To help improve MRCode, you can optionally share anonymous usage data.
 This helps us understand which features are most useful and identify
 performance bottlenecks.
 
@@ -81,7 +81,7 @@ The following categories of data may be collected when the user opts in:
 | Data Point | Example | Purpose |
 |---|---|---|
 | Stack trace | `panic at src/commands/file_ops.rs:42` | Identify and fix crashes |
-| DSCode version | `0.1.0` | Determine affected versions |
+| MRCode version | `0.1.0` | Determine affected versions |
 | OS and version | `macOS 14.2`, `Ubuntu 24.04` | Platform-specific bug fixes |
 | Architecture | `aarch64`, `x86_64` | Architecture-specific issues |
 | Memory allocator | `jemalloc` | Allocator-related crashes |
@@ -135,7 +135,7 @@ The following categories of data may be collected when the user opts in:
 
 ```mermaid
 graph TB
-    subgraph "DSCode Application"
+    subgraph "MRCode Application"
         Events[Telemetry Events]
         Filter[Privacy Filter]
         LocalStore[Local Storage<br/>SQLite]
@@ -197,7 +197,7 @@ fn filter_telemetry_event(event: &mut TelemetryEvent) {
 
 ## GDPR Compliance
 
-DSCode is designed to comply with GDPR and similar privacy regulations:
+MRCode is designed to comply with GDPR and similar privacy regulations:
 
 ### Data Subject Rights
 
@@ -220,8 +220,8 @@ DSCode is designed to comply with GDPR and similar privacy regulations:
 
 ### Data Processing
 
-- **No third-party analytics:** DSCode does not use Google Analytics, Mixpanel, or similar services
-- **Self-hosted infrastructure:** Telemetry endpoints are operated by the DSCode project
+- **No third-party analytics:** MRCode does not use Google Analytics, Mixpanel, or similar services
+- **Self-hosted infrastructure:** Telemetry endpoints are operated by the MRCode project
 - **No data sharing:** Telemetry data is never shared with or sold to third parties
 - **No profiling:** Data is used for aggregate product improvement only
 
@@ -233,7 +233,7 @@ DSCode is designed to comply with GDPR and similar privacy regulations:
 
 ```mermaid
 sequenceDiagram
-    participant App as DSCode Process
+    participant App as MRCode Process
     participant Handler as Crash Handler
     participant Local as Local Storage
     participant UI as Next Launch UI
@@ -250,7 +250,7 @@ sequenceDiagram
     Note over UI: Next application launch
     UI->>Local: Check for pending crash reports
     Local-->>UI: Crash report found
-    UI->>UI: Show "DSCode crashed" dialog
+    UI->>UI: Show "MRCode crashed" dialog
     alt User approves
         UI->>Server: Submit crash report (HTTPS)
         Server-->>UI: Report ID
@@ -273,7 +273,7 @@ sequenceDiagram
     "crash_type": "panic",
     "message": "index out of bounds: the len is 0 but the index is 5",
     "stack_trace": [
-        "dscode::commands::file_ops::read_directory_tree::{{closure}} at src/commands/file_ops.rs:142",
+        "mrcode::commands::file_ops::read_directory_tree::{{closure}} at src/commands/file_ops.rs:142",
         "tokio::runtime::task::harness::Harness<T,S>::poll at /rustc/.../harness.rs:89",
         "..."
     ],
@@ -289,32 +289,32 @@ sequenceDiagram
 
 ## Local-Only Analytics
 
-For users who want to understand their own usage without sending any data externally, DSCode offers a **local-only analytics** mode:
+For users who want to understand their own usage without sending any data externally, MRCode offers a **local-only analytics** mode:
 
 ### Enabling Local Analytics
 
 ```json
 // settings.json
 {
-    "dscode.telemetry.level": "off",
-    "dscode.analytics.local": true
+    "mrcode.telemetry.level": "off",
+    "mrcode.analytics.local": true
 }
 ```
 
 ### Local Dashboard
 
-When local analytics is enabled, DSCode tracks usage patterns in a local SQLite database and provides a built-in dashboard:
+When local analytics is enabled, MRCode tracks usage patterns in a local SQLite database and provides a built-in dashboard:
 
 | Metric | Description |
 |---|---|
-| **Session history** | When and how long you used DSCode |
+| **Session history** | When and how long you used MRCode |
 | **Languages used** | Time spent editing each language |
 | **Features used** | Which commands and features you use most |
 | **Performance trends** | Startup time, memory usage over time |
 | **Extension impact** | How each extension affects performance |
 
 !!! info "Zero Network Activity"
-    Local-only analytics mode stores all data in `~/.dscode/analytics.db` and makes absolutely no network requests. The data never leaves your machine.
+    Local-only analytics mode stores all data in `~/.mrcode/analytics.db` and makes absolutely no network requests. The data never leaves your machine.
 
 ---
 
@@ -325,7 +325,7 @@ When local analytics is enabled, DSCode tracks usage patterns in a local SQLite 
 Users can inspect all telemetry data before it is sent:
 
 1. Open Command Palette (Ctrl+Shift+P)
-2. Run "DSCode: Show Telemetry Data"
+2. Run "MRCode: Show Telemetry Data"
 3. View the pending telemetry events in a read-only editor
 4. Optionally delete specific events or all data
 

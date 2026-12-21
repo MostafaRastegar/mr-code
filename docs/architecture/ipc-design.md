@@ -2,7 +2,7 @@
 
 ## Overview
 
-DSCode uses **NNG (nanomsg-next-generation)** for inter-process communication between the Rust backend and external processes (extension host, LSP servers). Messages are serialized with **serde_json**. This provides:
+MRCode uses **NNG (nanomsg-next-generation)** for inter-process communication between the Rust backend and external processes (extension host, LSP servers). Messages are serialized with **serde_json**. This provides:
 
 - **Reliable delivery**: NNG handles retries, timeouts, and backpressure
 - **Simple protocol**: JSON-based messages, easy to debug and extend
@@ -186,7 +186,7 @@ The extension host process runs in a deny-by-default sandbox:
 - **macOS**: `sandbox-exec` with dynamically generated Seatbelt profiles
 - **Linux**: `bwrap` (bubblewrap) with minimal read-write binds
 - **Network**: Denied by default unless extension explicitly requires it
-- **Filesystem**: Only `~/.dscode` and workspace directories writable
+- **Filesystem**: Only `~/.mrcode` and workspace directories writable
 
 ## Error Handling
 

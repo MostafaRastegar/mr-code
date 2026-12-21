@@ -6,14 +6,14 @@
 | ------- | -------------------------------- |
 | 0.x     | Pre-release (active development) |
 
-DSCode is currently in pre-release development (0.x). Only the latest development version is supported.
+MRCode is currently in pre-release development (0.x). Only the latest development version is supported.
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in DSCode, please report it responsibly:
+If you discover a security vulnerability in MRCode, please report it responsibly:
 
-- **Email**: security@dscode.dev
-- **GitHub**: Use [GitHub Security Advisories](https://github.com/dmware-net/dscode/security/advisories/new)
+- **Email**: security@mrcode.dev
+- **GitHub**: Use [GitHub Security Advisories](https://github.com/dmware-net/mrcode/security/advisories/new)
 
 Please **do not** file public issues for security vulnerabilities. Reports sent via email or GitHub Security Advisories will be acknowledged within **48 hours**, and we aim to provide a substantive response within **7 days**.
 
@@ -28,7 +28,7 @@ Please **do not** file public issues for security vulnerabilities. Reports sent 
 
 ## Security Model
 
-DSCode employs a multi-layered security architecture:
+MRCode employs a multi-layered security architecture:
 
 ### Tauri Application Sandbox
 
@@ -62,7 +62,7 @@ VSIX (extension package) extraction includes:
 - **VSIX manifest verification** — `extension.vsixmanifest` is parsed and cross-validated against `package.json`:
   - Identity verification (extension ID, version, publisher)
   - SHA256 hash computation for integrity verification
-  - Can be bypassed with `DSCODE_SKIP_VSX_VERIFY` env var for development
+  - Can be bypassed with `MRCODE_SKIP_VSX_VERIFY` env var for development
 
 ### Secret Storage
 
@@ -86,7 +86,7 @@ The bundled Node.js binary is verified on startup:
 
 Extension authors should understand the deny-by-default security model:
 
-1. **No permissions by default** — Your extension cannot read files, make network requests, access the clipboard, or use the terminal unless explicitly declared in `package.json` under `dscode.permissions`.
+1. **No permissions by default** — Your extension cannot read files, make network requests, access the clipboard, or use the terminal unless explicitly declared in `package.json` under `mrcode.permissions`.
 
 2. **Path validation** — All filesystem paths are canonicalized and checked against the workspace allowlist. Attempts to access files outside the workspace, extension directory, or system temp folders are rejected.
 

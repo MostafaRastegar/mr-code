@@ -1,6 +1,6 @@
 ---
-title: DSCode — A Fast, Lightweight Code Editor
-description: A modern, fast VS Code alternative built with Tauri (Rust), Svelte, and Monaco Editor. Sub-100ms cold starts, VS Code extension compatibility, and native performance.
+title: MRCode — A Fast, Lightweight Code Editor
+description: A modern, fast VS Code alternative built with Tauri (Rust), React, and Monaco Editor. Sub-100ms cold starts, VS Code extension compatibility, and native performance.
 hide:
   - navigation
   - toc
@@ -9,10 +9,10 @@ hide:
 <!-- Hero Section -->
 <div class="hero" markdown>
 
-# DSCode
+# MRCode
 
 <p class="hero-subtitle">
-A fast, lightweight code editor built with Tauri, Svelte, and Monaco Editor.<br>
+A fast, lightweight code editor built with Tauri, React, and Monaco Editor.<br>
 Native performance. Familiar workflow. Open source.
 </p>
 
@@ -33,12 +33,12 @@ Native performance. Familiar workflow. Open source.
 
 ---
 
-## Why DSCode?
+## Why MRCode?
 
-DSCode is a ground-up rewrite of the code editor experience. It pairs a **Rust backend** powered by Tauri v2 with a **Svelte frontend** and the same **Monaco Editor** that powers VS Code -- giving you the editor you already know at a fraction of the resource cost.
+MRCode is a ground-up rewrite of the code editor experience. It pairs a **Rust backend** powered by Tauri v2 with a **Next.js frontend** and the same **Monaco Editor** that powers VS Code -- giving you the editor you already know at a fraction of the resource cost.
 
 !!! info "v0.1.0-alpha -- Early Access"
-    DSCode is in active development. Core editing, terminal, git, and extension hosting are functional. Expect rough edges and breaking changes. We welcome contributors and early adopters.
+    MRCode is in active development. Core editing, terminal, git, and extension hosting are functional. Expect rough edges and breaking changes. We welcome contributors and early adopters.
 
 ---
 
@@ -86,51 +86,51 @@ Native builds for **macOS**, **Linux**, and **Windows** via Tauri v2. Single cod
 
     ```bash
     # Download the latest .dmg from GitHub Releases
-    curl -LO https://github.com/dmware-net/dscode/releases/latest/download/DSCode_0.1.0_aarch64.dmg
+    curl -LO https://github.com/dmware-net/mrcode/releases/latest/download/MRCode_0.1.0_aarch64.dmg
 
     # Mount and install
-    hdiutil attach DSCode_0.1.0_aarch64.dmg
-    cp -R /Volumes/DSCode/DSCode.app /Applications/
-    hdiutil detach /Volumes/DSCode
+    hdiutil attach MRCode_0.1.0_aarch64.dmg
+    cp -R /Volumes/MRCode/MRCode.app /Applications/
+    hdiutil detach /Volumes/MRCode
 
     # Launch from terminal (after adding to PATH)
-    dscode .
+    mrcode .
     ```
 
 === "Linux"
 
     ```bash
     # Debian / Ubuntu (.deb)
-    curl -LO https://github.com/dmware-net/dscode/releases/latest/download/dscode_0.1.0_amd64.deb
-    sudo dpkg -i dscode_0.1.0_amd64.deb
+    curl -LO https://github.com/dmware-net/mrcode/releases/latest/download/mrcode_0.1.0_amd64.deb
+    sudo dpkg -i mrcode_0.1.0_amd64.deb
 
     # Fedora / RHEL (.rpm)
-    curl -LO https://github.com/dmware-net/dscode/releases/latest/download/dscode-0.1.0-1.x86_64.rpm
-    sudo rpm -i dscode-0.1.0-1.x86_64.rpm
+    curl -LO https://github.com/dmware-net/mrcode/releases/latest/download/mrcode-0.1.0-1.x86_64.rpm
+    sudo rpm -i mrcode-0.1.0-1.x86_64.rpm
 
     # Launch
-    dscode .
+    mrcode .
     ```
 
 === "Windows"
 
     ```powershell
     # Download the installer from GitHub Releases
-    Invoke-WebRequest -Uri "https://github.com/dmware-net/dscode/releases/latest/download/DSCode_0.1.0_x64-setup.exe" -OutFile "DSCode_setup.exe"
+    Invoke-WebRequest -Uri "https://github.com/dmware-net/mrcode/releases/latest/download/MRCode_0.1.0_x64-setup.exe" -OutFile "MRCode_setup.exe"
 
     # Run the installer
-    .\DSCode_setup.exe
+    .\MRCode_setup.exe
 
     # Launch from terminal (added to PATH automatically)
-    dscode .
+    mrcode .
     ```
 
 === "Build from Source"
 
     ```bash
     # Prerequisites: Rust 1.75+, Node.js 20+, pnpm
-    git clone https://github.com/dmware-net/dscode.git
-    cd dscode
+    git clone https://github.com/dmware-net/mrcode.git
+    cd mrcode
     pnpm install
     cargo tauri dev
     ```
@@ -142,12 +142,12 @@ Native builds for **macOS**, **Linux**, and **Windows** via Tauri v2. Single cod
 
 ## Architecture Overview
 
-DSCode uses a multi-process architecture that separates the UI, backend logic, and extension execution into isolated layers connected by high-performance IPC.
+MRCode uses a multi-process architecture that separates the UI, backend logic, and extension execution into isolated layers connected by high-performance IPC.
 
 ```mermaid
 graph TB
-    subgraph Frontend["Svelte Frontend"]
-        UI["Monaco Editor + Svelte UI"]
+    subgraph Frontend["Next.js Frontend"]
+        UI["Monaco Editor + React UI"]
     end
 
     subgraph Backend["Rust Backend (Tauri v2)"]
@@ -187,7 +187,7 @@ The Rust backend exposes **48 command modules** covering file operations, git, t
 
 ## Coming from VS Code?
 
-DSCode is designed to feel familiar. Here is what carries over and what is different.
+MRCode is designed to feel familiar. Here is what carries over and what is different.
 
 | Area | Status | Notes |
 |---|---|---|
@@ -202,7 +202,7 @@ DSCode is designed to feel familiar. Here is what carries over and what is diffe
 | **Notebook / Jupyter** | :material-circle-half-full:{ .status-partial } Partial | Extension host API implemented; frontend rendering incomplete |
 
 !!! tip "Migration checklist"
-    1. Copy your `settings.json`, `keybindings.json`, and `snippets/` folder into `~/.config/dscode/`
+    1. Copy your `settings.json`, `keybindings.json`, and `snippets/` folder into `~/.config/mrcode/`
     2. Install your essential extensions via `.vsix` or the built-in marketplace
     3. Check the [VS Code Compatibility Matrix](reference/vscode-compatibility-matrix.md) for API coverage details
 
@@ -248,6 +248,6 @@ Build from source, development setup, testing, and PR guidelines.
 
 <div style="text-align: center; color: var(--md-default-fg-color--light); font-size: 0.85rem; margin-top: 2rem;" markdown>
 
-**DSCode** is open source under the MIT License. [View on GitHub :material-github:](https://github.com/dmware-net/dscode){ target="_blank" }
+**MRCode** is open source under the MIT License. [View on GitHub :material-github:](https://github.com/dmware-net/mrcode){ target="_blank" }
 
 </div>

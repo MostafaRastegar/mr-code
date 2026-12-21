@@ -1,17 +1,17 @@
 ---
 title: Language Providers
-description: Implement all 26 language provider types in DSCode -- from completions and hover to semantic tokens and call hierarchies. Code examples for every provider.
+description: Implement all 26 language provider types in MRCode -- from completions and hover to semantic tokens and call hierarchies. Code examples for every provider.
 ---
 
 # Language Providers
 
-Language providers are the backbone of intelligent editing in DSCode. They power IntelliSense, go-to-definition, code actions, formatting, and much more. DSCode supports all **26 provider types** from the VS Code Extension API.
+Language providers are the backbone of intelligent editing in MRCode. They power IntelliSense, go-to-definition, code actions, formatting, and much more. MRCode supports all **26 provider types** from the VS Code Extension API.
 
 Every provider follows the same pattern:
 
 1. Create a class implementing the provider interface
 2. Register it with `vscode.languages.register*Provider(selector, provider)`
-3. DSCode calls your provider methods when the user triggers the corresponding feature
+3. MRCode calls your provider methods when the user triggers the corresponding feature
 
 ---
 

@@ -1,11 +1,11 @@
 ---
 title: Getting Started with Extension Development
-description: Build your first DSCode extension -- from scaffolding to packaging. A step-by-step Hello World tutorial.
+description: Build your first MRCode extension -- from scaffolding to packaging. A step-by-step Hello World tutorial.
 ---
 
 # Getting Started with Extension Development
 
-Build your first DSCode extension in under 15 minutes. This tutorial walks you through scaffolding a project, writing a simple command, running it inside DSCode, and packaging it for distribution.
+Build your first MRCode extension in under 15 minutes. This tutorial walks you through scaffolding a project, writing a simple command, running it inside MRCode, and packaging it for distribution.
 
 ---
 
@@ -17,7 +17,7 @@ Before you begin, make sure you have the following installed:
 |------|----------------|---------|
 | **Node.js** | 18.0+ | Extension host runtime |
 | **npm** | 9.0+ | Package management |
-| **DSCode** | 0.1.0+ | Editor to test in |
+| **MRCode** | 0.1.0+ | Editor to test in |
 
 !!! tip "Check your versions"
     ```bash
@@ -46,17 +46,17 @@ You will be prompted with a series of questions. For this tutorial, choose:
 | Prompt | Value |
 |--------|-------|
 | What type of extension? | **New Extension (TypeScript)** |
-| Extension name | `hello-dscode` |
-| Identifier | `hello-dscode` |
-| Description | `My first DSCode extension` |
+| Extension name | `hello-mrcode` |
+| Identifier | `hello-mrcode` |
+| Description | `My first MRCode extension` |
 | Initialize git repo? | **Yes** |
 | Bundle with webpack? | **No** (keep it simple for now) |
 | Package manager | **npm** |
 
-This creates a `hello-dscode/` directory with the following structure:
+This creates a `hello-mrcode/` directory with the following structure:
 
 ```
-hello-dscode/
+hello-mrcode/
 ├── .vscode/
 │   ├── launch.json          # Debug configuration
 │   └── tasks.json           # Build tasks
@@ -75,9 +75,9 @@ The `package.json` file is the heart of every extension. It declares metadata, a
 
 ```json title="package.json"
 {
-  "name": "hello-dscode",
-  "displayName": "Hello DSCode",
-  "description": "My first DSCode extension",
+  "name": "hello-mrcode",
+  "displayName": "Hello MRCode",
+  "description": "My first MRCode extension",
   "version": "0.0.1",
   "publisher": "your-publisher-id",
   "engines": {
@@ -89,7 +89,7 @@ The `package.json` file is the heart of every extension. It declares metadata, a
   "contributes": {
     "commands": [ // (4)!
       {
-        "command": "hello-dscode.helloWorld",
+        "command": "hello-mrcode.helloWorld",
         "title": "Hello World",
         "category": "Hello"
       }
@@ -107,9 +107,9 @@ The `package.json` file is the heart of every extension. It declares metadata, a
 }
 ```
 
-1. DSCode uses the same engine compatibility range as VS Code. Extensions targeting `^1.85.0` work with DSCode 0.1.0+.
-2. When `activationEvents` is empty, DSCode infers events from `contributes`. Here, it auto-generates `onCommand:hello-dscode.helloWorld`.
-3. Points to the compiled JavaScript entry file. DSCode's extension host loads this when the extension activates.
+1. MRCode uses the same engine compatibility range as VS Code. Extensions targeting `^1.85.0` work with MRCode 0.1.0+.
+2. When `activationEvents` is empty, MRCode infers events from `contributes`. Here, it auto-generates `onCommand:hello-mrcode.helloWorld`.
+3. Points to the compiled JavaScript entry file. MRCode's extension host loads this when the extension activates.
 4. The `contributes.commands` array registers commands that appear in the Command Palette.
 
 !!! info "Key manifest fields"
@@ -136,15 +136,15 @@ import * as vscode from 'vscode';
  * Activation happens based on the events declared in package.json.
  */
 export function activate(context: vscode.ExtensionContext) {
-    console.log('Extension "hello-dscode" is now active!');
+    console.log('Extension "hello-mrcode" is now active!');
 
     // Register a command
     const disposable = vscode.commands.registerCommand(
-        'hello-dscode.helloWorld',
+        'hello-mrcode.helloWorld',
         () => {
             // Show an information message in the editor
             vscode.window.showInformationMessage(
-                'Hello from DSCode! 🚀'
+                'Hello from MRCode! 🚀'
             );
         }
     );
@@ -165,11 +165,11 @@ export function deactivate() {
 !!! note "How it works under the hood"
     When the user runs the **Hello World** command from the Command Palette:
 
-    1. DSCode's extension host receives the `onCommand:hello-dscode.helloWorld` activation event
+    1. MRCode's extension host receives the `onCommand:hello-mrcode.helloWorld` activation event
     2. The host calls your `activate()` function
     3. The registered command handler runs and calls `showInformationMessage`
     4. The message is sent over NNG IPC from the Node.js extension host to the Rust backend
-    5. The Rust backend forwards it to the Svelte frontend, which renders the notification toast
+    5. The Rust backend forwards it to the Next.js frontend, which renders the notification toast
 
 ---
 
@@ -185,14 +185,14 @@ Add a keybinding in `package.json` so users can trigger the command with a keybo
 "contributes": {
     "commands": [
         {
-            "command": "hello-dscode.helloWorld",
+            "command": "hello-mrcode.helloWorld",
             "title": "Hello World",
             "category": "Hello"
         }
     ],
     "keybindings": [
         {
-            "command": "hello-dscode.helloWorld",
+            "command": "hello-mrcode.helloWorld",
             "key": "ctrl+shift+h",
             "mac": "cmd+shift+h",
             "when": "editorTextFocus"
@@ -209,9 +209,9 @@ Add a status bar item that shows a greeting and triggers the command when clicke
 export function activate(context: vscode.ExtensionContext) {
     // Register command
     const disposable = vscode.commands.registerCommand(
-        'hello-dscode.helloWorld',
+        'hello-mrcode.helloWorld',
         () => {
-            vscode.window.showInformationMessage('Hello from DSCode!');
+            vscode.window.showInformationMessage('Hello from MRCode!');
         }
     );
 
@@ -222,7 +222,7 @@ export function activate(context: vscode.ExtensionContext) {
     );
     statusBarItem.text = '$(smiley) Hello';
     statusBarItem.tooltip = 'Click to say hello';
-    statusBarItem.command = 'hello-dscode.helloWorld';
+    statusBarItem.command = 'hello-mrcode.helloWorld';
     statusBarItem.show();
 
     context.subscriptions.push(disposable, statusBarItem);
@@ -233,11 +233,11 @@ export function activate(context: vscode.ExtensionContext) {
 
 ## Running and Debugging
 
-### Method 1: Launch from DSCode
+### Method 1: Launch from MRCode
 
-1. Open the `hello-dscode` folder in DSCode
+1. Open the `hello-mrcode` folder in MRCode
 2. Press ++f5++ or go to **Run > Start Debugging**
-3. A new DSCode window opens with your extension loaded (the **Extension Development Host**)
+3. A new MRCode window opens with your extension loaded (the **Extension Development Host**)
 4. Open the Command Palette (++ctrl+shift+p++ / ++cmd+shift+p++) and type `Hello World`
 5. You should see the information message appear
 
@@ -247,17 +247,17 @@ Compile the extension and load it directly:
 
 ```bash
 # Compile TypeScript
-cd hello-dscode
+cd hello-mrcode
 npm run compile
 
-# Launch DSCode with the extension loaded
-dscode --extensionDevelopmentPath=$(pwd)
+# Launch MRCode with the extension loaded
+mrcode --extensionDevelopmentPath=$(pwd)
 ```
 
 ### Debugging Tips
 
 !!! tip "Setting breakpoints"
-    - Set breakpoints in `.ts` files -- DSCode supports source maps out of the box
+    - Set breakpoints in `.ts` files -- MRCode supports source maps out of the box
     - Use the **Debug Console** to evaluate expressions in the extension host context
     - Check the **Output** panel (channel: `Extension Host`) for `console.log` output
 
@@ -293,10 +293,10 @@ npm install -g @vscode/vsce
 vsce package
 ```
 
-This produces a file like `hello-dscode-0.0.1.vsix`. You can install it in DSCode:
+This produces a file like `hello-mrcode-0.0.1.vsix`. You can install it in MRCode:
 
 ```bash
-dscode --install-extension hello-dscode-0.0.1.vsix
+mrcode --install-extension hello-mrcode-0.0.1.vsix
 ```
 
 Or share it with others for manual installation via **Extensions > Install from VSIX...**.
@@ -345,9 +345,9 @@ my-extension/
 
 You now have a working extension. Here is where to go next:
 
-- **[VS Code API Reference](vscode-api-reference.md)** -- Explore the full API surface available in DSCode
+- **[VS Code API Reference](vscode-api-reference.md)** -- Explore the full API surface available in MRCode
 - **[Activation Events](activation-events.md)** -- Control when your extension loads
 - **[Language Providers](language-providers.md)** -- Add IntelliSense, hover info, and diagnostics
 - **[Webview Extensions](webview-extensions.md)** -- Build custom UIs with HTML/CSS/JS
-- **[Native Rust Plugins](native-rust-plugins.md)** -- DSCode-exclusive native plugin system
+- **[Native Rust Plugins](native-rust-plugins.md)** -- MRCode-exclusive native plugin system
 - **[Publishing](publishing.md)** -- Publish to the Open VSX registry

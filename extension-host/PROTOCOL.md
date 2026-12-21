@@ -1,6 +1,6 @@
 # Extension Host IPC Protocol
 
-This document describes the Inter-Process Communication (IPC) protocol between the DSCode Extension Host and the host application.
+This document describes the Inter-Process Communication (IPC) protocol between the MRCode Extension Host and the host application.
 
 ## Overview
 
@@ -25,15 +25,15 @@ interface IPCMessage {
 
 | Variable | Description | Platform Default |
 |----------|-------------|------------------|
-| `DSCODE_IPC_URL` | URL where extension host listens | Linux/macOS: `ipc:///tmp/dscode-extension-host.ipc`<br>Windows: `ipc://\\.\pipe\dscode-extension-host` |
-| `DSCODE_INCOMING_IPC_URL` | URL where extension host connects to | Linux/macOS: `ipc:///tmp/dscode-incoming-extension-host.ipc`<br>Windows: `ipc://\\.\pipe\dscode-incoming-extension-host` |
+| `MRCODE_IPC_URL` | URL where extension host listens | Linux/macOS: `ipc:///tmp/mrcode-extension-host.ipc`<br>Windows: `ipc://\\.\pipe\mrcode-extension-host` |
+| `MRCODE_INCOMING_IPC_URL` | URL where extension host connects to | Linux/macOS: `ipc:///tmp/mrcode-incoming-extension-host.ipc`<br>Windows: `ipc://\\.\pipe\mrcode-incoming-extension-host` |
 
 ### Handshake
 
-1. Host application creates REP socket and listens on `DSCODE_INCOMING_IPC_URL`
+1. Host application creates REP socket and listens on `MRCODE_INCOMING_IPC_URL`
 2. Host application creates REQ socket and waits for extension host
-3. Extension host starts and creates REP socket on `DSCODE_IPC_URL`
-4. Extension host connects REQ socket to `DSCODE_INCOMING_IPC_URL`
+3. Extension host starts and creates REP socket on `MRCODE_IPC_URL`
+4. Extension host connects REQ socket to `MRCODE_INCOMING_IPC_URL`
 5. Extension host sends `extension-host-ready` message
 6. Host application can now send requests to extension host
 

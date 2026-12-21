@@ -7,11 +7,11 @@ use crate::commands::{
 use crate::monitoring::ResourceMonitor;
 use crate::session::SessionManager;
 use crate::watcher::FileWatcherState;
-use dscode_core::AppDirectories;
-use dscode_dap::{DebugAdapterPool, DebugManager};
-use dscode_extension_host::PathValidator;
-use dscode_lsp::LspManager;
-use dscode_terminal::{TauriEventSender, TerminalManager};
+use mrcode_core::AppDirectories;
+use mrcode_dap::{DebugAdapterPool, DebugManager};
+use mrcode_extension_host::PathValidator;
+use mrcode_lsp::LspManager;
+use mrcode_terminal::{TauriEventSender, TerminalManager};
 use std::error::Error;
 use std::sync::{Arc, Mutex};
 use tauri::{
@@ -32,7 +32,7 @@ pub fn configure_builder(
         .plugin(tauri_plugin_dialog::init())
         .manage(FileWatcherState::new())
         .manage(ResourceMonitor::new())
-        .manage(tokio::sync::Mutex::new(lsp_manager))
+        .manage(Arc::new(tokio::sync::Mutex::new(lsp_manager)))
         .setup(setup_app)
 }
 
@@ -65,7 +65,7 @@ fn setup_app(app: &mut tauri::App<Wry>) -> SetupResult {
                 let sm = sm.clone();
                 tauri::async_runtime::spawn(async move {
                     info!("[App] Main window destroyed, shutting down session");
-                    if let Err(e) = sm.shutdown().await {
+                    if let Err(e) = sm.read().await.shutdown().await {
                         error!("[App] Session shutdown error: {e}");
                     }
                 });
@@ -73,7 +73,7 @@ fn setup_app(app: &mut tauri::App<Wry>) -> SetupResult {
         });
     }
 
-    let lsp_manager = app.state::<tokio::sync::Mutex<LspManager>>().inner().clone();
+    let lsp_manager = app.state::<Arc<tokio::sync::Mutex<LspManager>>>().inner().clone();
     register_defaults_async(lsp_manager);
 
     Ok(())
@@ -101,7 +101,7 @@ fn build_tray(app: &mut tauri::App<Wry>) -> SetupResult {
     let icon = Image::from_bytes(icon_bytes)
         .map_err(|error| std::io::Error::other(format!("Failed to load icon: {error}")))?;
 
-    let show = MenuItem::with_id(app, "show", "Show DSCode", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "Show MRCode", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
 

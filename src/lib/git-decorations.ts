@@ -1,4 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './tauri';
+
 import * as monaco from 'monaco-editor';
 
 export interface GitDecoration {

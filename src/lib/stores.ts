@@ -1,4 +1,4 @@
-import { writable, type Writable } from 'svelte/store';
+import { writable, type Writable } from './store';
 import type { DebugSession, StackFrame, Variable, Scope } from './types';
 
 // Debug session store

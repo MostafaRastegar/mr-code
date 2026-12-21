@@ -2,19 +2,19 @@
 
 ## Overview
 
-In addition to VS Code compatibility, DSCode provides a native Rust API for building high-performance extensions.
+In addition to VS Code compatibility, MRCode provides a native Rust API for building high-performance extensions.
 
 ## Plugin Architecture
 
 ```rust
-use dscode_native_api::*;
+use mrcode_native_api::*;
 
-#[dscode_plugin]
+#[mrcode_plugin]
 pub struct MyPlugin {
     context: Option<ExtensionContext>,
 }
 
-impl DSCodePlugin for MyPlugin {
+impl MRCodePlugin for MyPlugin {
     fn activate(&mut self, ctx: ExtensionContext) {
         self.context = Some(ctx.clone());
 
@@ -48,7 +48,7 @@ impl DSCodePlugin for MyPlugin {
 ## API Surface
 
 ```rust
-pub trait DSCodePlugin: Send + Sync {
+pub trait MRCodePlugin: Send + Sync {
     fn activate(&mut self, ctx: ExtensionContext);
     fn deactivate(&mut self);
 }
@@ -119,15 +119,15 @@ impl EditorAPI {
 ## Example: High-Performance Formatter
 
 ```rust
-use dscode_native_api::*;
+use mrcode_native_api::*;
 use tree_sitter::Parser;
 
-#[dscode_plugin]
+#[mrcode_plugin]
 pub struct RustFormatter {
     parser: Parser,
 }
 
-impl DSCodePlugin for RustFormatter {
+impl MRCodePlugin for RustFormatter {
     fn activate(&mut self, ctx: ExtensionContext) {
         // Set up tree-sitter parser
         self.parser.set_language(tree_sitter_rust::language()).unwrap();
@@ -164,20 +164,20 @@ impl RustFormatter {
 ## Example: Native LSP Server
 
 ```rust
-use dscode_native_api::*;
+use mrcode_native_api::*;
 use tower_lsp::*;
 
-#[dscode_plugin]
+#[mrcode_plugin]
 pub struct MyLanguageServer {
     server: Option<LspServer>,
 }
 
-impl DSCodePlugin for MyLanguageServer {
+impl MRCodePlugin for MyLanguageServer {
     fn activate(&mut self, ctx: ExtensionContext) {
         // Create LSP server
         let server = LspServer::new(MyLanguageServerImpl::new());
 
-        // Register with DSCode
+        // Register with MRCode
         ctx.languages.register_lsp_server("mylang", server.clone());
 
         self.server = Some(server);
@@ -213,8 +213,8 @@ impl NativePluginLoader {
             let lib = Library::new(path)?;
 
             // Get plugin constructor
-            let constructor: Symbol<fn() -> Box<dyn DSCodePlugin>> =
-                lib.get(b"dscode_plugin_create")?;
+            let constructor: Symbol<fn() -> Box<dyn MRCodePlugin>> =
+                lib.get(b"mrcode_plugin_create")?;
 
             let mut plugin = constructor();
 
@@ -231,7 +231,7 @@ impl NativePluginLoader {
 
 // Plugin exports constructor
 #[no_mangle]
-pub extern "C" fn dscode_plugin_create() -> Box<dyn DSCodePlugin> {
+pub extern "C" fn mrcode_plugin_create() -> Box<dyn MRCodePlugin> {
     Box::new(MyPlugin::default())
 }
 ```

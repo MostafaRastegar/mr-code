@@ -1,9 +1,9 @@
 # Code Style
 
-Consistent code style is enforced across the entire DSCode codebase through
+Consistent code style is enforced across the entire MRCode codebase through
 automated formatting and linting tools. This guide covers the rules,
 conventions, and patterns used in both the Rust backend and the
-TypeScript/Svelte frontend.
+TypeScript/Next.js frontend.
 
 ---
 
@@ -83,7 +83,7 @@ fn process<T: Serialize>(item: T) -> Result<T, Error> { ... }
 
 ### Error Handling
 
-DSCode uses `thiserror` for defining error types and `anyhow` for propagating
+MRCode uses `thiserror` for defining error types and `anyhow` for propagating
 errors in application code:
 
 ```rust
@@ -211,11 +211,11 @@ pub struct TestRunResult {
 
 ---
 
-## TypeScript / Svelte Code Style
+## TypeScript / React Code Style
 
 ### ESLint
 
-ESLint enforces code quality rules for all TypeScript, JavaScript, and Svelte
+ESLint enforces code quality rules for all TypeScript, JavaScript, and React
 files:
 
 ```bash
@@ -223,7 +223,7 @@ files:
 npm run lint
 
 # Lint with auto-fix
-npx eslint . --ext .js,.ts,.svelte --fix
+npx eslint src --ext .ts,.tsx --fix
 ```
 
 Key ESLint rules enforced:
@@ -234,11 +234,10 @@ Key ESLint rules enforced:
 | `no-console` | warn | Prefer structured logging over `console.log` |
 | `@typescript-eslint/explicit-function-return-type` | warn | Encourage explicit return types |
 | `@typescript-eslint/no-explicit-any` | warn | Discourage `any` type usage |
-| `svelte/no-unused-svelte-ignore` | error | No stale `svelte-ignore` comments |
 
 ### Prettier
 
-Prettier handles all formatting for TypeScript, JavaScript, Svelte, CSS, JSON,
+Prettier handles all formatting for TypeScript, JavaScript, React, CSS, JSON,
 and Markdown files:
 
 ```bash
@@ -258,15 +257,7 @@ Default Prettier configuration (from `package.json` or `.prettierrc`):
   "tabWidth": 2,
   "trailingComma": "all",
   "printWidth": 100,
-  "plugins": ["prettier-plugin-svelte"],
-  "overrides": [
-    {
-      "files": "*.svelte",
-      "options": {
-        "parser": "svelte"
-      }
-    }
-  ]
+  "tabWidth": 2
 }
 ```
 
@@ -277,7 +268,7 @@ standard JavaScript conventions:
 
 ```typescript
 // Variables and functions: camelCase
-const editorState = writable<EditorState>(defaultState);
+const editorState = createStore<EditorState>()(() => defaultState);
 function handleFileOpen(path: string): void { ... }
 
 // Interfaces and types: PascalCase
@@ -291,8 +282,8 @@ interface FileTreeNode {
 const MAX_OPEN_TABS = 50;
 const defaultTheme = 'dark';
 
-// Svelte component files: PascalCase
-// EditorArea.svelte, CommandPalette.svelte, StatusBar.svelte
+// React component files: PascalCase
+// EditorArea.tsx, CommandPalette.tsx, StatusBar.tsx
 
 // Store files: camelCase
 // editor.ts, workspace.ts, debug.ts
@@ -301,15 +292,15 @@ const defaultTheme = 'dark';
 // command-dispatcher.ts, keybinding-manager.ts
 ```
 
-### Svelte Component Structure
+### React Component Structure
 
-Svelte components should follow this ordering:
+React components should follow this ordering:
 
-```svelte
+```tsx
 <!-- 1. Script block with TypeScript -->
 <script lang="ts">
   // Imports (external libraries first, then internal modules)
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy } from 'react';
   import { invoke } from '@tauri-apps/api/core';
   import { editorStore } from '../stores/editor';
 
@@ -360,14 +351,14 @@ Svelte components should follow this ordering:
 </style>
 ```
 
-### Svelte Store Patterns
+### React Store Patterns
 
-Stores use Svelte's `writable`, `readable`, or `derived` stores with typed
+Stores use React's `writable`, `readable`, or `derived` stores with typed
 interfaces:
 
 ```typescript
 // src/stores/editor.ts
-import { writable, derived } from 'svelte/store';
+import { writable, derived } from 'zustand/vanilla';
 
 interface Tab {
   id: string;
@@ -418,7 +409,7 @@ export function closeTab(tabId: string): void {
 
 ## Commit Message Format
 
-DSCode follows [Conventional Commits](https://www.conventionalcommits.org/):
+MRCode follows [Conventional Commits](https://www.conventionalcommits.org/):
 
 ```
 <type>(<scope>): <description>

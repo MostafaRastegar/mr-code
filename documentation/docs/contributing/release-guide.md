@@ -1,6 +1,6 @@
 # Release Guide
 
-This guide covers building, signing, and publishing DSCode releases across all supported platforms.
+This guide covers building, signing, and publishing MRCode releases across all supported platforms.
 
 ## Prerequisites
 
@@ -39,7 +39,7 @@ Run the full production build:
 npm run tauri:build
 ```
 
-This executes `vite build` for the frontend and `cargo build --release` for the Rust backend, then bundles the application.
+This executes `next build` for the frontend and `cargo build --release` for the Rust backend, then bundles the application.
 
 Output artifacts are placed in `src-tauri/target/release/bundle/`.
 
@@ -80,7 +80,7 @@ The output will be a `.dmg` and `.app.bundle` in `src-tauri/target/release/bundl
 
 #### WebView2
 
-DSCode configures `webviewInstallMode` as `downloadBootstrapper` in `tauri.conf.json`. This means WebView2 will be automatically downloaded and installed if not present on the user's system.
+MRCode configures `webviewInstallMode` as `downloadBootstrapper` in `tauri.conf.json`. This means WebView2 will be automatically downloaded and installed if not present on the user's system.
 
 #### MSIX Packaging
 
@@ -107,7 +107,7 @@ src-tauri/target/release/bundle/deb/
 Install with:
 
 ```bash
-sudo dpkg -i dscode_0.1.0_amd64.deb
+sudo dpkg -i mrcode_0.1.0_amd64.deb
 ```
 
 #### AppImage
@@ -123,8 +123,8 @@ Output: `src-tauri/target/release/bundle/appimage/`
 AppImages are portable and require no installation:
 
 ```bash
-chmod +x DSCode_0.1.0_amd64.AppImage
-./DSCode_0.1.0_amd64.AppImage
+chmod +x MRCode_0.1.0_amd64.AppImage
+./MRCode_0.1.0_amd64.AppImage
 ```
 
 ## Auto-Updates Configuration
@@ -137,7 +137,7 @@ Tauri's updater is configured in `tauri.conf.json` under the `plugins.updater` k
 {
   "plugins": {
     "updater": {
-      "endpoints": ["https://releases.dscode.dev/update/{{target}}/{{arch}}/{{current_version}}"],
+      "endpoints": ["https://releases.mrcode.dev/update/{{target}}/{{arch}}/{{current_version}}"],
       "pubkey": "YOUR_PUBLIC_KEY_HERE"
     }
   }
@@ -147,7 +147,7 @@ Tauri's updater is configured in `tauri.conf.json` under the `plugins.updater` k
 2. Generate a keypair for signing updates:
 
 ```bash
-npm run tauri signer generate -w ~/.tauri/dscode.key
+npm run tauri signer generate -w ~/.tauri/mrcode.key
 ```
 
 3. Set the signing key environment variables when building:
@@ -180,11 +180,11 @@ All three version fields must match for a consistent release.
 - [ ] All CI checks pass on `main`
 - [ ] Version bumped in `package.json`, `tauri.conf.json`, and `Cargo.toml`
 - [ ] `CHANGELOG.md` updated with release date and changes
-- [ ] `npm run check` passes (Svelte type check)
+- [ ] `npm run check` passes (React type check)
 - [ ] `npx tsc --noEmit` passes (frontend TypeScript)
 - [ ] `cd src-tauri && cargo check` passes (Rust)
 - [ ] `cd extension-host && npx tsc --noEmit` passes (extension host)
-- [ ] `npx vite build` succeeds (production build)
+- [ ] `npx next build` succeeds (production build)
 - [ ] `npx vitest run` passes (unit tests)
 - [ ] Platform builds tested locally (macOS / Windows / Linux)
 - [ ] Code signing applied (macOS / Windows)

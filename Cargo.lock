@@ -1092,164 +1092,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dscode"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "chrono",
- "dirs 5.0.1",
- "dscode-core",
- "dscode-dap",
- "dscode-extension-host",
- "dscode-lsp",
- "dscode-session",
- "dscode-terminal",
- "git2",
- "glob",
- "globset",
- "grep-matcher",
- "grep-regex",
- "grep-searcher",
- "ignore",
- "keyring",
- "mimalloc",
- "notify",
- "once_cell",
- "quick-xml 0.31.0",
- "regex",
- "reqwest 0.11.27",
- "semver",
- "serde",
- "serde_json",
- "sha2",
- "sysinfo",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tempfile",
- "thiserror 1.0.69",
- "tikv-jemallocator",
- "tokio",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
- "uuid",
- "walkdir",
- "zip",
-]
-
-[[package]]
-name = "dscode-core"
-version = "0.3.0"
-dependencies = [
- "directories",
- "pyo3",
- "ropey",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "tracing",
- "tree-sitter",
-]
-
-[[package]]
-name = "dscode-core-python"
-version = "0.3.0"
-dependencies = [
- "dscode-core",
- "pyo3",
-]
-
-[[package]]
-name = "dscode-dap"
-version = "0.3.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "dscode-extension-host"
-version = "0.3.0"
-dependencies = [
- "aes-gcm",
- "governor",
- "keyring",
- "libc",
- "serde",
- "serde_json",
- "sha2",
- "tauri",
- "tempfile",
- "thiserror 1.0.69",
- "tokio",
- "tracing",
- "uuid",
- "which",
- "windows 0.58.0",
- "zeroize",
-]
-
-[[package]]
-name = "dscode-lsp"
-version = "0.3.0"
-dependencies = [
- "lsp-types",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "dscode-session"
-version = "0.3.0"
-dependencies = [
- "chrono",
- "dscode-core",
- "dscode-dap",
- "dscode-extension-host",
- "dscode-lsp",
- "dscode-terminal",
- "globset",
- "ignore",
- "notify",
- "once_cell",
- "regex",
- "reqwest 0.11.27",
- "semver",
- "serde",
- "serde_json",
- "tauri",
- "tempfile",
- "thiserror 1.0.69",
- "tokio",
- "tracing",
- "uuid",
- "zip",
-]
-
-[[package]]
-name = "dscode-terminal"
-version = "0.3.0"
-dependencies = [
- "portable-pty",
- "serde",
- "serde_json",
- "tauri",
- "thiserror 1.0.69",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "dtoa"
 version = "1.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3197,6 +3039,164 @@ checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "mrcode"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "dirs 5.0.1",
+ "git2",
+ "glob",
+ "globset",
+ "grep-matcher",
+ "grep-regex",
+ "grep-searcher",
+ "ignore",
+ "keyring",
+ "mimalloc",
+ "mrcode-core",
+ "mrcode-dap",
+ "mrcode-extension-host",
+ "mrcode-lsp",
+ "mrcode-session",
+ "mrcode-terminal",
+ "notify",
+ "once_cell",
+ "quick-xml 0.31.0",
+ "regex",
+ "reqwest 0.11.27",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tempfile",
+ "thiserror 1.0.69",
+ "tikv-jemallocator",
+ "tokio",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "uuid",
+ "walkdir",
+ "zip",
+]
+
+[[package]]
+name = "mrcode-core"
+version = "0.3.0"
+dependencies = [
+ "directories",
+ "pyo3",
+ "ropey",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tracing",
+ "tree-sitter",
+]
+
+[[package]]
+name = "mrcode-core-python"
+version = "0.3.0"
+dependencies = [
+ "mrcode-core",
+ "pyo3",
+]
+
+[[package]]
+name = "mrcode-dap"
+version = "0.3.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "mrcode-extension-host"
+version = "0.3.0"
+dependencies = [
+ "aes-gcm",
+ "governor",
+ "keyring",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "tempfile",
+ "thiserror 1.0.69",
+ "tokio",
+ "tracing",
+ "uuid",
+ "which",
+ "windows 0.58.0",
+ "zeroize",
+]
+
+[[package]]
+name = "mrcode-lsp"
+version = "0.3.0"
+dependencies = [
+ "lsp-types",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "mrcode-session"
+version = "0.3.0"
+dependencies = [
+ "chrono",
+ "globset",
+ "ignore",
+ "mrcode-core",
+ "mrcode-dap",
+ "mrcode-extension-host",
+ "mrcode-lsp",
+ "mrcode-terminal",
+ "notify",
+ "once_cell",
+ "regex",
+ "reqwest 0.11.27",
+ "semver",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tempfile",
+ "thiserror 1.0.69",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zip",
+]
+
+[[package]]
+name = "mrcode-terminal"
+version = "0.3.0"
+dependencies = [
+ "portable-pty",
+ "serde",
+ "serde_json",
+ "tauri",
+ "thiserror 1.0.69",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

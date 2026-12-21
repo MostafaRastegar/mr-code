@@ -1,4 +1,4 @@
-# DSCode Extension Compatibility Plan
+# MRCode Extension Compatibility Plan
 ## Goal: 100% VS Code Extension Compatibility
 
 **Target**: Achieve 100% compatibility with VS Code extensions (Top 100: 95%+, Top 1000: 90%+)
@@ -14,7 +14,7 @@
 **Goal**: Wire existing APIs to trigger actual UI updates
 
 #### Task 1.1: Command System Integration
-**Location**: `src-tauri/src/commands/` + `src/components/CommandPalette.svelte`
+**Location**: `src-tauri/src/commands/` + `src/components/CommandPalette.tsx`
 
 - [ ] Create command registry in Rust (`CommandRegistry` struct)
   - Store: command ID, title, category, keybinding, when clause
@@ -26,7 +26,7 @@
   - Rust stores in registry and emits event to frontend
   - Frontend updates command palette dynamically
 
-- [ ] Update CommandPalette.svelte
+- [ ] Update CommandPalette.tsx
   - Subscribe to command registry updates (Tauri events)
   - Display extension-contributed commands
   - Execute via `invoke('execute_command', { commandId })`
@@ -95,7 +95,7 @@
 ### Week 3: Status Bar & Activity Bar Integration
 
 #### Task 1.4: Status Bar Items
-**Location**: `src/components/StatusBar.svelte`
+**Location**: `src/components/StatusBar.tsx`
 
 - [ ] Status bar registry (Rust)
   - Store items: text, tooltip, command, alignment, priority, color, backgroundColor
@@ -108,7 +108,7 @@
   - `statusBar:show` / `statusBar:hide`
   - `statusBar:dispose`
 
-- [ ] Update StatusBar.svelte
+- [ ] Update StatusBar.tsx
   - Display extension items (left + right alignment)
   - Sort by priority
   - Click → execute command
@@ -120,7 +120,7 @@
 ---
 
 #### Task 1.5: Activity Bar Contributions
-**Location**: `src/components/ActivityBar.svelte`
+**Location**: `src/components/ActivityBar.tsx`
 
 - [ ] Parse activity bar contributions
   - From `package.json`: `contributes.viewsContainers.activitybar`
@@ -131,7 +131,7 @@
   - Assign IDs and icons
   - Order management
 
-- [ ] Update ActivityBar.svelte
+- [ ] Update ActivityBar.tsx
   - Render extension-contributed icons
   - Click → show associated sidebar view
   - Badge support (notifications count)
@@ -143,11 +143,11 @@
 ### Week 4: Tree View & Webview UI Integration
 
 #### Task 1.6: Tree View UI Rendering
-**Location**: `src/components/Sidebar/TreeView.svelte` (create if missing)
+**Location**: `src/components/Sidebar/TreeView.tsx` (create if missing)
 
 **Current State**: Tree view API exists in extension host, but no UI component
 
-- [ ] Create TreeView.svelte component
+- [ ] Create TreeView.tsx component
   - Recursive tree rendering
   - Lazy loading (call `getChildren` on expand)
   - Icons (ThemeIcon + file icons)
@@ -175,11 +175,11 @@
 ---
 
 #### Task 1.7: Webview Panel Rendering
-**Location**: `src/components/WebviewPanel.svelte`
+**Location**: `src/components/WebviewPanel.tsx`
 
 **Current State**: Webview API exists, partial rendering support
 
-- [ ] Create WebviewPanel.svelte component
+- [ ] Create WebviewPanel.tsx component
   - Embed Tauri webview
   - Isolated context (separate from main app)
   - Message passing bridge
@@ -640,7 +640,7 @@
 ### Week 17-18: Webview Advanced Features
 
 #### Task 5.1: Webview Enhancements
-**Location**: `src/components/WebviewPanel.svelte` + Tauri webview
+**Location**: `src/components/WebviewPanel.tsx` + Tauri webview
 
 - [ ] Resource loading improvements
   - Support `vscode-resource://` URI scheme
@@ -681,7 +681,7 @@
 ### Week 19: Notebook Support
 
 #### Task 5.2: Notebook Implementation
-**Location**: `src/components/NotebookEditor.svelte` + notebook API
+**Location**: `src/components/NotebookEditor.tsx` + notebook API
 
 **Current State**: Notebook API exists, no UI
 
@@ -717,7 +717,7 @@
 ### Week 20: Testing UI
 
 #### Task 5.3: Testing Panel
-**Location**: `src/components/TestExplorer.svelte` + testing API
+**Location**: `src/components/TestExplorer.tsx` + testing API
 
 **Current State**: Testing API exists, no UI
 
@@ -866,7 +866,7 @@
   - Differences to be aware of
   - Unsupported APIs (if any)
   - Workarounds
-  - Testing extensions in DSCode
+  - Testing extensions in MRCode
 
 - [ ] Extension debugging
   - Debug extension host
@@ -971,7 +971,7 @@
 
 ### Development Team
 - **2 Rust developers**: Backend, IPC, Tauri integration
-- **2 Frontend developers**: Svelte UI, Monaco integration
+- **2 Frontend developers**: React UI, Monaco integration
 - **1 Node.js developer**: Extension host, VS Code API
 - **1 QA engineer**: Extension testing, compatibility validation
 
@@ -1013,7 +1013,7 @@
    - Performance monitoring
    - Crash reporting
 
-4. **DSCode-Native Extensions**
+4. **MRCode-Native Extensions**
    - Rust-based extensions (faster)
    - Direct API access (no IPC overhead)
    - Compiled extensions (security + performance)

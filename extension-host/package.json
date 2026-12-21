@@ -1,8 +1,8 @@
 {
-  "name": "dscode-extension-host",
+  "name": "mrcode-extension-host",
   "version": "0.3.0",
   "description": "VS Code-compatible extension host for running VS Code extensions in any editor",
-  "author": "DSCode Contributors",
+  "author": "MRCode Contributors",
   "license": "MIT",
   "main": "dist/main.js",
   "types": "dist/main.d.ts",
@@ -35,13 +35,13 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/dipankar/dscode.git",
+    "url": "https://github.com/dipankar/mrcode.git",
     "directory": "extension-host"
   },
   "bugs": {
-    "url": "https://github.com/dipankar/dscode/issues"
+    "url": "https://github.com/dipankar/mrcode/issues"
   },
-  "homepage": "https://github.com/dipankar/dscode#readme",
+  "homepage": "https://github.com/dipankar/mrcode#readme",
   "publishConfig": {
     "access": "public"
   },

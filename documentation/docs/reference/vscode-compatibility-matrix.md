@@ -1,11 +1,11 @@
 ---
 title: VS Code Compatibility Matrix
-description: Detailed compatibility matrix showing which VS Code APIs, namespaces, and contribution points are supported in DSCode.
+description: Detailed compatibility matrix showing which VS Code APIs, namespaces, and contribution points are supported in MRCode.
 ---
 
 # VS Code Compatibility Matrix
 
-DSCode targets approximately **75% coverage** of the VS Code extension API. This page provides a detailed breakdown of compatibility by namespace, individual API surface, and contribution point.
+MRCode targets approximately **75% coverage** of the VS Code extension API. This page provides a detailed breakdown of compatibility by namespace, individual API surface, and contribution point.
 
 !!! info "How to read the status badges"
     - <span class="status-badge full">Full</span> -- All APIs in this namespace are implemented and pass conformance tests
@@ -72,7 +72,7 @@ Since `vscode.window` is the largest and most varied namespace, here is a detail
 
 ## Detailed `vscode.languages` Coverage
 
-All 24 language provider types are implemented. DSCode routes these through the `language_features_registry` in the Rust backend.
+All 24 language provider types are implemented. MRCode routes these through the `language_features_registry` in the Rust backend.
 
 | Provider | Status | Notes |
 |---|---|---|
@@ -135,7 +135,7 @@ Contribution points are static declarations in an extension's `package.json` tha
 
 ## Event API Coverage
 
-DSCode implements the core event system that extensions rely on for reactive behavior.
+MRCode implements the core event system that extensions rely on for reactive behavior.
 
 | Event | Status | Notes |
 |---|---|---|
@@ -165,7 +165,7 @@ DSCode implements the core event system that extensions rely on for reactive beh
 
 ## Activation Events
 
-DSCode supports the following activation events in `package.json`:
+MRCode supports the following activation events in `package.json`:
 
 | Event | Status | Description |
 |---|---|---|
@@ -201,9 +201,9 @@ DSCode supports the following activation events in `package.json`:
 
 ## Version Mapping
 
-DSCode versions map to VS Code API levels as follows:
+MRCode versions map to VS Code API levels as follows:
 
-| DSCode Version | VS Code API Level | Key Additions |
+| MRCode Version | VS Code API Level | Key Additions |
 |---|---|---|
 | 0.1.0 (current) | ~1.85.0 | Core editor, commands, languages, window, workspace |
 | 0.2.0 (planned) | ~1.88.0 | Authentication, URI handlers, custom editors |

@@ -1,10 +1,10 @@
-# @dscode/monaco-wasm
+# @mrcode/monaco-wasm
 
-[![npm version](https://img.shields.io/npm/v/@dscode/monaco-wasm.svg)](https://www.npmjs.com/package/@dscode/monaco-wasm)
-[![CI](https://github.com/dmware-net/dscode/actions/workflows/ci.yml/badge.svg)](https://github.com/dmware-net/dscode/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/@mrcode/monaco-wasm.svg)](https://www.npmjs.com/package/@mrcode/monaco-wasm)
+[![CI](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml/badge.svg)](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-WASM-based fast syntax tokenizer for Monaco Editor, used by [DSCode](https://github.com/dmware-net/dscode) — a hackable VS Code alternative built in Rust.
+WASM-based fast syntax tokenizer for Monaco Editor, used by [MRCode](https://github.com/dmware-net/mrcode) — a hackable VS Code alternative built in Rust.
 
 ## Overview
 
@@ -18,7 +18,7 @@ The tokenizer is written in Rust, compiled to WebAssembly via `wasm-pack`, and e
 ┌─────────────────────────────────────────┐
 │           Monaco Editor (JS)              │
 │  ┌─────────────────────────────────────┐ │
-│  │        @dscode/monaco-wasm          │ │
+│  │        @mrcode/monaco-wasm          │ │
 │  │  ┌───────────────────────────────┐  │ │
 │  │  │   FastTokenizer (WASM)        │  │ │
 │  │  │  ┌─────────────────────────┐  │  │ │
@@ -44,7 +44,7 @@ The tokenizer is written in Rust, compiled to WebAssembly via `wasm-pack`, and e
 ## Install
 
 ```bash
-npm install @dscode/monaco-wasm
+npm install @mrcode/monaco-wasm
 ```
 
 ## Build
@@ -62,7 +62,7 @@ npm run build
 ## Usage
 
 ```typescript
-import { FastTokenizer } from '@dscode/monaco-wasm';
+import { FastTokenizer } from '@mrcode/monaco-wasm';
 
 const tokenizer = new FastTokenizer();
 const tokens = tokenizer.tokenizeLine('const x = 1;', 'javascript');
@@ -88,8 +88,8 @@ const tokens = tokenizer.tokenizeLine('const x = 1;', 'javascript');
 
 | Package | Purpose |
 |---------|---------|
-| [`dscode-extension-host`](https://www.npmjs.com/package/dscode-extension-host) | VS Code-compatible extension host |
-| [`dscode-core`](https://crates.io/crates/dscode-core) | Core Rust text buffer and utilities |
+| [`mrcode-extension-host`](https://www.npmjs.com/package/mrcode-extension-host) | VS Code-compatible extension host |
+| [`mrcode-core`](https://crates.io/crates/mrcode-core) | Core Rust text buffer and utilities |
 
 ## License
 

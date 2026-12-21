@@ -1,4 +1,4 @@
-# DSCode Architecture (Tauri-Based)
+# MRCode Architecture (Tauri-Based)
 
 ## Table of Contents
 
@@ -11,14 +11,14 @@
 
 ## Overview
 
-DSCode uses a **hybrid architecture**: **Tauri frontend** (web-based UI with Monaco) + **Rust backend** (file ops, Git, LSP management).
+MRCode uses a **hybrid architecture**: **Tauri frontend** (web-based UI with Monaco) + **Rust backend** (file ops, Git, LSP management).
 
 ### Key Decision: Tauri over Pure Rust (egui)
 
 The project initially considered egui (pure Rust UI) but chose Tauri because:
 
 - Monaco Editor can be used directly (same as VS Code) instead of building an editor from scratch
-- Web-based UI enables pixel-perfect VS Code parity with Svelte components
+- Web-based UI enables pixel-perfect VS Code parity with React components
 - Full Node.js extension compatibility vs ~70-80% with a custom UI
 
 ## Architecture Layers
@@ -31,7 +31,7 @@ The project initially considered egui (pure Rust UI) but chose Tauri because:
 │  ┌────────────────────────────────────────────────────┐    │
 │  │   FRONTEND (WebView - Chromium)                    │    │
 │  │   ┌──────────────────────────────────────────────┐ │    │
-│  │   │  UI Layer (TypeScript + Svelte)             │ │    │
+│  │   │  UI Layer (TypeScript + React)             │ │    │
 │  │   │  - Activity Bar, Sidebar, Panels, StatusBar  │ │    │
 │  │   └──────────────────────────────────────────────┘ │    │
 │  │   ┌──────────────────────────────────────────────┐ │    │
@@ -222,10 +222,10 @@ export const ipcRenderer = {
 
 ### Using Monaco Directly
 
-```svelte
-<!-- src/components/EditorArea.svelte -->
+```tsx
+<!-- src/components/EditorArea.tsx -->
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy } from 'react';
   import * as monaco from 'monaco-editor';
   import { invoke } from '@tauri-apps/api/core';
 
@@ -278,7 +278,7 @@ VS Code (Electron):
 ├── Extensions:   100 MB
 └── Total:        ~350 MB
 
-DSCode (Tauri):
+MRCode (Tauri):
 ├── WebView:      80 MB (system WebView on macOS/Linux)
 ├── Rust Backend: 30 MB
 ├── Extensions:   40 MB (separate process)
@@ -295,7 +295,7 @@ VS Code (Electron):
 4. Activate extensions:   300ms
 Total:                    2.5s
 
-DSCode (Tauri):
+MRCode (Tauri):
 1. Launch Tauri:          200ms
 2. Load WebView:          200ms
 3. Initialize Rust:       100ms
@@ -347,7 +347,7 @@ async fn watch_files(path: String) -> Result<(), String> {
 | Component   | Risk Level         |
 | ----------- | ------------------ |
 | Text Editor | LOW (Monaco)       |
-| UI Layout   | LOW (Svelte + Web) |
+| UI Layout   | LOW (React + Web) |
 | Extensions  | LOW (Node.js)      |
 | Webviews    | LOW (Tauri)        |
 | Overall     | **LOW**            |

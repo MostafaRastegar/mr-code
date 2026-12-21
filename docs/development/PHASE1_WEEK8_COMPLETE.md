@@ -5,7 +5,7 @@
 
 ## Overview
 
-Phase 1, Week 8 completes the language features system by implementing specialized provider types that enhance the editing experience with semantic highlighting, color decorations, smart selection, and linked editing. This final week of Phase 1 brings DSCode to full feature parity with VS Code's language provider APIs.
+Phase 1, Week 8 completes the language features system by implementing specialized provider types that enhance the editing experience with semantic highlighting, color decorations, smart selection, and linked editing. This final week of Phase 1 brings MRCode to full feature parity with VS Code's language provider APIs.
 
 ## Objectives
 
@@ -414,7 +414,7 @@ interface IColorInformation {
 
 ### Complete Language Features APIs ✅
 
-| VS Code API | DSCode Status | Week |
+| VS Code API | MRCode Status | Week |
 |-------------|---------------|------|
 | **Week 5-6 APIs (11 providers)** |
 | `languages.registerHoverProvider` | ✅ Complete | 5 |
@@ -451,7 +451,7 @@ interface IColorInformation {
 
 ## Conclusion
 
-Phase 1, Week 8 successfully completes the comprehensive language features system and Phase 1 of the extension compatibility plan. With 20 provider types fully implemented across 8 weeks, DSCode now offers complete feature parity with VS Code's language provider APIs.
+Phase 1, Week 8 successfully completes the comprehensive language features system and Phase 1 of the extension compatibility plan. With 20 provider types fully implemented across 8 weeks, MRCode now offers complete feature parity with VS Code's language provider APIs.
 
 ### Phase 1 Complete ✅
 

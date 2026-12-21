@@ -8,7 +8,7 @@ Project-specific instructions for AI coding assistants.
 # Frontend TypeScript check
 npx tsc --noEmit
 
-# Svelte component type check
+# Frontend type check
 npm run check
 
 # Rust backend type check
@@ -17,8 +17,8 @@ cd src-tauri && cargo check
 # Extension host TypeScript check
 cd extension-host && npx tsc --noEmit
 
-# Vite production build
-npx vite build
+# Next.js production build (static export to out/)
+npm run build
 
 # Full Tauri development mode
 npm run tauri:dev
@@ -35,17 +35,17 @@ Before committing changes, always run:
 1. `npx tsc --noEmit` (frontend TS)
 2. `cd src-tauri && cargo check` (Rust)
 3. `cd extension-host && npx tsc --noEmit` (extension host TS)
-4. `npx vite build` (production build)
+4. `npm run build` (Next.js production build)
 
 ## Project Architecture
 
-- **Frontend**: Svelte 4 + TypeScript + Monaco Editor + xterm.js
+- **Frontend**: Next.js 16 (App Router, static export) + React 19 + TypeScript + Monaco Editor + xterm.js
 - **Backend**: Tauri 2.1 (Rust) with tokio async runtime
 - **Extension Host**: Separate Node.js process communicating via NNG IPC (REQ/REP pattern)
 - **IPC**: Tauri IPC for frontend<->Rust, NNG + serde_json for Rust<->extension-host/LSP
 - **Styling**: CSS custom properties (VS Code theme compat), NO Tailwind
-- **State**: Svelte stores in `src/stores/`
-- **Components**: Svelte components in `src/components/`, lazy-loaded overlays in `src/lib/app-shell/controller.ts`
+- **State**: Zustand-backed stores in `src/stores/` (react hooks via `useStoreValue`/`useStoreSelector` in `src/lib/hooks.ts`)
+- **Components**: React components in `src/components/`, lazy-loaded overlays via `next/lazy` + dynamic import in `src/components/AppShell.tsx`, shell state controller in `src/lib/app-shell/controller.ts`
 
 ## Key Conventions
 
@@ -54,7 +54,7 @@ Before committing changes, always run:
 - Extension host NNG recv runs in a worker thread (never blocks the Node.js event loop)
 - All filesystem IPC operations go through `PathValidator`
 - Use `showConfirmPrompt()`/`showAlertPrompt()` from `stores/windowPrompt`, never `confirm()`/`alert()`
-- Components must unsubscribe from stores in `onDestroy()` to prevent memory leaks
+- Components subscribe to stores via `useStoreValue`/`useStoreSelector`; clean up listeners/timers in `useEffect` cleanup
 - No comments in code unless explicitly requested
 
 ## File Structure
@@ -89,10 +89,27 @@ extension-host/src/
   extensions/manager.ts  # Extension lifecycle
 
 src/
-  App.svelte            # Root component + error boundary
+  app/                  # Next.js App Router (layout.tsx, page.tsx, globals.css)
   app.css               # Global styles + CSS custom properties
-  main.ts               # Entry point, lazy component loading
-  components/           # 34 Svelte components
-  stores/               # 11 Svelte stores
-  lib/                  # Shared logic (app-shell, command-dispatcher, contracts)
+  components/           # React components (AppShell.tsx root + co-located CSS)
+  stores/               # Zustand-backed stores
+  lib/                  # Shared logic (app-shell, command-dispatcher, contracts, store.ts, hooks.ts)
 ```
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

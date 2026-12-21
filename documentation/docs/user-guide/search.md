@@ -1,6 +1,6 @@
 # Search
 
-DSCode provides powerful search capabilities at two levels: searching within the current file using Monaco's built-in find widget, and searching across all files in the workspace using the Rust `search_ops` backend powered by the `grep-regex` and `ignore` crates.
+MRCode provides powerful search capabilities at two levels: searching within the current file using Monaco's built-in find widget, and searching across all files in the workspace using the Rust `search_ops` backend powered by the `grep-regex` and `ignore` crates.
 
 ---
 
@@ -61,7 +61,7 @@ When regular expression mode is enabled, you can use capture groups in the repla
 
 ## Regular Expression Search
 
-DSCode's regex engine supports full Rust-flavored regular expressions (via the `grep-regex` crate for workspace search, and JavaScript RegExp for in-editor search).
+MRCode's regex engine supports full Rust-flavored regular expressions (via the `grep-regex` crate for workspace search, and JavaScript RegExp for in-editor search).
 
 ### Common Regex Patterns
 
@@ -82,13 +82,13 @@ colou?r      Match "color" or "colour"
 
 ## Find in Files (Workspace Search)
 
-Search across all files in your workspace with ++ctrl+shift+f++ (or ++cmd+shift+f++ on macOS). This opens the **Search** view in the Sidebar, powered by `SearchView.svelte`.
+Search across all files in your workspace with ++ctrl+shift+f++ (or ++cmd+shift+f++ on macOS). This opens the **Search** view in the Sidebar, powered by `SearchView.tsx`.
 
 ### How It Works
 
 The workspace search pipeline:
 
-1. The `SearchView.svelte` component collects the query and options.
+1. The `SearchView.tsx` component collects the query and options.
 2. A Tauri IPC call invokes the `search_in_files` command in `search_ops.rs`.
 3. The Rust backend uses `grep-regex` for pattern matching and the `ignore` crate for respecting `.gitignore` rules.
 4. Results are streamed back and displayed in the search results panel.
@@ -147,7 +147,7 @@ node_modules/**        Skip node_modules
 ```
 
 !!! tip
-    DSCode automatically respects `.gitignore` patterns during workspace search thanks to the `ignore` crate. Files listed in `.gitignore` are excluded from results without needing to specify them manually.
+    MRCode automatically respects `.gitignore` patterns during workspace search thanks to the `ignore` crate. Files listed in `.gitignore` are excluded from results without needing to specify them manually.
 
 Toggle the include/exclude fields by clicking the ellipsis button (`...`) below the search input, or press ++ctrl+shift+j++ to toggle the detail fields.
 

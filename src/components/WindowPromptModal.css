@@ -1,0 +1,93 @@
+.prompt-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--color-modal-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+}
+
+.prompt-modal {
+  width: min(420px, 90vw);
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.prompt-modal header {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.prompt-modal header.level-info {
+  background: var(--color-btn-primary-bg);
+}
+
+.prompt-modal header.level-warning {
+  background: var(--color-btn-secondary-bg);
+}
+
+.prompt-modal header.level-error {
+  background: var(--color-btn-danger-bg);
+}
+
+.prompt-modal header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.prompt-modal main {
+  padding: 18px 16px;
+  color: var(--color-text);
+}
+
+.prompt-modal footer {
+  padding: 12px 16px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.prompt-modal button {
+  border: none;
+  border-radius: 4px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.prompt-modal button.action {
+  background-color: var(--color-accent);
+  color: var(--color-text-on-accent);
+}
+
+.prompt-modal button.secondary {
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.prompt-modal button.secondary:hover {
+  background-color: var(--color-surface-hover);
+}
+
+.prompt-modal button.tertiary {
+  background: transparent;
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+}
+
+.prompt-modal button.tertiary:hover {
+  background-color: var(--color-surface-hover);
+}
+
+.prompt-modal button.action:hover {
+  background-color: var(--color-accent-hover, var(--color-accent));
+}

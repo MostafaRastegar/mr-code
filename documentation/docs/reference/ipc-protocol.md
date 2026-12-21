@@ -1,11 +1,11 @@
 ---
 title: IPC Protocol Reference
-description: Complete reference for DSCode's inter-process communication protocols -- Tauri IPC, extension host NNG messaging, LSP bridge, and message formats.
+description: Complete reference for MRCode's inter-process communication protocols -- Tauri IPC, extension host NNG messaging, LSP bridge, and message formats.
 ---
 
 # IPC Protocol Reference
 
-DSCode uses multiple IPC channels to connect its three main processes: the **Svelte frontend**, the **Rust backend**, and the **Node.js extension host**. This page documents every protocol layer, message format, and communication flow.
+MRCode uses multiple IPC channels to connect its three main processes: the **Next.js frontend**, the **Rust backend**, and the **Node.js extension host**. This page documents every protocol layer, message format, and communication flow.
 
 ---
 
@@ -13,8 +13,8 @@ DSCode uses multiple IPC channels to connect its three main processes: the **Sve
 
 ```mermaid
 graph TB
-    subgraph Frontend["Svelte Frontend (WebView)"]
-        UI["Monaco Editor + Svelte Components"]
+    subgraph Frontend["Next.js Frontend (WebView)"]
+        UI["Monaco Editor + React Components"]
     end
 
     subgraph Backend["Rust Backend (Main Process)"]
@@ -45,7 +45,7 @@ graph TB
     LSPBridge <-->|"stdio"| LSP3
 ```
 
-DSCode has three distinct IPC channels:
+MRCode has three distinct IPC channels:
 
 | Channel | Transport | Serialization | Latency | Purpose |
 |---|---|---|---|---|
@@ -277,7 +277,7 @@ Messages sent from the Rust backend to the Node.js extension host:
 
 ## LSP Bridge (Backend to Language Servers)
 
-DSCode communicates with language servers using the standard Language Server Protocol over stdio. The Rust backend manages the lifecycle of language server processes and routes requests between the frontend and the active server.
+MRCode communicates with language servers using the standard Language Server Protocol over stdio. The Rust backend manages the lifecycle of language server processes and routes requests between the frontend and the active server.
 
 ### LSP Message Format
 
@@ -395,7 +395,7 @@ Error responses in the NNG protocol include a structured error envelope:
 }
 ```
 
-Error codes follow the JSON-RPC 2.0 convention extended with DSCode-specific ranges:
+Error codes follow the JSON-RPC 2.0 convention extended with MRCode-specific ranges:
 
 | Code Range | Category | Examples |
 |---|---|---|
@@ -404,7 +404,7 @@ Error codes follow the JSON-RPC 2.0 convention extended with DSCode-specific ran
 | `-32601` | Method not found | Unknown message type or command |
 | `-32602` | Invalid params | Wrong argument types or missing parameters |
 | `-32603` | Internal error | Unexpected Rust panic or Node.js exception |
-| `-32000` to `-32099` | Server error (DSCode) | Extension host crash, timeout, resource unavailable |
+| `-32000` to `-32099` | Server error (MRCode) | Extension host crash, timeout, resource unavailable |
 
 ### LSP Errors
 
@@ -429,7 +429,7 @@ LSP errors follow the JSON-RPC 2.0 error format:
 |---|---|---|---|
 | Tauri IPC (commands) | 30s | 0 | No (Tauri internal) |
 | Tauri Events | No timeout (fire-and-forget) | 0 | No |
-| NNG IPC (request-response) | 5s | 2 | Yes (`DSCODE_NNG_TIMEOUT` env var) |
+| NNG IPC (request-response) | 5s | 2 | Yes (`MRCODE_NNG_TIMEOUT` env var) |
 | NNG IPC (handshake) | 10s | 3 | Yes |
 | NNG IPC (activate) | 30s | 0 | No (activation can be slow) |
 | LSP (initialize) | 15s | 1 | Yes (per-server settings) |
@@ -437,7 +437,7 @@ LSP errors follow the JSON-RPC 2.0 error format:
 | LSP (shutdown) | 5s | 0 | No (force-kill after timeout) |
 
 !!! warning "Extension host restart"
-    If the extension host process crashes or stops responding, the Rust backend automatically restarts it after a 2-second backoff. Extensions are re-activated in the order they were originally loaded. If the extension host crashes three times within 60 seconds, DSCode disables automatic restarts and shows a notification to the user.
+    If the extension host process crashes or stops responding, the Rust backend automatically restarts it after a 2-second backoff. Extensions are re-activated in the order they were originally loaded. If the extension host crashes three times within 60 seconds, MRCode disables automatic restarts and shows a notification to the user.
 
 ---
 
@@ -567,7 +567,7 @@ println!("URI: {}", archived.uri);
 ```
 
 !!! tip "Debugging NNG messages"
-    Set `DSCODE_LOG_LEVEL=trace` to log all NNG messages in JSON format to the debug console. In production, only errors and warnings are logged.
+    Set `MRCODE_LOG_LEVEL=trace` to log all NNG messages in JSON format to the debug console. In production, only errors and warnings are logged.
 
 ### LSP Serialization
 

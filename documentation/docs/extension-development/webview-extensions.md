@@ -1,11 +1,11 @@
 ---
 title: Webview Extensions
-description: Build rich custom UIs inside DSCode using webview panels. Learn message passing, content security, lifecycle management, and sidebar webviews.
+description: Build rich custom UIs inside MRCode using webview panels. Learn message passing, content security, lifecycle management, and sidebar webviews.
 ---
 
 # Webview Extensions
 
-Webview panels let you render custom HTML, CSS, and JavaScript inside DSCode. They are the foundation for building rich UIs that go beyond what the standard editor APIs offer -- previews, dashboards, forms, interactive diagrams, and more.
+Webview panels let you render custom HTML, CSS, and JavaScript inside MRCode. They are the foundation for building rich UIs that go beyond what the standard editor APIs offer -- previews, dashboards, forms, interactive diagrams, and more.
 
 ---
 
@@ -81,7 +81,7 @@ function getWebviewContent(): string {
         </head>
         <body>
             <h1>Hello Webview</h1>
-            <p>This is a custom UI panel inside DSCode.</p>
+            <p>This is a custom UI panel inside MRCode.</p>
             <button id="actionBtn">Click Me</button>
             <script>
                 const vscode = acquireVsCodeApi();

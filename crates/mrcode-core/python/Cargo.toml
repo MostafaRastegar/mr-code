@@ -1,0 +1,15 @@
+[package]
+name = "mrcode-core-python"
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+description = "Python bindings for mrcode-core: text buffer and configuration utilities"
+repository = "https://github.com/dipankar/mrcode"
+
+[lib]
+name = "mrcode_core_python"
+crate-type = ["cdylib"]
+
+[dependencies]
+mrcode-core = { path = "..", version = "0.3.0", features = ["python"] }
+pyo3 = "0.23"

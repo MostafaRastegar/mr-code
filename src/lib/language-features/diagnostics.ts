@@ -1,4 +1,5 @@
-import { listen } from '@tauri-apps/api/event';
+import { listen } from '../tauri';
+
 import * as monaco from 'monaco-editor';
 import { updateMonacoDiagnostics } from './monaco-conversions';
 import * as languageFeaturesTransport from './transport';

@@ -1,6 +1,6 @@
 # LSP Integration Architecture
 
-DSCode implements a full **Language Server Protocol (LSP)** client using the `tower-lsp` and `lsp-types` crates. The LSP subsystem manages multiple language server processes, routes requests to the correct server, and bridges JSON-RPC communication through NNG IPC.
+MRCode implements a full **Language Server Protocol (LSP)** client using the `tower-lsp` and `lsp-types` crates. The LSP subsystem manages multiple language server processes, routes requests to the correct server, and bridges JSON-RPC communication through NNG IPC.
 
 ---
 
@@ -79,7 +79,7 @@ impl LspManager {
 
 ### Default Language Servers
 
-DSCode ships with pre-configured support for common languages:
+MRCode ships with pre-configured support for common languages:
 
 | Language | Server | Command | Transport |
 |---|---|---|---|
@@ -168,7 +168,7 @@ pub struct LspClient {
     server_command: String,
     server_args: Vec<String>,
     request_id: Arc<Mutex<u64>>,
-    ipc_url: String,  // e.g., "ipc:///tmp/dscode-lsp-rust.ipc"
+    ipc_url: String,  // e.g., "ipc:///tmp/mrcode-lsp-rust.ipc"
 }
 ```
 
@@ -344,7 +344,7 @@ pub async fn initialize(&self, root_uri: Url) -> Result<InitializeResult, String
 
 ### Discovery Order
 
-DSCode discovers language servers in the following order:
+MRCode discovers language servers in the following order:
 
 1. **User settings** (`settings.json` -- highest priority)
 2. **Workspace settings** (`.vscode/settings.json`)
@@ -356,10 +356,10 @@ DSCode discovers language servers in the following order:
 ```json
 // settings.json
 {
-    "dscode.languageServer.python.command": "pylsp",
-    "dscode.languageServer.python.args": [],
-    "dscode.languageServer.typescript.command": "typescript-language-server",
-    "dscode.languageServer.typescript.args": ["--stdio"]
+    "mrcode.languageServer.python.command": "pylsp",
+    "mrcode.languageServer.python.args": [],
+    "mrcode.languageServer.typescript.command": "typescript-language-server",
+    "mrcode.languageServer.typescript.args": ["--stdio"]
 }
 ```
 

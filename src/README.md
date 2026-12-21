@@ -1,6 +1,6 @@
-# DSCode Frontend (`src/`)
+# MRCode Frontend (`src/`)
 
-This directory contains the Svelte-based frontend for DSCode, built with Vite and integrated with the Tauri desktop framework.
+This directory contains the Next.js (React) frontend for MRCode, statically exported and integrated with the Tauri desktop framework.
 
 ## Architecture
 
@@ -8,18 +8,16 @@ The frontend is organized into several layers:
 
 ```
 src/
-├── main.ts           # Application entry point
-├── App.svelte        # Root component
-├── components/       # UI components (editor, sidebar, panels, status bar)
-├── stores/           # Svelte stores for global state
+├── app/              # Next.js App Router (layout.tsx, page.tsx, globals.css)
+├── components/       # React UI components (AppShell.tsx root)
+├── stores/           # Zustand-backed global stores
 ├── lib/              # Utilities, helpers, and API clients
-├── themes/           # Theme definitions and CSS custom properties
-└── types/            # TypeScript type definitions
+└── app.css           # Global theme CSS custom properties
 ```
 
 ### State Management
 
-Global state is managed through **Svelte stores** in `src/stores/`:
+Global state is managed through **Zustand-backed stores** in `src/stores/`:
 
 | Store | Purpose |
 |-------|---------|
@@ -53,7 +51,7 @@ Global state is managed through **Svelte stores** in `src/stores/`:
 
 ### Theming System
 
-DSCode supports three built-in themes:
+MRCode supports three built-in themes:
 
 - **Dark** (default) -- VS Code Dark+ inspired
 - **Light** -- VS Code Light+ inspired
@@ -78,17 +76,19 @@ Events flow bidirectionally:
 
 ### Build System
 
-- **Vite** -- Development server and production bundler
-- **Svelte** -- Component framework
+- **Next.js 16** -- App Router with static export (`output: 'export'`)
+- **React 19** -- Component framework
+- **Zustand** -- Global state management
+- **@tabler/icons-react** -- Icons
 - **TypeScript** -- Type safety
-- **Vitest** -- Unit testing
+- **Next.jsst** -- Unit testing
 
 ### Code Splitting
 
-The Vite config splits bundles for optimal loading:
-- `monaco` -- Monaco Editor (largest chunk)
-- `xterm` -- Terminal emulator
-- `lucide` -- Icon library
+Heavy modules are split into separate chunks and loaded on demand:
+- Monaco Editor and xterm.js via dynamic imports
+- Off-screen overlays via React.lazy + dynamic imports
+- Icons are tree-shaken named imports from `@tabler/icons-react`
 
 ## Getting Started
 

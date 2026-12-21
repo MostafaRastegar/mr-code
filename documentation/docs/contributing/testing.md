@@ -1,6 +1,6 @@
 # Testing
 
-DSCode has three layers of testing: frontend unit tests (Vitest), Rust backend
+MRCode has three layers of testing: frontend unit tests (Vitest), Rust backend
 tests (`cargo test`), and integration tests that exercise cross-boundary
 behavior. This guide covers running, writing, and understanding tests across all
 layers.
@@ -20,7 +20,7 @@ layers.
 
 ## Frontend Tests (Vitest)
 
-The frontend uses [Vitest](https://vitest.dev/) for unit testing Svelte
+The frontend uses [Vitest](https://vitest.dev/) for unit testing React
 components, TypeScript utilities, and store logic.
 
 ### Running frontend tests
@@ -33,17 +33,17 @@ npm test
 npm run test:watch
 
 # Run a specific test file
-npx vitest run src/lib/command-dispatcher.test.ts
+npx vitest run src/stores/workspace.test.ts
 
 # Run tests matching a pattern
-npx vitest run --reporter=verbose -t "keybinding"
+npx vitest run --reporter=verbose -t "toggleDirectory"
 ```
 
 ### Test file conventions
 
 - Test files live alongside the source files they test.
 - Name test files with the `.test.ts` or `.spec.ts` suffix.
-- For Svelte component tests, use `.test.ts` (not `.test.svelte`).
+- For React component tests, use `.test.ts` (not `.test.tsx`).
 
 ```
 src/
@@ -54,7 +54,7 @@ src/
 |   +-- editor.ts
 |   +-- editor.test.ts                # <-- test file
 +-- components/
-    +-- StatusBar.svelte
+    +-- StatusBar.tsx
     +-- StatusBar.test.ts             # <-- test file
 ```
 
@@ -77,17 +77,17 @@ describe('myFunction', () => {
 });
 ```
 
-#### Testing Svelte components
+#### Testing React components
 
 ```typescript
-// src/components/StatusBar.test.ts
+// src/components/StatusBar.test.tsx
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/svelte';
-import StatusBar from './StatusBar.svelte';
+import { render, screen } from '@testing-library/react';
+import StatusBar from './StatusBar.tsx';
 
 describe('StatusBar', () => {
   it('should render the branch name', () => {
-    render(StatusBar, { props: { branch: 'main' } });
+    render(<StatusBar branch="main" />);
     expect(screen.getByText('main')).toBeTruthy();
   });
 });
@@ -118,11 +118,11 @@ describe('file operations', () => {
 });
 ```
 
-#### Testing Svelte stores
+#### Testing Zustand-backed stores
 
 ```typescript
 import { describe, it, expect } from 'vitest';
-import { get } from 'svelte/store';
+import { get } from 'zustand/vanilla';
 import { editorStore } from '../stores/editor';
 
 describe('editorStore', () => {
@@ -233,8 +233,8 @@ The project includes integration tests for critical infrastructure:
 #[test]
 fn test_ipc_url_generation() {
     let host_id = "host-1";
-    let outgoing_url = format!("ipc:///tmp/dscode-ext-out-{}.ipc", host_id);
-    let incoming_url = format!("ipc:///tmp/dscode-ext-in-{}.ipc", host_id);
+    let outgoing_url = format!("ipc:///tmp/mrcode-ext-out-{}.ipc", host_id);
+    let incoming_url = format!("ipc:///tmp/mrcode-ext-in-{}.ipc", host_id);
 
     assert_ne!(outgoing_url, incoming_url);
     assert!(outgoing_url.starts_with("ipc://"));
@@ -280,7 +280,7 @@ extension-host/
 
 ## Test Runner Infrastructure
 
-DSCode includes a built-in **test runner system** for extension API testing,
+MRCode includes a built-in **test runner system** for extension API testing,
 implemented as a registry + ops pair in the Rust backend.
 
 ### Architecture
@@ -401,7 +401,7 @@ graph LR
 |-------|---------|-----------|
 | ESLint | `npm run lint` | Yes |
 | Prettier | `npx prettier --check .` | Yes |
-| svelte-check | `npm run check` | Yes |
+| tsc --noEmit | `npm run check` | Yes |
 | Clippy | `cargo clippy -- -D warnings` | Yes |
 | rustfmt | `cargo fmt --check` | Yes |
 | Frontend tests | `npm test` | Yes |

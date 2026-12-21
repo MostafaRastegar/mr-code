@@ -5,12 +5,12 @@ description: Control when your extension is loaded and activated. Reference for 
 
 # Activation Events
 
-Activation events control **when** DSCode loads your extension into the extension host. Extensions are not loaded at startup by default -- they are activated lazily in response to specific user actions or workspace conditions. This keeps the editor fast and memory-efficient.
+Activation events control **when** MRCode loads your extension into the extension host. Extensions are not loaded at startup by default -- they are activated lazily in response to specific user actions or workspace conditions. This keeps the editor fast and memory-efficient.
 
 Activation events are declared in the `activationEvents` array of your `package.json`.
 
 !!! info "Automatic inference"
-    If `activationEvents` is an empty array `[]`, DSCode automatically infers activation events from your `contributes` section. For example, a contributed command `myExt.doThing` implicitly generates `onCommand:myExt.doThing`. Explicit declaration is still recommended for clarity and for event types that cannot be inferred.
+    If `activationEvents` is an empty array `[]`, MRCode automatically infers activation events from your `contributes` section. For example, a contributed command `myExt.doThing` implicitly generates `onCommand:myExt.doThing`. Explicit declaration is still recommended for clarity and for event types that cannot be inferred.
 
 ---
 
@@ -103,7 +103,7 @@ This fires when the debug configuration's `type` field matches. Use this for ext
 
 ### `onDebugInitialConfigurations`
 
-Activates when DSCode needs initial debug configurations -- typically when the user clicks **create a launch.json file** and no `launch.json` exists yet.
+Activates when MRCode needs initial debug configurations -- typically when the user clicks **create a launch.json file** and no `launch.json` exists yet.
 
 ```json title="package.json"
 {
@@ -117,7 +117,7 @@ Activates when DSCode needs initial debug configurations -- typically when the u
 
 ### `workspaceContains:${glob}`
 
-Activates when the opened workspace contains at least one file matching the specified glob pattern. DSCode evaluates this at workspace open time.
+Activates when the opened workspace contains at least one file matching the specified glob pattern. MRCode evaluates this at workspace open time.
 
 ```json title="package.json"
 {
@@ -151,7 +151,7 @@ Activates when a file or folder from a specific URI scheme is opened or read. Th
 }
 ```
 
-Standard schemes like `file` and `untitled` are handled by DSCode itself. Use this for custom schemes your extension provides (e.g., virtual file systems).
+Standard schemes like `file` and `untitled` are handled by MRCode itself. Use this for custom schemes your extension provides (e.g., virtual file systems).
 
 ---
 
@@ -204,7 +204,7 @@ Activates when a system-wide URI targeting your extension is opened. This enable
 export function activate(context: vscode.ExtensionContext) {
     vscode.window.registerUriHandler({
         handleUri(uri: vscode.Uri) {
-            // uri = dscode://publisher.extensionId/callback?token=abc123
+            // uri = mrcode://publisher.extensionId/callback?token=abc123
             const token = new URLSearchParams(uri.query).get('token');
             console.log(`Received token: ${token}`);
         }
@@ -212,17 +212,17 @@ export function activate(context: vscode.ExtensionContext) {
 }
 ```
 
-The URI scheme is `dscode://` followed by the extension identifier:
+The URI scheme is `mrcode://` followed by the extension identifier:
 
 ```
-dscode://publisher.extensionId/your/custom/path?key=value
+mrcode://publisher.extensionId/your/custom/path?key=value
 ```
 
 ---
 
 ### `onWebviewPanel:${viewType}`
 
-Activates when DSCode needs to restore a webview panel of the specified type. This happens when the user reopens the editor and a serialized webview from a previous session needs to be restored.
+Activates when MRCode needs to restore a webview panel of the specified type. This happens when the user reopens the editor and a serialized webview from a previous session needs to be restored.
 
 ```json title="package.json"
 {
@@ -253,7 +253,7 @@ export function activate(context: vscode.ExtensionContext) {
 
 ### `onStartupFinished`
 
-Activates after DSCode has fully started up and all other activation events have been processed. This is a deferred startup event -- your extension loads in the background without blocking the editor.
+Activates after MRCode has fully started up and all other activation events have been processed. This is a deferred startup event -- your extension loads in the background without blocking the editor.
 
 ```json title="package.json"
 {
@@ -277,7 +277,7 @@ Activates after DSCode has fully started up and all other activation events have
 
 ### `*` (Always Activate)
 
-Activates the extension immediately when DSCode starts up, before the workspace is fully loaded.
+Activates the extension immediately when MRCode starts up, before the workspace is fully loaded.
 
 ```json title="package.json"
 {
@@ -288,7 +288,7 @@ Activates the extension immediately when DSCode starts up, before the workspace 
 ```
 
 !!! danger "Avoid in production"
-    Using `*` means your extension loads on **every** DSCode launch, increasing startup time and memory usage for **every** user -- even those who are not actively using your extension's features.
+    Using `*` means your extension loads on **every** MRCode launch, increasing startup time and memory usage for **every** user -- even those who are not actively using your extension's features.
 
     **Do not use `*` unless your extension truly needs to be active at all times** (e.g., a core UI theme or a foundational service). In almost every case, a more specific event or `onStartupFinished` is the correct choice.
 
@@ -326,19 +326,19 @@ Understanding the full lifecycle helps you write robust extensions:
 ```mermaid
 sequenceDiagram
     participant User
-    participant DSCode
+    participant MRCode
     participant ExtHost as Extension Host (Node.js)
     participant Ext as Your Extension
 
-    User->>DSCode: Opens a .py file
-    DSCode->>ExtHost: onLanguage:python event
+    User->>MRCode: Opens a .py file
+    MRCode->>ExtHost: onLanguage:python event
     ExtHost->>ExtHost: Find extensions matching event
     ExtHost->>Ext: require('extension.js')
     ExtHost->>Ext: activate(context)
     Ext-->>ExtHost: Promise<void> resolves
     Note over ExtHost,Ext: Extension is now active
-    User->>DSCode: Closes DSCode
-    DSCode->>ExtHost: Shutdown signal
+    User->>MRCode: Closes MRCode
+    MRCode->>ExtHost: Shutdown signal
     ExtHost->>Ext: deactivate()
     Ext-->>ExtHost: Cleanup complete
 ```
@@ -348,7 +348,7 @@ Key points:
 1. **Loading**: The extension's `main` file is `require()`-d into the Node.js extension host
 2. **Activation**: The `activate(context)` function is called and must return a `Promise` (or be synchronous)
 3. **Active**: The extension is running -- all registered providers and commands are live
-4. **Deactivation**: Called when the extension is disabled, uninstalled, or DSCode shuts down
+4. **Deactivation**: Called when the extension is disabled, uninstalled, or MRCode shuts down
 
 ---
 

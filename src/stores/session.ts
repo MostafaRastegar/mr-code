@@ -1,7 +1,8 @@
-import { writable, derived } from 'svelte/store';
-import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
+import { listen, type UnlistenFn, invoke, open } from '../lib/tauri';
+import { writable, derived } from '../lib/store';
+
+
+
 import { setStatusBarItems, type StatusBarItemState } from './statusbar';
 import { toastStore } from '../lib/error-handler';
 import { showWindowPrompt } from './windowPrompt';

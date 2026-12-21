@@ -1,6 +1,6 @@
-# Getting Started with DSCode Development
+# Getting Started with MRCode Development
 
-Welcome to DSCode! This guide will help you set up the development environment and start contributing.
+Welcome to MRCode! This guide will help you set up the development environment and start contributing.
 
 ## Prerequisites
 
@@ -46,8 +46,8 @@ xcode-select --install
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/yourusername/dscode.git
-cd dscode
+git clone https://github.com/yourusername/mrcode.git
+cd mrcode
 ```
 
 ### 2. Install Dependencies
@@ -73,31 +73,31 @@ cd ..
 ### Run Development Server
 
 ```bash
-# Start both Vite dev server and Tauri
+# Start both Next.js dev server and Tauri
 npm run tauri:dev
 ```
 
 This will:
 
-1. Start Vite dev server on `http://localhost:1420`
+1. Start Next.js dev server on `http://localhost:1420`
 2. Launch Tauri app with hot-reload enabled
 3. Watch for changes in both frontend and backend
 
 ### Project Structure
 
 ```
-dscode/
-├── src/                        # Frontend (Svelte + TypeScript)
-│   ├── components/             # Svelte components
-│   │   ├── ActivityBar.svelte
-│   │   ├── Sidebar.svelte
-│   │   ├── EditorArea.svelte  # Monaco editor integration
-│   │   ├── PanelArea.svelte
-│   │   └── StatusBar.svelte
+mrcode/
+├── src/                        # Frontend (Next.js + React + TypeScript)
+│   ├── app/                    # Next.js App Router (layout, page, globals.css)
+│   ├── components/             # React components
+│   │   ├── AppShell.tsx        # Root component
+│   │   ├── ActivityBar.tsx
+│   │   ├── Sidebar.tsx
+│   │   ├── EditorArea.tsx      # Monaco editor integration
+│   │   ├── PanelArea.tsx
+│   │   └── StatusBar.tsx
 │   ├── lib/                    # Shared utilities
-│   ├── stores/                 # Svelte stores (state management)
-│   ├── App.svelte              # Root component
-│   └── main.ts                 # Entry point
+│   └── stores/                 # Zustand-backed stores (state management)
 │
 ├── src-tauri/                  # Rust backend
 │   ├── src/
@@ -113,20 +113,19 @@ dscode/
 │   └── tauri.conf.json         # Tauri configuration
 │
 ├── docs/                       # Documentation
-├── index.html                  # HTML entry point
 ├── package.json                # Node.js dependencies
-└── vite.config.ts              # Vite configuration + code splitting
+└── next.config.ts              # Next.js configuration + static export
 ```
 
 ## Key Technologies
 
 ### Frontend
 
-- **Svelte** - Reactive UI framework
+- **React 19** - Reactive UI framework
 - **Monaco Editor** - VS Code's editor (same one!)
 - **TypeScript** - Type safety
 - **CSS Custom Properties** - VS Code theme-compatible styling
-- **Vite** - Build tool
+- **Next.js 16** - App Router and static export build
 
 ### Backend (Rust)
 
@@ -173,8 +172,8 @@ const result = await invoke('my_command', { arg: 'World' });
 
 1. Create component in `src/components/`:
 
-```svelte
-<!-- src/components/MyComponent.svelte -->
+```tsx
+<!-- src/components/MyComponent.tsx -->
 <script lang="ts">
   export let prop: string;
 </script>
@@ -192,9 +191,9 @@ const result = await invoke('my_command', { arg: 'World' });
 
 2. Import and use in parent component:
 
-```svelte
+```tsx
 <script>
-  import MyComponent from './components/MyComponent.svelte';
+  import MyComponent from './components/MyComponent.tsx';
 </script>
 
 <MyComponent prop="value" />
@@ -290,7 +289,7 @@ listen('file-changed', (event) => {
 
 - Check console for errors
 - Ensure `monaco-editor` is in dependencies
-- Verify Vite config includes Monaco optimization
+- Verify Next.js config includes Monaco optimization
 
 ### Tauri Commands Not Working
 
@@ -307,8 +306,8 @@ listen('file-changed', (event) => {
 ## Resources
 
 - [Tauri Documentation](https://tauri.app/v1/guides/)
-- [Svelte Tutorial](https://svelte.dev/tutorial)
+- [Next.js Documentation](https://nextjs.org/docs)
 - [Monaco Editor API](https://microsoft.github.io/monaco-editor/api/index.html)
-- [DSCode Architecture](../architecture/overview.md)
+- [MRCode Architecture](../architecture/overview.md)
 
 Happy coding! 🚀

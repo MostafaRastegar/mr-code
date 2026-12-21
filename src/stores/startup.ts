@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { writable } from '../lib/store';
 import { canTransitionTo, type StartupPhase } from '../lib/startup/state';
 
 /**
@@ -14,7 +14,7 @@ import { canTransitionTo, type StartupPhase } from '../lib/startup/state';
  */
 
 function createStartupStore() {
-  const { subscribe, update } = writable<StartupPhase>('Idle');
+  const { subscribe, update, getState } = writable<StartupPhase>('Idle');
   const errorStore = writable<string | null>(null);
 
   /**
@@ -46,6 +46,7 @@ function createStartupStore() {
 
   return {
     subscribe,
+    getState,
     transitionTo,
     setError,
     /** Readable derived store for the current error message. */

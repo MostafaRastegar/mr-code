@@ -1,6 +1,6 @@
 # Keyboard Shortcuts
 
-DSCode features a comprehensive keyboard shortcut system managed by the Rust `KeybindingRegistry`. Every command in DSCode -- from built-in editor actions to extension-contributed commands -- can be bound to a keyboard shortcut. The system supports conditional activation through "when clauses," multi-key chord sequences, and platform-specific bindings.
+MRCode features a comprehensive keyboard shortcut system managed by the Rust `KeybindingRegistry`. Every command in MRCode -- from built-in editor actions to extension-contributed commands -- can be bound to a keyboard shortcut. The system supports conditional activation through "when clauses," multi-key chord sequences, and platform-specific bindings.
 
 ---
 
@@ -215,7 +215,7 @@ When clauses control whether a keybinding is active based on the current context
 
 ## Key Chord Sequences
 
-DSCode supports multi-key sequences (chords) where you press one key combination followed by another.
+MRCode supports multi-key sequences (chords) where you press one key combination followed by another.
 
 ### Format
 
@@ -244,13 +244,13 @@ This means: press ++ctrl+k++, release, then press ++ctrl+s++.
 | ++ctrl+k++ ++ctrl+backslash++ | Split editor down |
 
 !!! note
-    After pressing the first chord key (e.g., ++ctrl+k++), DSCode waits briefly for the second key. The Status Bar shows `(Ctrl+K) was pressed. Waiting for second key of chord...` to indicate that a chord is in progress. Press ++escape++ to cancel.
+    After pressing the first chord key (e.g., ++ctrl+k++), MRCode waits briefly for the second key. The Status Bar shows `(Ctrl+K) was pressed. Waiting for second key of chord...` to indicate that a chord is in progress. Press ++escape++ to cancel.
 
 ---
 
 ## Platform Differences
 
-DSCode adapts keyboard shortcuts to the current operating system. The `KeybindingRegistry` detects the platform and converts key names accordingly:
+MRCode adapts keyboard shortcuts to the current operating system. The `KeybindingRegistry` detects the platform and converts key names accordingly:
 
 ```rust
 pub fn platform_key(&self, target_platform: &str) -> String {
@@ -295,13 +295,13 @@ You can define bindings that apply only to a specific platform:
 ```
 
 !!! tip
-    In most cases, you do not need to specify platform-specific bindings. DSCode automatically translates ++ctrl++ to ++cmd++ on macOS. Only use the `platform` field when you need genuinely different shortcuts per platform.
+    In most cases, you do not need to specify platform-specific bindings. MRCode automatically translates ++ctrl++ to ++cmd++ on macOS. Only use the `platform` field when you need genuinely different shortcuts per platform.
 
 ---
 
 ## Resolving Conflicts
 
-When multiple keybindings use the same key combination, DSCode resolves conflicts using these rules:
+When multiple keybindings use the same key combination, MRCode resolves conflicts using these rules:
 
 1. **Specificity** -- a binding with a `when` clause wins over one without.
 2. **User bindings** override extension bindings, which override defaults.
@@ -321,4 +321,4 @@ When multiple keybindings use the same key combination, DSCode resolves conflict
 - **Remove a binding** by prefixing the command with `-` in `keybindings.json`.
 
 !!! warning
-    Be cautious when overriding default bindings for common actions like ++ctrl+s++ (Save) or ++ctrl+z++ (Undo). If you accidentally break a critical shortcut, you can reset all keybindings by deleting your `keybindings.json` file and restarting DSCode.
+    Be cautious when overriding default bindings for common actions like ++ctrl+s++ (Save) or ++ctrl+z++ (Undo). If you accidentally break a critical shortcut, you can reset all keybindings by deleting your `keybindings.json` file and restarting MRCode.

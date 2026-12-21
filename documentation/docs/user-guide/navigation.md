@@ -1,12 +1,12 @@
 # Navigation
 
-DSCode's UI is designed for fast, keyboard-driven navigation. The layout consists of an Activity Bar, Sidebar, Editor Area, Panel Area, and Status Bar -- all implemented as Svelte components that communicate through reactive stores and Tauri IPC commands.
+MRCode's UI is designed for fast, keyboard-driven navigation. The layout consists of an Activity Bar, Sidebar, Editor Area, Panel Area, and Status Bar -- all implemented as React components that communicate through reactive stores and Tauri IPC commands.
 
 ---
 
 ## Activity Bar
 
-The Activity Bar is the vertical icon strip on the far left of the window, implemented in `ActivityBar.svelte`. It provides quick access to the primary views:
+The Activity Bar is the vertical icon strip on the far left of the window, implemented in `ActivityBar.tsx`. It provides quick access to the primary views:
 
 | Icon | View | Description |
 |---|---|---|
@@ -25,17 +25,17 @@ Click an icon to open its corresponding panel in the Sidebar. Click the same ico
 
 ## Sidebar
 
-The Sidebar (`Sidebar.svelte`) displays the content panel for whichever Activity Bar item is currently selected. Each view is a dedicated Svelte component:
+The Sidebar (`Sidebar.tsx`) displays the content panel for whichever Activity Bar item is currently selected. Each view is a dedicated React component:
 
-- **Explorer** -- file tree rendered by `TreeNode.svelte` with lazy-loading via the `filesystem_ops` Rust commands
-- **Search** -- `SearchView.svelte` powered by the `search_ops` backend using `grep-regex` and `ignore` crates
-- **Source Control** -- `GitView.svelte` with staging, diffs, and branch management via `git_ops`
-- **Debug** -- `DebugView.svelte` with breakpoints, call stack, and variables panels
-- **Extensions** -- `ExtensionView.svelte` and `ExtensionGallery.svelte` for the marketplace
+- **Explorer** -- file tree rendered by `TreeNode.tsx` with lazy-loading via the `filesystem_ops` Rust commands
+- **Search** -- `SearchView.tsx` powered by the `search_ops` backend using `grep-regex` and `ignore` crates
+- **Source Control** -- `GitView.tsx` with staging, diffs, and branch management via `git_ops`
+- **Debug** -- `DebugView.tsx` with breakpoints, call stack, and variables panels
+- **Extensions** -- `ExtensionView.tsx` and `ExtensionGallery.tsx` for the marketplace
 
 ### Resizing the Sidebar
 
-Drag the right edge of the Sidebar to resize it. The resize handle is provided by `ResizeHandle.svelte`. You can also toggle the Sidebar visibility:
+Drag the right edge of the Sidebar to resize it. The resize handle is provided by `ResizeHandle.tsx`. You can also toggle the Sidebar visibility:
 
 - **Toggle Sidebar**: ++ctrl+b++
 
@@ -43,11 +43,11 @@ Drag the right edge of the Sidebar to resize it. The resize handle is provided b
 
 ## Command Palette
 
-The Command Palette is the primary way to access every command in DSCode. Open it with:
+The Command Palette is the primary way to access every command in MRCode. Open it with:
 
 - ++ctrl+shift+p++ (or ++cmd+shift+p++ on macOS)
 
-The Command Palette (`CommandPalette.svelte`) queries the Rust `command_registry` for all registered commands, including those contributed by extensions. Begin typing to filter, then press ++enter++ to execute.
+The Command Palette (`CommandPalette.tsx`) queries the Rust `command_registry` for all registered commands, including those contributed by extensions. Begin typing to filter, then press ++enter++ to execute.
 
 ```
 > Format Document
@@ -67,7 +67,7 @@ Quick Open lets you navigate to any file in your workspace by typing part of its
 
 - ++ctrl+p++ (or ++cmd+p++ on macOS)
 
-The `QuickOpen.svelte` component performs fuzzy file matching against the workspace file index. Results update as you type.
+The `QuickOpen.tsx` component performs fuzzy file matching against the workspace file index. Results update as you type.
 
 ### Quick Open Prefixes
 
@@ -113,7 +113,7 @@ Navigate to a symbol (function, class, variable, etc.) within the current file.
 
 - **Go to Symbol in File**: ++ctrl+shift+o++ (or ++cmd+shift+o++ on macOS)
 
-The `SymbolSearch.svelte` component displays a filtered list of symbols provided by the language server. Type to filter and press ++enter++ to jump to the selected symbol.
+The `SymbolSearch.tsx` component displays a filtered list of symbols provided by the language server. Type to filter and press ++enter++ to jump to the selected symbol.
 
 To group symbols by kind (functions, classes, variables), type `:` after the `@` prefix:
 
@@ -141,7 +141,7 @@ Type the line number and press ++enter++. You can also append a column number se
 
 ## Tab Management
 
-DSCode uses a tabbed editor interface. Each open file is represented by a tab at the top of the Editor Area.
+MRCode uses a tabbed editor interface. Each open file is represented by a tab at the top of the Editor Area.
 
 ### Tab Operations
 
@@ -166,7 +166,7 @@ Single-clicking a file in the Explorer opens it in *preview mode* (indicated by 
 
 ## Editor Groups and Split View
 
-DSCode supports splitting the editor into multiple groups so you can view files side by side.
+MRCode supports splitting the editor into multiple groups so you can view files side by side.
 
 ### Splitting the Editor
 

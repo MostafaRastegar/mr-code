@@ -1,4 +1,4 @@
-use dscode_core::CoreError;
+use mrcode_core::CoreError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;

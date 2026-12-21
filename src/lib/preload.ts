@@ -39,7 +39,7 @@ export function prefetchForEditor() {
 // Cache workspace state for instant restore
 export function cacheWorkspaceState(state: any) {
   try {
-    sessionStorage.setItem('dscode-workspace', JSON.stringify(state));
+    sessionStorage.setItem('mrcode-workspace', JSON.stringify(state));
   } catch (e) {
     console.warn('Failed to cache workspace state:', e);
   }
@@ -47,7 +47,7 @@ export function cacheWorkspaceState(state: any) {
 
 export function restoreWorkspaceState(): any {
   try {
-    const cached = sessionStorage.getItem('dscode-workspace');
+    const cached = sessionStorage.getItem('mrcode-workspace');
     return cached ? JSON.parse(cached) : null;
   } catch (e) {
     console.warn('Failed to restore workspace state:', e);

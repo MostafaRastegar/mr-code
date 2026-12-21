@@ -1,4 +1,4 @@
-use dscode_core::CoreError;
+use mrcode_core::CoreError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};

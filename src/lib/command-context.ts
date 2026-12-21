@@ -1,4 +1,5 @@
-import { get, writable } from 'svelte/store';
+import { get, writable } from './store';
+import { getMonacoInstance } from './monaco-instance';
 import { activeActivity } from './activity-store';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
@@ -68,7 +69,7 @@ export function getCommandContext(): CommandContext {
   const workspaceState = get(workspaceStore);
   const activity = get(activeActivity);
   const area = get(focusedArea);
-  const editor = editorState.monacoInstance;
+  const editor = getMonacoInstance();
   const selection = editor?.getSelection();
   const activeTab = editorState.tabs.find((tab) => tab.id === editorState.activeTabId);
   const extSource = activeTab?.path || workspaceState.selectedFile || undefined;

@@ -1,8 +1,8 @@
-# DSCode Extension System - Comprehensive Deep Review
+# MRCode Extension System - Comprehensive Deep Review
 
 ## Executive Summary
 
-This document provides a line-by-line analysis of the DSCode extension system, documenting VS Code compatibility, implementation gaps, and recommendations.
+This document provides a line-by-line analysis of the MRCode extension system, documenting VS Code compatibility, implementation gaps, and recommendations.
 
 **Overall Compatibility Score: ~65%** - Basic extension support works, but many advanced features are stubs or missing.
 
@@ -292,7 +292,7 @@ NNG IPC (nanomsg)
 Tauri SessionManager
       │
       ▼
-Frontend UI (Svelte)
+Frontend UI (React)
 ```
 
 ### Supported IPC Messages

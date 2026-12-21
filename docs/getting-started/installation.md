@@ -1,4 +1,4 @@
-# Installation Guide for DSCode
+# Installation Guide for MRCode
 
 ## Prerequisites
 
@@ -74,8 +74,8 @@ cargo tauri --version
 ### 1. Clone the Repository (if not already done)
 
 ```bash
-git clone https://github.com/yourusername/dscode.git
-cd dscode
+git clone https://github.com/yourusername/mrcode.git
+cd mrcode
 ```
 
 ### 2. Install Node Dependencies
@@ -85,10 +85,10 @@ npm install
 ```
 
 This will install:
-- Svelte & TypeScript tooling
+- Next.js & TypeScript tooling
 - Monaco Editor
 - Tauri API bindings
-- Vite build tool
+- Next.js build tool
 - All dev dependencies
 
 ### 3. Install Rust Dependencies
@@ -101,7 +101,7 @@ cd ..
 
 This compiles the Rust backend with all dependencies.
 
-## Running DSCode
+## Running MRCode
 
 ### Development Mode (with hot reload)
 
@@ -110,7 +110,7 @@ npm run tauri:dev
 ```
 
 This will:
-1. Start Vite dev server on http://localhost:1420
+1. Start Next.js dev server on http://localhost:1420
 2. Launch Tauri window with the app
 3. Watch for changes (hot reload enabled)
 
@@ -196,8 +196,9 @@ npm run tauri:dev
 # Kill process on port 1420
 lsof -ti:1420 | xargs kill -9
 
-# Or change port in vite.config.ts
-# Change: port: 1420 to port: 1421
+# Or change the dev script in package.json
+# "dev": "next dev -p 1421"
+# and update build.devUrl in src-tauri/tauri.conf.json
 ```
 
 ## Verify Installation
@@ -207,11 +208,11 @@ After successful installation, you should see:
 1. **Terminal output:**
 ```
    Compiling tauri v1.x.x
-   Compiling dscode v0.1.0
+   Compiling mrcode v0.1.0
    Finished dev [unoptimized + debuginfo] target(s) in X.XXs
 ```
 
-2. **DSCode window opens** with:
+2. **MRCode window opens** with:
    - Activity bar (left)
    - Empty file explorer
    - Monaco editor ready
@@ -229,7 +230,7 @@ After successful installation, you should see:
 ```bash
 # Development
 npm run tauri:dev        # Run with hot reload
-npm run dev              # Run Vite only (for frontend dev)
+npm run dev              # Run Next.js only (for frontend dev)
 
 # Building
 npm run tauri:build      # Production build
@@ -252,7 +253,7 @@ cargo clippy             # Rust linting
 ### Linux
 - AppImage is portable, no installation needed
 - .deb package for Ubuntu/Debian
-- May need to mark AppImage as executable: `chmod +x dscode.AppImage`
+- May need to mark AppImage as executable: `chmod +x mrcode.AppImage`
 
 ### macOS
 - First run may show "unverified developer" warning
@@ -282,7 +283,7 @@ If you encounter issues:
 
 1. Check this troubleshooting guide
 2. See [getting-started.md](getting-started.md) for development setup
-3. Check GitHub Issues: https://github.com/yourusername/dscode/issues
+3. Check GitHub Issues: https://github.com/yourusername/mrcode/issues
 4. Join Discord: [link]
 
 Happy coding! 🚀

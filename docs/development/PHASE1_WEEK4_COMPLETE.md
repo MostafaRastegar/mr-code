@@ -106,7 +106,7 @@ export async function initializeStatusBarStore() {
 
 #### Frontend - StatusBar Component
 
-**File**: `src/components/StatusBar.svelte` (modified)
+**File**: `src/components/StatusBar.tsx` (modified)
 
 **Enhancements**:
 - Added `background_color` support in styling
@@ -164,7 +164,7 @@ Tauri command handlers:
 
 #### Frontend - ActivityBar Component
 
-**File**: `src/components/ActivityBar.svelte` (modified - 170 lines)
+**File**: `src/components/ActivityBar.tsx` (modified - 170 lines)
 
 **Major Refactoring**:
 - Removed direct extension contribution loading
@@ -224,7 +224,7 @@ await listen<ActivityBarItem[]>('activity-bar-items-changed', (event) => {
 │                Status Bar & Activity Bar System                  │
 └─────────────────────────────────────────────────────────────────┘
 
-Frontend (TypeScript/Svelte)              Backend (Rust)
+Frontend (TypeScript/React)              Backend (Rust)
 ┌──────────────────────────┐              ┌────────────────────────┐
 │  StatusBar Component     │              │ StatusBarRegistry      │
 │  ────────────────        │◄─────IPC────►│ ────────────────       │
@@ -380,7 +380,7 @@ item.hide();
 item.dispose();
 ```
 
-**DSCode Implementation**: ✅ Fully compatible
+**MRCode Implementation**: ✅ Fully compatible
 - ✅ createStatusBarItem(alignment, priority)
 - ✅ text, tooltip, command properties
 - ✅ color property
@@ -407,7 +407,7 @@ item.dispose();
 }
 ```
 
-**DSCode Implementation**: ✅ 90% compatible
+**MRCode Implementation**: ✅ 90% compatible
 - ✅ Icon support (emoji/unicode for now)
 - ✅ Badge support (vscode.window.window.withProgress equivalent)
 - ✅ Priority/ordering
@@ -428,14 +428,14 @@ item.dispose();
 1. `src-tauri/src/main.rs` - Initialize registries, register commands
 2. `src-tauri/src/commands/mod.rs` - Export new modules
 3. `src/stores/statusbar.ts` - Add event listening and auto-initialization
-4. `src/components/StatusBar.svelte` - Add background_color support
-5. `src/components/ActivityBar.svelte` - Complete refactor to use registry
+4. `src/components/StatusBar.tsx` - Add background_color support
+5. `src/components/ActivityBar.tsx` - Complete refactor to use registry
 6. `src-tauri/src/commands/keybinding_registry.rs` - Fix iter_mut() bug
 
 ### Total Code Added
 - **Rust**: ~730 lines
 - **TypeScript**: ~50 lines modified
-- **Svelte**: ~70 lines modified
+- **React**: ~70 lines modified
 - **Total**: ~850 lines
 
 ## Build Status
@@ -499,7 +499,7 @@ According to the extension compatibility plan:
 
 ## Comparison with VS Code
 
-| Feature | VS Code | DSCode | Status |
+| Feature | VS Code | MRCode | Status |
 |---------|---------|--------|--------|
 | Status Bar Items | ✅ | ✅ | Complete |
 | Left/Right Alignment | ✅ | ✅ | Complete |

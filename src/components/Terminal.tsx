@@ -1,0 +1,208 @@
+'use client';
+import { invoke, listen } from '../lib/tauri';
+
+import { useEffect, useRef } from 'react';
+import type { Terminal as XTerm } from '@xterm/xterm';
+import type { FitAddon } from '@xterm/addon-fit';
+
+
+import { settingsStore } from '../lib/settings-store';
+import { get } from '../lib/store';
+import '@xterm/xterm/css/xterm.css';
+import './Terminal.css';
+
+export interface TerminalProps {
+  terminalId: string;
+  onClose?: () => void;
+  visible?: boolean;
+}
+
+function getTerminalTheme(_theme: string): Record<string, string> {
+  const style = getComputedStyle(document.documentElement);
+  return {
+    background: style.getPropertyValue('--editor-bg').trim() || '#1e1e1e',
+    foreground: style.getPropertyValue('--editor-fg').trim() || '#d4d4d4',
+    cursor: style.getPropertyValue('--editor-fg').trim() || '#cccccc',
+    selectionBackground: style.getPropertyValue('--editor-selection').trim() || '#264f78',
+  };
+}
+
+export default function Terminal({
+  terminalId,
+  onClose,
+  visible = true,
+}: TerminalProps) {
+  const terminalContainerRef = useRef<HTMLDivElement | null>(null);
+  const terminalRef = useRef<XTerm | null>(null);
+  const fitAddonRef = useRef<FitAddon | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (visible && fitAddonRef.current && terminalRef.current) {
+      const timeout = setTimeout(() => {
+        fitAddonRef.current?.fit();
+        terminalRef.current?.focus();
+      }, 0);
+      return () => clearTimeout(timeout);
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    const containerEl = terminalContainerRef.current;
+    if (!containerEl) return;
+
+    let disposed = false;
+    let terminal: XTerm | null = null;
+    let fitAddon: FitAddon | null = null;
+    let unlistenData: (() => void) | null = null;
+    let unlistenClosed: (() => void) | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+    let settingsUnsubscribe: (() => void) | null = null;
+    let fitTimeout: ReturnType<typeof setTimeout> | null = null;
+    let resizeRaf: number | null = null;
+    let closedByBackend = false;
+
+    (async () => {
+      const [{ Terminal: XTermCtor }, { FitAddon: FitAddonCtor }, { WebLinksAddon }] =
+        await Promise.all([
+          import('@xterm/xterm'),
+          import('@xterm/addon-fit'),
+          import('@xterm/addon-web-links'),
+        ]);
+      if (disposed) return;
+
+      const currentSettings = get(settingsStore);
+
+      terminal = new XTermCtor({
+        cursorBlink: true,
+        fontSize: currentSettings.terminal.fontSize,
+        fontFamily: currentSettings.terminal.fontFamily,
+        theme: getTerminalTheme(currentSettings.theme.colorTheme),
+        scrollback: 10000,
+      });
+      terminalRef.current = terminal;
+
+      settingsUnsubscribe = settingsStore.subscribe((settings) => {
+        if (!terminal) return;
+        terminal.options.theme = getTerminalTheme(settings.theme.colorTheme);
+        terminal.options.fontSize = settings.terminal.fontSize;
+        terminal.options.fontFamily = settings.terminal.fontFamily;
+      });
+
+      // Add addons
+      fitAddon = new FitAddonCtor();
+      fitAddonRef.current = fitAddon;
+      terminal.loadAddon(fitAddon);
+      terminal.loadAddon(new WebLinksAddon());
+
+      // Listen for data from backend BEFORE opening terminal
+      // This ensures we catch any initial output
+      const dataUnlisten = await listen(`terminal-data:${terminalId}`, (event: any) => {
+        if (terminal && event.payload.data) {
+          terminal.write(event.payload.data);
+        }
+      });
+      if (disposed) {
+        dataUnlisten();
+        return;
+      }
+      unlistenData = dataUnlisten;
+
+      // Open terminal in container
+      terminal.open(containerEl);
+
+      // Fit terminal to container with a small delay to ensure layout is complete
+      fitTimeout = setTimeout(() => {
+        fitAddon?.fit();
+        // Signal backend that we're ready to receive data
+        invoke('terminal_ready', { terminalId }).catch((err) => {
+          console.error('Failed to signal terminal ready:', err);
+        });
+      }, 10);
+
+      const closedUnlisten = await listen(`terminal-closed:${terminalId}`, () => {
+        closedByBackend = true;
+        onCloseRef.current?.();
+      });
+      if (disposed) {
+        closedUnlisten();
+        return;
+      }
+      unlistenClosed = closedUnlisten;
+
+      // Handle user input
+      terminal.onData((data) => {
+        // Send input to backend
+        invoke('write_to_terminal', {
+          terminalId: terminalId,
+          data: data,
+        }).catch((err) => {
+          console.error('Failed to write to terminal:', err);
+        });
+      });
+
+      // Handle terminal resize
+      resizeObserver = new ResizeObserver(() => {
+        if (resizeRaf !== null) return;
+        resizeRaf = requestAnimationFrame(() => {
+          resizeRaf = null;
+          if (fitAddon && terminal) {
+            fitAddon.fit();
+
+            // Notify backend of resize
+            invoke('resize_terminal', {
+              terminalId: terminalId,
+              cols: terminal.cols,
+              rows: terminal.rows,
+            }).catch((err) => {
+              console.error('Failed to resize terminal:', err);
+            });
+          }
+        });
+      });
+
+      resizeObserver.observe(containerEl);
+
+      // Focus terminal
+      terminal.focus();
+    })();
+
+    return () => {
+      disposed = true;
+      if (unlistenData) {
+        unlistenData();
+      }
+      if (unlistenClosed) {
+        unlistenClosed();
+      }
+      if (settingsUnsubscribe) {
+        settingsUnsubscribe();
+      }
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
+      if (fitTimeout) {
+        clearTimeout(fitTimeout);
+      }
+      if (resizeRaf !== null) {
+        cancelAnimationFrame(resizeRaf);
+        resizeRaf = null;
+      }
+      if (terminal) {
+        terminal.dispose();
+      }
+      terminalRef.current = null;
+      fitAddonRef.current = null;
+      if (!closedByBackend) {
+        invoke('close_terminal', { terminalId }).catch(() => {});
+      }
+    };
+  }, [terminalId]);
+
+  return (
+    <div className="terminal-wrapper" role="application" aria-label="Terminal">
+      <div className="terminal-container" ref={terminalContainerRef}></div>
+    </div>
+  );
+}

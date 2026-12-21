@@ -116,7 +116,7 @@ Successfully implemented the **menu contribution system** that allows extensions
 
 ### 4. Context Menu UI Component ✅
 
-**File**: `src/components/ContextMenu.svelte` (New file, 243 lines)
+**File**: `src/components/ContextMenu.tsx` (New file, 243 lines)
 
 **Features**:
 - Reusable context menu component
@@ -149,7 +149,7 @@ onClose: () => void
 
 ### 5. Editor Integration ✅
 
-**File**: `src/components/EditorArea.svelte` (Modified)
+**File**: `src/components/EditorArea.tsx` (Modified)
 
 **Changes**:
 - Imported `ContextMenu` component
@@ -240,13 +240,13 @@ Menu items now appear in context menus
 - ✅ `src-tauri/src/commands/menu_registry.rs` (385 lines)
 - ✅ `src-tauri/src/commands/menu_ops.rs` (45 lines)
 - ✅ `src-tauri/src/commands/extension_menu_parser.rs` (154 lines)
-- ✅ `src/components/ContextMenu.svelte` (243 lines)
+- ✅ `src/components/ContextMenu.tsx` (243 lines)
 
 ### Modified:
 - ✅ `src-tauri/src/commands/mod.rs` (added menu modules)
 - ✅ `src-tauri/src/main.rs` (initialize MenuRegistry, register commands)
 - ✅ `src-tauri/src/session/mod.rs` (fixed type errors)
-- ✅ `src/components/EditorArea.svelte` (added context menu integration)
+- ✅ `src/components/EditorArea.tsx` (added context menu integration)
 
 ---
 

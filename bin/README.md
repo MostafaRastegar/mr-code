@@ -1,10 +1,10 @@
 # Vendored Node.js Binaries (`bin/`)
 
-This directory contains vendored Node.js runtime binaries that are embedded into the DSCode desktop application.
+This directory contains vendored Node.js runtime binaries that are embedded into the MRCode desktop application.
 
 ## Why Vendored?
 
-DSCode's extension host requires a Node.js runtime to execute VS Code-compatible extensions. Rather than depending on a system-installed Node.js (which may not exist or may be an incompatible version), DSCode bundles a known-good Node.js v20.19.0 binary for each supported platform.
+MRCode's extension host requires a Node.js runtime to execute VS Code-compatible extensions. Rather than depending on a system-installed Node.js (which may not exist or may be an incompatible version), MRCode bundles a known-good Node.js v20.19.0 binary for each supported platform.
 
 ## Directory Layout
 
@@ -49,8 +49,8 @@ The Tauri bundler embeds these binaries into the final application package via t
 ]
 ```
 
-At runtime, DSCode resolves the correct platform-specific binary path and spawns the extension host process.
+At runtime, MRCode resolves the correct platform-specific binary path and spawns the extension host process.
 
 ## License
 
-The Node.js binaries are distributed under the [Node.js license](https://github.com/nodejs/node/blob/main/LICENSE). DSCode itself is MIT licensed.
+The Node.js binaries are distributed under the [Node.js license](https://github.com/nodejs/node/blob/main/LICENSE). MRCode itself is MIT licensed.

@@ -1,10 +1,10 @@
 [package]
-name = "dscode"
+name = "mrcode"
 version = "0.3.0"
 description = "A fully hackable Visual Studio Code alternative. Built in Rust."
-authors = ["DSCode Contributors"]
+authors = ["MRCode Contributors"]
 license = "MIT"
-repository = "https://github.com/dipankar/dscode"
+repository = "https://github.com/dipankar/mrcode"
 readme = "README.md"
 keywords = ["ide", "editor", "tauri"]
 categories = ["development-tools"]
@@ -28,12 +28,12 @@ thiserror = "1.0"
 uuid = { version = "1.0", features = ["v4", "serde"] }
 
 # Library crates
-dscode-core = { path = "../crates/dscode-core", version = "0.3.0" }
-dscode-lsp = { path = "../crates/dscode-lsp", version = "0.3.0" }
-dscode-dap = { path = "../crates/dscode-dap", version = "0.3.0" }
-dscode-extension-host = { path = "../crates/dscode-extension-host", version = "0.3.0", features = ["tauri"] }
-dscode-terminal = { path = "../crates/dscode-terminal", version = "0.3.0", features = ["tauri"] }
-dscode-session = { path = "../crates/dscode-session", version = "0.3.0", features = ["tauri"] }
+mrcode-core = { path = "../crates/mrcode-core", version = "0.3.0" }
+mrcode-lsp = { path = "../crates/mrcode-lsp", version = "0.3.0" }
+mrcode-dap = { path = "../crates/mrcode-dap", version = "0.3.0" }
+mrcode-extension-host = { path = "../crates/mrcode-extension-host", version = "0.3.0", features = ["tauri"] }
+mrcode-terminal = { path = "../crates/mrcode-terminal", version = "0.3.0", features = ["tauri"] }
+mrcode-session = { path = "../crates/mrcode-session", version = "0.3.0", features = ["tauri"] }
 
 # Git
 git2 = "0.18"

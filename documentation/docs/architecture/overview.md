@@ -1,6 +1,6 @@
 # Architecture Overview
 
-DSCode is a high-performance code editor built as a native desktop application using **Tauri v2** (Rust) for the backend, **Svelte** for the UI layer, and **Monaco Editor** for the code editing experience. This document provides a bird's-eye view of the system design, process model, and technology choices that power DSCode.
+MRCode is a high-performance code editor built as a native desktop application using **Tauri v2** (Rust) for the backend, **React** for the UI layer, and **Monaco Editor** for the code editing experience. This document provides a bird's-eye view of the system design, process model, and technology choices that power MRCode.
 
 ---
 
@@ -9,10 +9,10 @@ DSCode is a high-performance code editor built as a native desktop application u
 ```mermaid
 graph TB
     subgraph "Renderer Process (WebView)"
-        UI[Svelte UI Layer]
+        UI[React UI Layer]
         Monaco[Monaco Editor]
         XTerm[xterm.js Terminal]
-        Stores[Svelte Stores]
+        Stores[Zustand Stores]
         UI --> Monaco
         UI --> XTerm
         UI --> Stores
@@ -67,7 +67,7 @@ graph TB
 
 ## Process Model
 
-DSCode operates as a **multi-process architecture** with three primary processes:
+MRCode operates as a **multi-process architecture** with three primary processes:
 
 ```mermaid
 graph LR
@@ -92,7 +92,7 @@ graph LR
 | Process | Runtime | Responsibility |
 |---|---|---|
 | **Main Process** | Rust (Tauri v2) | Core application logic, file I/O, git, terminal PTY, LSP management, extension host supervision, all registries |
-| **Renderer Process** | WebView (Chromium) | UI rendering via Svelte, Monaco Editor, xterm.js, user interactions |
+| **Renderer Process** | WebView (Chromium) | UI rendering via React, Monaco Editor, xterm.js, user interactions |
 | **Extension Host** | Node.js | Runs extensions with VS Code API compatibility, isolated via sandboxing |
 | **Language Servers** | Various (per language) | Provide language intelligence (completions, diagnostics, hover, etc.) |
 
@@ -106,7 +106,7 @@ graph LR
 | Layer | Technology | Purpose |
 |---|---|---|
 | **Backend Runtime** | Rust + Tauri v2 | Native process, system APIs, performance |
-| **Frontend Framework** | Svelte | Reactive UI with minimal overhead |
+| **Frontend Framework** | React | Reactive UI with minimal overhead |
 | **Code Editor** | Monaco Editor | Full-featured code editing (same engine as VS Code) |
 | **Terminal Emulator** | xterm.js + portable-pty | Integrated terminal with PTY support |
 | **IPC (Frontend)** | Tauri IPC (JSON) | Commands and events between WebView and Rust |
@@ -137,7 +137,7 @@ Every architectural decision prioritizes speed and resource efficiency:
 - **Incremental parsing** with tree-sitter planned for syntax highlighting (currently uses LSP semantic tokens)
 
 !!! tip "Allocator Selection"
-    DSCode defaults to jemalloc but supports compile-time selection:
+    MRCode defaults to jemalloc but supports compile-time selection:
     ```toml
     [features]
     default = ["jemalloc"]
@@ -148,7 +148,7 @@ Every architectural decision prioritizes speed and resource efficiency:
 
 ### 2. VS Code Compatibility
 
-DSCode aims for maximum compatibility with the VS Code ecosystem:
+MRCode aims for maximum compatibility with the VS Code ecosystem:
 
 - **Extension API:** Node.js extension host implements the `vscode` namespace
 - **Extension format:** Compatible with `.vsix` packages
@@ -158,7 +158,7 @@ DSCode aims for maximum compatibility with the VS Code ecosystem:
 
 ### 3. Native Experience
 
-Unlike Electron-based editors, DSCode leverages native platform capabilities:
+Unlike Electron-based editors, MRCode leverages native platform capabilities:
 
 - **Native window management** via Tauri (no Electron overhead)
 - **System tray integration** with native menus
@@ -180,29 +180,29 @@ The codebase is organized into well-defined modules with clear boundaries:
 ## Project Structure
 
 ```
-dscode/
-├── src/                          # Frontend (Svelte + TypeScript)
-│   ├── App.svelte                # Root application component
-│   ├── components/               # Svelte UI components
-│   │   ├── ActivityBar.svelte    # Left-most icon bar
-│   │   ├── Sidebar.svelte        # File explorer, search, git, etc.
-│   │   ├── EditorArea.svelte     # Monaco editor tabs and panels
-│   │   ├── PanelArea.svelte      # Bottom panel (terminal, output, problems)
-│   │   ├── StatusBar.svelte      # Bottom status bar
-│   │   ├── CommandPalette.svelte # Ctrl+Shift+P command palette
-│   │   ├── Terminal.svelte       # xterm.js terminal wrapper
-│   │   ├── GitView.svelte        # Git source control panel
-│   │   ├── SearchView.svelte     # File search panel
-│   │   ├── DebugView.svelte      # Debug session UI
+mrcode/
+├── src/                          # Frontend (Next.js + React + TypeScript)
+│   ├── AppShell.tsx                # Root application component
+│   ├── components/               # React UI components
+│   │   ├── ActivityBar.tsx    # Left-most icon bar
+│   │   ├── Sidebar.tsx        # File explorer, search, git, etc.
+│   │   ├── EditorArea.tsx     # Monaco editor tabs and panels
+│   │   ├── PanelArea.tsx      # Bottom panel (terminal, output, problems)
+│   │   ├── StatusBar.tsx      # Bottom status bar
+│   │   ├── CommandPalette.tsx # Ctrl+Shift+P command palette
+│   │   ├── Terminal.tsx       # xterm.js terminal wrapper
+│   │   ├── GitView.tsx        # Git source control panel
+│   │   ├── SearchView.tsx     # File search panel
+│   │   ├── DebugView.tsx      # Debug session UI
 │   │   └── ...                   # 35+ components total
 │   ├── lib/                      # Shared TypeScript utilities
-│   │   ├── stores.ts             # Svelte stores (global state)
+│   │   ├── stores.ts             # Zustand-backed stores (global state)
 │   │   ├── settings-store.ts     # Settings management
 │   │   ├── keybinding-manager.ts # Keyboard shortcut handling
 │   │   ├── language-features/    # Monaco language feature providers
 │   │   ├── app-shell/            # Application shell controller
 │   │   └── contracts/            # Command and event type definitions
-│   └── stores/                   # Additional Svelte stores
+│   └── stores/                   # Additional Zustand-backed stores
 │       ├── windowPrompt.ts
 │       ├── quickPick.ts
 │       └── inputBox.ts

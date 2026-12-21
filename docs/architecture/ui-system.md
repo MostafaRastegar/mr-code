@@ -2,10 +2,10 @@
 
 ## Overview
 
-DSCode's UI is built with **Svelte 4** running inside Tauri's WebView, providing:
+MRCode's UI is built with **Next.js 16 (React 19)** running inside Tauri's WebView, providing:
 
 - **Familiar web technologies**: HTML, CSS, TypeScript
-- **Reactive state management**: Svelte stores with compile-time optimisations
+- **Reactive state management**: Zustand-backed stores with compile-time optimisations
 - **VS Code theme compatibility**: CSS custom properties mapped to VS Code color tokens
 - **VS Code UI parity**: Same layout, panels, and interactions as VS Code
 - **Accessibility**: ARIA roles, keyboard navigation, focus management
@@ -37,39 +37,39 @@ DSCode's UI is built with **Svelte 4** running inside Tauri's WebView, providing
 ### Component Tree
 
 ```
-App.svelte (root + error boundary)
-├── ActivityBar.svelte      (icon sidebar)
-├── Sidebar.svelte          (Explorer, Search, Git, Extensions)
-│   ├── TreeItemView.svelte
-│   ├── SearchView.svelte
-│   ├── GitView.svelte
-│   │   └── BranchSwitcher.svelte
-│   └── ExtensionView.svelte
-├── EditorArea.svelte       (tab bar + Monaco editors)
-│   └── DiffViewer.svelte
-├── PanelArea.svelte        (terminal, problems, output, debug)
-│   ├── DebugConsole.svelte
-│   └── ProblemsPanel.svelte
-├── StatusBar.svelte
+AppShell.tsx (root + error boundary)
+├── ActivityBar.tsx      (icon sidebar)
+├── Sidebar.tsx          (Explorer, Search, Git, Extensions)
+│   ├── TreeItemView.tsx
+│   ├── SearchView.tsx
+│   ├── GitView.tsx
+│   │   └── BranchSwitcher.tsx
+│   └── ExtensionView.tsx
+├── EditorArea.tsx       (tab bar + Monaco editors)
+│   └── DiffViewer.tsx
+├── PanelArea.tsx        (terminal, problems, output, debug)
+│   ├── DebugConsole.tsx
+│   └── ProblemsPanel.tsx
+├── StatusBar.tsx
 └── Lazy-loaded overlays:
-    ├── CommandPalette.svelte
-    ├── QuickOpen.svelte
-    ├── SymbolSearch.svelte
-    ├── QuickPickModal.svelte
-    ├── WindowPromptModal.svelte
-    ├── SettingsModal.svelte
-    ├── ExtensionGallery.svelte
-    └── ResourceMetrics.svelte
+    ├── CommandPalette.tsx
+    ├── QuickOpen.tsx
+    ├── SymbolSearch.tsx
+    ├── QuickPickModal.tsx
+    ├── WindowPromptModal.tsx
+    ├── SettingsModal.tsx
+    ├── ExtensionGallery.tsx
+    └── ResourceMetrics.tsx
 ```
 
 ## Key Components
 
 ### ActivityBar
 
-```svelte
+```tsx
 <script lang="ts">
   import { activityBarItems, activePanel } from '../stores/sidebar';
-  import { onDestroy } from 'svelte';
+  import { onDestroy } from 'react';
 
   const unsubscribe = activityBarItems.subscribe(() => {});
   onDestroy(() => unsubscribe());
@@ -78,12 +78,12 @@ App.svelte (root + error boundary)
 <nav class="activity-bar" role="navigation" aria-label="Activity Bar">
   {#each $activityBarItems as item}
     <button
-      class:active={item.id === $activePanel}
-      on:click={() => activePanel.set(item.id)}
+      className={item.id === activePanel ? 'active' : ''}
+      onClick={() => setActivePanel(item.id)}
       aria-label={item.label}
       title={item.label}
     >
-      <svelte:component this={item.icon} size={24} />
+      <item.icon size={24} />
     </button>
   {/each}
 </nav>
@@ -91,9 +91,9 @@ App.svelte (root + error boundary)
 
 ### EditorArea (Monaco Integration)
 
-```svelte
+```tsx
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy } from 'react';
   import * as monaco from 'monaco-editor';
   import { invoke } from '@tauri-apps/api/core';
   import { editorState } from '../stores/editor';
@@ -127,9 +127,9 @@ App.svelte (root + error boundary)
 
 ### CommandPalette (Lazy-loaded Overlay)
 
-```svelte
+```tsx
 <script lang="ts">
-  import { onMount, createEventDispatcher } from 'svelte';
+  import { onMount, createEventDispatcher } from 'react';
 
   export let visible = false;
   let query = '';
@@ -196,10 +196,10 @@ App.svelte (root + error boundary)
 
 ### WindowPromptModal (Custom Confirm/Alert)
 
-```svelte
+```tsx
 <script lang="ts">
   import { windowPromptStore } from '../stores/windowPrompt';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy } from 'react';
 
   let previousFocus: HTMLElement | null = null;
 
@@ -255,11 +255,11 @@ All theming uses CSS custom properties mapped to VS Code color tokens, defined i
 
 Themes are applied by updating the CSS custom properties on `:root`. This is compatible with VS Code themes—colors from a VS Code `theme.json` are mapped to the custom property names.
 
-### Svelte Scoped Styles
+### React Scoped Styles
 
-Each component uses Svelte's scoped `<style>` blocks, which automatically scope CSS to the component instance:
+Each component uses React's scoped `<style>` blocks, which automatically scope CSS to the component instance:
 
-```svelte
+```tsx
 <div class="sidebar">
   <slot />
 </div>
@@ -276,9 +276,9 @@ Each component uses Svelte's scoped `<style>` blocks, which automatically scope 
 
 ## State Management
 
-### Svelte Stores
+### Zustand Stores
 
-State is managed via Svelte stores in `src/stores/`:
+State is managed via Zustand-backed stores in `src/stores/`:
 
 | Store             | Purpose                                 |
 | ----------------- | --------------------------------------- |
@@ -294,10 +294,10 @@ State is managed via Svelte stores in `src/stores/`:
 
 Components that subscribe to stores must unsubscribe on destroy to prevent memory leaks:
 
-```svelte
+```tsx
 <script>
   import { editorState } from '../stores/editor';
-  import { onDestroy } from 'svelte';
+  import { onDestroy } from 'react';
 
   const unsubscribe = editorState.subscribe((state) => {
     // handle state
@@ -315,14 +315,14 @@ Heavy overlay components are loaded on demand via the app shell controller:
 // src/lib/app-shell/controller.ts
 async function lazyLoad() {
   const [cp, qo, ss, rm, eg, sm] = await Promise.all([
-    import('../../components/CommandPalette.svelte'),
-    import('../../components/QuickOpen.svelte'),
-    import('../../components/SymbolSearch.svelte'),
-    import('../../components/ResourceMetrics.svelte'),
-    import('../../components/ExtensionGallery.svelte'),
-    import('../../components/SettingsModal.svelte'),
+    import('../../components/CommandPalette.tsx'),
+    import('../../components/QuickOpen.tsx'),
+    import('../../components/SymbolSearch.tsx'),
+    import('../../components/ResourceMetrics.tsx'),
+    import('../../components/ExtensionGallery.tsx'),
+    import('../../components/SettingsModal.tsx'),
   ]);
-  // Assign to shellState for <svelte:component this={...}>
+  // Render the loaded component from React.lazy/Suspense
 }
 ```
 
@@ -332,10 +332,10 @@ This ensures chart.js (in ResourceMetrics), language mode workers, and other hea
 
 A global error boundary prevents unhandled errors from crashing the UI:
 
-```svelte
-<!-- App.svelte -->
+```tsx
+<!-- AppShell.tsx -->
 <script>
-  import ErrorOverlay from './components/ErrorOverlay.svelte';
+  import ErrorOverlay from './components/ErrorOverlay.tsx';
   import { appErrorStore } from './stores/appError';
 
   onMount(() => {

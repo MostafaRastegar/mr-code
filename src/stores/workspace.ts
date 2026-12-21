@@ -1,5 +1,5 @@
-import { writable } from 'svelte/store';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../lib/tauri';
+import { writable } from '../lib/store';
 
 /**
  * STATE MACHINE: DirectoryNode
@@ -32,7 +32,7 @@ import { invoke } from '@tauri-apps/api/core';
  * expand/collapse lifecycle.
  *
  * Concurrency:
- *   Svelte store updates are synchronous. The backend call to list
+ *   Store updates are synchronous. The backend call to list
  *   directory contents is async. Between requesting and receiving
  *   children, the node is in Loading/Refreshing state and should
  *   show a loading indicator in the UI.
@@ -83,7 +83,7 @@ interface WorkspaceState {
 }
 
 function createWorkspaceStore() {
-  const { subscribe, update } = writable<WorkspaceState>({
+  const { subscribe, update, getState } = writable<WorkspaceState>({
     rootPath: null,
     fileTree: [],
     selectedFile: null,
@@ -118,6 +118,7 @@ function createWorkspaceStore() {
 
   return {
     subscribe,
+    getState,
     setRootPath: (path: string) => {
       update((state) => {
         state.rootPath = path;

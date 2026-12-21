@@ -265,7 +265,7 @@ export const languageFeaturesManager = new LanguageFeaturesManager();
 
 ### 4. Editor Integration
 
-**File**: `src/components/EditorArea.svelte` (modified)
+**File**: `src/components/EditorArea.tsx` (modified)
 
 Added language features initialization:
 
@@ -504,7 +504,7 @@ diagnosticCollection.set(uri, [
 ]);
 ```
 
-**DSCode Implementation**: ✅ ~90% compatible
+**MRCode Implementation**: ✅ ~90% compatible
 
 Supported:
 - ✅ Document selectors (language, scheme, pattern)
@@ -537,7 +537,7 @@ Not yet supported:
 
 1. `src-tauri/src/main.rs` - Initialize registry, register commands
 2. `src-tauri/src/commands/mod.rs` - Export language features modules
-3. `src/components/EditorArea.svelte` - Initialize language features manager
+3. `src/components/EditorArea.tsx` - Initialize language features manager
 4. `docs/development/PHASE1_WEEK5_COMPLETE.md` (this file)
 
 ### Total Code Added
@@ -627,7 +627,7 @@ According to the extension compatibility plan:
 
 ## Comparison with VS Code
 
-| Feature | VS Code | DSCode | Status |
+| Feature | VS Code | MRCode | Status |
 |---------|---------|--------|--------|
 | Hover Provider | ✅ | ✅ | Complete |
 | Definition Provider | ✅ | ✅ | Complete |

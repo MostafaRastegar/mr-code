@@ -21,11 +21,11 @@ mod session;
 mod watcher;
 
 use commands::*;
-use dscode_lsp::LspManager;
+use mrcode_lsp::LspManager;
 
 fn main() {
     crate::logging::init();
-    tracing::info!("DSCode starting up");
+    tracing::info!("MRCode starting up");
 
     let lsp_manager = LspManager::new();
 

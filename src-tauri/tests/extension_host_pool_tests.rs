@@ -81,11 +81,11 @@ mod tests {
         // Test that IPC URLs are correctly formatted
 
         let host_id = "host-1";
-        let outgoing_url = format!("ipc:///tmp/dscode-ext-out-{}.ipc", host_id);
-        let incoming_url = format!("ipc:///tmp/dscode-ext-in-{}.ipc", host_id);
+        let outgoing_url = format!("ipc:///tmp/mrcode-ext-out-{}.ipc", host_id);
+        let incoming_url = format!("ipc:///tmp/mrcode-ext-in-{}.ipc", host_id);
 
-        assert_eq!(outgoing_url, "ipc:///tmp/dscode-ext-out-host-1.ipc");
-        assert_eq!(incoming_url, "ipc:///tmp/dscode-ext-in-host-1.ipc");
+        assert_eq!(outgoing_url, "ipc:///tmp/mrcode-ext-out-host-1.ipc");
+        assert_eq!(incoming_url, "ipc:///tmp/mrcode-ext-in-host-1.ipc");
 
         // Verify URLs are different
         assert_ne!(outgoing_url, incoming_url);

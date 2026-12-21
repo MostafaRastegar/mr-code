@@ -1,14 +1,14 @@
 ---
 title: Keyboard Shortcuts Reference
-description: Complete reference of all default keyboard shortcuts in DSCode, organized by category with macOS and Linux/Windows bindings.
+description: Complete reference of all default keyboard shortcuts in MRCode, organized by category with macOS and Linux/Windows bindings.
 ---
 
 # Keyboard Shortcuts Reference
 
-This page lists all default keyboard shortcuts in DSCode. Shortcuts follow the same defaults as VS Code, so experienced users will feel at home immediately.
+This page lists all default keyboard shortcuts in MRCode. Shortcuts follow the same defaults as VS Code, so experienced users will feel at home immediately.
 
 !!! tip "Customizing shortcuts"
-    Edit your keybindings file at `~/.config/dscode/keybindings.json` (Linux), `~/Library/Application Support/dscode/keybindings.json` (macOS), or `%APPDATA%\dscode\keybindings.json` (Windows). You can also open it from the Command Palette with **Preferences: Open Keyboard Shortcuts (JSON)**.
+    Edit your keybindings file at `~/.config/mrcode/keybindings.json` (Linux), `~/Library/Application Support/mrcode/keybindings.json` (macOS), or `%APPDATA%\mrcode\keybindings.json` (Windows). You can also open it from the Command Palette with **Preferences: Open Keyboard Shortcuts (JSON)**.
 
 ---
 
@@ -300,7 +300,7 @@ You can add or override keybindings by editing `keybindings.json`. Each entry sp
 
 !!! info "Key rules"
     - Use a minus sign prefix (`-`) on the command to **remove** a default keybinding.
-    - The `when` clause uses DSCode's context key expressions (e.g., `editorTextFocus`, `terminalFocus`, `inDebugMode`).
+    - The `when` clause uses MRCode's context key expressions (e.g., `editorTextFocus`, `terminalFocus`, `inDebugMode`).
     - On macOS, use `cmd` for the Command key and `option` for the Alt/Option key. On Linux/Windows, use `ctrl` and `alt`.
 
 ### Common `when` Clause Contexts

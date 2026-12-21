@@ -1,11 +1,11 @@
-site_name: DSCode Documentation
-site_description: Documentation for DSCode — a fast, lightweight VS Code alternative built with Tauri, Svelte, and Monaco Editor
-site_url: https://docs.dipankar.name/dscode
-repo_url: https://github.com/dmware-net/dscode
-repo_name: dmware-net/dscode
+site_name: MRCode Documentation
+site_description: Documentation for MRCode — a fast, lightweight VS Code alternative built with Tauri, Next.js, and Monaco Editor
+site_url: https://docs.dipankar.name/mrcode
+repo_url: https://github.com/dmware-net/mrcode
+repo_name: dmware-net/mrcode
 edit_uri: edit/main/documentation/docs/
 
-copyright: Copyright &copy; 2024-2026 DSCode Contributors
+copyright: Copyright &copy; 2024-2026 MRCode Contributors
 
 theme:
   name: material
@@ -51,7 +51,7 @@ theme:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/dmware-net/dscode
+      link: https://github.com/dmware-net/mrcode
   generator: false
 
 extra_css:

@@ -1,4 +1,4 @@
-import { derived, writable } from 'svelte/store';
+import { derived, writable } from '../lib/store';
 
 export interface OutputChannelState {
   id: string;

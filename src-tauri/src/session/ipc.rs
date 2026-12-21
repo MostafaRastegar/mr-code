@@ -1,7 +1,7 @@
 use super::{SessionEvent, SessionManager, TextEditPayload};
 use crate::commands::{CommandInfo, CommandRegistry, LanguageFeaturesRegistry};
-use dscode_extension_host::IncomingRequestHandler;
-use dscode_extension_host::PathValidator;
+use mrcode_extension_host::IncomingRequestHandler;
+use mrcode_extension_host::PathValidator;
 use serde_json::{json, Map, Value};
 use std::fs;
 use std::io;
@@ -22,7 +22,7 @@ const STALE_REQUEST_TIMEOUT_SECS: u64 = 300;
 /// indefinitely.
 const FILE_IO_TIMEOUT_SECS: u64 = 30;
 
-/// Remove orphaned dscode-*.sock files from /tmp that belong to previous sessions.
+/// Remove orphaned mrcode-*.sock files from /tmp that belong to previous sessions.
 pub fn cleanup_stale_sockets() {
     #[cfg(target_family = "unix")]
     {
@@ -32,7 +32,7 @@ pub fn cleanup_stale_sockets() {
             for entry in entries.flatten() {
                 let name = entry.file_name();
                 let name_str = name.to_string_lossy();
-                if name_str.starts_with("dscode-") && name_str.ends_with(".sock") {
+                if name_str.starts_with("mrcode-") && name_str.ends_with(".sock") {
                     if let Err(e) = fs::remove_file(entry.path()) {
                         warn!("Failed to remove stale socket {:?}: {}", entry.path(), e);
                     } else {
@@ -171,7 +171,7 @@ impl SessionManager {
     pub(super) async fn start_extension_host(&self) -> Result<(), String> {
         {
             let manager = self.extension_host.lock().await;
-            if manager.state() == dscode_extension_host::ExtensionHostState::Running {
+            if manager.state() == mrcode_extension_host::ExtensionHostState::Running {
                 debug!("[SessionManager] Extension Host already running, skipping");
                 return Ok(());
             }
@@ -317,7 +317,7 @@ impl SessionManager {
         #[cfg(target_family = "unix")]
         {
             let socket_dir = std::path::Path::new("/tmp");
-            let socket_path = socket_dir.join(format!("dscode-{}-{}.sock", kind, session_id));
+            let socket_path = socket_dir.join(format!("mrcode-{}-{}.sock", kind, session_id));
             if socket_path.exists() {
                 if let Err(err) = fs::remove_file(&socket_path) {
                     warn!(
@@ -331,7 +331,7 @@ impl SessionManager {
 
         #[cfg(target_family = "windows")]
         {
-            return Ok(format!(r"\\.\pipe\dscode-{}-{}", kind, session_id));
+            return Ok(format!(r"\\.\pipe\mrcode-{}-{}", kind, session_id));
         }
 
         #[allow(unreachable_code)]
@@ -1668,10 +1668,10 @@ impl SessionManager {
             manager.check_and_update_state();
             let current = manager.state();
             match current {
-                dscode_extension_host::ExtensionHostState::Running => {
+                mrcode_extension_host::ExtensionHostState::Running => {
                     // Process is still alive — just reconnect IPC below.
                 }
-                dscode_extension_host::ExtensionHostState::Unhealthy => {
+                mrcode_extension_host::ExtensionHostState::Unhealthy => {
                     manager.restart_if_needed(&entry, &outgoing, &incoming).await?;
                 }
                 _ => {

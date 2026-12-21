@@ -1,25 +1,25 @@
-# dscode
+# mrcode
 
-[![PyPI](https://img.shields.io/pypi/v/dscode.svg)](https://pypi.org/project/dscode/)
-[![CI](https://github.com/dmware-net/dscode/actions/workflows/ci.yml/badge.svg)](https://github.com/dmware-net/dscode/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/mrcode.svg)](https://pypi.org/project/mrcode/)
+[![CI](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml/badge.svg)](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Install [DSCode](https://github.com/dmware-net/dscode) — a fast, hackable Visual Studio Code alternative built with Rust and Tauri — directly from PyPI.
+Install [MRCode](https://github.com/dmware-net/mrcode) — a fast, hackable Visual Studio Code alternative built with Rust and Tauri — directly from PyPI.
 
 ## Install
 
 ```bash
-pip install dscode
+pip install mrcode
 ```
 
 Requires Python 3.9 or later.
 
 ## Usage
 
-After installation, launch DSCode from your terminal:
+After installation, launch MRCode from your terminal:
 
 ```bash
-dscode
+mrcode
 ```
 
 The package lazily downloads the correct platform-native binary on first run:
@@ -30,8 +30,8 @@ The package lazily downloads the correct platform-native binary on first run:
 
 ## How it works
 
-1. `pip install dscode` installs a lightweight Python wrapper.
-2. On first `dscode` invocation, the wrapper queries GitHub Releases for the latest version.
+1. `pip install mrcode` installs a lightweight Python wrapper.
+2. On first `mrcode` invocation, the wrapper queries GitHub Releases for the latest version.
 3. It downloads the platform-specific asset and extracts it into a local cache directory.
 4. Subsequent launches use the cached binary.
 
@@ -43,7 +43,7 @@ The package lazily downloads the correct platform-native binary on first run:
 ## Uninstall
 
 ```bash
-pip uninstall dscode
+pip uninstall mrcode
 ```
 
 ## License

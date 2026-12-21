@@ -2,7 +2,7 @@
 
 ## Overview
 
-DSCode supports remote development via SSH, WSL, containers, and Kubernetes with full feature parity to local development.
+MRCode supports remote development via SSH, WSL, containers, and Kubernetes with full feature parity to local development.
 
 ## Architecture
 
@@ -10,7 +10,7 @@ DSCode supports remote development via SSH, WSL, containers, and Kubernetes with
 ┌─────────────────────────┐         ┌──────────────────────────┐
 │  Local Machine          │         │  Remote Machine          │
 │  ┌───────────────────┐  │         │  ┌────────────────────┐  │
-│  │ DSCode UI         │  │         │  │ DSCode Server      │  │
+│  │ MRCode UI         │  │         │  │ MRCode Server      │  │
 │  │ (full UI)         │  │◄───────►│  │ (headless)         │  │
 │  └───────────────────┘  │   nng   │  ├────────────────────┤  │
 │                         │   over  │  │ File System        │  │
@@ -42,7 +42,7 @@ impl SSHRemote {
 
         // Start remote server
         let channel = session.channel_session()?;
-        channel.exec("dscode-server --port 7777")?;
+        channel.exec("mrcode-server --port 7777")?;
 
         // Connect via nng
         let socket = nng::Socket::new(Protocol::Req0)?;
@@ -64,7 +64,7 @@ impl WSLRemote {
     pub async fn connect(distro: &str) -> Result<Self> {
         // Start server in WSL
         Command::new("wsl")
-            .args(&["-d", distro, "dscode-server", "--port", "7777"])
+            .args(&["-d", distro, "mrcode-server", "--port", "7777"])
             .spawn()?;
 
         // Connect via localhost
@@ -87,12 +87,12 @@ impl ContainerRemote {
     pub async fn connect(container: &str) -> Result<Self> {
         // Copy server binary to container
         Command::new("docker")
-            .args(&["cp", "dscode-server", &format!("{}:/tmp/", container)])
+            .args(&["cp", "mrcode-server", &format!("{}:/tmp/", container)])
             .output()?;
 
         // Start server in container
         Command::new("docker")
-            .args(&["exec", "-d", container, "/tmp/dscode-server", "--port", "7777"])
+            .args(&["exec", "-d", container, "/tmp/mrcode-server", "--port", "7777"])
             .spawn()?;
 
         // Get container IP

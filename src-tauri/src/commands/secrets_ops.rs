@@ -10,7 +10,7 @@
 use keyring::Entry;
 use serde::{Deserialize, Serialize};
 
-const SERVICE_NAME: &str = "com.dscode.secrets";
+const SERVICE_NAME: &str = "com.mrcode.secrets";
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SecretResult {

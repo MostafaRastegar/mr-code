@@ -5,7 +5,7 @@
 
 ## Overview
 
-Phase 1, Week 6 focused on extending the language features foundation with six additional provider types commonly used by VS Code extensions. This completes the comprehensive language features system, bringing DSCode to full parity with VS Code's language provider APIs.
+Phase 1, Week 6 focused on extending the language features foundation with six additional provider types commonly used by VS Code extensions. This completes the comprehensive language features system, bringing MRCode to full parity with VS Code's language provider APIs.
 
 ## Objectives
 
@@ -294,7 +294,7 @@ private async prepareRename(
 ### Provider Execution Flow
 
 ```
-Extension                 DSCode Frontend              DSCode Backend
+Extension                 MRCode Frontend              MRCode Backend
     |                            |                           |
     |  register provider         |                           |
     |--------------------------->|                           |
@@ -430,7 +430,7 @@ providers.iter()
 
 ### Language Features APIs - Now Complete ✅
 
-| VS Code API | DSCode Status | Notes |
+| VS Code API | MRCode Status | Notes |
 |-------------|---------------|-------|
 | `languages.registerHoverProvider` | ✅ Complete | Week 5 |
 | `languages.registerDefinitionProvider` | ✅ Complete | Week 5 |
@@ -495,7 +495,7 @@ providers.iter()
 
 ## Conclusion
 
-Phase 1, Week 6 successfully completes the comprehensive language features system for DSCode. With 10 provider types fully implemented, DSCode now offers feature parity with VS Code's language provider APIs. Extensions can now provide rich language features including:
+Phase 1, Week 6 successfully completes the comprehensive language features system for MRCode. With 10 provider types fully implemented, MRCode now offers feature parity with VS Code's language provider APIs. Extensions can now provide rich language features including:
 
 - Documentation and definitions
 - Intelligent completion

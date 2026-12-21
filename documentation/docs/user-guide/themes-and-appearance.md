@@ -1,12 +1,12 @@
 # Themes and Appearance
 
-DSCode provides extensive theming and appearance customization through a theme system managed by the Rust `ThemeRegistry`. The registry stores color themes, icon themes, and product icon themes, and emits events to the frontend when the active theme changes. Extensions can contribute new themes that are loaded and registered automatically.
+MRCode provides extensive theming and appearance customization through a theme system managed by the Rust `ThemeRegistry`. The registry stores color themes, icon themes, and product icon themes, and emits events to the frontend when the active theme changes. Extensions can contribute new themes that are loaded and registered automatically.
 
 ---
 
 ## Color Themes
 
-Color themes control the colors used throughout the DSCode UI -- the editor background, syntax highlighting, sidebar, status bar, and more.
+Color themes control the colors used throughout the MRCode UI -- the editor background, syntax highlighting, sidebar, status bar, and more.
 
 ### Theme Types
 
@@ -30,10 +30,10 @@ pub enum ThemeType {
 
 ### Built-in Themes
 
-DSCode ships with several built-in themes:
+MRCode ships with several built-in themes:
 
-- **DSCode Dark** (default) -- a modern dark theme
-- **DSCode Light** -- a clean light theme
+- **MRCode Dark** (default) -- a modern dark theme
+- **MRCode Light** -- a clean light theme
 - **High Contrast** -- dark theme with increased contrast
 - **High Contrast Light** -- light theme with increased contrast
 
@@ -61,7 +61,7 @@ Set the theme directly in `settings.json`:
 Press ++ctrl+k++ ++ctrl+t++ to open the theme picker directly.
 
 !!! tip
-    As you arrow through themes in the picker, DSCode applies a live preview so you can see exactly how each theme looks before committing to it.
+    As you arrow through themes in the picker, MRCode applies a live preview so you can see exactly how each theme looks before committing to it.
 
 ---
 
@@ -345,13 +345,13 @@ The documentation site and UI chrome use the Inter font family (configured in `m
 ```
 
 !!! note
-    Font changes take effect immediately. If a specified font is not installed on your system, DSCode falls back to the next font in the `fontFamily` list, and ultimately to the system default monospace font.
+    Font changes take effect immediately. If a specified font is not installed on your system, MRCode falls back to the next font in the `fontFamily` list, and ultimately to the system default monospace font.
 
 ---
 
 ## UI Zoom
 
-Adjust the overall zoom level of the DSCode UI to make everything larger or smaller.
+Adjust the overall zoom level of the MRCode UI to make everything larger or smaller.
 
 | Action | Shortcut |
 |---|---|

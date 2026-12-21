@@ -1,0 +1,232 @@
+.panel-area {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--color-bg-secondary);
+  border-top: 1px solid var(--color-border);
+  height: 100%;
+  min-height: 0;
+}
+
+.panel-tabs {
+  display: flex;
+  align-items: center;
+  height: 35px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.panel-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  height: 100%;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.panel-tab:hover {
+  color: var(--color-text);
+}
+
+.panel-tab.active {
+  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+}
+
+.panel-icon {
+  font-size: 14px;
+}
+
+.problem-badge {
+  display: flex;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.error-count {
+  background: var(--color-error);
+  color: var(--color-text-on-accent);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 8px;
+  min-width: 16px;
+  text-align: center;
+}
+
+.warning-count {
+  background: var(--color-warning);
+  color: var(--color-text-on-accent);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 8px;
+  min-width: 16px;
+  text-align: center;
+}
+
+.panel-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  padding-right: 8px;
+}
+
+.panel-action {
+  background: none;
+  border: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  padding: 4px 8px;
+  font-size: 16px;
+}
+
+.panel-action:hover {
+  color: var(--color-text);
+}
+
+.panel-content {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-view {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-view.hidden {
+  display: none;
+}
+
+.terminal-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.terminal-tabs {
+  display: flex;
+  align-items: center;
+  background-color: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+  padding: 0 8px;
+  gap: 4px;
+}
+
+.terminal-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.2s;
+}
+
+.terminal-tab:hover {
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text);
+}
+
+.terminal-tab.active {
+  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+  background-color: var(--color-bg-secondary);
+}
+
+.terminal-tab-name {
+  user-select: none;
+}
+
+.terminal-tab-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  padding: 2px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+
+.terminal-tab-close:hover {
+  opacity: 1;
+  color: var(--color-text);
+}
+
+.terminal-tab-new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  background: none;
+  border: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.terminal-tab-new:hover {
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text);
+}
+
+.terminal-content {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+.terminal-instance {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.terminal-instance.hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--color-text-secondary);
+  gap: 12px;
+}
+
+.empty-state button {
+  padding: 8px 16px;
+  background-color: var(--color-accent);
+  color: var(--color-text-on-accent);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.empty-state button:hover {
+  opacity: 0.9;
+}

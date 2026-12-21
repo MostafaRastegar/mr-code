@@ -438,7 +438,7 @@ Extension              FileSystemManager           Backend
 
 ### Text Document APIs Implemented
 
-| VS Code API | DSCode Status | Notes |
+| VS Code API | MRCode Status | Notes |
 |-------------|---------------|-------|
 | `workspace.onDidOpenTextDocument` | ✅ Complete | Event when document opens |
 | `workspace.onDidCloseTextDocument` | ✅ Complete | Event when document closes |
@@ -697,7 +697,7 @@ All features built on existing Rust standard library and Tauri event system.
 
 ## Conclusion
 
-Phase 2, Week 11 successfully establishes comprehensive text document and text editor APIs for DSCode. With complete document lifecycle management, editor state tracking, decorations, and text edit support, extensions can now:
+Phase 2, Week 11 successfully establishes comprehensive text document and text editor APIs for MRCode. With complete document lifecycle management, editor state tracking, decorations, and text edit support, extensions can now:
 
 **Document Awareness**:
 - Track when documents open, close, change, and save

@@ -1,6 +1,6 @@
 # Source Control Management API
 
-DSCode implements the `vscode.scm` namespace, allowing extensions to integrate custom source control providers into the editor. This is the same API used by extensions like GitLens and SVN to provide source control features.
+MRCode implements the `vscode.scm` namespace, allowing extensions to integrate custom source control providers into the editor. This is the same API used by extensions like GitLens and SVN to provide source control features.
 
 **Source:** `extension-host/src/api/scm.ts`
 

@@ -1,7 +1,7 @@
 use crate::marketplace;
 use crate::session::{ExtensionContribution, InstalledExtension, SessionManager};
-use dscode_core::AppDirectories;
-use dscode_extension_host::ExtensionHostError;
+use mrcode_core::AppDirectories;
+use mrcode_extension_host::ExtensionHostError;
 use serde_json::Value;
 use std::sync::Arc;
 use tauri::State;

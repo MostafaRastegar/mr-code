@@ -1,8 +1,8 @@
-# DSCode Implementation Roadmap
+# MRCode Implementation Roadmap
 
 ## Overview
 
-Detailed implementation timeline for DSCode v1.0, spanning 12-14 months from project initiation to production-ready release.
+Detailed implementation timeline for MRCode v1.0, spanning 12-14 months from project initiation to production-ready release.
 
 ---
 
@@ -56,18 +56,18 @@ Detailed implementation timeline for DSCode v1.0, spanning 12-14 months from pro
 
 **Deliverable**: Editor core handling 100MB+ files smoothly
 
-### Month 3: Basic UI with Svelte/Tauri
+### Month 3: Basic UI with Next.js/Tauri
 
-**Week 1-2: Svelte + Tauri Setup**
+**Week 1-2: Next.js + Tauri Setup**
 
-- [ ] Svelte component structure
+- [ ] React component structure
 - [ ] Basic layout structure (ActivityBar, Sidebar, Editor, Panel, StatusBar)
 - [ ] Tauri window management
-- [ ] Svelte stores for state management
+- [ ] Zustand-backed stores for state management
 
 **Week 3: Basic Editor Integration**
 
-- [ ] Monaco Editor integration in Svelte
+- [ ] Monaco Editor integration in React
 - [ ] Line numbers and minimap
 - [ ] Scrolling and cursor rendering
 - [ ] Syntax highlighting via WASM tokenizers
@@ -527,6 +527,6 @@ Detailed implementation timeline for DSCode v1.0, spanning 12-14 months from pro
 ### v2.0 (Month 25+)
 
 - Cloud synchronization
-- Plugin marketplace (DSCode-specific)
+- Plugin marketplace (MRCode-specific)
 - Advanced profiling tools
 - Custom protocol handlers

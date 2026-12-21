@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { writable } from './store';
 
 export interface Settings {
   editor: {
@@ -51,7 +51,7 @@ const defaultSettings: Settings = {
 function loadSettings(): Settings {
   if (typeof localStorage === 'undefined') return defaultSettings;
 
-  const stored = localStorage.getItem('dscode-settings');
+  const stored = localStorage.getItem('mrcode-settings');
   if (!stored) return defaultSettings;
 
   try {
@@ -63,28 +63,29 @@ function loadSettings(): Settings {
 }
 
 function createSettingsStore() {
-  const { subscribe, set, update } = writable<Settings>(loadSettings());
+  const { subscribe, set, update, getState } = writable<Settings>(loadSettings());
 
   return {
     subscribe,
+    getState,
     set: (value: Settings) => {
       set(value);
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('dscode-settings', JSON.stringify(value));
+        localStorage.setItem('mrcode-settings', JSON.stringify(value));
       }
     },
     update: (fn: (value: Settings) => Settings) => {
       update((current) => {
         const updated = fn(current);
         if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('dscode-settings', JSON.stringify(updated));
+          localStorage.setItem('mrcode-settings', JSON.stringify(updated));
         }
         return updated;
       });
     },
     reset: () => {
       if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('dscode-settings');
+        localStorage.removeItem('mrcode-settings');
       }
       set(defaultSettings);
     },

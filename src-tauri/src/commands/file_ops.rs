@@ -1,5 +1,5 @@
-use dscode_core::CoreError;
-use dscode_extension_host::PathValidator;
+use mrcode_core::CoreError;
+use mrcode_extension_host::PathValidator;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;

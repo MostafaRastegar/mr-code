@@ -2,7 +2,7 @@
 
 ## Overview
 
-DSCode implements a full Language Server Protocol (LSP) client using `tower-lsp`, supporting all LSP features with intelligent server management and performance optimizations.
+MRCode implements a full Language Server Protocol (LSP) client using `tower-lsp`, supporting all LSP features with intelligent server management and performance optimizations.
 
 ## Architecture
 

@@ -1,8 +1,8 @@
 # Your First Project
 
-In this tutorial you will build a small web page from scratch using DSCode.
+In this tutorial you will build a small web page from scratch using MRCode.
 Along the way you will use the editor, the integrated terminal, extensions,
-and Git integration -- the core workflows that make DSCode productive for
+and Git integration -- the core workflows that make MRCode productive for
 real-world development.
 
 **Time required:** ~15 minutes
@@ -11,7 +11,7 @@ real-world development.
 
 ## Step 1: Create a Project Directory
 
-Open your system terminal (or the DSCode integrated terminal if DSCode is
+Open your system terminal (or the MRCode integrated terminal if MRCode is
 already running) and create a new directory:
 
 ```bash
@@ -21,19 +21,19 @@ cd ~/my-first-project
 
 ---
 
-## Step 2: Open the Project in DSCode
+## Step 2: Open the Project in MRCode
 
-Open the folder in DSCode using one of these methods:
+Open the folder in MRCode using one of these methods:
 
 === "Terminal"
 
     ```bash
-    dscode ~/my-first-project
+    mrcode ~/my-first-project
     ```
 
 === "Menu"
 
-    In DSCode, go to **File > Open Folder...** and select `my-first-project`.
+    In MRCode, go to **File > Open Folder...** and select `my-first-project`.
 
 === "Keyboard"
 
@@ -57,7 +57,7 @@ file.
    full HTML5 boilerplate.
 
 !!! tip "Emmet in action"
-    DSCode includes Emmet support out of the box. Try typing
+    MRCode includes Emmet support out of the box. Try typing
     `ul>li*5>a{Item $}` and pressing ++tab++ -- it expands into a full
     unordered list with five linked items.
 
@@ -69,12 +69,12 @@ Replace the contents of `<body>` with:
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My First DSCode Project</title>
+    <title>My First MRCode Project</title>
     <link rel="stylesheet" href="style.css" />
 </head>
 <body>
     <div class="container">
-        <h1>Hello from DSCode!</h1>
+        <h1>Hello from MRCode!</h1>
         <p id="message">Click the button to get started.</p>
         <button id="action-btn">Click Me</button>
     </div>
@@ -160,11 +160,11 @@ button.addEventListener("click", () => {
 ## Step 4: Explore Editor Features
 
 Now that you have three files open, try out some of the editing features
-that make DSCode powerful.
+that make MRCode powerful.
 
 ### IntelliSense
 
-Open `app.js` and start typing `document.query`. DSCode will show
+Open `app.js` and start typing `document.query`. MRCode will show
 autocomplete suggestions powered by the Monaco editor's built-in
 JavaScript/TypeScript language service.
 
@@ -236,7 +236,7 @@ Click the button to verify the JavaScript is working.
     live-server --port=8080
     ```
 
-    Changes you save in DSCode will automatically refresh the browser.
+    Changes you save in MRCode will automatically refresh the browser.
 
 ---
 
@@ -250,7 +250,7 @@ Let us install an extension to improve the development workflow.
 3. Click **Install**.
 
 Once installed, you can right-click `index.html` in the Explorer and select
-**Open with Live Preview** to see a real-time preview inside DSCode.
+**Open with Live Preview** to see a real-time preview inside MRCode.
 
 !!! tip "Recommended extensions for web development"
     - **Prettier** -- Automatic code formatting
@@ -265,7 +265,7 @@ Once installed, you can right-click `index.html` in the Explorer and select
 
 ## Step 7: Initialize Git and Make Your First Commit
 
-DSCode has built-in Git integration. Let us set up version control for this
+MRCode has built-in Git integration. Let us set up version control for this
 project.
 
 ### Initialize the Repository
@@ -328,7 +328,7 @@ Open the Command Palette (++ctrl+shift+p++ / ++cmd+shift+p++) and type
 
 ## What You Learned
 
-In this tutorial you covered the fundamental DSCode workflows:
+In this tutorial you covered the fundamental MRCode workflows:
 
 - [x] Creating and opening a project
 - [x] Creating and editing files with syntax highlighting
@@ -354,7 +354,7 @@ You now have a solid foundation. Here are some areas to explore next:
 - **[Search](../user-guide/search.md)** -- Project-wide search and replace
   with regex support.
 - **[Settings and Configuration](../user-guide/settings-and-configuration.md)**
-  -- Customize DSCode to match your preferences.
+  -- Customize MRCode to match your preferences.
 - **[Keyboard Shortcuts](../user-guide/keyboard-shortcuts.md)** -- Master the
   shortcuts that will make you faster.
 - **[Installing Extensions](../extensions/installing-extensions.md)** --

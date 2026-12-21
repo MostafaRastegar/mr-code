@@ -1,6 +1,6 @@
 # Comments API
 
-DSCode implements the `vscode.comments` namespace, enabling extensions to add inline comment threads to source files. This API is commonly used for code review integrations, inline annotations, and collaborative feedback.
+MRCode implements the `vscode.comments` namespace, enabling extensions to add inline comment threads to source files. This API is commonly used for code review integrations, inline annotations, and collaborative feedback.
 
 **Source:** `extension-host/src/api/comments.ts`
 

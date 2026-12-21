@@ -1,11 +1,11 @@
 ---
 title: VS Code API Reference
-description: Complete reference of the VS Code Extension API as implemented in DSCode, organized by namespace with implementation status.
+description: Complete reference of the VS Code Extension API as implemented in MRCode, organized by namespace with implementation status.
 ---
 
 # VS Code API Reference
 
-DSCode implements approximately **75%** of the VS Code Extension API. This page documents every namespace, its key methods and properties, and their current implementation status in DSCode.
+MRCode implements approximately **75%** of the VS Code Extension API. This page documents every namespace, its key methods and properties, and their current implementation status in MRCode.
 
 !!! info "Status legend"
     | Badge | Meaning |
@@ -455,11 +455,11 @@ diagnostics.set(document.uri, [
 Environment information about the editor instance.
 
 ```typescript
-console.log(vscode.env.appName);    // "DSCode"
-console.log(vscode.env.appRoot);    // "/Applications/DSCode.app/..."
+console.log(vscode.env.appName);    // "MRCode"
+console.log(vscode.env.appRoot);    // "/Applications/MRCode.app/..."
 console.log(vscode.env.language);   // "en"
 console.log(vscode.env.machineId);  // Unique anonymous machine identifier
-console.log(vscode.env.uriScheme);  // "dscode"
+console.log(vscode.env.uriScheme);  // "mrcode"
 
 // Clipboard access
 await vscode.env.clipboard.writeText('Hello');
@@ -467,18 +467,18 @@ const text = await vscode.env.clipboard.readText();
 
 // Open external URL
 await vscode.env.openExternal(
-    vscode.Uri.parse('https://dscode.dev')
+    vscode.Uri.parse('https://mrcode.dev')
 );
 ```
 
 | API | Status | Notes |
 |-----|--------|-------|
-| `appName` | :material-check-circle:{ .status-full } Implemented | Returns `"DSCode"` |
+| `appName` | :material-check-circle:{ .status-full } Implemented | Returns `"MRCode"` |
 | `appRoot` | :material-check-circle:{ .status-full } Implemented | |
 | `language` | :material-check-circle:{ .status-full } Implemented | |
 | `machineId` | :material-check-circle:{ .status-full } Implemented | |
 | `sessionId` | :material-check-circle:{ .status-full } Implemented | |
-| `uriScheme` | :material-check-circle:{ .status-full } Implemented | `"dscode"` |
+| `uriScheme` | :material-check-circle:{ .status-full } Implemented | `"mrcode"` |
 | `clipboard` | :material-check-circle:{ .status-full } Implemented | read + write |
 | `openExternal(uri)` | :material-check-circle:{ .status-full } Implemented | Opens in system browser |
 | `isNewAppInstall` | :material-circle-half-full:{ .status-partial } Partial | |

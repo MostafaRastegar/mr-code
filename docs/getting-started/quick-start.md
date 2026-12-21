@@ -1,4 +1,4 @@
-# DSCode Quick Start
+# MRCode Quick Start
 
 ## 🚀 Get Running in 5 Minutes
 
@@ -14,7 +14,7 @@ npm install
 npm run tauri:dev
 ```
 
-That's it! DSCode will launch with:
+That's it! MRCode will launch with:
 - ✅ Monaco Editor (same as VS Code)
 - ✅ Activity Bar, Sidebar, Editor, Panels, Status Bar
 - ✅ Rust backend for file operations
@@ -23,11 +23,13 @@ That's it! DSCode will launch with:
 ## 📁 Project Structure
 
 ```
-dscode/
-├── src/                    # Svelte Frontend
+mrcode/
+├── src/                    # Next.js Frontend
+│   ├── app/                # App Router entry (layout, page)
 │   ├── components/         # UI Components
-│   ├── App.svelte
-│   └── main.ts
+│   │   └── AppShell.tsx
+│   ├── lib/                # Shared utilities
+│   └── stores/             # Zustand stores
 ├── src-tauri/              # Rust Backend
 │   ├── src/
 │   │   ├── commands/       # Tauri commands

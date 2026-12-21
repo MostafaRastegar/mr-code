@@ -1,6 +1,6 @@
-# Contributing to DSCode
+# Contributing to MRCode
 
-First off, thanks for taking the time to contribute! DSCode is a community-driven project, and every contribution matters.
+First off, thanks for taking the time to contribute! MRCode is a community-driven project, and every contribution matters.
 
 ## Code of Conduct
 
@@ -22,8 +22,8 @@ This project adheres to the [Contributor Covenant Code of Conduct](https://www.c
 1. **Clone the repository**:
 
    ```bash
-   git clone https://github.com/dmware-net/dscode.git
-   cd dscode
+   git clone https://github.com/dmware-net/mrcode.git
+   cd mrcode
    ```
 
 2. **Install frontend dependencies**:
@@ -39,17 +39,17 @@ This project adheres to the [Contributor Covenant Code of Conduct](https://www.c
 
 ## Workspace Structure
 
-DSCode uses a Cargo workspace with 8 members:
+MRCode uses a Cargo workspace with 8 members:
 
 | Crate | Path | Purpose |
 |-------|------|---------|
-| `dscode-core` | `crates/dscode-core/` | TextBuffer, AppDirectories, shared types |
-| `dscode-lsp` | `crates/dscode-lsp/` | LSP client, manager, connection pool |
-| `dscode-dap` | `crates/dscode-dap/` | Debug Adapter Protocol client and pool |
-| `dscode-extension-host` | `crates/dscode-extension-host/` | Extension host manager, IPC, sandbox, permissions |
-| `dscode-terminal` | `crates/dscode-terminal/` | Terminal manager, PTY lifecycle |
-| `dscode-session` | `crates/dscode-session/` | Session manager, extension lifecycle, workspace, config |
-| `dscode` | `src-tauri/` | Tauri binary (depends on all library crates) |
+| `mrcode-core` | `crates/mrcode-core/` | TextBuffer, AppDirectories, shared types |
+| `mrcode-lsp` | `crates/mrcode-lsp/` | LSP client, manager, connection pool |
+| `mrcode-dap` | `crates/mrcode-dap/` | Debug Adapter Protocol client and pool |
+| `mrcode-extension-host` | `crates/mrcode-extension-host/` | Extension host manager, IPC, sandbox, permissions |
+| `mrcode-terminal` | `crates/mrcode-terminal/` | Terminal manager, PTY lifecycle |
+| `mrcode-session` | `crates/mrcode-session/` | Session manager, extension lifecycle, workspace, config |
+| `mrcode` | `src-tauri/` | Tauri binary (depends on all library crates) |
 | `monaco-wasm` | `monaco-wasm/` | Monaco Editor WASM bindings |
 
 ### Per-Crate Development
@@ -58,22 +58,22 @@ Each library crate can be built and tested independently:
 
 ```bash
 # Build a specific crate
-cargo build -p dscode-core
+cargo build -p mrcode-core
 
 # Test a specific crate
-cargo test -p dscode-lsp
+cargo test -p mrcode-lsp
 
 # Check a specific crate
-cargo check -p dscode-session
+cargo check -p mrcode-session
 ```
 
 ### Feature Flags
 
 Some crates have optional Tauri integration via feature flags:
 
-- `dscode-extension-host` — `tauri` feature enables `AppHandle`-dependent IPC
-- `dscode-terminal` — `tauri` feature enables `TauriEventSender`
-- `dscode-session` — `tauri` feature enables Tauri IPC providers
+- `mrcode-extension-host` — `tauri` feature enables `AppHandle`-dependent IPC
+- `mrcode-terminal` — `tauri` feature enables `TauriEventSender`
+- `mrcode-session` — `tauri` feature enables Tauri IPC providers
 
 The binary crate enables all Tauri features. Library crate tests run without Tauri features.
 
@@ -97,14 +97,14 @@ cargo fmt --check
 # Frontend TypeScript check
 npx tsc --noEmit
 
-# Svelte component type check
+# React component type check
 npm run check
 
 # Extension host TypeScript check
 cd extension-host && npx tsc --noEmit
 
-# Vite production build
-npx vite build
+# Next.js production build
+npx next build
 
 # Full Tauri production build
 npm run tauri:build
@@ -123,7 +123,7 @@ All of the following must pass before committing:
 4. `cargo fmt --check` — Code is formatted
 5. `npx tsc --noEmit` — Frontend TypeScript
 6. `cd extension-host && npx tsc --noEmit` — Extension host TypeScript
-7. `npx vite build` — Production build succeeds
+7. `npx next build` — Production build succeeds
 
 ## Code Style
 
@@ -138,11 +138,11 @@ All of the following must pass before committing:
 - Use `pub(crate)` for items that shouldn't be part of the crate's public API
 - Document all `pub` items with `///` doc comments
 
-### TypeScript & Svelte
+### TypeScript & Next.js
 
 - Format with Prettier: `npm run format`
 - Lint with ESLint: `npm run lint`
-- Type-check with `npm run check` (svelte-check)
+- Type-check with `npm run check` (tsc --noEmit)
 - Use `showConfirmPrompt()`/`showAlertPrompt()` from `stores/windowPrompt` instead of `confirm()`/`alert()`
 - Components must unsubscribe from stores in `onDestroy()` to prevent memory leaks
 - Add ARIA attributes for accessibility (`role`, `aria-label`, `aria-live`)
@@ -187,11 +187,11 @@ Use the same conventional commit format: `type(scope): description`
 
 ## Architecture Overview
 
-DSCode has three main layers:
+MRCode has three main layers:
 
-- **Frontend**: Svelte 4 + TypeScript + Monaco Editor + xterm.js
+- **Frontend**: Next.js 16 + React 19 + TypeScript + Monaco Editor + xterm.js
 - **Backend**: Tauri 2.1 (Rust) with tokio async runtime
-  - 6 reusable library crates (dscode-core, dscode-lsp, dscode-dap, dscode-extension-host, dscode-terminal, dscode-session)
+  - 6 reusable library crates (mrcode-core, mrcode-lsp, mrcode-dap, mrcode-extension-host, mrcode-terminal, mrcode-session)
   - 1 binary crate (src-tauri) that depends on the library crates
 - **Extension Host**: Separate Node.js process communicating via NNG IPC
 
@@ -204,17 +204,17 @@ See [docs/architecture/overview.md](docs/architecture/overview.md) for the full 
 cargo test --workspace
 
 # Specific crate tests
-cargo test -p dscode-core
-cargo test -p dscode-lsp
-cargo test -p dscode-dap
-cargo test -p dscode-extension-host
-cargo test -p dscode-terminal
-cargo test -p dscode-session
+cargo test -p mrcode-core
+cargo test -p mrcode-lsp
+cargo test -p mrcode-dap
+cargo test -p mrcode-extension-host
+cargo test -p mrcode-terminal
+cargo test -p mrcode-session
 
 # Extension host tests
 cd extension-host && npm test
 
-# Svelte component type check
+# React component type check
 npm run check
 ```
 
@@ -229,4 +229,4 @@ All workspace crates share the same version (currently `0.1.0`).
 
 ## Questions?
 
-Open an issue on [GitHub](https://github.com/dmware-net/dscode/issues) or start a discussion.
+Open an issue on [GitHub](https://github.com/dmware-net/mrcode/issues) or start a discussion.

@@ -177,7 +177,7 @@ impl CommandRegistry {
                 when: None,
             },
             CommandInfo {
-                id: "dscode.toggleResourceMetrics".to_string(),
+                id: "mrcode.toggleResourceMetrics".to_string(),
                 label: "Developer: Toggle Resource Metrics".to_string(),
                 category: Some("Developer".to_string()),
                 owner: "__builtin__".to_string(),

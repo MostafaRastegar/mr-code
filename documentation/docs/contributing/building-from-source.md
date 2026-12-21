@@ -1,19 +1,19 @@
 # Building from Source
 
-This guide walks you through building DSCode from source on macOS, Linux, and Windows.
+This guide walks you through building MRCode from source on macOS, Linux, and Windows.
 
 ---
 
 ## Prerequisites
 
-Before building DSCode, ensure the following tools are installed on your system.
+Before building MRCode, ensure the following tools are installed on your system.
 
 ### Required Toolchain
 
 | Tool | Minimum Version | Purpose |
 |------|----------------|---------|
 | **Rust** | 1.70+ | Backend compilation (Tauri v2, core engine) |
-| **Node.js** | 18+ | Frontend build tooling (Vite, Svelte) |
+| **Node.js** | 18+ | Frontend build tooling (Next.js, React) |
 | **npm** | 9+ | Package management (ships with Node.js) |
 | **Git** | 2.30+ | Source control |
 
@@ -117,15 +117,15 @@ Before building DSCode, ensure the following tools are installed on your system.
 ## Clone the Repository
 
 ```bash
-git clone https://github.com/dmware-net/dscode.git
-cd dscode
+git clone https://github.com/dmware-net/mrcode.git
+cd mrcode
 ```
 
 To clone a specific branch (for example, a feature branch you want to test):
 
 ```bash
-git clone --branch feature/my-feature https://github.com/dmware-net/dscode.git
-cd dscode
+git clone --branch feature/my-feature https://github.com/dmware-net/mrcode.git
+cd mrcode
 ```
 
 ---
@@ -139,7 +139,7 @@ npm install
 ```
 
 This installs all frontend dependencies defined in `package.json`, including the
-Tauri CLI (`@tauri-apps/cli`), Svelte, Vite, Monaco Editor, and xterm.js.
+Tauri CLI (`@tauri-apps/cli`), React, Next.js, Monaco Editor, and xterm.js.
 
 Rust dependencies (defined in `src-tauri/Cargo.toml`) are automatically resolved
 by Cargo the first time you build.
@@ -167,7 +167,7 @@ npm run tauri:dev
 
 This command does three things concurrently:
 
-1. Starts the **Vite dev server** on `http://localhost:1420` with Svelte hot module replacement (HMR)
+1. Starts the **Next.js dev server** on `http://localhost:1420` with React hot module replacement (HMR)
 2. Compiles the **Rust backend** in debug mode
 3. Opens the **Tauri application window** pointing at the dev server
 
@@ -180,8 +180,8 @@ This command does three things concurrently:
 
 | Layer | Hot Reload? | Details |
 |-------|-------------|---------|
-| Svelte components | Yes | Vite HMR with state preservation |
-| TypeScript / CSS | Yes | Instant via Vite |
+| React components | Yes | Next.js HMR with state preservation |
+| TypeScript / CSS | Yes | Instant via Next.js |
 | Rust backend | Partial | Tauri recompiles and restarts the app on `src-tauri/` changes |
 
 ---
@@ -207,9 +207,9 @@ This produces a production-ready binary with:
     ```
     src-tauri/target/release/bundle/
     +-- macos/
-    |   +-- DSCode.app           # Application bundle
+    |   +-- MRCode.app           # Application bundle
     +-- dmg/
-        +-- DSCode_0.1.0_aarch64.dmg  # Disk image installer
+        +-- MRCode_0.1.0_aarch64.dmg  # Disk image installer
     ```
 
 === "Linux"
@@ -217,11 +217,11 @@ This produces a production-ready binary with:
     ```
     src-tauri/target/release/bundle/
     +-- deb/
-    |   +-- dscode_0.1.0_amd64.deb    # Debian package
+    |   +-- mrcode_0.1.0_amd64.deb    # Debian package
     +-- appimage/
-    |   +-- dscode_0.1.0_amd64.AppImage
+    |   +-- mrcode_0.1.0_amd64.AppImage
     +-- rpm/
-        +-- dscode-0.1.0-1.x86_64.rpm
+        +-- mrcode-0.1.0-1.x86_64.rpm
     ```
 
 === "Windows"
@@ -229,9 +229,9 @@ This produces a production-ready binary with:
     ```
     src-tauri\target\release\bundle\
     +-- msi\
-    |   +-- DSCode_0.1.0_x64_en-US.msi   # MSI installer
+    |   +-- MRCode_0.1.0_x64_en-US.msi   # MSI installer
     +-- nsis\
-        +-- DSCode_0.1.0_x64-setup.exe    # NSIS installer
+        +-- MRCode_0.1.0_x64-setup.exe    # NSIS installer
     ```
 
 ---
@@ -313,7 +313,7 @@ error: linking with `cc` failed: exit status: 1
 
 ### `npm run tauri:dev` fails with "port 1420 already in use"
 
-Another process is using the Vite dev server port.
+Another process is using the Next.js dev server port.
 
 ```bash
 # Find and kill the process
@@ -321,17 +321,16 @@ lsof -i :1420          # macOS/Linux
 netstat -ano | findstr :1420  # Windows
 ```
 
-Or change the port in `vite.config.ts`:
+Or change the port in the `dev` script in `package.json`:
 
-```typescript
-server: {
-  port: 1421,  // Use a different port
-  strictPort: true,
-}
+```json
+"dev": "next dev -p 1421"
 ```
 
+Update `build.devUrl` in `src-tauri/tauri.conf.json` to match if you change it.
+
 !!! note
-    If you change the Vite port, also update `devUrl` in `src-tauri/tauri.conf.json`.
+    If you change the Next.js port, also update `devUrl` in `src-tauri/tauri.conf.json`.
 
 ---
 
@@ -365,7 +364,7 @@ server: {
 
 ### `jemalloc` build failure on Windows
 
-DSCode uses `jemalloc` as the default memory allocator. If it fails to compile
+MRCode uses `jemalloc` as the default memory allocator. If it fails to compile
 on Windows, switch to the system allocator:
 
 ```bash

@@ -1,5 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { invoke, getCurrentWindow } from './tauri';
+
 
 let windowCloseHandlerInstalled = false;
 

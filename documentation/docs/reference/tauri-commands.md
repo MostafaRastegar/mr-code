@@ -1,11 +1,11 @@
 ---
 title: Tauri Commands Reference
-description: Complete reference for all 48 Rust command modules and frontend-exposed Tauri commands in DSCode.
+description: Complete reference for all 48 Rust command modules and frontend-exposed Tauri commands in MRCode.
 ---
 
 # Tauri Commands Reference
 
-DSCode's Rust backend is organized into **48 command modules**, each responsible for a specific domain of functionality. These modules expose Tauri commands that the Svelte frontend invokes via Tauri's IPC bridge using `@tauri-apps/api/core`'s `invoke()` function.
+MRCode's Rust backend is organized into **48 command modules**, each responsible for a specific domain of functionality. These modules expose Tauri commands that the Next.js frontend invokes via Tauri's IPC bridge using `@tauri-apps/api/core`'s `invoke()` function.
 
 This page catalogs every module and every frontend-exposed command.
 
@@ -15,7 +15,7 @@ This page catalogs every module and every frontend-exposed command.
 
 ```mermaid
 graph LR
-    subgraph Frontend["Svelte Frontend"]
+    subgraph Frontend["Next.js Frontend"]
         Commands["commands.ts"]
     end
 
@@ -82,7 +82,7 @@ Extension discovery, lifecycle management, and manifest parsing.
 | Module | Description |
 |---|---|
 | `extension_ops` | Extension lifecycle management -- discovering installed extensions, loading/unloading extensions, reading manifests, and communicating with the Node.js extension host |
-| `extension_menu_parser` | Parses `contributes.menus` from extension manifests -- converts VS Code menu contribution syntax into DSCode's internal menu item representation with `when`-clause evaluation |
+| `extension_menu_parser` | Parses `contributes.menus` from extension manifests -- converts VS Code menu contribution syntax into MRCode's internal menu item representation with `when`-clause evaluation |
 | `extension_keybinding_parser` | Parses `contributes.keybindings` from extension manifests -- normalizes platform-specific key strings (`key`, `mac`, `linux`, `win`) into the internal keybinding format |
 
 ### UI Registries
@@ -183,7 +183,7 @@ Secure credential storage.
 
 ## Frontend-Exposed Commands
 
-The following commands are defined in `src/lib/contracts/commands.ts` and are directly callable from the Svelte frontend via `invoke()`. They represent the primary communication surface between the frontend and backend.
+The following commands are defined in `src/lib/contracts/commands.ts` and are directly callable from the Next.js frontend via `invoke()`. They represent the primary communication surface between the frontend and backend.
 
 ### Session Commands
 
@@ -322,7 +322,7 @@ await systemCommands.createFolder('/home/user/projects/my-app/src');
 await systemCommands.createFile('/home/user/projects/my-app/src/main.rs');
 await systemCommands.writeFile(
     '/home/user/projects/my-app/src/main.rs',
-    'fn main() {\n    println!("Hello, DSCode!");\n}\n'
+    'fn main() {\n    println!("Hello, MRCode!");\n}\n'
 );
 
 // Rename a file

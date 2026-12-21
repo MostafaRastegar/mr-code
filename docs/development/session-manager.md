@@ -16,7 +16,7 @@ A centralized coordinator that acts as the control plane for the entire applicat
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│                        Svelte UI                              │
+│                        React UI                              │
 │                                                               │
 │  ┌─────────────────┐        ┌──────────────────┐            │
 │  │ Session Store   │◄──────►│ Extension Views  │            │
@@ -171,7 +171,7 @@ Add to invoke_handler:
 #### Create Session Store (`src/stores/session.ts`):
 
 ```typescript
-import { writable, derived } from 'svelte/store';
+import { writable, derived } from 'zustand/vanilla';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/tauri';
 
@@ -258,9 +258,9 @@ export async function deleteExtension(id: string) {
 
 #### Update Main App Component:
 
-```svelte
+```tsx
 <script lang="ts">
-import { onMount } from 'svelte';
+import { onMount } from 'react';
 import { initializeSession } from './stores/session';
 
 onMount(async () => {
@@ -271,7 +271,7 @@ onMount(async () => {
 
 #### Update Extension Components:
 
-```svelte
+```tsx
 <script lang="ts">
 import { installedExtensions, deleteExtension } from './stores/session';
 
@@ -337,7 +337,7 @@ async function handleDelete(extensionId: string) {
 
 2. **Create Frontend Store**
    - Create `src/stores/session.ts`
-   - Initialize in App.svelte
+   - Initialize in AppShell.tsx
 
 3. **Update Extension UI**
    - Replace direct commands with session store

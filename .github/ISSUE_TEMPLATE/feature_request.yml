@@ -1,5 +1,5 @@
 name: Feature Request
-description: Suggest a new feature for DSCode
+description: Suggest a new feature for MRCode
 labels: [enhancement]
 body:
   - type: input

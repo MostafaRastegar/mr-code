@@ -1,4 +1,5 @@
-import { get } from 'svelte/store';
+import { get } from './store';
+import { getMonacoInstance } from './monaco-instance';
 import { activeActivity } from './activity-store';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
@@ -20,12 +21,13 @@ function activeWorkspaceState() {
 async function saveActiveFile() {
   const state = activeEditorState();
   const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+  const monacoInstance = getMonacoInstance();
 
-  if (!activeTab || !state.monacoInstance) {
+  if (!activeTab || !monacoInstance) {
     return;
   }
 
-  await systemCommands.writeFile(activeTab.path, state.monacoInstance.getValue());
+  await systemCommands.writeFile(activeTab.path, monacoInstance.getValue());
   editorStore.markClean(activeTab.path);
 }
 
@@ -50,7 +52,7 @@ function closeAllFiles() {
 }
 
 function runEditorAction(actionId: string) {
-  activeEditorState().monacoInstance?.getAction(actionId)?.run();
+  getMonacoInstance()?.getAction(actionId)?.run();
 }
 
 function focusActivity(activity: 'explorer' | 'search' | 'scm') {
@@ -244,7 +246,7 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'workbench.action.navigateForward': () => {},
   'workbench.action.terminal.toggleTerminal': () =>
     dispatchWindowEvent(WindowEventName.togglePanel),
-  'dscode.toggleResourceMetrics': () => dispatchWindowEvent(WindowEventName.toggleResourceMetrics),
+  'mrcode.toggleResourceMetrics': () => dispatchWindowEvent(WindowEventName.toggleResourceMetrics),
 };
 
 export async function executeCommand(commandId: string, args: any[] = []) {

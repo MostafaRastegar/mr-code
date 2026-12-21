@@ -376,7 +376,7 @@ Extension                Frontend                Backend
 
 ### File System APIs Implemented
 
-| VS Code API | DSCode Status | Notes |
+| VS Code API | MRCode Status | Notes |
 |-------------|---------------|-------|
 | `workspace.fs.readFile` | ✅ Complete | Binary support |
 | `workspace.fs.writeFile` | ✅ Complete | Binary support |
@@ -608,7 +608,7 @@ await fileSystemManager.applyWorkspaceEdit(edit);
 
 ## Conclusion
 
-Phase 2, Week 10 successfully establishes comprehensive file system APIs for DSCode. With complete workspace.fs operations, custom file system providers, and enhanced file watchers, extensions can now:
+Phase 2, Week 10 successfully establishes comprehensive file system APIs for MRCode. With complete workspace.fs operations, custom file system providers, and enhanced file watchers, extensions can now:
 
 **File Operations**:
 - Read and write files (binary and text)

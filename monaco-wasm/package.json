@@ -1,9 +1,9 @@
 {
-  "name": "@dscode/monaco-wasm",
+  "name": "@mrcode/monaco-wasm",
   "version": "0.3.0",
-  "description": "WASM-based fast syntax tokenizer for Monaco Editor, built for DSCode",
+  "description": "WASM-based fast syntax tokenizer for Monaco Editor, built for MRCode",
   "keywords": [
-    "dscode",
+    "mrcode",
     "monaco",
     "wasm",
     "editor",
@@ -13,7 +13,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/dipankar/dscode",
+    "url": "https://github.com/dipankar/mrcode",
     "directory": "monaco-wasm"
   },
   "main": "pkg/monaco_wasm.js",
@@ -25,9 +25,9 @@
     "access": "public"
   },
   "bugs": {
-    "url": "https://github.com/dipankar/dscode/issues"
+    "url": "https://github.com/dipankar/mrcode/issues"
   },
-  "homepage": "https://github.com/dipankar/dscode#readme",
+  "homepage": "https://github.com/dipankar/mrcode#readme",
   "scripts": {
     "build": "wasm-pack build --release --target web --out-dir pkg",
     "prepublishOnly": "npm run build",

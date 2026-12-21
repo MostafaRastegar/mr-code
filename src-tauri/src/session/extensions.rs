@@ -945,7 +945,7 @@ fn install_vsix(vsix_path: String, extensions_root: PathBuf) -> Result<Installed
     let vsix_hash = compute_file_hash(Path::new(&vsix_path))?;
     info!("VSIX file SHA256: {}", vsix_hash);
 
-    let skip_verify = std::env::var("DSCODE_SKIP_VSX_VERIFY").is_ok();
+    let skip_verify = std::env::var("MRCODE_SKIP_VSX_VERIFY").is_ok();
 
     let file =
         fs::File::open(&vsix_path).map_err(|e| format!("Failed to open .vsix file: {}", e))?;
@@ -1078,10 +1078,10 @@ fn install_vsix(vsix_path: String, extensions_root: PathBuf) -> Result<Installed
         }
     }
 
-    // VSIX manifest verification (skip if DSCODE_SKIP_VSX_VERIFY is set)
+    // VSIX manifest verification (skip if MRCODE_SKIP_VSX_VERIFY is set)
     if skip_verify {
         warn!(
-            "Skipping VSIX manifest verification for {} (DSCODE_SKIP_VSX_VERIFY is set)",
+            "Skipping VSIX manifest verification for {} (MRCODE_SKIP_VSX_VERIFY is set)",
             extension_id
         );
     } else {
@@ -1174,7 +1174,7 @@ fn extract_repository_url(value: &serde_json::Value) -> Option<String> {
 }
 
 async fn ensure_extension_dependencies(
-    dependencies: &[String], app_dirs: &dscode_core::AppDirectories,
+    dependencies: &[String], app_dirs: &mrcode_core::AppDirectories,
 ) -> Result<Vec<InstalledExtension>, String> {
     if dependencies.is_empty() {
         return Ok(Vec::new());

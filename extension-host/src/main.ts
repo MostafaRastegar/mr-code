@@ -1,5 +1,5 @@
 /**
- * DSCode Extension Host
+ * MRCode Extension Host
  *
  * This is the Node.js process that runs VSCode extensions.
  * It communicates with the main Tauri app via IPC.

@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { writable } from './store';
 
 export interface Toast {
   id: string;
@@ -9,12 +9,13 @@ export interface Toast {
 }
 
 function createToastStore() {
-  const { subscribe, update } = writable<Toast[]>([]);
+  const { subscribe, update, getState } = writable<Toast[]>([]);
 
   let idCounter = 0;
 
   return {
     subscribe,
+    getState,
 
     show: (toast: Omit<Toast, 'id'>) => {
       const id = `toast-${idCounter++}`;

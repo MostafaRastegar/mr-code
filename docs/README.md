@@ -1,6 +1,6 @@
-# DSCode Documentation
+# MRCode Documentation
 
-Welcome to the DSCode documentation! This guide will help you navigate through all available documentation resources.
+Welcome to the MRCode documentation! This guide will help you navigate through all available documentation resources.
 
 ## Quick Links
 
@@ -9,7 +9,7 @@ Welcome to the DSCode documentation! This guide will help you navigate through a
 
 ## Getting Started
 
-New to DSCode? Start here:
+New to MRCode? Start here:
 
 - **[Installation Guide](getting-started/installation.md)** - System requirements and installation instructions
 - **[Quick Start](getting-started/quick-start.md)** - Get up and running in 5 minutes
@@ -18,7 +18,7 @@ New to DSCode? Start here:
 
 ## Architecture Documentation
 
-Deep dive into DSCode's technical architecture:
+Deep dive into MRCode's technical architecture:
 
 - **[Architecture Overview](architecture/overview.md)** - High-level system design and Tauri + Rust backend
 - **[IPC Design](architecture/ipc-design.md)** - Tauri IPC and nng communication patterns
@@ -80,7 +80,7 @@ docs/
 
 ## Contributing
 
-Want to contribute to DSCode? Check out:
+Want to contribute to MRCode? Check out:
 
 1. [Main README](../README.md) - Project overview and setup
 2. [Architecture Overview](architecture/overview.md) - Understand the codebase
@@ -89,7 +89,7 @@ Want to contribute to DSCode? Check out:
 
 ## Additional Resources
 
-- **GitHub Repository**: [DSCode on GitHub](https://github.com/yourusername/dscode)
+- **GitHub Repository**: [MRCode on GitHub](https://github.com/yourusername/mrcode)
 - **Issue Tracker**: Report bugs and request features
 - **Discussions**: Ask questions and share ideas
 - **Discord**: Join our community (coming soon)

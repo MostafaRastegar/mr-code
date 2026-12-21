@@ -2,7 +2,7 @@
 
 ## Overview
 
-DSCode achieves **95%+ compatibility** with VS Code's extension ecosystem using:
+MRCode achieves **95%+ compatibility** with VS Code's extension ecosystem using:
 - **Monaco Editor** (same editor as VS Code)
 - **Full Node.js runtime** (not Deno)
 - **Electron API shims** for compatibility
@@ -241,30 +241,30 @@ impl CompatibilityTester {
 ### Import VS Code Settings
 
 ```bash
-dscode --import-vscode-settings
+mrcode --import-vscode-settings
 ```
 
 ```rust
 pub fn import_vscode_settings() -> Result<()> {
     let vscode_dir = dirs::config_dir().unwrap().join("Code");
-    let dscode_dir = dirs::config_dir().unwrap().join("DSCode");
+    let mrcode_dir = dirs::config_dir().unwrap().join("MRCode");
 
     // Copy settings
     copy_file(
         vscode_dir.join("User/settings.json"),
-        dscode_dir.join("User/settings.json"),
+        mrcode_dir.join("User/settings.json"),
     )?;
 
     // Copy keybindings
     copy_file(
         vscode_dir.join("User/keybindings.json"),
-        dscode_dir.join("User/keybindings.json"),
+        mrcode_dir.join("User/keybindings.json"),
     )?;
 
     // Copy snippets
     copy_dir_all(
         vscode_dir.join("User/snippets"),
-        dscode_dir.join("User/snippets"),
+        mrcode_dir.join("User/snippets"),
     )?;
 
     // Import extensions

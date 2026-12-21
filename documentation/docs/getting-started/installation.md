@@ -1,6 +1,6 @@
 # Installation
 
-This guide covers everything you need to build and run DSCode from source on macOS, Linux, or Windows.
+This guide covers everything you need to build and run MRCode from source on macOS, Linux, or Windows.
 
 ---
 
@@ -16,9 +16,9 @@ Before you begin, make sure you have the following installed:
 | **Git**      | 2.30+           | Cloning the repository           |
 
 !!! info "Why build from source?"
-    DSCode is in active development. Pre-built binaries will be available once
+    MRCode is in active development. Pre-built binaries will be available once
     the project reaches a stable release. For now, building from source is the
-    recommended way to run DSCode.
+    recommended way to run MRCode.
 
 ---
 
@@ -44,7 +44,7 @@ Before you begin, make sure you have the following installed:
     ```
 
     !!! note "Apple Silicon"
-        DSCode supports both Intel and Apple Silicon Macs natively. The build
+        MRCode supports both Intel and Apple Silicon Macs natively. The build
         system will automatically detect your architecture.
 
 === "Linux"
@@ -98,7 +98,7 @@ Before you begin, make sure you have the following installed:
     ```
 
     !!! warning "Wayland Support"
-        DSCode runs on both X11 and Wayland. If you are on a Wayland-only
+        MRCode runs on both X11 and Wayland. If you are on a Wayland-only
         session, make sure `webkit2gtk` was compiled with Wayland support.
         Most distribution packages include it by default.
 
@@ -113,7 +113,7 @@ Before you begin, make sure you have the following installed:
 
     ### WebView2 Runtime
 
-    DSCode uses Microsoft Edge WebView2 for its webview layer. Windows 10
+    MRCode uses Microsoft Edge WebView2 for its webview layer. Windows 10
     (version 1803+) and Windows 11 typically have it pre-installed. If not,
     download it from the
     [WebView2 download page](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
@@ -134,7 +134,7 @@ Before you begin, make sure you have the following installed:
     ```
 
     !!! tip "Windows Subsystem for Linux"
-        You can also build DSCode inside WSL 2. Follow the **Linux** tab
+        You can also build MRCode inside WSL 2. Follow the **Linux** tab
         instructions inside your WSL distribution and install an X server or
         use WSLg for GUI output.
 
@@ -185,8 +185,8 @@ cargo tauri --version
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/dmware-net/dscode.git
-cd dscode
+git clone https://github.com/dmware-net/mrcode.git
+cd mrcode
 ```
 
 ### 2. Install Node Dependencies
@@ -203,9 +203,9 @@ npm run tauri dev
 
 This will:
 
-1. Start the Svelte dev server with hot-reload.
+1. Start the React dev server with hot-reload.
 2. Compile the Rust backend.
-3. Launch the DSCode window.
+3. Launch the MRCode window.
 
 The first build takes several minutes while Cargo downloads and compiles
 dependencies. Subsequent builds are significantly faster thanks to incremental
@@ -249,9 +249,9 @@ npm run tauri build
 
 ## Verification
 
-After launching DSCode, verify everything is working:
+After launching MRCode, verify everything is working:
 
-1. **Window appears** -- The DSCode editor window opens without errors.
+1. **Window appears** -- The MRCode editor window opens without errors.
 2. **Open a folder** -- Use ++ctrl+o++ (or ++cmd+o++ on macOS) to open any
    project folder.
 3. **Edit a file** -- Open a file and confirm syntax highlighting and
@@ -310,11 +310,11 @@ After launching DSCode, verify everything is working:
     restart your terminal.
 
 ??? tip "Port conflicts when running `npm run tauri dev`"
-    The Svelte dev server defaults to port `1420`. If that port is in use,
-    set a different port:
+    The Next.js dev server defaults to port `1420`. If that port is in use,
+    change the `dev` script in `package.json`:
 
-    ```bash
-    VITE_PORT=3000 npm run tauri dev
+    ```json
+    "dev": "next dev -p 3000"
     ```
 
     Make sure the Tauri configuration (`src-tauri/tauri.conf.json`) also
@@ -324,5 +324,5 @@ After launching DSCode, verify everything is working:
 
 ## Next Steps
 
-With DSCode installed and running, head to the
+With MRCode installed and running, head to the
 [Quick Start](quick-start.md) guide to learn the basics in under five minutes.

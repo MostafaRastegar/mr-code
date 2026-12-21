@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to DSCode will be documented in this file.
+All notable changes to MRCode will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - VS Code extension compatibility via Node.js extension host with NNG IPC
-- Monaco Editor integration with Svelte 4 frontend
+- Monaco Editor integration with Next.js 16 (React 19) frontend
 - Language provider support for 22 types: Hover, Completion, Diagnostics, SignatureHelp, Rename, CodeLens, CodeActions, Formatting, DocumentHighlights, FoldingRanges, SemanticTokens, DocumentSymbols, WorkspaceSymbols, Definitions, References, DocumentLinks, ColorPresentations, InlineCompletions, CallHierarchy, TypeDefinition, SelectionRanges, and LinkedEditing
 - LSP integration via tower-lsp with connection pooling and multi-language support
 - Debug Adapter Protocol (DAP) integration for debugging support
@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Extension host crash recovery with exponential backoff (max 3 restart attempts)
 - Resource monitoring panel (sysinfo-based)
 - Configuration management system
-- Svelte component architecture with 34 components and 11 stores
+- React component architecture with 34 components and 11 stores
 - Lazy-loaded overlays for performance
 
 ### Changed
@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Deprecation Policy
 
-DSCode follows Semantic Versioning. As a `0.x` project:
+MRCode follows Semantic Versioning. As a `0.x` project:
 
 - **Minor releases** (`0.x.0`) may introduce breaking API changes.
 - **Patch releases** (`0.x.y`) are backwards-compatible bug fixes.

@@ -242,23 +242,23 @@ console.log(`Tests: ${result.summary.passed}/${result.summary.total} passed`);
 ### Extension Usage Example
 ```typescript
 // In extension code
-import * as dscode from '@dscode/api';
+import * as mrcode from '@mrcode/api';
 
 // Create test suite
-const suite = dscode.test.createTestSuite('My Extension Tests', () => {
-  dscode.test.test('Should activate', async () => {
-    const ext = dscode.extensions.getExtension('my-extension');
+const suite = mrcode.test.createTestSuite('My Extension Tests', () => {
+  mrcode.test.test('Should activate', async () => {
+    const ext = mrcode.extensions.getExtension('my-extension');
     assert.ok(ext);
   });
 
-  dscode.test.test('Should register command', async () => {
-    const commands = await dscode.commands.getCommands();
+  mrcode.test.test('Should register command', async () => {
+    const commands = await mrcode.commands.getCommands();
     assert.ok(commands.includes('myExtension.command'));
   });
 });
 
 // Run tests
-const runner = await dscode.test.createTestRunner(suite);
+const runner = await mrcode.test.createTestRunner(suite);
 await runner.run();
 ```
 
@@ -330,7 +330,7 @@ chrono = { version = "0.4", features = ["serde"] }
 ### Build Verification
 ```bash
 $ cargo check
-   Compiling dscode v0.1.0
+   Compiling mrcode v0.1.0
    Finished `dev` profile [unoptimized + debuginfo] target(s) in 19.98s
 ```
 

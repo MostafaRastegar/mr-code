@@ -1,24 +1,23 @@
 /**
  * Startup State Machine
  *
- * Unified startup state management for DSCode.
+ * Unified startup state management for MRCode.
  *
  * Replaces the scattered splash-screen logic across:
  *   - index.html
  *   - src/main.ts
- *   - src/App.svelte
  *   - src/stores/session.ts
  *   - src/lib/app-shell/controller.ts
  *
  * All startup decisions are derived from a single `StartupPhase` state machine
- * exposed via the Svelte store in `src/stores/startup.ts`.
+ * exposed via the Zustand-backed store in `src/stores/startup.ts`.
  *
  * Usage:
  *   import { startupPhase } from './stores/startup';
  *   import { startupController } from './startup/controller';
  *   import { updateSplashVisibility } from './startup/splash';
  *
- *   $: updateSplashVisibility($startupPhase);
+ *   updateSplashVisibility(startupPhase);
  *
  *   onMount(() => {
  *     startupController.markShellReady();

@@ -131,11 +131,11 @@ export const keybindingManager = new KeybindingManager();
 
 **Modified Files**:
 
-1. **src/App.svelte**
+1. **src/AppShell.tsx**
    - Imported keybinding manager
    - Automatic initialization on app mount
 
-2. **src/components/CommandPalette.svelte**
+2. **src/components/CommandPalette.tsx**
    - Imported keybinding manager
    - Loads keybindings for each command
    - Displays keybindings next to command labels
@@ -154,7 +154,7 @@ export const keybindingManager = new KeybindingManager();
 │                         Keybinding System                        │
 └─────────────────────────────────────────────────────────────────┘
 
-Frontend (TypeScript/Svelte)              Backend (Rust)
+Frontend (TypeScript/React)              Backend (Rust)
 ┌──────────────────────────┐              ┌────────────────────────┐
 │  KeybindingManager       │              │ KeybindingRegistry     │
 │  ────────────────        │              │ ──────────────────     │
@@ -311,8 +311,8 @@ Example package.json contributes.keybindings:
 
 1. `src-tauri/src/main.rs` - Initialize registry, register commands
 2. `src-tauri/src/commands/mod.rs` - Export keybinding modules
-3. `src/App.svelte` - Import keybinding manager
-4. `src/components/CommandPalette.svelte` - Display keybindings
+3. `src/AppShell.tsx` - Import keybinding manager
+4. `src/components/CommandPalette.tsx` - Display keybindings
 
 ### Total Code Added
 - Rust: ~600 lines

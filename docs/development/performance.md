@@ -64,8 +64,8 @@ const monaco = await loadOrCacheModule(
 ```typescript
 requestIdleCallback(() => {
   // Pre-compile during idle
-  import('./CommandPalette.svelte');
-  import('./QuickOpen.svelte');
+  import('./CommandPalette.tsx');
+  import('./QuickOpen.tsx');
 });
 ```
 
@@ -100,11 +100,14 @@ See `docs/WASM_OPTIMIZATION.md` for full guide.
 **Already Configured!**
 
 ```typescript
-// vite.config.ts
+// next.config.ts
 {
-  modulePreload: { polyfill: false },
-  reportCompressedSize: false,
-  cacheDir: './node_modules/.vite-cache'
+  output: 'export',
+  productionBrowserSourceMaps: false,
+  poweredByHeader: false,
+  experimental: {
+    optimizePackageImports: ['@tabler/icons-react']
+  }
 }
 ```
 
@@ -199,7 +202,7 @@ const state = restoreWorkspaceState();
 
 ### How to Measure:
 ```javascript
-// Add to main.ts
+// Add to src/app/page.tsx
 console.time('app-startup');
 // ... your code
 console.timeEnd('app-startup');

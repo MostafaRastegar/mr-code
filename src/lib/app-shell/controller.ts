@@ -6,8 +6,6 @@ import {
 import { enableWindowPersistence } from '../window-persistence';
 import { WindowEventName } from '../contracts/events';
 
-type ComponentRef = any;
-
 export interface AppShellState {
   sidebarVisible: boolean;
   panelVisible: boolean;
@@ -19,13 +17,6 @@ export interface AppShellState {
   settingsVisible: boolean;
   sidebarWidth: number;
   panelHeight: number;
-  componentsLoaded: boolean;
-  CommandPalette: ComponentRef | null;
-  QuickOpen: ComponentRef | null;
-  SymbolSearch: ComponentRef | null;
-  ResourceMetrics: ComponentRef | null;
-  ExtensionGallery: ComponentRef | null;
-  SettingsModal: ComponentRef | null;
 }
 
 type ShellStateGetter = () => AppShellState;
@@ -60,13 +51,6 @@ export function createDefaultAppShellState(): AppShellState {
     settingsVisible: false,
     sidebarWidth: 250,
     panelHeight: 200,
-    componentsLoaded: false,
-    CommandPalette: null,
-    QuickOpen: null,
-    SymbolSearch: null,
-    ResourceMetrics: null,
-    ExtensionGallery: null,
-    SettingsModal: null,
   };
 }
 
@@ -143,34 +127,7 @@ export function createAppShellController({
     });
   };
 
-  async function ensureOverlayComponentsLoaded() {
-    if (getState().componentsLoaded) {
-      return;
-    }
-
-    const [cp, qo, ss, rm, eg, sm] = await Promise.all([
-      import('../../components/CommandPalette.svelte'),
-      import('../../components/QuickOpen.svelte'),
-      import('../../components/SymbolSearch.svelte'),
-      import('../../components/ResourceMetrics.svelte'),
-      import('../../components/ExtensionGallery.svelte'),
-      import('../../components/SettingsModal.svelte'),
-    ]);
-
-    updateState((state) => ({
-      ...state,
-      CommandPalette: cp.default,
-      QuickOpen: qo.default,
-      SymbolSearch: ss.default,
-      ResourceMetrics: rm.default,
-      ExtensionGallery: eg.default,
-      SettingsModal: sm.default,
-      componentsLoaded: true,
-    }));
-  }
-
-  async function showCommandPalette() {
-    await ensureOverlayComponentsLoaded();
+  function showCommandPalette() {
     updateState((state) => ({
       ...state,
       commandPaletteVisible: true,
@@ -179,8 +136,7 @@ export function createAppShellController({
     }));
   }
 
-  async function showQuickOpen() {
-    await ensureOverlayComponentsLoaded();
+  function showQuickOpen() {
     updateState((state) => ({
       ...state,
       quickOpenVisible: true,
@@ -189,8 +145,7 @@ export function createAppShellController({
     }));
   }
 
-  async function showSymbolSearch() {
-    await ensureOverlayComponentsLoaded();
+  function showSymbolSearch() {
     updateState((state) => ({
       ...state,
       symbolSearchVisible: true,
@@ -199,22 +154,19 @@ export function createAppShellController({
     }));
   }
 
-  async function toggleMetrics() {
-    await ensureOverlayComponentsLoaded();
+  function toggleMetrics() {
     updateState((state) => ({
       ...state,
       metricsVisible: !state.metricsVisible,
     }));
   }
 
-  async function openExtensions() {
-    await ensureOverlayComponentsLoaded();
-    setOverlayVisibility('galleryVisible', true);
+  function openExtensions() {
+    updateState((state) => ({ ...state, galleryVisible: true }));
   }
 
-  async function openSettings() {
-    await ensureOverlayComponentsLoaded();
-    setOverlayVisibility('settingsVisible', true);
+  function openSettings() {
+    updateState((state) => ({ ...state, settingsVisible: true }));
   }
 
   function toggleSidebar() {
@@ -284,10 +236,6 @@ export function createAppShellController({
 
     loadPersistedDimensions();
     applyCachedWorkspaceState();
-
-    window.setTimeout(() => {
-      void ensureOverlayComponentsLoaded();
-    }, 50);
 
     preloadCriticalModules();
 

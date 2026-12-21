@@ -2,10 +2,10 @@
 "use strict";
 
 /**
- * install.js — Download and install the DSCode binary for the current platform.
+ * install.js — Download and install the MRCode binary for the current platform.
  *
  * Runs automatically via npm `postinstall`. If `--ignore-scripts` was used,
- * the binary will be downloaded lazily on first `dscode` invocation.
+ * the binary will be downloaded lazily on first `mrcode` invocation.
  */
 
 const fs = require("fs");
@@ -14,7 +14,7 @@ const https = require("https");
 const { execSync } = require("child_process");
 
 const OWNER = "dipankar";
-const REPO = "dscode";
+const REPO = "mrcode";
 const API_URL = `https://api.github.com/repos/${OWNER}/${REPO}/releases/latest`;
 
 const PLATFORM = process.platform;
@@ -24,26 +24,26 @@ const INSTALL_DIR = path.join(__dirname, "dist");
 const FLAG_FILE = path.join(INSTALL_DIR, ".installed");
 
 const ASSET_PATTERNS = {
-  "darwin-arm64":  /^DSCode.*darwin.*arm64\.(dmg|tar\.gz)$/i,
-  "darwin-x64":    /^DSCode.*darwin.*x64\.(dmg|tar\.gz)$/i,
-  "linux-x64":     /^DSCode.*linux.*x86_64.*\.AppImage$/i,
-  "linux-arm64":   /^DSCode.*linux.*aarch64.*\.AppImage$/i,
-  "win32-x64":     /^DSCode.*win.*x64.*\.(zip|msi|exe)$/i,
+  "darwin-arm64":  /^MRCode.*darwin.*arm64\.(dmg|tar\.gz)$/i,
+  "darwin-x64":    /^MRCode.*darwin.*x64\.(dmg|tar\.gz)$/i,
+  "linux-x64":     /^MRCode.*linux.*x86_64.*\.AppImage$/i,
+  "linux-arm64":   /^MRCode.*linux.*aarch64.*\.AppImage$/i,
+  "win32-x64":     /^MRCode.*win.*x64.*\.(zip|msi|exe)$/i,
 };
 
 function log(...args) {
-  console.log("[dscode-install]", ...args);
+  console.log("[mrcode-install]", ...args);
 }
 
 function error(...args) {
-  console.error("[dscode-install]", ...args);
+  console.error("[mrcode-install]", ...args);
 }
 
 async function fetchJson(url) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, {
       headers: {
-        "User-Agent": `dscode-installer/${require("./package.json").version}`,
+        "User-Agent": `mrcode-installer/${require("./package.json").version}`,
         Accept: "application/vnd.github+json",
       },
     }, (res) => {
@@ -74,7 +74,7 @@ async function downloadFile(url, dest) {
     const file = fs.createWriteStream(dest);
     const req = https.get(url, {
       headers: {
-        "User-Agent": `dscode-installer/${require("./package.json").version}`,
+        "User-Agent": `mrcode-installer/${require("./package.json").version}`,
       },
     }, (res) => {
       if (res.statusCode === 302 || res.statusCode === 301) {
@@ -118,14 +118,14 @@ function findAsset(assets, platform, arch) {
 function installMacOS(archivePath, installDir) {
   log("Installing macOS .app bundle...");
   if (archivePath.endsWith(".dmg")) {
-    const mountPoint = "/Volumes/DSCode";
+    const mountPoint = "/Volumes/MRCode";
     try {
       execSync(`hdiutil attach "${archivePath}" -nobrowse -quiet`, { stdio: "inherit" });
-      const appSrc = `${mountPoint}/DSCode.app`;
+      const appSrc = `${mountPoint}/MRCode.app`;
       if (!fs.existsSync(appSrc)) {
-        throw new Error(`DSCode.app not found in DMG at ${appSrc}`);
+        throw new Error(`MRCode.app not found in DMG at ${appSrc}`);
       }
-      const appDest = path.join(installDir, "DSCode.app");
+      const appDest = path.join(installDir, "MRCode.app");
       if (fs.existsSync(appDest)) {
         fs.rmSync(appDest, { recursive: true });
       }
@@ -147,7 +147,7 @@ function installMacOS(archivePath, installDir) {
 function installLinux(archivePath, installDir) {
   log("Installing Linux AppImage...");
   fs.mkdirSync(installDir, { recursive: true });
-  const dest = path.join(installDir, "dscode");
+  const dest = path.join(installDir, "mrcode");
   fs.copyFileSync(archivePath, dest);
   fs.chmodSync(dest, 0o755);
 }
@@ -207,7 +207,7 @@ async function install() {
   }
 
   fs.writeFileSync(FLAG_FILE, `${release.tag_name}\n`);
-  log(`DSCode ${release.tag_name} installed successfully.`);
+  log(`MRCode ${release.tag_name} installed successfully.`);
 }
 
 if (require.main === module) {

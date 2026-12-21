@@ -1,6 +1,6 @@
 # Editor Features
 
-DSCode uses the [Monaco Editor](https://microsoft.github.io/monaco-editor/) -- the same editor engine that powers VS Code -- to provide a rich, high-performance code editing experience. The Monaco instance is embedded within a Svelte `EditorArea` component and communicates with the Rust backend through Tauri IPC for file operations, language features, and more.
+MRCode uses the [Monaco Editor](https://microsoft.github.io/monaco-editor/) -- the same editor engine that powers VS Code -- to provide a rich, high-performance code editing experience. The Monaco instance is embedded within a React `EditorArea` component and communicates with the Rust backend through Tauri IPC for file operations, language features, and more.
 
 ---
 
@@ -8,7 +8,7 @@ DSCode uses the [Monaco Editor](https://microsoft.github.io/monaco-editor/) -- t
 
 Monaco provides syntax highlighting for **200+ languages** out of the box, including JavaScript, TypeScript, Python, Rust, Go, C/C++, Java, HTML, CSS, JSON, YAML, Markdown, and many more.
 
-DSCode extends Monaco's built-in tokenization with a WASM-based TextMate grammar engine (`wasm-tokenizer.ts`) that loads `.tmLanguage` grammars from installed extensions, giving you the same accurate, scope-based highlighting you expect from VS Code.
+MRCode extends Monaco's built-in tokenization with a WASM-based TextMate grammar engine (`wasm-tokenizer.ts`) that loads `.tmLanguage` grammars from installed extensions, giving you the same accurate, scope-based highlighting you expect from VS Code.
 
 !!! tip
     If a language does not appear to be highlighted correctly, check whether an extension providing a TextMate grammar for that language is installed. Open the Extensions view from the Activity Bar to browse and install language packs.
@@ -17,7 +17,7 @@ DSCode extends Monaco's built-in tokenization with a WASM-based TextMate grammar
 
 ## IntelliSense and Autocomplete
 
-IntelliSense provides smart completions based on variable types, function definitions, and imported modules. DSCode's language features pipeline works as follows:
+IntelliSense provides smart completions based on variable types, function definitions, and imported modules. MRCode's language features pipeline works as follows:
 
 1. The frontend `language-features.ts` module registers Monaco completion providers.
 2. Completion requests are forwarded through the Rust `language_features_ops` commands to the appropriate Language Server Protocol (LSP) server.
@@ -128,7 +128,7 @@ You can control indentation behavior through settings:
 }
 ```
 
-The `detectIndentation` option allows DSCode to automatically detect whether a file uses tabs or spaces and adjust accordingly.
+The `detectIndentation` option allows MRCode to automatically detect whether a file uses tabs or spaces and adjust accordingly.
 
 ---
 
@@ -188,7 +188,7 @@ Jump directly to the source definition of any symbol.
 
 ## Rename Symbol
 
-Rename a symbol across your entire project with ++f2++. DSCode uses the language server to find all references and applies the rename consistently.
+Rename a symbol across your entire project with ++f2++. MRCode uses the language server to find all references and applies the rename consistently.
 
 1. Place your cursor on the symbol you want to rename.
 2. Press ++f2++.

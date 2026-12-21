@@ -1,11 +1,11 @@
 ---
 title: Troubleshooting
-description: Solutions to common issues with building, running, and using DSCode on macOS, Linux, and Windows.
+description: Solutions to common issues with building, running, and using MRCode on macOS, Linux, and Windows.
 ---
 
 # Troubleshooting
 
-This guide covers common issues you may encounter when building, installing, or running DSCode, along with diagnostic steps and solutions organized by category.
+This guide covers common issues you may encounter when building, installing, or running MRCode, along with diagnostic steps and solutions organized by category.
 
 ---
 
@@ -114,7 +114,7 @@ Build failures are most commonly caused by missing system libraries. Solutions v
     Subsequent builds use incremental compilation and should take under 30 seconds.
 
 ??? tip "Rust version too old"
-    DSCode requires Rust 1.70 or newer. Check your version and update if necessary:
+    MRCode requires Rust 1.70 or newer. Check your version and update if necessary:
 
     ```bash
     rustc --version
@@ -134,7 +134,7 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 
 ### Blank Window on Launch
 
-**Symptom:** DSCode opens but displays a blank white or black window with no UI.
+**Symptom:** MRCode opens but displays a blank white or black window with no UI.
 
 **Diagnostic steps:**
 
@@ -148,13 +148,13 @@ Build failures are most commonly caused by missing system libraries. Solutions v
     - **GPU driver issues:** Try disabling GPU acceleration:
 
         ```bash
-        WEBKIT_DISABLE_COMPOSITING_MODE=1 dscode
+        WEBKIT_DISABLE_COMPOSITING_MODE=1 mrcode
         ```
 
     - **Wayland compatibility:** If running on Wayland, try forcing X11:
 
         ```bash
-        GDK_BACKEND=x11 dscode
+        GDK_BACKEND=x11 mrcode
         ```
 
 === "macOS"
@@ -162,13 +162,13 @@ Build failures are most commonly caused by missing system libraries. Solutions v
     - **Quarantine attribute:** Remove the quarantine flag from the app:
 
         ```bash
-        xattr -cr /Applications/DSCode.app
+        xattr -cr /Applications/MRCode.app
         ```
 
 === "Windows"
 
     - **WebView2 corruption:** Reinstall the WebView2 runtime
-    - **Antivirus interference:** Add DSCode to your antivirus exclusion list
+    - **Antivirus interference:** Add MRCode to your antivirus exclusion list
 
 ### Extensions Not Loading
 
@@ -187,7 +187,7 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 
     ```bash
     # macOS / Linux
-    ps aux | grep dscode-extension-host
+    ps aux | grep mrcode-extension-host
 
     # Windows (PowerShell)
     Get-Process | Where-Object { $_.Name -like "*extension-host*" }
@@ -199,11 +199,11 @@ Build failures are most commonly caused by missing system libraries. Solutions v
     If the extension host crashes immediately, try clearing the extension cache:
 
     ```bash
-    rm -rf ~/.config/dscode/extensions/.cache
+    rm -rf ~/.config/mrcode/extensions/.cache
     ```
 
 !!! tip "Specific extension fails to activate"
-    Check the extension's VS Code API requirements. If it uses an API not yet implemented in DSCode, it will fail gracefully with an error in the extension host log. Check the [VS Code Compatibility Matrix](reference/vscode-compatibility-matrix.md) for API coverage.
+    Check the extension's VS Code API requirements. If it uses an API not yet implemented in MRCode, it will fail gracefully with an error in the extension host log. Check the [VS Code Compatibility Matrix](reference/vscode-compatibility-matrix.md) for API coverage.
 
 ### Terminal Not Working
 
@@ -235,7 +235,7 @@ Build failures are most commonly caused by missing system libraries. Solutions v
     If the terminal opens but shows no output, reset the shell environment:
 
     ```bash
-    # In DSCode settings.json
+    # In MRCode settings.json
     {
         "terminal.integrated.shell.osx": "/bin/zsh",
         "terminal.integrated.env.osx": {}
@@ -254,13 +254,13 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 
 ### High CPU Usage
 
-**Symptom:** DSCode consumes excessive CPU when idle.
+**Symptom:** MRCode consumes excessive CPU when idle.
 
 **Diagnostic steps:**
 
 1. Open the command palette and run `Developer: Show Running Processes`
 2. Check if a specific extension or language server is consuming CPU
-3. Monitor the extension host: the process named `dscode-extension-host` should be near 0% when idle
+3. Monitor the extension host: the process named `mrcode-extension-host` should be near 0% when idle
 
 **Solutions:**
 
@@ -269,7 +269,7 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 
     ```json
     {
-        "dscode.lsp.disabled": ["problematic-server-id"]
+        "mrcode.lsp.disabled": ["problematic-server-id"]
     }
     ```
 
@@ -298,11 +298,11 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 
 1. Open `Developer: Show Extension Host Log` from the command palette
 2. Look for error messages mentioning the extension ID
-3. Check the extension's `package.json` for `engines.vscode` -- if it requires a version newer than the API DSCode currently supports, it may not activate
+3. Check the extension's `package.json` for `engines.vscode` -- if it requires a version newer than the API MRCode currently supports, it may not activate
 
 **Solutions:**
 
-- **API not implemented:** Check the [VS Code Compatibility Matrix](reference/vscode-compatibility-matrix.md). If the extension needs an unimplemented API, file a [GitHub issue](https://github.com/dmware-net/dscode/issues) requesting it.
+- **API not implemented:** Check the [VS Code Compatibility Matrix](reference/vscode-compatibility-matrix.md). If the extension needs an unimplemented API, file a [GitHub issue](https://github.com/dmware-net/mrcode/issues) requesting it.
 - **Dependency missing:** Some extensions depend on other extensions. Install any required dependencies listed in the extension's documentation.
 - **Incompatible Node.js version:** Ensure your Node.js version meets the extension's requirements (most extensions require Node.js 18+).
 
@@ -313,14 +313,14 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 **Solutions:**
 
 !!! tip "Check network connectivity"
-    DSCode uses the [Open VSX Registry](https://open-vsx.org/) for extension search. Verify you can reach it:
+    MRCode uses the [Open VSX Registry](https://open-vsx.org/) for extension search. Verify you can reach it:
 
     ```bash
     curl -s https://open-vsx.org/api/-/search?query=python | head -c 200
     ```
 
 !!! tip "Proxy or firewall"
-    If you are behind a corporate proxy, configure DSCode's proxy settings:
+    If you are behind a corporate proxy, configure MRCode's proxy settings:
 
     ```json
     {
@@ -330,7 +330,7 @@ Build failures are most commonly caused by missing system libraries. Solutions v
     ```
 
 !!! warning "Open VSX vs. VS Code Marketplace"
-    DSCode uses the Open VSX Registry, **not** the official VS Code Marketplace. Some extensions available on the VS Code Marketplace may not be published to Open VSX. You can install these manually via `.vsix` file if the extension author provides one.
+    MRCode uses the Open VSX Registry, **not** the official VS Code Marketplace. Some extensions available on the VS Code Marketplace may not be published to Open VSX. You can install these manually via `.vsix` file if the extension author provides one.
 
 ### VSIX Install Fails
 
@@ -342,10 +342,10 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 2. Install from the command line:
 
     ```bash
-    dscode --install-extension path/to/extension.vsix
+    mrcode --install-extension path/to/extension.vsix
     ```
 
-3. Check that the extension's `engines.vscode` version is compatible with DSCode's current API level
+3. Check that the extension's `engines.vscode` version is compatible with MRCode's current API level
 4. Look for errors in the extension host log
 
 ---
@@ -354,7 +354,7 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 
 ### Slow Startup
 
-**Expected cold start:** < 100 ms. If DSCode takes significantly longer:
+**Expected cold start:** < 100 ms. If MRCode takes significantly longer:
 
 1. **Too many extensions:** Disable extensions you do not actively use. Each extension adds to startup time.
 2. **Large workspace:** Opening a workspace with thousands of files triggers file indexing. Add exclusions:
@@ -369,7 +369,7 @@ Build failures are most commonly caused by missing system libraries. Solutions v
     }
     ```
 
-3. **Corrupted cache:** Clear the application cache (see [Resetting DSCode](#resetting-dscode))
+3. **Corrupted cache:** Clear the application cache (see [Resetting MRCode](#resetting-mrcode))
 
 ### High Memory Usage
 
@@ -405,7 +405,7 @@ Build failures are most commonly caused by missing system libraries. Solutions v
     On Linux, GPU compositing issues can cause rendering lag. Try toggling:
 
     ```bash
-    WEBKIT_DISABLE_COMPOSITING_MODE=1 dscode
+    WEBKIT_DISABLE_COMPOSITING_MODE=1 mrcode
     ```
 
 ---
@@ -419,12 +419,12 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 **Diagnostic steps:**
 
 1. Verify the workspace contains a valid `.git` directory
-2. Check the DSCode output panel: select `Git` from the output channel dropdown
+2. Check the MRCode output panel: select `Git` from the output channel dropdown
 
 **Solutions:**
 
 !!! tip "Repository not detected"
-    DSCode uses the `git2` Rust crate for git operations and does not require an external `git` binary. However, the repository must be a standard git repository. If your project uses a non-standard git setup (e.g., worktrees in unusual locations), try opening the root of the repository directly.
+    MRCode uses the `git2` Rust crate for git operations and does not require an external `git` binary. However, the repository must be a standard git repository. If your project uses a non-standard git setup (e.g., worktrees in unusual locations), try opening the root of the repository directly.
 
 !!! warning "Large repositories"
     Repositories with very large histories or many files may experience slower git status operations. This is typically resolved by ensuring `.gitignore` properly excludes build artifacts and dependencies.
@@ -437,7 +437,7 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 
 === "HTTPS"
 
-    DSCode's `git2` backend looks for credentials in the system credential store. Ensure your credentials are cached:
+    MRCode's `git2` backend looks for credentials in the system credential store. Ensure your credentials are cached:
 
     ```bash
     # Configure git credential helper
@@ -474,9 +474,9 @@ When reporting issues, include relevant log files to help diagnose the problem.
 
 | Platform | Log Directory |
 |---|---|
-| **macOS** | `~/Library/Logs/com.dscode.app/` |
-| **Linux** | `~/.local/share/dscode/logs/` |
-| **Windows** | `%APPDATA%\dscode\logs\` |
+| **macOS** | `~/Library/Logs/com.mrcode.app/` |
+| **Linux** | `~/.local/share/mrcode/logs/` |
+| **Windows** | `%APPDATA%\mrcode\logs\` |
 
 ### Log Types
 
@@ -490,14 +490,14 @@ When reporting issues, include relevant log files to help diagnose the problem.
 
 ### Capturing Verbose Logs
 
-Launch DSCode with verbose logging enabled:
+Launch MRCode with verbose logging enabled:
 
 ```bash
 # macOS / Linux
-DSCODE_LOG_LEVEL=trace dscode .
+MRCODE_LOG_LEVEL=trace mrcode .
 
 # Windows (PowerShell)
-$env:DSCODE_LOG_LEVEL = "trace"; dscode .
+$env:MRCODE_LOG_LEVEL = "trace"; mrcode .
 ```
 
 ### Sharing Logs in Bug Reports
@@ -507,14 +507,14 @@ $env:DSCODE_LOG_LEVEL = "trace"; dscode .
 
 1. Reproduce the issue with verbose logging enabled
 2. Copy the relevant log file(s)
-3. Attach them to your [GitHub issue](https://github.com/dmware-net/dscode/issues)
-4. Include the output of `dscode --version` and your OS version
+3. Attach them to your [GitHub issue](https://github.com/dmware-net/mrcode/issues)
+4. Include the output of `mrcode --version` and your OS version
 
 ---
 
-## Resetting DSCode
+## Resetting MRCode
 
-If DSCode is in a broken state, you can reset it to a clean configuration.
+If MRCode is in a broken state, you can reset it to a clean configuration.
 
 ### Clear the Cache
 
@@ -523,19 +523,19 @@ Clearing the cache resolves most rendering and state issues:
 === "macOS"
 
     ```bash
-    rm -rf ~/Library/Caches/com.dscode.app/
+    rm -rf ~/Library/Caches/com.mrcode.app/
     ```
 
 === "Linux"
 
     ```bash
-    rm -rf ~/.cache/dscode/
+    rm -rf ~/.cache/mrcode/
     ```
 
 === "Windows"
 
     ```powershell
-    Remove-Item -Recurse -Force "$env:LOCALAPPDATA\dscode\cache"
+    Remove-Item -Recurse -Force "$env:LOCALAPPDATA\mrcode\cache"
     ```
 
 ### Reset Settings
@@ -545,19 +545,19 @@ To reset all settings to their defaults:
 === "macOS"
 
     ```bash
-    rm ~/.config/dscode/settings.json
+    rm ~/.config/mrcode/settings.json
     ```
 
 === "Linux"
 
     ```bash
-    rm ~/.config/dscode/settings.json
+    rm ~/.config/mrcode/settings.json
     ```
 
 === "Windows"
 
     ```powershell
-    Remove-Item "$env:APPDATA\dscode\settings.json"
+    Remove-Item "$env:APPDATA\mrcode\settings.json"
     ```
 
 ### Full Reset
@@ -568,24 +568,24 @@ To reset all settings to their defaults:
 === "macOS"
 
     ```bash
-    rm -rf ~/.config/dscode/
-    rm -rf ~/Library/Caches/com.dscode.app/
-    rm -rf ~/Library/Logs/com.dscode.app/
+    rm -rf ~/.config/mrcode/
+    rm -rf ~/Library/Caches/com.mrcode.app/
+    rm -rf ~/Library/Logs/com.mrcode.app/
     ```
 
 === "Linux"
 
     ```bash
-    rm -rf ~/.config/dscode/
-    rm -rf ~/.cache/dscode/
-    rm -rf ~/.local/share/dscode/
+    rm -rf ~/.config/mrcode/
+    rm -rf ~/.cache/mrcode/
+    rm -rf ~/.local/share/mrcode/
     ```
 
 === "Windows"
 
     ```powershell
-    Remove-Item -Recurse -Force "$env:APPDATA\dscode"
-    Remove-Item -Recurse -Force "$env:LOCALAPPDATA\dscode"
+    Remove-Item -Recurse -Force "$env:APPDATA\mrcode"
+    Remove-Item -Recurse -Force "$env:LOCALAPPDATA\mrcode"
     ```
 
 ---
@@ -594,6 +594,6 @@ To reset all settings to their defaults:
 
 If the solutions above do not resolve your issue:
 
-1. **Search existing issues:** [github.com/dmware-net/dscode/issues](https://github.com/dmware-net/dscode/issues)
-2. **Open a new issue:** Use the **Bug Report** template and include your OS, DSCode version, steps to reproduce, and [log files](#collecting-logs)
-3. **Ask the community:** Post in [GitHub Discussions](https://github.com/dmware-net/dscode/discussions) for help from other users and contributors
+1. **Search existing issues:** [github.com/dmware-net/mrcode/issues](https://github.com/dmware-net/mrcode/issues)
+2. **Open a new issue:** Use the **Bug Report** template and include your OS, MRCode version, steps to reproduce, and [log files](#collecting-logs)
+3. **Ask the community:** Post in [GitHub Discussions](https://github.com/dmware-net/mrcode/discussions) for help from other users and contributors

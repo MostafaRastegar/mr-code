@@ -1,0 +1,41 @@
+.tree-node {
+  user-select: none;
+}
+
+.node-item {
+  width: 100%;
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.node-item:hover {
+  background-color: var(--color-bg-tertiary);
+}
+
+.node-item.selected {
+  background-color: var(--editor-selection);
+}
+
+.node-item.directory {
+  font-weight: 500;
+}
+
+.node-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.node-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

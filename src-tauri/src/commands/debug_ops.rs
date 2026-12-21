@@ -1,6 +1,6 @@
-use dscode_dap::DapError;
-use dscode_dap::DebugAdapterPool;
-use dscode_dap::{
+use mrcode_dap::DapError;
+use mrcode_dap::DebugAdapterPool;
+use mrcode_dap::{
     Breakpoint, DebugManager, DebugSession, DebugState, LaunchRequestArguments, SourceBreakpoint,
 };
 use std::sync::Mutex;

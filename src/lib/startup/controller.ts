@@ -1,4 +1,5 @@
-import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { listen, type UnlistenFn } from '../tauri';
+
 import { startupPhase } from '../../stores/startup';
 import { sessionCommands } from '../contracts/commands';
 import { TauriEventName } from '../contracts/events';
@@ -59,12 +60,12 @@ async function waitForSessionReadyEvent(): Promise<void> {
 }
 
 export const startupController = {
-  /** Mark that main.ts has started executing. */
+  /** Mark that the app entry has started executing. */
   markBooting() {
     startupPhase.transitionTo('Booting');
   },
 
-  /** Mark that the Svelte app has been mounted to the DOM. */
+  /** Mark that the React app has been mounted to the DOM. */
   markMounted() {
     startupPhase.transitionTo('Mounted');
   },

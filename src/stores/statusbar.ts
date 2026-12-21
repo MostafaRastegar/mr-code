@@ -1,6 +1,6 @@
-import { derived, writable } from 'svelte/store';
-import { listen } from '@tauri-apps/api/event';
-import { invoke } from '@tauri-apps/api/core';
+import { listen, invoke } from '../lib/tauri';
+import { derived, writable } from '../lib/store';
+
 
 export interface StatusBarCommand {
   id: string;

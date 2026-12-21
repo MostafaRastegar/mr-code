@@ -1,4 +1,4 @@
-import { get } from 'svelte/store';
+import { get } from '../store';
 import { debugStore } from '../../stores/debug';
 
 export function useEditorBreakpoints() {

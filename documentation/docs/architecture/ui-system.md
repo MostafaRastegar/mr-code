@@ -1,6 +1,6 @@
-# Svelte UI Architecture
+# React UI Architecture
 
-DSCode's user interface is built with **Svelte** and renders inside a Tauri WebView. The UI follows a component-based architecture with reactive state management through Svelte stores, integrating **Monaco Editor** for code editing and **xterm.js** for the terminal.
+MRCode's user interface is built with **React** and renders inside a Tauri WebView. The UI follows a component-based architecture with reactive state management through Zustand-backed stores, integrating **Monaco Editor** for code editing and **xterm.js** for the terminal.
 
 ---
 
@@ -8,7 +8,7 @@ DSCode's user interface is built with **Svelte** and renders inside a Tauri WebV
 
 ```mermaid
 graph TB
-    App[App.svelte]
+    App[AppShell.tsx]
 
     subgraph "Application Shell"
         AB[ActivityBar]
@@ -94,73 +94,73 @@ graph TB
 
 ## Component Inventory
 
-DSCode's UI consists of **35+ Svelte components** organized by function:
+MRCode's UI consists of **35+ React components** organized by function:
 
 ### Application Shell
 
 | Component | File | Description |
 |---|---|---|
-| `App` | `App.svelte` | Root component. Manages layout state, resize handlers, error boundaries. |
-| `ActivityBar` | `ActivityBar.svelte` | Left-most icon bar for switching between sidebar views (Explorer, Search, Git, Debug, Extensions) |
-| `Sidebar` | `Sidebar.svelte` | Collapsible side panel that hosts view containers (file tree, search, git, etc.) |
-| `EditorArea` | `EditorArea.svelte` | Central area containing Monaco Editor instances, tabs, split views |
-| `PanelArea` | `PanelArea.svelte` | Bottom panel area for terminal, output, problems, debug console |
-| `StatusBar` | `StatusBar.svelte` | Bottom status bar showing git branch, language, encoding, cursor position |
-| `ResizeHandle` | `ResizeHandle.svelte` | Draggable resize handles between sidebar/editor and editor/panel |
+| `App` | `AppShell.tsx` | Root component. Manages layout state, resize handlers, error boundaries. |
+| `ActivityBar` | `ActivityBar.tsx` | Left-most icon bar for switching between sidebar views (Explorer, Search, Git, Debug, Extensions) |
+| `Sidebar` | `Sidebar.tsx` | Collapsible side panel that hosts view containers (file tree, search, git, etc.) |
+| `EditorArea` | `EditorArea.tsx` | Central area containing Monaco Editor instances, tabs, split views |
+| `PanelArea` | `PanelArea.tsx` | Bottom panel area for terminal, output, problems, debug console |
+| `StatusBar` | `StatusBar.tsx` | Bottom status bar showing git branch, language, encoding, cursor position |
+| `ResizeHandle` | `ResizeHandle.tsx` | Draggable resize handles between sidebar/editor and editor/panel |
 
 ### Editor Components
 
 | Component | File | Description |
 |---|---|---|
-| `DiffViewer` | `DiffViewer.svelte` | Side-by-side and inline diff view using Monaco's diff editor |
-| `DebugToolbar` | `DebugToolbar.svelte` | Floating debug controls (continue, step over, step into, step out, stop) |
-| `ContextMenu` | `ContextMenu.svelte` | Right-click context menu with dynamic items from MenuRegistry |
-| `BranchSwitcher` | `BranchSwitcher.svelte` | Git branch switching dropdown |
-| `ResourceMetrics` | `ResourceMetrics.svelte` | CPU/memory usage indicator |
+| `DiffViewer` | `DiffViewer.tsx` | Side-by-side and inline diff view using Monaco's diff editor |
+| `DebugToolbar` | `DebugToolbar.tsx` | Floating debug controls (continue, step over, step into, step out, stop) |
+| `ContextMenu` | `ContextMenu.tsx` | Right-click context menu with dynamic items from MenuRegistry |
+| `BranchSwitcher` | `BranchSwitcher.tsx` | Git branch switching dropdown |
+| `ResourceMetrics` | `ResourceMetrics.tsx` | CPU/memory usage indicator |
 
 ### Sidebar Views
 
 | Component | File | Description |
 |---|---|---|
-| `GitView` | `GitView.svelte` | Source control panel: staged/unstaged changes, commit, push/pull |
-| `SearchView` | `SearchView.svelte` | File search with regex, case sensitivity, include/exclude filters |
-| `ExtensionView` | `ExtensionView.svelte` | Installed extensions management |
-| `ExtensionGallery` | `ExtensionGallery.svelte` | Marketplace extension browser |
-| `DebugView` | `DebugView.svelte` | Debug configuration and session management |
-| `TreeNode` | `TreeNode.svelte` | Generic tree node for file explorer and custom tree views |
-| `TreeItemView` | `TreeItemView.svelte` | Extension-contributed tree item rendering |
+| `GitView` | `GitView.tsx` | Source control panel: staged/unstaged changes, commit, push/pull |
+| `SearchView` | `SearchView.tsx` | File search with regex, case sensitivity, include/exclude filters |
+| `ExtensionView` | `ExtensionView.tsx` | Installed extensions management |
+| `ExtensionGallery` | `ExtensionGallery.tsx` | Marketplace extension browser |
+| `DebugView` | `DebugView.tsx` | Debug configuration and session management |
+| `TreeNode` | `TreeNode.tsx` | Generic tree node for file explorer and custom tree views |
+| `TreeItemView` | `TreeItemView.tsx` | Extension-contributed tree item rendering |
 
 ### Panel Views
 
 | Component | File | Description |
 |---|---|---|
-| `Terminal` | `Terminal.svelte` | xterm.js terminal emulator wrapper |
-| `OutputPanel` | `OutputPanel.svelte` | Output channel display (extension logs, task output) |
-| `ProblemsPanel` | `ProblemsPanel.svelte` | Diagnostics display (errors, warnings, info from LSP) |
-| `DebugConsole` | `DebugConsole.svelte` | Debug REPL console |
-| `GitHistoryPanel` | `GitHistoryPanel.svelte` | Git commit history log |
-| `CallStackPanel` | `CallStackPanel.svelte` | Debug call stack viewer |
-| `VariablesPanel` | `VariablesPanel.svelte` | Debug variables inspector |
+| `Terminal` | `Terminal.tsx` | xterm.js terminal emulator wrapper |
+| `OutputPanel` | `OutputPanel.tsx` | Output channel display (extension logs, task output) |
+| `ProblemsPanel` | `ProblemsPanel.tsx` | Diagnostics display (errors, warnings, info from LSP) |
+| `DebugConsole` | `DebugConsole.tsx` | Debug REPL console |
+| `GitHistoryPanel` | `GitHistoryPanel.tsx` | Git commit history log |
+| `CallStackPanel` | `CallStackPanel.tsx` | Debug call stack viewer |
+| `VariablesPanel` | `VariablesPanel.tsx` | Debug variables inspector |
 
 ### Modal / Overlay Components
 
 | Component | File | Description |
 |---|---|---|
-| `CommandPalette` | `CommandPalette.svelte` | Ctrl+Shift+P command palette with fuzzy search |
-| `QuickOpen` | `QuickOpen.svelte` | Ctrl+P quick file open with fuzzy matching |
-| `SymbolSearch` | `SymbolSearch.svelte` | Ctrl+Shift+O symbol search within file |
-| `SettingsModal` | `SettingsModal.svelte` | Settings editor UI |
-| `WindowPromptModal` | `WindowPromptModal.svelte` | VS Code-style window.showInformationMessage dialogs |
-| `QuickPickModal` | `QuickPickModal.svelte` | VS Code-style window.showQuickPick |
-| `InputBoxModal` | `InputBoxModal.svelte` | VS Code-style window.showInputBox |
-| `ErrorOverlay` | `ErrorOverlay.svelte` | Full-screen error overlay for unhandled exceptions |
-| `ToastContainer` | `ToastContainer.svelte` | Toast notification system |
+| `CommandPalette` | `CommandPalette.tsx` | Ctrl+Shift+P command palette with fuzzy search |
+| `QuickOpen` | `QuickOpen.tsx` | Ctrl+P quick file open with fuzzy matching |
+| `SymbolSearch` | `SymbolSearch.tsx` | Ctrl+Shift+O symbol search within file |
+| `SettingsModal` | `SettingsModal.tsx` | Settings editor UI |
+| `WindowPromptModal` | `WindowPromptModal.tsx` | VS Code-style window.showInformationMessage dialogs |
+| `QuickPickModal` | `QuickPickModal.tsx` | VS Code-style window.showQuickPick |
+| `InputBoxModal` | `InputBoxModal.tsx` | VS Code-style window.showInputBox |
+| `ErrorOverlay` | `ErrorOverlay.tsx` | Full-screen error overlay for unhandled exceptions |
+| `ToastContainer` | `ToastContainer.tsx` | Toast notification system |
 
 ---
 
 ## State Management
 
-DSCode uses **Svelte stores** for reactive state management. Stores are organized by domain:
+MRCode uses **Zustand-backed stores** for reactive state management. Stores are organized by domain:
 
 ```mermaid
 graph TB
@@ -199,7 +199,7 @@ graph TB
 
 ```typescript
 // src/lib/stores.ts -- Core application stores
-import { writable, derived } from 'svelte/store';
+import { writable, derived } from 'zustand/vanilla';
 
 export const activeFile = writable<string | null>(null);
 export const openFiles = writable<FileTab[]>([]);
@@ -209,7 +209,7 @@ export const gitStatus = writable<GitStatusInfo | null>(null);
 
 ```typescript
 // src/lib/settings-store.ts -- Settings with persistence
-import { writable } from 'svelte/store';
+import { writable } from 'zustand/vanilla';
 
 export const settingsStore = writable({
     theme: {
@@ -290,7 +290,7 @@ graph TB
         Languages[Language Services]
     end
 
-    subgraph "DSCode Integration Layer"
+    subgraph "MRCode Integration Layer"
         Registrar[MonacoRegistrar]
         NavReg[NavigationRegistrar]
         EditReg[EditingRegistrar]
@@ -405,12 +405,12 @@ sequenceDiagram
 
 ## Theme System
 
-DSCode implements theming through **CSS custom properties** that are applied to the root element:
+MRCode implements theming through **CSS custom properties** that are applied to the root element:
 
 ### Theme Application
 
-```svelte
-<!-- App.svelte -->
+```tsx
+<!-- AppShell.tsx -->
 <script lang="ts">
     import { settingsStore } from './lib/settings-store';
     $: theme = $settingsStore.theme.colorTheme;
@@ -470,7 +470,7 @@ sequenceDiagram
     participant UI as Settings UI
     participant Tauri as Tauri IPC
     participant ThemeReg as ThemeRegistry (Rust)
-    participant App as App.svelte
+    participant App as AppShell.tsx
 
     User->>UI: Select theme "Monokai"
     UI->>Tauri: invoke("set_active_color_theme", {id: "monokai"})
@@ -515,10 +515,10 @@ await listen('commands-changed', (event) => {
 
 ### Pattern 1: Store-Based (Global State)
 
-Components communicate through shared Svelte stores:
+Components communicate through shared Zustand-backed stores:
 
-```svelte
-<!-- ActivityBar.svelte -->
+```tsx
+<!-- ActivityBar.tsx -->
 <script lang="ts">
     import { activeView } from '../lib/stores';
     function selectView(view: string) {
@@ -526,7 +526,7 @@ Components communicate through shared Svelte stores:
     }
 </script>
 
-<!-- Sidebar.svelte -->
+<!-- Sidebar.tsx -->
 <script lang="ts">
     import { activeView } from '../lib/stores';
     // Reactively updates when activeView changes
@@ -538,10 +538,10 @@ Components communicate through shared Svelte stores:
 
 Child components dispatch events to parents:
 
-```svelte
-<!-- ResizeHandle.svelte -->
+```tsx
+<!-- ResizeHandle.tsx -->
 <script lang="ts">
-    import { createEventDispatcher } from 'svelte';
+    import { createEventDispatcher } from 'react';
     const dispatch = createEventDispatcher();
 
     function onMouseMove(event: MouseEvent) {
@@ -549,7 +549,7 @@ Child components dispatch events to parents:
     }
 </script>
 
-<!-- App.svelte -->
+<!-- AppShell.tsx -->
 <ResizeHandle direction="horizontal" on:resize={handleSidebarResize} />
 ```
 
@@ -557,8 +557,8 @@ Child components dispatch events to parents:
 
 Components invoke Tauri commands for backend operations:
 
-```svelte
-<!-- GitView.svelte -->
+```tsx
+<!-- GitView.tsx -->
 <script lang="ts">
     import { invoke } from '@tauri-apps/api/core';
 
@@ -575,11 +575,11 @@ Components invoke Tauri commands for backend operations:
 
 Components subscribe to backend events for real-time updates:
 
-```svelte
-<!-- Terminal.svelte -->
+```tsx
+<!-- Terminal.tsx -->
 <script lang="ts">
     import { listen } from '@tauri-apps/api/event';
-    import { onMount, onDestroy } from 'svelte';
+    import { onMount, onDestroy } from 'react';
 
     let unlisten: Function;
 
@@ -603,8 +603,8 @@ Components subscribe to backend events for real-time updates:
 
 The `ErrorOverlay` component catches unhandled errors and promise rejections:
 
-```svelte
-<!-- App.svelte -->
+```tsx
+<!-- AppShell.tsx -->
 <script lang="ts">
     import { setAppError } from './stores/appError';
 

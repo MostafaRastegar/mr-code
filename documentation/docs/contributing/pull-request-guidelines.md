@@ -7,25 +7,25 @@ repository to merging your contribution.
 
 ## Fork and Branch Workflow
 
-DSCode uses a **fork-based workflow**. Contributors do not push directly to the
+MRCode uses a **fork-based workflow**. Contributors do not push directly to the
 main repository.
 
 ### 1. Fork the repository
 
-Click the **Fork** button on [github.com/dmware-net/dscode](https://github.com/dmware-net/dscode)
+Click the **Fork** button on [github.com/dmware-net/mrcode](https://github.com/dmware-net/mrcode)
 to create your personal copy.
 
 ### 2. Clone your fork
 
 ```bash
-git clone https://github.com/<your-username>/dscode.git
-cd dscode
+git clone https://github.com/<your-username>/mrcode.git
+cd mrcode
 ```
 
 ### 3. Add the upstream remote
 
 ```bash
-git remote add upstream https://github.com/dmware-net/dscode.git
+git remote add upstream https://github.com/dmware-net/mrcode.git
 git fetch upstream
 ```
 
@@ -81,7 +81,7 @@ CI time and avoids back-and-forth review cycles.
 # Frontend checks
 npm run lint                    # ESLint
 npm run format                  # Prettier (auto-fix)
-npm run check                   # svelte-check (type checking)
+npm run check                   # tsc --noEmit (type checking)
 npm test                        # Vitest
 
 # Rust checks
@@ -128,7 +128,7 @@ Closes #<issue-number>
 
 - Added `FooRegistry` with methods for managing Foo state
 - Created `foo_ops.rs` Tauri commands wrapping the registry
-- Added Svelte `FooPanel.svelte` component
+- Added React `FooPanel.tsx` component
 - Updated `mod.rs` to export new modules
 
 ## Testing
@@ -150,7 +150,7 @@ Closes #<issue-number>
 
 ## Checklist
 
-- [ ] I have read the [contributing guidelines](https://docs.dscode.dev/contributing/code-style/)
+- [ ] I have read the [contributing guidelines](https://docs.mrcode.dev/contributing/code-style/)
 - [ ] I have run `cargo fmt` and `npm run format`
 - [ ] I have run `cargo clippy -- -D warnings` and `npm run lint`
 - [ ] I have added tests for my changes
@@ -208,9 +208,9 @@ Every pull request runs through the following automated checks:
 
 | Check | Tool | What It Validates |
 |-------|------|-------------------|
-| **Lint (TS/Svelte)** | ESLint | No unused variables, no `any` types, etc. |
-| **Format (TS/Svelte)** | Prettier | Consistent formatting |
-| **Type Check** | svelte-check | TypeScript type correctness in Svelte files |
+| **Lint (TS/React)** | ESLint | No unused variables, no `any` types, etc. |
+| **Format (TS/React)** | Prettier | Consistent formatting |
+| **Type Check** | tsc --noEmit | TypeScript type correctness in React files |
 | **Lint (Rust)** | Clippy | Idiomatic Rust, no common mistakes |
 | **Format (Rust)** | rustfmt | Consistent Rust formatting |
 | **Frontend Tests** | Vitest | All unit tests pass |
@@ -238,7 +238,7 @@ graph TD
 
 ## Merging Strategy
 
-DSCode uses **squash and merge** for all pull requests.
+MRCode uses **squash and merge** for all pull requests.
 
 ### What this means
 
@@ -294,7 +294,7 @@ git push origin main
 
 ### 4. Celebrate
 
-Your contribution is now part of DSCode. Thank you.
+Your contribution is now part of MRCode. Thank you.
 
 ---
 
@@ -348,8 +348,8 @@ interfaces, altered configuration format):
 ## Getting Help
 
 - **Questions about contributing?** Open a
-  [GitHub Discussion](https://github.com/dmware-net/dscode/discussions).
-- **Found a bug?** File an [issue](https://github.com/dmware-net/dscode/issues/new)
+  [GitHub Discussion](https://github.com/dmware-net/mrcode/discussions).
+- **Found a bug?** File an [issue](https://github.com/dmware-net/mrcode/issues/new)
   with reproduction steps.
 - **Need review?** Tag `@nicepkg/maintainers` in your PR if no one has responded
   after 3 business days.

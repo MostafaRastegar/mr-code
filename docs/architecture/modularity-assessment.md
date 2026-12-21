@@ -33,9 +33,9 @@ Recommended split:
 - `session/window_prompts.rs`
 - `session/output_channels.rs`
 
-### 3. Frontend shell logic is concentrated in `App.svelte`
+### 3. Frontend shell logic is concentrated in `AppShell.tsx`
 
-`src/App.svelte` owns layout state, persistence, lazy overlay loading, extension-host startup, and a custom keyboard shortcut layer. The component is acting as both root view and shell controller.
+`src/components/AppShell.tsx` owns layout state, persistence, lazy overlay loading, extension-host startup, and a custom keyboard shortcut layer. The component is acting as both root view and shell controller.
 
 Impact:
 - UI shell behavior is difficult to reuse or test.
@@ -46,7 +46,7 @@ Recommended split:
 - `src/lib/app-shell/state.ts`
 - `src/lib/app-shell/shortcuts.ts`
 - `src/lib/app-shell/layout.ts`
-- thin `App.svelte` as view composition only
+- thin `AppShell.tsx` as view composition only
 
 ### 4. Cross-module communication is stringly typed
 
@@ -95,7 +95,7 @@ This does not finish the session decomposition, but it creates clearer backend s
 
 1. Continue breaking `session/mod.rs` into focused submodules without changing public command behavior.
 2. Introduce typed frontend command/event wrappers so UI modules stop depending on raw strings.
-3. Move shell state and shortcut orchestration out of `App.svelte`.
+3. Move shell state and shortcut orchestration out of `AppShell.tsx`.
 4. Consolidate registry common behavior into shared abstractions once the session and shell boundaries are cleaner.
 
 ## Remaining hotspots to rearchitect
@@ -140,7 +140,7 @@ Current direction after this pass:
 - `SessionManager` now owns extension install orchestration, dependency installation, extension reload/rescan, installed-extension listing, contribution extraction, tree-view IPC, and extension command execution.
 - `extension_ops` is reduced to a thin Tauri adapter plus marketplace search/details passthrough.
 - The duplicate app-managed `ExtensionHostManager` and app-managed `NngIpcManager` setup were removed from bootstrap.
-- `ExtensionGallery.svelte` no longer retries `list_extensions` waiting for a second IPC client to connect, because installed extensions are read from session-owned disk state instead.
+- `ExtensionGallery.tsx` no longer retries `list_extensions` waiting for a second IPC client to connect, because installed extensions are read from session-owned disk state instead.
 
 ### 3. Language features are too large and too repetitive on both sides of the bridge
 
@@ -169,9 +169,9 @@ Current direction after this pass:
 - Provider registration is now split into provider-family services under `src/lib/language-features/registration-services/`, and diagnostics event/listen/publish handling lives in `src/lib/language-features/diagnostics.ts`.
 - The remaining structural decomposition is mostly backend-facing now: the provider registry and command surface are still broad, while the frontend manager is a compatibility facade over smaller domain services.
 
-### 4. Frontend shell control is still concentrated in `App.svelte`
+### 4. Frontend shell control is still concentrated in `AppShell.tsx`
 
-`App.svelte` currently owns:
+`AppShell.tsx` currently owns:
 
 - overlay visibility
 - keyboard shortcut routing
@@ -183,7 +183,7 @@ Current direction after this pass:
 Impact:
 - The root component is still acting as application controller instead of a composition layer.
 - Global UI behavior depends on raw `window.dispatchEvent(...)` calls and manual listener cleanup.
-- Shortcut logic is split between `App.svelte` and `src/lib/keybinding-manager.ts`.
+- Shortcut logic is split between `AppShell.tsx` and `src/lib/keybinding-manager.ts`.
 
 Recommended direction:
 - Extract an `app-shell` domain for layout state, global actions, overlays, and startup orchestration.
@@ -191,12 +191,12 @@ Recommended direction:
 - Unify builtin shortcut handling and dynamic keybinding handling so there is one shortcut pipeline.
 
 Current direction after this pass:
-- `App.svelte` now delegates startup, persisted shell layout, global shortcut handling, overlay lazy-loading, and window-event listeners to `src/lib/app-shell/controller.ts`.
+- `AppShell.tsx` now delegates startup, persisted shell layout, global shortcut handling, overlay lazy-loading, and window-event listeners to `src/lib/app-shell/controller.ts`.
 - The root component is reduced to view composition plus resize wiring.
 - Builtin shell commands now execute through the same `keybinding-manager.ts` and frontend command-dispatch path used for registry-backed keybindings, instead of a second hardcoded shell keydown pipeline.
 - `src/lib/command-context.ts` and `src/lib/when-clause.ts` now provide context-aware `when` evaluation for keybindings and command-palette filtering, with the palette using a snapshot of the pre-overlay context so editor/sidebar commands do not disappear when the palette input takes focus.
 - The shared `ContextMenu` path now also uses the same frontend command-context and `when` evaluator, and executes through the shared command dispatcher rather than an extension-only command path.
-- The explorer tree no longer ships its own private right-click menu; `TreeNode.svelte` now uses the shared context-menu path, while explorer file actions run through the central command dispatcher and trigger a shared workspace refresh event.
+- The explorer tree no longer ships its own private right-click menu; `TreeNode.tsx` now uses the shared context-menu path, while explorer file actions run through the central command dispatcher and trigger a shared workspace refresh event.
 - The remaining shell gap is broader context coverage across more views and eventual removal of the legacy backend-only menu filtering path, not duplicate shortcut infrastructure.
 
 ### 5. The frontend/backend contract surface is still stringly typed
@@ -289,7 +289,7 @@ This reduces accidental breakage and makes refactors cheaper.
 
 Do this after ownership is clear.
 
-- Extract app shell state/actions from `App.svelte`.
+- Extract app shell state/actions from `AppShell.tsx`.
 - Split `language-features.ts` into registration, Monaco adapters, diagnostics, and invocation helpers.
 - Unify builtin and extension-contributed keybinding dispatch.
 

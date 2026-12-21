@@ -1,14 +1,14 @@
 ---
 title: Native Rust Plugins
-description: Build high-performance native plugins for DSCode using Rust. Access Tauri APIs, register commands, and extend the editor at the system level.
+description: Build high-performance native plugins for MRCode using Rust. Access Tauri APIs, register commands, and extend the editor at the system level.
 ---
 
 # Native Rust Plugins
 
-!!! warning "DSCode-Specific Feature"
-    Native Rust plugins are a **DSCode-exclusive** feature. They are **not compatible with VS Code** and will not work in other editors. If you need cross-editor compatibility, use the standard [VS Code Extension API](vscode-api-reference.md) instead.
+!!! warning "MRCode-Specific Feature"
+    Native Rust plugins are a **MRCode-exclusive** feature. They are **not compatible with VS Code** and will not work in other editors. If you need cross-editor compatibility, use the standard [VS Code Extension API](vscode-api-reference.md) instead.
 
-While Node.js extensions cover most use cases, some scenarios demand the raw performance and system-level access that only native code can provide. DSCode's native plugin system lets you write plugins in **Rust** that run inside the Tauri backend process -- with direct access to the file system, OS APIs, and the full Tauri plugin ecosystem.
+While Node.js extensions cover most use cases, some scenarios demand the raw performance and system-level access that only native code can provide. MRCode's native plugin system lets you write plugins in **Rust** that run inside the Tauri backend process -- with direct access to the file system, OS APIs, and the full Tauri plugin ecosystem.
 
 ---
 
@@ -46,7 +46,7 @@ my-plugin/
 
 ```toml title="Cargo.toml"
 [package]
-name = "dscode-file-watcher"
+name = "mrcode-file-watcher"
 version = "0.1.0"
 edition = "2021"
 
@@ -54,7 +54,7 @@ edition = "2021"
 crate-type = ["cdylib"]  # Compile as a dynamic library
 
 [dependencies]
-dscode-plugin-api = "0.1"    # DSCode plugin SDK
+mrcode-plugin-api = "0.1"    # MRCode plugin SDK
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -63,7 +63,7 @@ tokio = { version = "1", features = ["full"] }
 ```
 
 !!! info "Crate type"
-    The `crate-type = ["cdylib"]` setting is required. DSCode loads plugins as dynamic libraries (`.so` on Linux, `.dylib` on macOS, `.dll` on Windows) at runtime.
+    The `crate-type = ["cdylib"]` setting is required. MRCode loads plugins as dynamic libraries (`.so` on Linux, `.dylib` on macOS, `.dll` on Windows) at runtime.
 
 ---
 
@@ -72,11 +72,11 @@ tokio = { version = "1", features = ["full"] }
 Every native plugin must implement the `DsPlugin` trait:
 
 ```rust title="src/lib.rs"
-use dscode_plugin_api::{DsPlugin, PluginContext, PluginResult, command};
+use mrcode_plugin_api::{DsPlugin, PluginContext, PluginResult, command};
 use serde::{Deserialize, Serialize};
 
-/// Plugin metadata -- exported for DSCode to discover
-#[dscode_plugin_api::plugin]
+/// Plugin metadata -- exported for MRCode to discover
+#[mrcode_plugin_api::plugin]
 pub struct FileWatcherPlugin {
     watchers: Vec<notify::RecommendedWatcher>,
 }
@@ -118,17 +118,17 @@ impl DsPlugin for FileWatcherPlugin {
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Discovered: DSCode scans plugin directory
+    [*] --> Discovered: MRCode scans plugin directory
     Discovered --> Loaded: Dynamic library loaded
     Loaded --> Active: activate() called
     Active --> Active: Handle commands and events
-    Active --> Deactivating: DSCode shutdown or plugin disabled
+    Active --> Deactivating: MRCode shutdown or plugin disabled
     Deactivating --> [*]: deactivate() called, library unloaded
 ```
 
-1. **Discovery**: DSCode scans `~/.config/dscode/plugins/` for `.so`/`.dylib`/`.dll` files with valid plugin metadata
+1. **Discovery**: MRCode scans `~/.config/mrcode/plugins/` for `.so`/`.dylib`/`.dll` files with valid plugin metadata
 2. **Loading**: The dynamic library is loaded via `dlopen` / `LoadLibrary`
-3. **Activation**: `activate()` is called with a `PluginContext` providing access to DSCode internals
+3. **Activation**: `activate()` is called with a `PluginContext` providing access to MRCode internals
 4. **Runtime**: The plugin handles commands, emits events, and interacts with the Tauri app
 5. **Deactivation**: `deactivate()` is called during shutdown or when the plugin is disabled
 
@@ -139,7 +139,7 @@ stateDiagram-v2
 Commands registered from Rust plugins are available in the Command Palette and can be bound to keybindings just like extension commands.
 
 ```rust
-use dscode_plugin_api::{PluginContext, PluginResult, CommandArgs};
+use mrcode_plugin_api::{PluginContext, PluginResult, CommandArgs};
 use serde_json::Value;
 
 impl FileWatcherPlugin {
@@ -214,7 +214,7 @@ fn my_command(&self, ctx: &PluginContext, _args: CommandArgs) -> PluginResult<Va
 
     // Access the Tauri app config
     let config = app.config();
-    log::info!("App name: {}", config.product_name.as_deref().unwrap_or("DSCode"));
+    log::info!("App name: {}", config.product_name.as_deref().unwrap_or("MRCode"));
 
     // Get the app data directory
     let data_dir = app.path().app_data_dir()?;
@@ -233,7 +233,7 @@ fn open_side_panel(&self, ctx: &PluginContext, _args: CommandArgs) -> PluginResu
     // Get the main window
     if let Some(window) = app.get_webview_window("main") {
         // Set window properties
-        window.set_title("DSCode - Custom Plugin Active")?;
+        window.set_title("MRCode - Custom Plugin Active")?;
 
         // Execute JavaScript in the frontend
         window.eval("console.log('Hello from Rust plugin!')")?;
@@ -300,7 +300,7 @@ fn index_workspace(&self, ctx: &PluginContext, _args: CommandArgs) -> PluginResu
 fn activate(&mut self, ctx: &PluginContext) -> PluginResult<()> {
     let app = ctx.app_handle().clone();
 
-    // Listen for events from the Svelte frontend
+    // Listen for events from the Next.js frontend
     app.listen("user-action", move |event| {
         if let Some(payload) = event.payload() {
             log::info!("Received from frontend: {}", payload);
@@ -311,13 +311,13 @@ fn activate(&mut self, ctx: &PluginContext) -> PluginResult<()> {
 }
 ```
 
-### Frontend (Svelte) Side
+### Frontend (React) Side
 
-```svelte
+```tsx
 <script lang="ts">
     import { invoke } from '@tauri-apps/api/core';
     import { listen, emit } from '@tauri-apps/api/event';
-    import { onMount, onDestroy } from 'svelte';
+    import { onMount, onDestroy } from 'react';
 
     let progress = { files_indexed: 0, total_files: 0, current_file: '' };
     let unlisten: (() => void) | undefined;
@@ -366,34 +366,34 @@ cd my-plugin
 cargo build --release
 
 # The compiled plugin is at:
-# target/release/libdscode_file_watcher.dylib  (macOS)
-# target/release/libdscode_file_watcher.so     (Linux)
-# target/release/dscode_file_watcher.dll       (Windows)
+# target/release/libmrcode_file_watcher.dylib  (macOS)
+# target/release/libmrcode_file_watcher.so     (Linux)
+# target/release/mrcode_file_watcher.dll       (Windows)
 ```
 
 ### Installing
 
-Copy the compiled library to the DSCode plugins directory:
+Copy the compiled library to the MRCode plugins directory:
 
 === "macOS"
 
     ```bash
-    cp target/release/libdscode_file_watcher.dylib \
-        ~/.config/dscode/plugins/
+    cp target/release/libmrcode_file_watcher.dylib \
+        ~/.config/mrcode/plugins/
     ```
 
 === "Linux"
 
     ```bash
-    cp target/release/libdscode_file_watcher.so \
-        ~/.config/dscode/plugins/
+    cp target/release/libmrcode_file_watcher.so \
+        ~/.config/mrcode/plugins/
     ```
 
 === "Windows"
 
     ```powershell
-    Copy-Item target\release\dscode_file_watcher.dll `
-        "$env:APPDATA\dscode\plugins\"
+    Copy-Item target\release\mrcode_file_watcher.dll `
+        "$env:APPDATA\mrcode\plugins\"
     ```
 
 ### Plugin Manifest
@@ -408,7 +408,7 @@ Each plugin needs a `plugin.json` manifest alongside the binary:
     "description": "High-performance file system watcher using the notify crate",
     "author": "Your Name",
     "license": "MIT",
-    "library": "libdscode_file_watcher",
+    "library": "libmrcode_file_watcher",
     "platforms": ["macos-aarch64", "macos-x86_64", "linux-x86_64", "windows-x86_64"],
     "contributes": {
         "commands": [
@@ -434,7 +434,7 @@ Each plugin needs a `plugin.json` manifest alongside the binary:
 
 ### Loading on Startup
 
-DSCode automatically scans and loads plugins at startup. You can also reload plugins without restarting:
+MRCode automatically scans and loads plugins at startup. You can also reload plugins without restarting:
 
 ```
 Command Palette > Developer: Reload Native Plugins
@@ -447,7 +447,7 @@ Command Palette > Developer: Reload Native Plugins
 Here is the full `lib.rs` for a production-ready file watcher plugin:
 
 ```rust title="src/lib.rs"
-use dscode_plugin_api::{
+use mrcode_plugin_api::{
     DsPlugin, PluginContext, PluginResult, CommandArgs, plugin,
 };
 use notify::{
@@ -600,7 +600,7 @@ impl FileWatcherPlugin {
 
 ### Logging
 
-Plugins use the standard Rust `log` crate. DSCode routes log output to the **Output** panel under the channel **Native Plugins**.
+Plugins use the standard Rust `log` crate. MRCode routes log output to the **Output** panel under the channel **Native Plugins**.
 
 ```rust
 log::debug!("Detailed debug info");
@@ -614,8 +614,8 @@ log::error!("Something failed: {}", error);
 For full debugging with breakpoints:
 
 1. Build in debug mode: `cargo build`
-2. Launch DSCode with `RUST_LOG=debug dscode .`
-3. Attach `lldb` or `gdb` to the DSCode process
+2. Launch MRCode with `RUST_LOG=debug mrcode .`
+3. Attach `lldb` or `gdb` to the MRCode process
 4. Set breakpoints in your plugin code
 
 !!! tip "Faster iteration"
@@ -626,21 +626,21 @@ For full debugging with breakpoints:
     cargo watch -x 'build --release' -w src/
     ```
 
-    Then reload plugins in DSCode with **Developer: Reload Native Plugins**.
+    Then reload plugins in MRCode with **Developer: Reload Native Plugins**.
 
 ---
 
 ## Safety and Compatibility
 
 !!! danger "Native plugins run with full system access"
-    Unlike sandboxed Node.js extensions, native plugins run inside the Tauri backend process with the same privileges as DSCode itself. A buggy or malicious plugin can:
+    Unlike sandboxed Node.js extensions, native plugins run inside the Tauri backend process with the same privileges as MRCode itself. A buggy or malicious plugin can:
 
     - Crash the entire editor
     - Access any file on the system
     - Make network requests
     - Execute arbitrary system commands
 
-    **Only install native plugins from sources you trust.** DSCode displays a warning dialog when loading unsigned native plugins.
+    **Only install native plugins from sources you trust.** MRCode displays a warning dialog when loading unsigned native plugins.
 
 !!! info "Platform compatibility"
     Native plugins are compiled for a specific OS and CPU architecture. You must provide separate binaries for each target:

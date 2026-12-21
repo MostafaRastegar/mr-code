@@ -1,6 +1,6 @@
 let wasmInitialized = false;
 type FastTokenizerModule = {
-  default: () => Promise<void>;
+  default: (input?: unknown) => Promise<void>;
   FastTokenizer: new (language: string) => {
     tokenize(text: string): Uint32Array;
   };
@@ -9,10 +9,17 @@ type FastTokenizerModule = {
 let tokenizer: InstanceType<FastTokenizerModule['FastTokenizer']> | null = null;
 let wasmModulePromise: Promise<FastTokenizerModule> | null = null;
 
+export function isWasmTokenizerReady(): boolean {
+  return wasmInitialized && tokenizer !== null;
+}
+
 async function loadWasmModule(): Promise<FastTokenizerModule> {
   if (!wasmModulePromise) {
-    const modulePath = '../../monaco-wasm/pkg/monaco_wasm.js';
-    wasmModulePromise = import(/* @vite-ignore */ modulePath) as Promise<FastTokenizerModule>;
+    const modulePath = new URL('/monaco-wasm/pkg/monaco_wasm.js', window.location.href).href;
+    const dynamicImport = new Function('p', 'return import(p)') as (
+      p: string
+    ) => Promise<FastTokenizerModule>;
+    wasmModulePromise = dynamicImport(modulePath);
   }
   return wasmModulePromise;
 }
@@ -21,8 +28,12 @@ async function loadWasmModule(): Promise<FastTokenizerModule> {
  * Initialize the WASM tokenizer
  * Call this once during app startup
  */
-export async function initializeWasmTokenizer(language: string = 'javascript'): Promise<void> {
-  if (wasmInitialized) return;
+export async function initializeWasmTokenizer(language: string = 'javascript'): Promise<boolean> {
+  if (wasmInitialized) return true;
+
+  if (process.env.NEXT_PUBLIC_WASM_TOKENIZER_AVAILABLE !== 'true') {
+    return false;
+  }
 
   try {
     const wasmModule = await loadWasmModule();
@@ -33,9 +44,11 @@ export async function initializeWasmTokenizer(language: string = 'javascript'): 
     wasmInitialized = true;
 
     console.log('[WASM] Tokenizer initialized for', language);
+    return true;
   } catch (error) {
-    console.error('[WASM] Failed to initialize tokenizer:', error);
-    throw error;
+    wasmModulePromise = null;
+    console.warn('[WASM] Tokenizer unavailable, using Monaco default tokenizer:', error);
+    return false;
   }
 }
 
@@ -54,7 +67,6 @@ export async function initializeWasmTokenizer(language: string = 'javascript'): 
  */
 export function tokenizeText(text: string): Uint32Array | null {
   if (!wasmInitialized || !tokenizer) {
-    console.warn('[WASM] Tokenizer not initialized');
     return null;
   }
 

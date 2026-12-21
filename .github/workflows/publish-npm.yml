@@ -10,7 +10,7 @@ name: Publish npm Packages
 #
 # Prerequisites:
 #   - Set secret NPM_AUTOMATION_TOKEN (npm automation token with
-#     publish-only scope for dscode-extension-host and @dscode/monaco-wasm)
+#     publish-only scope for mrcode-extension-host and @mrcode/monaco-wasm)
 
 on:
   release:
@@ -97,7 +97,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_AUTOMATION_TOKEN }}
 
-  publish-dscode:
+  publish-mrcode:
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -116,11 +116,11 @@ jobs:
           VERSION="${{ github.event.inputs.version }}"
           PKG_VERSION=$(node -p "require('./packages/npm/package.json').version")
           if [ "$PKG_VERSION" != "$VERSION" ]; then
-            echo "Error: dscode-app package version is $PKG_VERSION, expected $VERSION"
+            echo "Error: mrcode-app package version is $PKG_VERSION, expected $VERSION"
             exit 1
           fi
 
-      - name: Publish dscode-app binary wrapper
+      - name: Publish mrcode-app binary wrapper
         run: |
           cd packages/npm
           npm publish --access public --provenance

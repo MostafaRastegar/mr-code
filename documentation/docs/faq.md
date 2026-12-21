@@ -1,27 +1,27 @@
 ---
 title: Frequently Asked Questions
-description: Common questions about DSCode, its features, compatibility, performance, and development status.
+description: Common questions about MRCode, its features, compatibility, performance, and development status.
 ---
 
 # Frequently Asked Questions
 
-Find answers to the most common questions about DSCode below. Each question expands to reveal a detailed answer.
+Find answers to the most common questions about MRCode below. Each question expands to reveal a detailed answer.
 
 ---
 
 ## General
 
-??? question "What is DSCode?"
+??? question "What is MRCode?"
 
-    DSCode is a modern, open-source code editor built from the ground up with **Tauri v2** (Rust), **Svelte**, and the **Monaco Editor**. Unlike VS Code, which runs on Electron, DSCode uses a native Rust backend for file operations, git, terminal management, and more -- delivering dramatically lower memory usage and faster startup times while preserving the editing experience developers already know.
+    MRCode is a modern, open-source code editor built from the ground up with **Tauri v2** (Rust), **React**, and the **Monaco Editor**. Unlike VS Code, which runs on Electron, MRCode uses a native Rust backend for file operations, git, terminal management, and more -- delivering dramatically lower memory usage and faster startup times while preserving the editing experience developers already know.
 
-    DSCode is **not** a fork of VS Code. It is a clean-room reimplementation that reuses the Monaco Editor component and provides compatibility with VS Code's extension API.
+    MRCode is **not** a fork of VS Code. It is a clean-room reimplementation that reuses the Monaco Editor component and provides compatibility with VS Code's extension API.
 
-??? question "How is DSCode different from VS Code?"
+??? question "How is MRCode different from VS Code?"
 
     The key differences are architectural:
 
-    | Aspect | VS Code | DSCode |
+    | Aspect | VS Code | MRCode |
     |---|---|---|
     | **Runtime** | Electron (Chromium + Node.js) | Tauri v2 (native webview + Rust) |
     | **Backend** | Node.js | Rust (48 command modules) |
@@ -30,29 +30,29 @@ Find answers to the most common questions about DSCode below. Each question expa
     | **Install size** | ~350 MB | < 30 MB |
     | **Extension host** | Built-in Node.js | Separate Node.js process (NNG IPC) |
 
-    DSCode retains the same **Monaco Editor**, familiar keybindings, and similar UI layout. The result is a faster, lighter editor that feels like VS Code but runs on a native Rust foundation.
+    MRCode retains the same **Monaco Editor**, familiar keybindings, and similar UI layout. The result is a faster, lighter editor that feels like VS Code but runs on a native Rust foundation.
 
-??? question "Is DSCode free and open source?"
+??? question "Is MRCode free and open source?"
 
-    Yes. DSCode is fully open source and free to use. The project is dual-licensed under the **MIT License** and **Apache License 2.0**, giving you flexibility to use, modify, and distribute it in both personal and commercial contexts.
+    Yes. MRCode is fully open source and free to use. The project is dual-licensed under the **MIT License** and **Apache License 2.0**, giving you flexibility to use, modify, and distribute it in both personal and commercial contexts.
 
-    The source code is available on [GitHub](https://github.com/dmware-net/dscode).
+    The source code is available on [GitHub](https://github.com/dmware-net/mrcode).
 
-??? question "What platforms does DSCode support?"
+??? question "What platforms does MRCode support?"
 
-    DSCode supports the three major desktop platforms:
+    MRCode supports the three major desktop platforms:
 
     - **macOS** -- Intel and Apple Silicon (universal binary)
     - **Linux** -- x86_64 and aarch64 (.deb, .rpm, .AppImage)
     - **Windows** -- x86_64 (.msi, .exe installer, portable)
 
-    Tauri v2's native webview layer means DSCode uses the platform's built-in web renderer (WebKit on macOS, WebKitGTK on Linux, WebView2 on Windows) rather than bundling Chromium.
+    Tauri v2's native webview layer means MRCode uses the platform's built-in web renderer (WebKit on macOS, WebKitGTK on Linux, WebView2 on Windows) rather than bundling Chromium.
 
 ??? question "Is there a portable or standalone version?"
 
-    Yes. Thanks to Tauri's build system, DSCode can produce a **single portable binary** that requires no installation. On Windows, a standalone `.exe` is available alongside the installer. On Linux, the `.AppImage` format provides a portable option. On macOS, the `.app` bundle can be run from any location without installation.
+    Yes. Thanks to Tauri's build system, MRCode can produce a **single portable binary** that requires no installation. On Windows, a standalone `.exe` is available alongside the installer. On Linux, the `.AppImage` format provides a portable option. On macOS, the `.app` bundle can be run from any location without installation.
 
-??? question "What network connections does DSCode make?"
+??? question "What network connections does MRCode make?"
 
     Only one, and only when you ask for it: the application's own code contacts the VS Code Marketplace (`marketplace.visualstudio.com` for search and metadata, `*.gallerycdn.vsassets.io` for `.vsix` downloads). It sends no telemetry and runs no update check — the Tauri updater is configured inactive with no endpoint.
 
@@ -64,9 +64,9 @@ Find answers to the most common questions about DSCode below. Each question expa
 
 ## Extensions
 
-??? question "Can I use VS Code extensions in DSCode?"
+??? question "Can I use VS Code extensions in MRCode?"
 
-    Yes. DSCode includes a **Node.js extension host** that provides approximately **75% compatibility** with the VS Code extension API. Extensions are sourced from the [Open VSX Registry](https://open-vsx.org/), an open marketplace for VS Code-compatible extensions.
+    Yes. MRCode includes a **Node.js extension host** that provides approximately **75% compatibility** with the VS Code extension API. Extensions are sourced from the [Open VSX Registry](https://open-vsx.org/), an open marketplace for VS Code-compatible extensions.
 
     Most extensions that rely on standard APIs -- language servers, snippets, themes, linters, formatters -- work out of the box. Extensions that depend on VS Code-proprietary APIs or deeply integrated UI components may require adaptation.
 
@@ -92,7 +92,7 @@ Find answers to the most common questions about DSCode below. Each question expa
 
 ??? question "What is the current extension API coverage, and what's the target?"
 
-    DSCode currently implements approximately **75%** of the VS Code extension API surface. This covers the most commonly used namespaces including `vscode.languages`, `vscode.workspace`, `vscode.window`, `vscode.commands`, and `vscode.extensions`.
+    MRCode currently implements approximately **75%** of the VS Code extension API surface. This covers the most commonly used namespaces including `vscode.languages`, `vscode.workspace`, `vscode.window`, `vscode.commands`, and `vscode.extensions`.
 
     The target is **95%+ coverage** by the v1.0 release, focusing on the APIs that real-world extensions actually use. Community feedback and extension compatibility reports directly influence which APIs are prioritized.
 
@@ -100,27 +100,27 @@ Find answers to the most common questions about DSCode below. Each question expa
 
 ## Languages & Editing
 
-??? question "What programming languages does DSCode support?"
+??? question "What programming languages does MRCode support?"
 
-    DSCode supports **200+ languages** through multiple layers:
+    MRCode supports **200+ languages** through multiple layers:
 
     - **Monaco Editor** provides syntax highlighting, bracket matching, and basic IntelliSense for 200+ languages out of the box.
     - **Tree-sitter** is scaffolded for structural syntax analysis but is not yet functional (the parser stub returns empty results). Enhanced highlighting currently relies on LSP semantic tokens.
     - **Language Server Protocol (LSP)** integration enables intelligent features like auto-completion, go-to-definition, find references, hover documentation, and diagnostics for any language with an LSP server.
 
-    DSCode ships with **4 built-in language server configurations**: Python (Pyright), Rust (rust-analyzer), Go (gopls), and JSON (vscode-json-language-server). The extension API supports 24 language provider registration types, and additional language servers can be added through extensions.
+    MRCode ships with **4 built-in language server configurations**: Python (Pyright), Rust (rust-analyzer), Go (gopls), and JSON (vscode-json-language-server). The extension API supports 24 language provider registration types, and additional language servers can be added through extensions.
 
-??? question "Does DSCode support Vim or Emacs keybindings?"
+??? question "Does MRCode support Vim or Emacs keybindings?"
 
-    Yes, through extensions. Vim emulation is available via the **VSCodeVim** extension (or compatible alternatives from Open VSX), and Emacs keybindings can be installed similarly. Since DSCode supports the VS Code keybinding system, any keybinding extension that works with the standard API will function in DSCode.
+    Yes, through extensions. Vim emulation is available via the **VSCodeVim** extension (or compatible alternatives from Open VSX), and Emacs keybindings can be installed similarly. Since MRCode supports the VS Code keybinding system, any keybinding extension that works with the standard API will function in MRCode.
 
 ---
 
 ## Features
 
-??? question "Does DSCode have a built-in terminal?"
+??? question "Does MRCode have a built-in terminal?"
 
-    Yes. DSCode includes a fully featured integrated terminal powered by **xterm.js** for rendering and **portable-pty** for pseudo-terminal management. It supports:
+    Yes. MRCode includes a fully featured integrated terminal powered by **xterm.js** for rendering and **portable-pty** for pseudo-terminal management. It supports:
 
     - Multiple terminal instances with tabbed interface
     - Shell integration (bash, zsh, fish, PowerShell, cmd)
@@ -130,7 +130,7 @@ Find answers to the most common questions about DSCode below. Each question expa
 
     Open the terminal with ++ctrl+grave++ (or ++cmd+grave++ on macOS).
 
-??? question "Does DSCode support remote development (SSH, WSL, containers)?"
+??? question "Does MRCode support remote development (SSH, WSL, containers)?"
 
     Remote development is **planned** but not yet available in the current alpha release. The roadmap includes:
 
@@ -142,9 +142,9 @@ Find answers to the most common questions about DSCode below. Each question expa
 
 ??? question "Can I import my VS Code settings?"
 
-    Partial settings import is **planned**. DSCode uses the same `settings.json` format as VS Code, so many settings will work if you copy your configuration file directly. To migrate manually today:
+    Partial settings import is **planned**. MRCode uses the same `settings.json` format as VS Code, so many settings will work if you copy your configuration file directly. To migrate manually today:
 
-    1. Copy `settings.json` from your VS Code config directory to `~/.config/dscode/`
+    1. Copy `settings.json` from your VS Code config directory to `~/.config/mrcode/`
     2. Copy `keybindings.json` and your `snippets/` folder
     3. Reinstall your extensions via the Open VSX marketplace or `.vsix` files
 
@@ -155,11 +155,11 @@ Find answers to the most common questions about DSCode below. Each question expa
 
 ## Performance
 
-??? question "How does DSCode's performance compare to VS Code?"
+??? question "How does MRCode's performance compare to VS Code?"
 
-    DSCode is designed for measurably faster performance across all key metrics:
+    MRCode is designed for measurably faster performance across all key metrics:
 
-    | Metric | VS Code | DSCode |
+    | Metric | VS Code | MRCode |
     |---|---|---|
     | **Cold start** | 1--3 seconds | < 100 ms |
     | **Memory (idle)** | 300--500 MB | ~50 MB |
@@ -173,12 +173,12 @@ Find answers to the most common questions about DSCode below. Each question expa
 
 ## Development & Contributing
 
-??? question "What is the tech stack behind DSCode?"
+??? question "What is the tech stack behind MRCode?"
 
-    DSCode is built with:
+    MRCode is built with:
 
     - **Tauri v2** -- Application framework providing native windowing, IPC, and system APIs (Rust)
-    - **Svelte** -- Reactive frontend framework for the UI shell
+    - **React** -- Reactive frontend framework for the UI shell
     - **Monaco Editor** -- The same editor component that powers VS Code
     - **Rust** -- Backend logic including 48 command modules for file ops, git, terminal, search, LSP, etc.
     - **Node.js** -- Extension host process running VS Code-compatible extensions
@@ -192,27 +192,27 @@ Find answers to the most common questions about DSCode below. Each question expa
 
     Bug reports are tracked on **GitHub Issues**:
 
-    1. Go to [github.com/dmware-net/dscode/issues](https://github.com/dmware-net/dscode/issues)
+    1. Go to [github.com/dmware-net/mrcode/issues](https://github.com/dmware-net/mrcode/issues)
     2. Search existing issues to avoid duplicates
     3. Click **New Issue** and select the **Bug Report** template
-    4. Include your OS, DSCode version, steps to reproduce, and any relevant logs
+    4. Include your OS, MRCode version, steps to reproduce, and any relevant logs
 
     For log collection instructions, see the [Troubleshooting](troubleshooting.md#collecting-logs) guide.
 
-??? question "How do I contribute to DSCode?"
+??? question "How do I contribute to MRCode?"
 
-    DSCode welcomes contributions of all kinds -- code, documentation, testing, and bug reports. To get started:
+    MRCode welcomes contributions of all kinds -- code, documentation, testing, and bug reports. To get started:
 
     1. Read the [Contributing Guide](contributing/building-from-source.md) for development setup
-    2. Check the [GitHub Issues](https://github.com/dmware-net/dscode/issues) for tasks labeled `good first issue`
+    2. Check the [GitHub Issues](https://github.com/dmware-net/mrcode/issues) for tasks labeled `good first issue`
     3. Fork the repository, create a branch, make your changes, and open a pull request
-    4. Join discussions in [GitHub Discussions](https://github.com/dmware-net/dscode/discussions) to propose features or ask questions
+    4. Join discussions in [GitHub Discussions](https://github.com/dmware-net/mrcode/discussions) to propose features or ask questions
 
     See the [Architecture Overview](architecture/overview.md) to understand the codebase structure before diving in.
 
-??? question "When will DSCode v1.0 be released?"
+??? question "When will MRCode v1.0 be released?"
 
-    DSCode is currently at **v0.1.0-alpha**. The path to v1.0 involves completing several milestones including full search and replace, customization UI, performance optimization, accessibility improvements, and comprehensive documentation.
+    MRCode is currently at **v0.1.0-alpha**. The path to v1.0 involves completing several milestones including full search and replace, customization UI, performance optimization, accessibility improvements, and comprehensive documentation.
 
     There is no fixed date for v1.0. Development is driven by community feedback and contribution velocity. See the [Roadmap](roadmap.md) for the current plan and phase status.
 
@@ -226,5 +226,5 @@ Find answers to the most common questions about DSCode below. Each question expa
 If your question is not answered here:
 
 - **Search the docs** -- Use the search bar at the top of this site
-- **GitHub Discussions** -- Ask in [github.com/dmware-net/dscode/discussions](https://github.com/dmware-net/dscode/discussions)
-- **GitHub Issues** -- Report bugs or request features at [github.com/dmware-net/dscode/issues](https://github.com/dmware-net/dscode/issues)
+- **GitHub Discussions** -- Ask in [github.com/dmware-net/mrcode/discussions](https://github.com/dmware-net/mrcode/discussions)
+- **GitHub Issues** -- Report bugs or request features at [github.com/dmware-net/mrcode/issues](https://github.com/dmware-net/mrcode/issues)

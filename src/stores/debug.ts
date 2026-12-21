@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { writable } from '../lib/store';
 
 export interface Breakpoint {
   id: string;
@@ -14,13 +14,14 @@ interface DebugState {
 }
 
 function createDebugStore() {
-  const { subscribe, update } = writable<DebugState>({
+  const { subscribe, update, getState } = writable<DebugState>({
     breakpoints: new Map(),
     activeSessionId: null,
   });
 
   return {
     subscribe,
+    getState,
 
     toggleBreakpoint: (filePath: string, line: number) => {
       update((state) => {

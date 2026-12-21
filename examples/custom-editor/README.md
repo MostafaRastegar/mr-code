@@ -1,6 +1,6 @@
 # Custom Editor Example
 
-A minimal Tauri application that uses `dscode-core` and `dscode-lsp` to build a single-file code editor.
+A minimal Tauri application that uses `mrcode-core` and `mrcode-lsp` to build a single-file code editor.
 
 ## Structure
 

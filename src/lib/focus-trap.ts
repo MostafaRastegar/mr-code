@@ -1,5 +1,5 @@
-// Focus trap action for Svelte
-// Traps focus within an element when applied (use:focusTrap)
+// Focus trap utility for modal elements
+// Traps focus within an element when attached via a ref/effect
 // Handles Tab/Shift+Tab cycling and Escape to close
 
 export interface FocusTrapOptions {

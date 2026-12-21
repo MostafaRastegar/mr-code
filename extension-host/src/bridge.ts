@@ -178,12 +178,12 @@ export class ExtensionHostBridge extends EventEmitter {
     this.ipc = new SocketIPC();
     const defaultOutgoing =
       process.platform === 'win32'
-        ? '\\\\.\\pipe\\dscode-ext-out'
-        : 'ipc:///tmp/dscode-ext-out.sock';
+        ? '\\\\.\\pipe\\mrcode-ext-out'
+        : 'ipc:///tmp/mrcode-ext-out.sock';
     const defaultIncoming =
-      process.platform === 'win32' ? '\\\\.\\pipe\\dscode-ext-in' : 'ipc:///tmp/dscode-ext-in.sock';
-    this.ipcUrl = process.env.DSCODE_IPC_URL || defaultOutgoing;
-    this.incomingIpcUrl = process.env.DSCODE_INCOMING_IPC_URL || defaultIncoming;
+      process.platform === 'win32' ? '\\\\.\\pipe\\mrcode-ext-in' : 'ipc:///tmp/mrcode-ext-in.sock';
+    this.ipcUrl = process.env.MRCODE_IPC_URL || defaultOutgoing;
+    this.incomingIpcUrl = process.env.MRCODE_INCOMING_IPC_URL || defaultIncoming;
   }
 
   async connect() {

@@ -1,4 +1,5 @@
-import { listen } from '@tauri-apps/api/event';
+import { listen } from './tauri';
+
 import { getCommandContext, initializeCommandContextTracking } from './command-context';
 import { executeCommand } from './command-dispatcher';
 import { registryCommands, systemCommands } from './contracts/commands';

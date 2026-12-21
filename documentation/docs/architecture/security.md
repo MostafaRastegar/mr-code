@@ -1,6 +1,6 @@
 # Security Architecture
 
-DSCode implements a multi-layered security model to protect users from malicious or misbehaving extensions. The security infrastructure spans path validation, process sandboxing, API rate limiting, secret storage, and a capability-based permission system.
+MRCode implements a multi-layered security model to protect users from malicious or misbehaving extensions. The security infrastructure spans path validation, process sandboxing, API rate limiting, secret storage, and a capability-based permission system.
 
 ---
 
@@ -75,7 +75,7 @@ Git operations receive additional path validation. The `git_ops` module validate
 
 **Source:** `src-tauri/src/extension_host/sandbox.rs`
 
-The extension host process runs inside an OS-level sandbox that restricts its access to system resources beyond what the DSCode API provides.
+The extension host process runs inside an OS-level sandbox that restricts its access to system resources beyond what the MRCode API provides.
 
 ### Platform-Specific Implementations
 
@@ -89,10 +89,10 @@ The extension host process runs inside an OS-level sandbox that restricts its ac
 
 The sandbox allows the extension host to:
 
-- Read and write files within validated workspace paths (via the DSCode API)
+- Read and write files within validated workspace paths (via the MRCode API)
 - Make outbound network connections (HTTP/HTTPS) if the extension has network permissions
 - Spawn child processes for language servers and build tools (with restrictions)
-- Access the DSCode IPC channel (NNG socket)
+- Access the MRCode IPC channel (NNG socket)
 
 The sandbox blocks:
 
@@ -152,7 +152,7 @@ The `SecretStorage` module provides secure storage for extension secrets (API to
 | **Linux** | Secret Service (GNOME Keyring / KWallet) |
 | **Windows** | Credential Manager |
 
-All secrets are stored under the service name `com.dscode.secrets` via the `keyring` crate.
+All secrets are stored under the service name `com.mrcode.secrets` via the `keyring` crate.
 
 ### API
 
@@ -183,7 +183,7 @@ Secrets are namespaced by extension ID using the format `extension_id:key`. This
 
 **Source:** `src-tauri/src/extension_host/permissions.rs`
 
-DSCode implements a capability-based permission system. Extensions declare their required permissions in their manifest, and users can review and approve them.
+MRCode implements a capability-based permission system. Extensions declare their required permissions in their manifest, and users can review and approve them.
 
 ### Permission Categories
 

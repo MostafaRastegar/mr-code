@@ -140,7 +140,7 @@ jobs:
           CODESIGN_IDENTITY: ${{ matrix.platform == 'macos-latest' && '-' || '' }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 'DSCode ${{ github.ref_name }}'
+          releaseName: 'MRCode ${{ github.ref_name }}'
           releaseBody: 'See the [CHANGELOG](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) for full details.'
           releaseDraft: false
           prerelease: ${{ contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha') }}
@@ -159,12 +159,12 @@ jobs:
           ARCH="arm64"
           # Tauri v2 places target-specific bundles under target/<target>/release/bundle/
           BUNDLE_DIR="target/aarch64-apple-darwin/release/bundle"
-          APP_PATH="${BUNDLE_DIR}/macos/DSCode.app"
+          APP_PATH="${BUNDLE_DIR}/macos/MRCode.app"
           if [ -d "$APP_PATH" ]; then
-            tar czf "DSCode-darwin-${ARCH}-${VERSION}.tar.gz" -C "${BUNDLE_DIR}/macos" DSCode.app
-            echo "Created DSCode-darwin-${ARCH}-${VERSION}.tar.gz"
+            tar czf "MRCode-darwin-${ARCH}-${VERSION}.tar.gz" -C "${BUNDLE_DIR}/macos" MRCode.app
+            echo "Created MRCode-darwin-${ARCH}-${VERSION}.tar.gz"
           else
-            echo "WARNING: DSCode.app not found at $APP_PATH"
+            echo "WARNING: MRCode.app not found at $APP_PATH"
           fi
 
       - name: Create portable archive (Windows)
@@ -173,7 +173,7 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME -replace '^v',''
           $releaseDir = "src-tauri/target/release"
-          $dest = "DSCode-win32-x64-${version}.zip"
+          $dest = "MRCode-win32-x64-${version}.zip"
           if (Test-Path $releaseDir) {
             # Exclude debug symbols and build artifacts
             $files = Get-ChildItem -Path $releaseDir -Exclude "*.pdb","*.lib","*.exp","*.ilk","*.d","build","deps",".fingerprint","incremental",".cargo-lock","examples"
@@ -191,11 +191,11 @@ jobs:
           ARCH="${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'arm64' || 'x64' }}"
           SRC_DIR="src-tauri/target/release/bundle/appimage"
           if [ -d "$SRC_DIR" ]; then
-            # Find the AppImage (Tauri names it e.g. DSCode_0.2.0_amd64.AppImage)
+            # Find the AppImage (Tauri names it e.g. MRCode_0.2.0_amd64.AppImage)
             APPIMAGE=$(find "$SRC_DIR" -maxdepth 1 -name "*.AppImage" | head -n1)
             if [ -n "$APPIMAGE" ]; then
-              cp "$APPIMAGE" "DSCode-linux-${ARCH}-${VERSION}.AppImage"
-              echo "Created DSCode-linux-${ARCH}-${VERSION}.AppImage"
+              cp "$APPIMAGE" "MRCode-linux-${ARCH}-${VERSION}.AppImage"
+              echo "Created MRCode-linux-${ARCH}-${VERSION}.AppImage"
             else
               echo "WARNING: No AppImage found in $SRC_DIR"
             fi
@@ -208,8 +208,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            DSCode-darwin-*.tar.gz
-            DSCode-win32-*.zip
-            DSCode-linux-*.AppImage
+            MRCode-darwin-*.tar.gz
+            MRCode-win32-*.zip
+            MRCode-linux-*.AppImage
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

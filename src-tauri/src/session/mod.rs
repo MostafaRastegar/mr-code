@@ -35,11 +35,11 @@ use tokio::sync::{oneshot, RwLock};
 use tokio::time::Duration;
 
 use configuration::ConfigurationStore;
-use dscode_core::AppDirectories;
-use dscode_dap::DebugAdapterPool;
-use dscode_extension_host::PathValidator;
-use dscode_extension_host::{ExtensionHostManager, IpcManager, SecretStorage};
-use dscode_lsp::{LspServerPool, LspServerStrategy};
+use mrcode_core::AppDirectories;
+use mrcode_dap::DebugAdapterPool;
+use mrcode_extension_host::PathValidator;
+use mrcode_extension_host::{ExtensionHostManager, IpcManager, SecretStorage};
+use mrcode_lsp::{LspServerPool, LspServerStrategy};
 use tracing::{error, info, warn};
 
 /// STATE MACHINE: SessionLifecycle

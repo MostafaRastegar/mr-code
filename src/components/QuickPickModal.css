@@ -1,0 +1,153 @@
+.quickpick-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--color-modal-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2100;
+  padding: 24px;
+}
+
+.quickpick-modal {
+  width: min(520px, 90vw);
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.quickpick-modal header {
+  padding: 12px 16px 0 16px;
+}
+
+.quickpick-modal header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.quickpick-input {
+  padding: 16px;
+}
+
+.quickpick-input input {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 14px;
+  outline: none;
+}
+
+.quickpick-input input:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+.quickpick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.quickpick-list li {
+  margin: 0;
+  padding: 0;
+}
+
+.quickpick-list li > button {
+  width: 100%;
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  border-top: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+  border-left: none;
+  border-right: none;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+}
+
+.quickpick-list li > button:hover {
+  background: var(--color-surface-focus);
+}
+
+.quickpick-list li > button.selected,
+.quickpick-list li > button.checked {
+  background: var(--color-selection, rgba(46, 134, 222, 0.18));
+  color: var(--color-selection-foreground, var(--color-text));
+}
+
+.quickpick-list li .primary-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quickpick-list li .label {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.quickpick-list li .detail {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.quickpick-list li .description {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.quickpick-list li.empty {
+  padding: 18px 16px;
+  text-align: center;
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+
+.quickpick-modal footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.quickpick-modal button {
+  padding: 6px 12px;
+  border-radius: 4px;
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.quickpick-modal button[disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.quickpick-modal button:not(.secondary) {
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+}
+
+.quickpick-modal button.secondary {
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.quickpick-modal button.secondary:hover:not([disabled]) {
+  background: var(--color-surface-hover);
+}

@@ -1,6 +1,6 @@
 # Performance Architecture
 
-DSCode is designed for measurable performance advantages over Electron-based editors. This document covers the memory allocator strategy, resource monitoring, IPC optimizations, and frontend performance techniques.
+MRCode is designed for measurable performance advantages over Electron-based editors. This document covers the memory allocator strategy, resource monitoring, IPC optimizations, and frontend performance techniques.
 
 ---
 
@@ -20,7 +20,7 @@ DSCode is designed for measurable performance advantages over Electron-based edi
 
 **Source:** `src-tauri/src/main.rs`
 
-DSCode supports compile-time selection of the memory allocator via Cargo feature flags. The choice of allocator affects allocation throughput, fragmentation behavior, and memory overhead.
+MRCode supports compile-time selection of the memory allocator via Cargo feature flags. The choice of allocator affects allocation throughput, fragmentation behavior, and memory overhead.
 
 ### Available Allocators
 
@@ -51,7 +51,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 ```
 
 !!! tip "Choosing an allocator"
-    **jemalloc** is the default and recommended for production builds. It provides the best balance of performance and memory efficiency for DSCode's mixed workload (many small allocations from IPC, large buffers from file I/O). Use **mimalloc** if you need maximum allocation throughput. Use **system** for profiling with platform-native tools (e.g., Instruments on macOS, Valgrind on Linux).
+    **jemalloc** is the default and recommended for production builds. It provides the best balance of performance and memory efficiency for MRCode's mixed workload (many small allocations from IPC, large buffers from file I/O). Use **mimalloc** if you need maximum allocation throughput. Use **system** for profiling with platform-native tools (e.g., Instruments on macOS, Valgrind on Linux).
 
 ---
 
@@ -108,7 +108,7 @@ console.log(`Ext Host: ${metrics.extension_host?.memory_mb}MB`);
 
 ### Tauri IPC (Frontend ↔ Backend)
 
-Communication between the Svelte frontend and Rust backend uses Tauri's built-in IPC mechanism:
+Communication between the Next.js frontend and Rust backend uses Tauri's built-in IPC mechanism:
 
 - **Protocol:** JSON serialization over platform-native IPC
 - **Latency:** <1ms for simple commands
@@ -148,7 +148,7 @@ High-frequency events (typing, scrolling, resizing) are debounced before trigger
 The frontend caches frequently accessed data to avoid redundant IPC calls:
 
 - **File content cache** -- Recently opened file contents with LRU eviction
-- **Configuration cache** -- Settings values cached in Svelte stores
+- **Configuration cache** -- Settings values cached in Zustand-backed stores
 - **Extension metadata cache** -- Installed extension info cached at startup
 - **Theme cache** -- Resolved theme colors cached to avoid re-parsing
 
@@ -175,7 +175,7 @@ const results = await invoke('get_completions', {
 
 ### Lazy Initialization
 
-DSCode minimizes cold start time through aggressive lazy initialization:
+MRCode minimizes cold start time through aggressive lazy initialization:
 
 | Component | When Initialized |
 |-----------|-----------------|
@@ -199,17 +199,17 @@ The application bootstrap (`bootstrap.rs`) registers all feature registries and 
 
 ## Benchmarking
 
-To benchmark DSCode performance on your system:
+To benchmark MRCode performance on your system:
 
 ```bash
 # Measure cold start time
-time dscode --wait --new-window /tmp/empty-folder
+time mrcode --wait --new-window /tmp/empty-folder
 
 # Profile memory usage
-dscode --status  # Shows process info and memory usage
+mrcode --status  # Shows process info and memory usage
 
 # Enable performance logging
-dscode --log-level=trace --log-file=/tmp/dscode-perf.log
+mrcode --log-level=trace --log-file=/tmp/mrcode-perf.log
 ```
 
 ---

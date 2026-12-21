@@ -1,14 +1,14 @@
-# Building with DSCode Libraries
+# Building with MRCode Libraries
 
-This guide shows how to use DSCode crates independently of the full desktop application.
+This guide shows how to use MRCode crates independently of the full desktop application.
 
 ## Minimal Text Editor
 
 A single-file editor with LSP support in under 50 lines of Rust:
 
 ```rust
-use dscode_core::TextBuffer;
-use dscode_lsp::{LspServerPool, LspServerStrategy};
+use mrcode_core::TextBuffer;
+use mrcode_lsp::{LspServerPool, LspServerStrategy};
 use url::Url;
 
 #[tokio::main]
@@ -34,10 +34,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Embedding the Terminal
 
-Use `dscode-terminal` in your own Tauri app or CLI tool:
+Use `mrcode-terminal` in your own Tauri app or CLI tool:
 
 ```rust
-use dscode_terminal::{TerminalEventSender, TerminalManager};
+use mrcode_terminal::{TerminalEventSender, TerminalManager};
 
 struct Logger;
 impl TerminalEventSender for Logger {
@@ -62,12 +62,12 @@ For Tauri integration, enable the `tauri` feature and use `TauriEventSender`:
 
 ```toml
 [dependencies]
-dscode-terminal = { version = "0.1", features = ["tauri"] }
+mrcode-terminal = { version = "0.1", features = ["tauri"] }
 tauri = { version = "2" }
 ```
 
 ```rust
-use dscode_terminal::{TerminalManager, TauriEventSender};
+use mrcode_terminal::{TerminalManager, TauriEventSender};
 use tauri::AppHandle;
 
 fn setup_terminal(app: AppHandle) {
@@ -82,12 +82,12 @@ fn setup_terminal(app: AppHandle) {
 Run extension scanning and workspace analysis without a UI:
 
 ```rust
-use dscode_session::ConfigurationStore;
+use mrcode_session::ConfigurationStore;
 use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Read configuration
-    let config = ConfigurationStore::new(PathBuf::from("/repo/.dscode/settings.json"))?;
+    let config = ConfigurationStore::new(PathBuf::from("/repo/.mrcode/settings.json"))?;
     let settings = config.snapshot(None);
     println!("Settings: {:?}", settings);
 
@@ -100,15 +100,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 If you want to replace the Node.js extension host with your own runtime:
 
 1. Implement the IPC protocol (length-prefixed JSON over Unix sockets).
-2. Use `dscode_extension_host::IpcManager` to handle connections.
+2. Use `mrcode_extension_host::IpcManager` to handle connections.
 3. Set up `PathValidator` and `ExtensionPermissions` for security.
-4. Implement `dscode_session::EventEmitter` to bridge events to your UI.
+4. Implement `mrcode_session::EventEmitter` to bridge events to your UI.
 
-See `crates/dscode-extension-host/examples/sandbox.rs` for a minimal setup.
+See `crates/mrcode-extension-host/examples/sandbox.rs` for a minimal setup.
 
 ## Further Reading
 
-- [dscode-core README](../crates/dscode-core/README.md)
-- [dscode-lsp README](../crates/dscode-lsp/README.md)
-- [dscode-session README](../crates/dscode-session/README.md)
+- [mrcode-core README](../crates/mrcode-core/README.md)
+- [mrcode-lsp README](../crates/mrcode-lsp/README.md)
+- [mrcode-session README](../crates/mrcode-session/README.md)
 - [Architecture Overview](architecture/overview.md)

@@ -1,14 +1,14 @@
 ---
 title: Roadmap
-description: The development roadmap for DSCode, from the current alpha to v1.0 and beyond.
+description: The development roadmap for MRCode, from the current alpha to v1.0 and beyond.
 ---
 
 # Roadmap
 
-DSCode is under active development. This roadmap outlines the major phases of work, what has been completed, what is in progress, and what is planned for future releases.
+MRCode is under active development. This roadmap outlines the major phases of work, what has been completed, what is in progress, and what is planned for future releases.
 
 !!! info "Current Version: v0.1.0-alpha"
-    DSCode is in its initial alpha release. Core editing, terminal, git, and extension hosting are functional. Expect rough edges and breaking changes as development continues.
+    MRCode is in its initial alpha release. Core editing, terminal, git, and extension hosting are functional. Expect rough edges and breaking changes as development continues.
 
 ---
 
@@ -42,7 +42,7 @@ The foundational editing experience, establishing the application shell and core
 | Activity bar and sidebar | :material-check-circle:{ .status-full } | Explorer, Search, SCM, Extensions, Debug views |
 | Status bar | :material-check-circle:{ .status-full } | Language mode, encoding, line/column, git branch |
 | Command palette | :material-check-circle:{ .status-full } | Fuzzy search across all commands |
-| Basic UI shell (Svelte) | :material-check-circle:{ .status-full } | Responsive layout, split views, panel management |
+| Basic UI shell (React) | :material-check-circle:{ .status-full } | Responsive layout, split views, panel management |
 | Tauri v2 backend scaffold | :material-check-circle:{ .status-full } | 48 Rust command modules, IPC bridge |
 | Cross-platform builds | :material-check-circle:{ .status-full } | macOS, Linux, Windows |
 
@@ -173,7 +173,7 @@ Final refinements, performance optimization, and quality improvements for the v1
 | Comprehensive documentation | :material-circle-outline:{ .status-planned } | User guide, API reference, extension development guide |
 | Automated testing | :material-circle-outline:{ .status-planned } | E2E tests, integration tests, CI/CD pipeline |
 | Auto-update mechanism | :material-circle-outline:{ .status-planned } | In-app update notifications and installation |
-| Telemetry (opt-in) | :material-circle-outline:{ .status-planned } | Anonymous usage statistics for improving DSCode |
+| Telemetry (opt-in) | :material-circle-outline:{ .status-planned } | Anonymous usage statistics for improving MRCode |
 | Extension API expansion (~95%) | :material-circle-outline:{ .status-planned } | Closing API gaps based on extension compatibility reports |
 
 ---
@@ -201,15 +201,15 @@ Long-term features planned for releases beyond v1.0.
 
 ## How to Influence the Roadmap
 
-The DSCode roadmap is shaped by community feedback and contributions. Here is how you can participate:
+The MRCode roadmap is shaped by community feedback and contributions. Here is how you can participate:
 
 ### Vote on Features
 
-Visit [GitHub Discussions -- Feature Requests](https://github.com/dmware-net/dscode/discussions/categories/feature-requests) to browse proposed features. Add a :thumbsup: reaction to features you want prioritized.
+Visit [GitHub Discussions -- Feature Requests](https://github.com/dmware-net/mrcode/discussions/categories/feature-requests) to browse proposed features. Add a :thumbsup: reaction to features you want prioritized.
 
 ### Report Compatibility Issues
 
-If a VS Code extension does not work in DSCode, [open an issue](https://github.com/dmware-net/dscode/issues) with the extension name and the error. This directly informs which APIs are prioritized for implementation.
+If a VS Code extension does not work in MRCode, [open an issue](https://github.com/dmware-net/mrcode/issues) with the extension name and the error. This directly informs which APIs are prioritized for implementation.
 
 ### Contribute Code
 
@@ -217,7 +217,7 @@ Pull requests are the fastest way to move the roadmap forward. See the [Contribu
 
 ### Join the Discussion
 
-Participate in design discussions, RFC proposals, and architecture decisions in [GitHub Discussions](https://github.com/dmware-net/dscode/discussions). Your input helps shape the direction of the project.
+Participate in design discussions, RFC proposals, and architecture decisions in [GitHub Discussions](https://github.com/dmware-net/mrcode/discussions). Your input helps shape the direction of the project.
 
 !!! tip "Stay Updated"
-    Watch the [DSCode repository](https://github.com/dmware-net/dscode) on GitHub and enable notifications for releases to stay informed about new versions and milestones.
+    Watch the [MRCode repository](https://github.com/dmware-net/mrcode) on GitHub and enable notifications for releases to stay informed about new versions and milestones.

@@ -2,7 +2,7 @@
 
 ## Overview
 
-DSCode includes a comprehensive, **privacy-first** telemetry system for performance monitoring, usage analytics, and crash reporting.
+MRCode includes a comprehensive, **privacy-first** telemetry system for performance monitoring, usage analytics, and crash reporting.
 
 ## Architecture
 
@@ -118,10 +118,10 @@ Built-in UI showing:
 - Command usage frequency
 - Error rates
 
-```svelte
-<!-- src/components/ResourceMetrics.svelte -->
+```tsx
+<!-- src/components/ResourceMetrics.tsx -->
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy } from 'react';
   import { invoke } from '@tauri-apps/api/core';
   import { Chart, registerables } from 'chart.js';
 

@@ -7,17 +7,17 @@ name: Publish Rust Crates
 # release is reviewed and published via the GitHub UI).
 #
 # Publish order:
-#   1. dscode-core (no internal deps)
-#   2. dscode-lsp, dscode-dap, dscode-terminal, dscode-extension-host (leaf crates)
-#   3. dscode-session (depends on all above)
+#   1. mrcode-core (no internal deps)
+#   2. mrcode-lsp, mrcode-dap, mrcode-terminal, mrcode-extension-host (leaf crates)
+#   3. mrcode-session (depends on all above)
 #
-# The main `dscode` Tauri binary is NOT published to crates.io because
+# The main `mrcode` Tauri binary is NOT published to crates.io because
 # it is a cross-platform GUI application distributed via installers.
 #
 # Prerequisites:
 #   - Configure Trusted Publishing for each crate on crates.io:
 #     Go to https://crates.io/crates/<crate-name>/settings → Trusted Publishing
-#     → Add GitHub → repository: dipankar/dscode, workflow: publish-crates.yml
+#     → Add GitHub → repository: dipankar/mrcode, workflow: publish-crates.yml
 #   - One Trusted Publishing config can cover multiple crates in the same repo.
 
 on:
@@ -42,11 +42,11 @@ jobs:
       fail-fast: false
       matrix:
         crate:
-          - dscode-core
-          - dscode-lsp
-          - dscode-dap
-          - dscode-terminal
-          - dscode-extension-host
+          - mrcode-core
+          - mrcode-lsp
+          - mrcode-dap
+          - mrcode-terminal
+          - mrcode-extension-host
     steps:
       - uses: actions/checkout@v4
 
@@ -95,9 +95,9 @@ jobs:
         if: github.event.inputs.version != ''
         run: |
           VERSION="${{ github.event.inputs.version }}"
-          PKG_VERSION=$(cargo metadata --format-version=1 --no-deps | jq -r '.packages[] | select(.name == "dscode-session") | .version')
+          PKG_VERSION=$(cargo metadata --format-version=1 --no-deps | jq -r '.packages[] | select(.name == "mrcode-session") | .version')
           if [ "$PKG_VERSION" != "$VERSION" ]; then
-            echo "Error: dscode-session version is $PKG_VERSION, expected $VERSION"
+            echo "Error: mrcode-session version is $PKG_VERSION, expected $VERSION"
             exit 1
           fi
 
@@ -105,7 +105,7 @@ jobs:
         uses: rust-lang/crates-io-auth-action@v1
         id: auth
 
-      - name: Publish dscode-session
-        run: cargo publish -p dscode-session
+      - name: Publish mrcode-session
+        run: cargo publish -p mrcode-session
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

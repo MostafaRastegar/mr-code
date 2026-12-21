@@ -1,10 +1,10 @@
-//! Minimal custom editor using dscode-core and dscode-lsp.
+//! Minimal custom editor using mrcode-core and mrcode-lsp.
 //!
-//! This example demonstrates how to compose DSCode crates independently
+//! This example demonstrates how to compose MRCode crates independently
 //! to build a lightweight code editor or IDE-like tool.
 
-use dscode_core::TextBuffer;
-use dscode_lsp::{LspServerPool, LspServerStrategy};
+use mrcode_core::TextBuffer;
+use mrcode_lsp::{LspServerPool, LspServerStrategy};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

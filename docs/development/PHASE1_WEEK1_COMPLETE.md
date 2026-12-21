@@ -87,7 +87,7 @@ CommandPalette reloads command list
 
 ### 4. Command Palette UI Integration ✅
 
-**File**: `src/components/CommandPalette.svelte` (Major refactor)
+**File**: `src/components/CommandPalette.tsx` (Major refactor)
 
 **Changes**:
 - **Dynamic command loading**: Calls `get_all_commands()` on mount
@@ -149,7 +149,7 @@ Result returns through chain
 └────────────────────────────┬────────────────────────────────┘
                              ↓
 ┌─────────────────────────────────────────────────────────────┐
-│           CommandPalette.svelte (Frontend)                   │
+│           CommandPalette.tsx (Frontend)                   │
 │  - Calls get_all_commands() to load command list            │
 │  - Displays commands with search/filter                     │
 │  - On select: Executes builtin OR calls                     │
@@ -261,7 +261,7 @@ According to the plan, the next tasks are:
 - ✅ `src-tauri/src/commands/mod.rs` (added exports)
 - ✅ `src-tauri/src/main.rs` (initialize CommandRegistry, register commands)
 - ✅ `src-tauri/src/session/mod.rs` (integrate with CommandRegistry)
-- ✅ `src/components/CommandPalette.svelte` (major refactor for dynamic commands)
+- ✅ `src/components/CommandPalette.tsx` (major refactor for dynamic commands)
 
 ---
 
