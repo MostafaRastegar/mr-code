@@ -3,6 +3,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::{error, warn};
 
@@ -27,19 +28,31 @@ pub fn watch_file(app_handle: AppHandle, file_path: String) -> Result<(), String
 
     let app_handle_clone = app_handle.clone();
     let file_path_clone = file_path.clone();
+    let last_emit = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(1)));
 
     let mut watcher = notify::recommended_watcher(move |res: Result<Event, notify::Error>| {
         match res {
             Ok(event) => {
-                // Only handle modify events (file content changed)
                 if matches!(event.kind, EventKind::Modify(_)) {
-                    let change_event = FileChangeEvent {
-                        path: file_path_clone.clone(),
-                        event_type: "modified".to_string(),
+                    let should_emit = {
+                        let mut last = last_emit.lock().unwrap_or_else(|e| {
+                            warn!("watcher debounce lock poisoned, recovering: {}", e);
+                            e.into_inner()
+                        });
+                        if last.elapsed() >= Duration::from_millis(100) {
+                            *last = Instant::now();
+                            true
+                        } else {
+                            false
+                        }
                     };
-
-                    // Emit event to frontend
-                    let _ = app_handle_clone.emit("file-changed", change_event);
+                    if should_emit {
+                        let change_event = FileChangeEvent {
+                            path: file_path_clone.clone(),
+                            event_type: "modified".to_string(),
+                        };
+                        let _ = app_handle_clone.emit("file-changed", change_event);
+                    }
                 }
             }
             Err(e) => error!("File watch error: {:?}", e),

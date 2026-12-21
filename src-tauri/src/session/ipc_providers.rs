@@ -24,6 +24,17 @@ pub(super) fn handle_register_provider(
     let payload = context.payload;
     let provider_type = context.provider_type;
 
+    macro_rules! register_simple_provider {
+        ($provider_struct:ident, $register_fn:ident) => {{
+            let provider = $provider_struct {
+                id: provider_id.clone(),
+                owner: owner.clone(),
+                selector: selector.clone(),
+            };
+            registry.$register_fn(provider)?;
+        }};
+    }
+
     match provider_type {
         "completion" => {
             let trigger_characters = payload
@@ -41,30 +52,9 @@ pub(super) fn handle_register_provider(
             };
             registry.register_completion_provider(provider)?;
         }
-        "hover" => {
-            let provider = HoverProvider {
-                id: provider_id.clone(),
-                owner: owner.clone(),
-                selector: selector.clone(),
-            };
-            registry.register_hover_provider(provider)?;
-        }
-        "definition" => {
-            let provider = DefinitionProvider {
-                id: provider_id.clone(),
-                owner: owner.clone(),
-                selector: selector.clone(),
-            };
-            registry.register_definition_provider(provider)?;
-        }
-        "references" => {
-            let provider = ReferencesProvider {
-                id: provider_id.clone(),
-                owner: owner.clone(),
-                selector: selector.clone(),
-            };
-            registry.register_references_provider(provider)?;
-        }
+        "hover" => register_simple_provider!(HoverProvider, register_hover_provider),
+        "definition" => register_simple_provider!(DefinitionProvider, register_definition_provider),
+        "references" => register_simple_provider!(ReferencesProvider, register_references_provider),
         "codeAction" => {
             let code_action_kinds = payload
                 .get("metadata")
@@ -82,22 +72,8 @@ pub(super) fn handle_register_provider(
             };
             registry.register_code_action_provider(provider)?;
         }
-        "documentSymbol" => {
-            let provider = DocumentSymbolsProvider {
-                id: provider_id.clone(),
-                owner: owner.clone(),
-                selector: selector.clone(),
-            };
-            registry.register_document_symbols_provider(provider)?;
-        }
-        "formatting" => {
-            let provider = DocumentFormattingProvider {
-                id: provider_id.clone(),
-                owner: owner.clone(),
-                selector: selector.clone(),
-            };
-            registry.register_document_formatting_provider(provider)?;
-        }
+        "documentSymbol" => register_simple_provider!(DocumentSymbolsProvider, register_document_symbols_provider),
+        "formatting" => register_simple_provider!(DocumentFormattingProvider, register_document_formatting_provider),
         "rename" => {
             let prepare_provider =
                 payload.get("prepareProvider").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -129,54 +105,12 @@ pub(super) fn handle_register_provider(
             };
             registry.register_signature_help_provider(provider)?;
         }
-        "codeLens" => {
-            let provider = CodeLensProvider {
-                id: provider_id.clone(),
-                owner: owner.clone(),
-                selector: selector.clone(),
-            };
-            registry.register_code_lens_provider(provider)?;
-        }
-        "documentHighlight" => {
-            let provider = DocumentHighlightProvider {
-                id: provider_id.clone(),
-                owner: owner.clone(),
-                selector: selector.clone(),
-            };
-            registry.register_document_highlight_provider(provider)?;
-        }
-        "foldingRange" => {
-            let provider = FoldingRangeProvider {
-                id: provider_id.clone(),
-                owner: owner.clone(),
-                selector: selector.clone(),
-            };
-            registry.register_folding_range_provider(provider)?;
-        }
-        "selectionRange" => {
-            let provider = SelectionRangeProvider {
-                id: provider_id.clone(),
-                owner: owner.clone(),
-                selector: selector.clone(),
-            };
-            registry.register_selection_range_provider(provider)?;
-        }
-        "color" => {
-            let provider = ColorProvider {
-                id: provider_id.clone(),
-                owner: owner.clone(),
-                selector: selector.clone(),
-            };
-            registry.register_color_provider(provider)?;
-        }
-        "rangeFormatting" => {
-            let provider = RangeFormattingProvider {
-                id: provider_id.clone(),
-                owner: owner.clone(),
-                selector: selector.clone(),
-            };
-            registry.register_range_formatting_provider(provider)?;
-        }
+        "codeLens" => register_simple_provider!(CodeLensProvider, register_code_lens_provider),
+        "documentHighlight" => register_simple_provider!(DocumentHighlightProvider, register_document_highlight_provider),
+        "foldingRange" => register_simple_provider!(FoldingRangeProvider, register_folding_range_provider),
+        "selectionRange" => register_simple_provider!(SelectionRangeProvider, register_selection_range_provider),
+        "color" => register_simple_provider!(ColorProvider, register_color_provider),
+        "rangeFormatting" => register_simple_provider!(RangeFormattingProvider, register_range_formatting_provider),
         "onTypeFormatting" => {
             let trigger_characters: Vec<String> = payload
                 .get("triggerCharacters")

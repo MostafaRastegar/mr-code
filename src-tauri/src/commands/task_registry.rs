@@ -86,8 +86,8 @@ impl TaskRegistry {
         let mut executions = self.task_executions.blocking_write();
 
         executions.insert(execution_id.clone(), execution.clone());
+        drop(executions);
 
-        // Emit task started event
         if let Err(e) = self.app_handle.emit("task-started", &execution) {
             error!("[Task] Failed to emit task started event: {}", e);
         }
@@ -103,12 +103,17 @@ impl TaskRegistry {
     ) -> Result<(), String> {
         let mut executions = self.task_executions.blocking_write();
 
-        if let Some(execution) = executions.get_mut(execution_id) {
+        let updated = if let Some(execution) = executions.get_mut(execution_id) {
             execution.state = state.clone();
             execution.exit_code = exit_code;
+            Some(execution.clone())
+        } else {
+            None
+        };
+        drop(executions);
 
-            // Emit task updated event
-            if let Err(e) = self.app_handle.emit("task-updated", execution.clone()) {
+        if let Some(execution) = updated {
+            if let Err(e) = self.app_handle.emit("task-updated", &execution) {
                 error!("[Task] Failed to emit task updated event: {}", e);
             }
 

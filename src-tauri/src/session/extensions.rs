@@ -10,7 +10,9 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::io::{self, ErrorKind, Read};
+use mrcode_extension_host::IpcManager;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tracing::{error, info, warn};
 use zip::ZipArchive;
 
@@ -466,21 +468,32 @@ impl SessionManager {
         }
 
         let extension_path = self.app_dirs.extensions_dir.join(extension_id);
-        if let Err(e) = remove_dir_if_exists(&extension_path) {
-            error!(
-                "[SessionManager] Failed to delete extension directory {:?}: {}",
-                extension_path, e
-            );
-        }
-
         let storage_dir = self.app_dirs.storage_dir.join(extension_id);
-        if let Err(e) = remove_dir_if_exists(&storage_dir) {
-            error!("[SessionManager] Failed to delete storage directory {:?}: {}", storage_dir, e);
-        }
-
         let logs_dir = self.app_dirs.logs_dir.join(extension_id);
-        if let Err(e) = remove_dir_if_exists(&logs_dir) {
-            error!("[SessionManager] Failed to delete log directory {:?}: {}", logs_dir, e);
+        let paths = [
+            ("extension", extension_path),
+            ("storage", storage_dir),
+            ("log", logs_dir),
+        ];
+
+        for (kind, path) in paths {
+            let path_for_delete = path.clone();
+            match tokio::task::spawn_blocking(move || remove_dir_if_exists(&path_for_delete)).await
+            {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => {
+                    error!(
+                        "[SessionManager] Failed to delete {} directory {:?}: {}",
+                        kind, path, e
+                    );
+                }
+                Err(e) => {
+                    error!(
+                        "[SessionManager] Failed to delete {} directory {:?}: {}",
+                        kind, path, e
+                    );
+                }
+            }
         }
 
         let mut state = self.state.write().await;
@@ -667,52 +680,45 @@ impl SessionManager {
             }
         };
 
-        let mut results = Vec::with_capacity(elements.len());
+        let total = elements.len();
+        let mut ordered: Vec<Option<serde_json::Value>> = vec![None; total];
+        let mut join_set: tokio::task::JoinSet<(usize, serde_json::Value)> =
+            tokio::task::JoinSet::new();
+        let mut next = 0usize;
+        const MAX_CONCURRENT_TREE_ITEMS: usize = 16;
 
-        for element_value in elements {
-            let element_clone = element_value.clone();
-            let item_value =
-                match self.get_extension_tree_item(view_id.clone(), element_value).await {
-                    Ok(item) => item,
-                    Err(_) => element_clone.clone(),
-                };
+        while next < total || !join_set.is_empty() {
+            while join_set.len() < MAX_CONCURRENT_TREE_ITEMS && next < total {
+                let index = next;
+                let element = elements[next].clone();
+                next += 1;
+                let element_clone = element.clone();
+                let ipc_manager = Arc::clone(&self.ipc_manager);
+                let view_id = view_id.clone();
+                join_set.spawn(async move {
+                    let item = match tree_item_via_ipc(ipc_manager, view_id, element).await {
+                        Ok(item) => item,
+                        Err(_) => element_clone.clone(),
+                    };
+                    (index, json!({ "element": element_clone, "item": item }))
+                });
+            }
 
-            results.push(json!({
-                "element": element_clone,
-                "item": item_value,
-            }));
+            match join_set.join_next().await {
+                Some(Ok((index, value))) => ordered[index] = Some(value),
+                Some(Err(e)) => warn!("[Extensions] Tree item task failed: {}", e),
+                None => break,
+            }
         }
 
+        let results: Vec<serde_json::Value> = ordered.into_iter().flatten().collect();
         Ok(results)
     }
 
     pub async fn get_extension_tree_item(
         &self, view_id: String, element: serde_json::Value,
     ) -> Result<serde_json::Value, String> {
-        let response = self
-            .ipc_manager
-            .request(
-                "main",
-                "treeView:getTreeItem",
-                json!({
-                    "viewId": view_id,
-                    "element": element,
-                }),
-            )
-            .await?;
-
-        if let Some(obj) = response.as_object() {
-            let success = obj.get("success").and_then(|v| v.as_bool()).unwrap_or(true);
-            if success {
-                if let Some(item) = obj.get("item") {
-                    return Ok(item.clone());
-                }
-            } else if let Some(error) = obj.get("error").and_then(|v| v.as_str()) {
-                return Err(error.to_string());
-            }
-        }
-
-        Ok(response)
+        tree_item_via_ipc(Arc::clone(&self.ipc_manager), view_id, element).await
     }
 
     pub async fn execute_extension_command(
@@ -797,6 +803,35 @@ impl SessionManager {
             repository: manifest.repository.as_ref().and_then(extract_repository_url),
         })
     }
+}
+
+
+async fn tree_item_via_ipc(
+    ipc_manager: Arc<IpcManager>, view_id: String, element: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let response = ipc_manager
+        .request(
+            "main",
+            "treeView:getTreeItem",
+            json!({
+                "viewId": view_id,
+                "element": element,
+            }),
+        )
+        .await?;
+
+    if let Some(obj) = response.as_object() {
+        let success = obj.get("success").and_then(|v| v.as_bool()).unwrap_or(true);
+        if success {
+            if let Some(item) = obj.get("item") {
+                return Ok(item.clone());
+            }
+        } else if let Some(error) = obj.get("error").and_then(|v| v.as_str()) {
+            return Err(error.to_string());
+        }
+    }
+
+    Ok(response)
 }
 
 fn remove_dir_if_exists(path: &Path) -> Result<(), std::io::Error> {
@@ -1002,12 +1037,9 @@ fn install_vsix(vsix_path: String, extensions_root: PathBuf) -> Result<Installed
     fs::create_dir_all(&install_path)
         .map_err(|e| format!("Failed to create extension directory: {}", e))?;
 
-    let file =
-        fs::File::open(&vsix_path).map_err(|e| format!("Failed to reopen .vsix file: {}", e))?;
+    let canonical_install = fs::canonicalize(&install_path).unwrap_or_else(|_| install_path.clone());
 
-    let mut archive =
-        ZipArchive::new(file).map_err(|e| format!("Failed to read .vsix archive: {}", e))?;
-
+    let extraction_result: Result<(), String> = (|| {
     for i in 0..archive.len() {
         let mut file =
             archive.by_index(i).map_err(|e| format!("Failed to read archive entry: {}", e))?;
@@ -1025,9 +1057,6 @@ fn install_vsix(vsix_path: String, extensions_root: PathBuf) -> Result<Installed
             // Security: verify the canonicalized output path is within the install directory
             // This prevents Zip Slip attacks where archive entries contain paths like "../../../etc/passwd"
             if let Some(parent) = outpath.parent() {
-                // Canonicalize parent if it exists; for new dirs, verify manually
-                let canonical_install =
-                    fs::canonicalize(&install_path).unwrap_or_else(|_| install_path.clone());
                 if parent.exists() {
                     if let Ok(canonical_parent) = fs::canonicalize(parent) {
                         if !canonical_parent.starts_with(&canonical_install) {
@@ -1085,13 +1114,15 @@ fn install_vsix(vsix_path: String, extensions_root: PathBuf) -> Result<Installed
             extension_id
         );
     } else {
-        // Re-open the archive for manifest verification (the previous archive was consumed during extraction)
-        let verify_file = fs::File::open(&vsix_path)
-            .map_err(|e| format!("Failed to reopen .vsix for verification: {}", e))?;
-        let mut verify_archive = ZipArchive::new(verify_file)
-            .map_err(|e| format!("Failed to read .vsix archive for verification: {}", e))?;
+        verify_vsix_manifest(&mut archive, &install_path)?;
+    }
 
-        verify_vsix_manifest(&mut verify_archive, &install_path)?;
+    Ok(())
+    })();
+
+    if let Err(err) = extraction_result {
+        let _ = fs::remove_dir_all(&install_path);
+        return Err(err);
     }
 
     let mut dependency_list = manifest.extension_dependencies.clone().unwrap_or_default();

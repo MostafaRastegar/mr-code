@@ -1,14 +1,41 @@
+use super::ipc::FILE_IO_TIMEOUT_SECS;
 use super::{PositionPayload, RangePayload, SessionEvent, SessionManager, TextEditPayload};
 use crate::commands::TextDocumentContentChange;
+use mrcode_extension_host::PathValidator;
+use once_cell::sync::Lazy;
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
+use tokio::time::Duration;
+
+static SNIPPET_PLACEHOLDER_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"\$\{(\d+):([^}]*)\}").expect("snippet placeholder regex is valid"));
+static SNIPPET_TABSTOP_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"\$(\d+)").expect("snippet tabstop regex is valid"));
 
 impl SessionManager {
+    pub(super) async fn read_document_content(&self, path: &str) -> Result<String, String> {
+        let validator = self.path_validator.read().await.clone();
+        let path_owned = path.to_string();
+        tokio::time::timeout(
+            Duration::from_secs(FILE_IO_TIMEOUT_SECS),
+            tokio::task::spawn_blocking(move || {
+                let validated = validator
+                    .validate_path(&path_owned)
+                    .map_err(|e| format!("NoPermissions: {}", PathValidator::sanitize_error(&e)))?;
+                fs::read_to_string(&validated)
+                    .map_err(|e| format!("Failed to read document {}: {}", path_owned, e))
+            }),
+        )
+        .await
+        .map_err(|_| format!("Failed to read document {}: read timed out", path))?
+        .map_err(|e| format!("Task failed: {}", e))?
+    }
+
     pub(super) async fn open_text_document(&self, path: &str) -> Result<Value, String> {
-        let content = fs::read_to_string(path).unwrap_or_default();
+        let content = self.read_document_content(path).await?;
         let eol = if content.contains("\r\n") { 2 } else { 1 };
         let version = self.get_document_version(path).await;
 
@@ -23,18 +50,32 @@ impl SessionManager {
     }
 
     pub(super) async fn persist_document(&self, path: &str, content: &str) -> Result<i32, String> {
-        if let Some(parent) = Path::new(path).parent() {
-            if let Err(err) = fs::create_dir_all(parent) {
-                return Err(format!("Failed to prepare document directory {:?}: {}", parent, err));
-            }
-        }
-
-        fs::write(path, content).map_err(|e| format!("Failed to save document {}: {}", path, e))?;
+        let validator = self.path_validator.read().await.clone();
+        let path_owned = path.to_string();
+        let content_owned = content.to_string();
+        tokio::time::timeout(
+            Duration::from_secs(FILE_IO_TIMEOUT_SECS),
+            tokio::task::spawn_blocking(move || {
+                let validated = validator
+                    .validate_path(&path_owned)
+                    .map_err(|e| format!("NoPermissions: {}", PathValidator::sanitize_error(&e)))?;
+                if let Some(parent) = validated.parent() {
+                    fs::create_dir_all(parent).map_err(|err| {
+                        format!("Failed to prepare document directory {:?}: {}", parent, err)
+                    })?;
+                }
+                fs::write(&validated, content_owned)
+                    .map_err(|e| format!("Failed to save document {}: {}", path_owned, e))
+            }),
+        )
+        .await
+        .map_err(|_| format!("Failed to save document {}: write timed out", path))?
+        .map_err(|e| format!("Task failed: {}", e))??;
 
         let version = self.bump_document_version(path).await;
         self.emit_event(SessionEvent::DocumentChanged {
             path: path.to_string(),
-            content: content.to_string(),
+            version,
         });
 
         Ok(version)
@@ -84,11 +125,8 @@ impl SessionManager {
     }
 
     pub(super) fn snippet_to_plain(snippet: &str) -> String {
-        let placeholder =
-            Regex::new(r"\$\{(\d+):([^}]*)\}").expect("snippet placeholder regex is valid");
-        let tabstop = Regex::new(r"\$(\d+)").expect("snippet tabstop regex is valid");
-        let mut result = placeholder.replace_all(snippet, "$2").into_owned();
-        result = tabstop.replace_all(&result, "").into_owned();
+        let mut result = SNIPPET_PLACEHOLDER_RE.replace_all(snippet, "$2").into_owned();
+        result = SNIPPET_TABSTOP_RE.replace_all(&result, "").into_owned();
         result.replace("\\$", "$")
     }
 
@@ -125,22 +163,26 @@ impl SessionManager {
     pub(super) fn apply_text_edits(
         original: &str, edits: &mut [TextEditPayload], end_of_line: Option<i32>,
     ) -> Result<String, String> {
-        let mut normalized = original.replace("\r\n", "\n");
         let original_crlf = original.contains("\r\n");
+        let mut normalized =
+            if original_crlf { original.replace("\r\n", "\n") } else { original.to_string() };
 
-        edits.sort_by(|a, b| {
-            b.range
-                .start
-                .line
-                .cmp(&a.range.start.line)
-                .then_with(|| b.range.start.character.cmp(&a.range.start.character))
-        });
+        let line_offsets = Self::build_line_offsets(&normalized);
+        let mut resolved: Vec<(usize, usize, String)> = Vec::with_capacity(edits.len());
 
         for edit in edits.iter() {
-            let line_offsets = Self::build_line_offsets(&normalized);
             let start = Self::offset_for_position(&normalized, &line_offsets, &edit.range.start)?;
             let end = Self::offset_for_position(&normalized, &line_offsets, &edit.range.end)?;
-            let replacement = edit.new_text.replace("\r\n", "\n");
+            let end = end.max(start);
+            resolved.push((start, end, edit.new_text.replace("\r\n", "\n")));
+        }
+
+        resolved.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+
+        for (start, end, replacement) in resolved {
+            if end > normalized.len() || start > end {
+                return Err("Text edit range is out of bounds".to_string());
+            }
             normalized.replace_range(start..end, &replacement);
         }
 
@@ -374,5 +416,49 @@ impl SessionManager {
         let _ = self.ipc_manager.request("main", "textDocumentChanged", payload).await;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edit(line: usize, character: usize, end_line: usize, end_character: usize, text: &str) -> TextEditPayload {
+        TextEditPayload {
+            range: RangePayload {
+                start: PositionPayload { line, character },
+                end: PositionPayload { line: end_line, character: end_character },
+            },
+            new_text: text.to_string(),
+        }
+    }
+
+    #[test]
+    fn apply_text_edits_handles_multiple_edits_and_unicode() {
+        let original = "héllo wörld\nsecond línea\n";
+        let mut edits = vec![
+            edit(0, 0, 0, 5, "hi"),
+            edit(1, 7, 1, 12, "line"),
+            edit(0, 6, 0, 11, "there"),
+        ];
+        let result = SessionManager::apply_text_edits(original, &mut edits, None).unwrap();
+        assert_eq!(result, "hi there\nsecond line\n");
+    }
+
+    #[test]
+    fn apply_text_edits_preserves_crlf_when_requested() {
+        let original = "one\r\ntwo\r\n";
+        let mut edits = vec![edit(1, 0, 1, 3, "three")];
+        let result = SessionManager::apply_text_edits(original, &mut edits, None).unwrap();
+        assert_eq!(result, "one\r\nthree\r\n");
+
+        let mut edits = vec![edit(0, 0, 0, 3, "uno")];
+        let result = SessionManager::apply_text_edits(original, &mut edits, Some(1)).unwrap();
+        assert_eq!(result, "uno\ntwo\n");
+    }
+
+    #[test]
+    fn snippet_to_plain_replaces_placeholders_and_tabstops() {
+        assert_eq!(SessionManager::snippet_to_plain("fn ${1:name}() { $0 }"), "fn name() {  }");
     }
 }

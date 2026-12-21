@@ -2,7 +2,6 @@ use super::textdocument_registry::*;
 use crate::session::SessionManager;
 use std::sync::Arc;
 use tauri::State;
-use tokio::sync::RwLock;
 use tracing::info;
 
 /// Register text document
@@ -25,13 +24,13 @@ pub async fn unregister_text_document(
 #[tauri::command]
 pub async fn update_text_document(
     uri: String, version: u64, content_changes: Vec<TextDocumentContentChange>,
-    registry: State<'_, TextDocumentRegistry>, session: State<'_, Arc<RwLock<SessionManager>>>,
+    registry: State<'_, TextDocumentRegistry>, session: State<'_, Arc<SessionManager>>,
 ) -> Result<(), String> {
     registry
         .update_text_document(&uri, version, content_changes.clone())
         .map_err(|e| e.to_string())?;
 
-    let sm = session.read().await;
+    let sm = session.inner();
     let _ = sm.forward_document_change(&uri, version, &content_changes).await;
 
     Ok(())

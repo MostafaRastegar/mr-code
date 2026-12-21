@@ -26,7 +26,7 @@ use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -235,7 +235,7 @@ struct StatusMessageEntry {
 #[derive(Debug, Clone)]
 struct OutputChannelEntry {
     name: String,
-    lines: Vec<String>,
+    lines: VecDeque<String>,
     visible: bool,
 }
 
@@ -378,7 +378,7 @@ pub enum SessionEvent {
     ConfigurationChanged { section: Option<String>, key: Option<String> },
 
     /// Document content changed
-    DocumentChanged { path: String, content: String },
+    DocumentChanged { path: String, version: i32 },
 
     /// Editor decorations updated
     EditorDecorations { uri: String, key: String, decorations: Value },
@@ -450,10 +450,10 @@ pub struct SessionManager {
     app_dirs: AppDirectories,
     command_map: Arc<RwLock<HashMap<String, Vec<String>>>>,
     status_bar_items: Arc<RwLock<HashMap<String, StatusBarEntry>>>,
-    pending_message_requests: Arc<RwLock<HashMap<String, oneshot::Sender<Option<String>>>>>,
-    pending_quick_pick_requests: Arc<RwLock<HashMap<String, oneshot::Sender<Option<Value>>>>>,
-    pending_execute_command_requests: Arc<RwLock<HashMap<String, oneshot::Sender<Option<Value>>>>>,
-    pending_input_requests: Arc<RwLock<HashMap<String, oneshot::Sender<Option<String>>>>>,
+    pending_message_requests: Arc<RwLock<HashMap<String, PendingRequest<Option<String>>>>>,
+    pending_quick_pick_requests: Arc<RwLock<HashMap<String, PendingRequest<Option<Value>>>>>,
+    pending_execute_command_requests: Arc<RwLock<HashMap<String, PendingRequest<Option<Value>>>>>,
+    pending_input_requests: Arc<RwLock<HashMap<String, PendingRequest<Option<String>>>>>,
     status_messages: Arc<RwLock<HashMap<String, StatusMessageEntry>>>,
     output_channels: Arc<RwLock<HashMap<String, OutputChannelEntry>>>,
     active_output_channel: Arc<RwLock<Option<String>>>,
@@ -465,7 +465,10 @@ pub struct SessionManager {
     workspace_configurations: Arc<RwLock<HashMap<String, crate::commands::WorkspaceConfiguration>>>,
     file_decoration_providers: Arc<RwLock<Vec<crate::commands::FileDecorationProvider>>>,
     file_decorations: Arc<RwLock<HashMap<String, Vec<crate::commands::FileDecoration>>>>,
+    file_decorations_by_uri: Arc<RwLock<FileDecorationsByUri>>,
     extension_host_ready: Arc<tokio::sync::Notify>,
+    shutdown_notify: Arc<tokio::sync::Notify>,
+    shutdown_once: Arc<tokio::sync::OnceCell<()>>,
     initialized: Arc<tokio::sync::OnceCell<()>>,
     lifecycle: Arc<RwLock<SessionLifecycle>>,
     secrets: Arc<SecretStorage>,
@@ -474,6 +477,9 @@ pub struct SessionManager {
     incoming_socket: Arc<RwLock<Option<String>>>,
     extension_host_entry: Arc<RwLock<Option<String>>>,
 }
+
+type PendingRequest<T> = (oneshot::Sender<T>, tokio::time::Instant);
+type FileDecorationsByUri = HashMap<String, HashMap<String, Vec<crate::commands::FileDecoration>>>;
 
 impl SessionManager {
     const CORE_COMMAND_OWNER: &'static str = "__core__";
@@ -532,7 +538,10 @@ impl SessionManager {
             workspace_configurations: Arc::new(RwLock::new(HashMap::new())),
             file_decoration_providers: Arc::new(RwLock::new(Vec::new())),
             file_decorations: Arc::new(RwLock::new(HashMap::new())),
+            file_decorations_by_uri: Arc::new(RwLock::new(HashMap::new())),
             extension_host_ready: Arc::new(tokio::sync::Notify::new()),
+            shutdown_notify: Arc::new(tokio::sync::Notify::new()),
+            shutdown_once: Arc::new(tokio::sync::OnceCell::new()),
             initialized: Arc::new(tokio::sync::OnceCell::new()),
             lifecycle: Arc::new(RwLock::new(SessionLifecycle::Uninitialized)),
             secrets: Arc::new(SecretStorage::new()),
@@ -576,57 +585,60 @@ impl SessionManager {
             return Ok(());
         }
 
-        // Skip if already initializing or beyond
-        let current = *self.lifecycle.read().await;
-        if current == SessionLifecycle::Initializing {
-            info!("Already initializing, waiting...");
-            return Ok(());
-        }
-        if current == SessionLifecycle::Ready {
-            info!("Already ready, skipping initialization");
-            return Ok(());
-        }
+        self.initialized
+            .get_or_try_init(|| async {
+                let current = *self.lifecycle.read().await;
+                if current == SessionLifecycle::Ready {
+                    info!("Already ready, skipping initialization");
+                    return Ok(());
+                }
 
-        self.transition_lifecycle(SessionLifecycle::Initializing).await?;
+                self.transition_lifecycle(SessionLifecycle::Initializing).await?;
 
-        info!("Initializing session...");
+                info!("Initializing session...");
 
-        info!("Starting Extension Host...");
-        if let Err(e) = self.start_extension_host().await {
-            let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
-            return Err(e);
-        }
+                info!("Starting Extension Host...");
+                if let Err(e) = self.start_extension_host().await {
+                    let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
+                    return Err(e);
+                }
 
-        info!("Waiting for extension host ready signal...");
+                info!("Waiting for extension host ready signal...");
 
-        let ready_wait = self.extension_host_ready.notified();
-        match tokio::time::timeout(Duration::from_secs(30), ready_wait).await {
-            Ok(_) => info!("Extension host is ready"),
-            Err(_) => {
-                error!("Timeout waiting for extension host ready signal");
-                let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
-                return Err("Extension host failed to start within timeout".to_string());
-            }
-        }
+                match tokio::time::timeout(
+                    Duration::from_secs(30),
+                    self.extension_host_ready.notified(),
+                )
+                .await
+                {
+                    Ok(_) => info!("Extension host is ready"),
+                    Err(_) => {
+                        error!("Timeout waiting for extension host ready signal");
+                        let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
+                        return Err("Extension host failed to start within timeout".to_string());
+                    }
+                }
 
-        if let Err(e) = self.scan_extensions().await {
-            let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
-            return Err(e);
-        }
+                if let Err(e) = self.scan_extensions().await {
+                    let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
+                    return Err(e);
+                }
 
-        if let Err(e) = self.load_auto_start_extensions().await {
-            let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
-            return Err(e);
-        }
+                if let Err(e) = self.load_auto_start_extensions().await {
+                    let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
+                    return Err(e);
+                }
 
-        self.transition_lifecycle(SessionLifecycle::Ready).await?;
-        let _ = self.initialized.set(());
+                self.transition_lifecycle(SessionLifecycle::Ready).await?;
 
-        let state = self.get_state().await;
-        self.emit_event(SessionEvent::StateChanged { state });
+                let state = self.get_state().await;
+                self.emit_event(SessionEvent::StateChanged { state });
 
-        info!("Session initialized");
-        Ok(())
+                info!("Session initialized");
+                Ok(())
+            })
+            .await
+            .map(|_| ())
     }
 
     async fn show_status_bar_message(&self, id: &str, text: &str) -> Result<(), String> {
@@ -662,13 +674,12 @@ impl SessionManager {
             let mut map = self.output_channels.write().await;
             let entry = map.entry(channel.to_string()).or_insert_with(|| {
                 new_channel = true;
-                OutputChannelEntry { name: channel.to_string(), lines: Vec::new(), visible: false }
+                OutputChannelEntry { name: channel.to_string(), lines: VecDeque::new(), visible: false }
             });
 
-            entry.lines.push(value.to_string());
-            if entry.lines.len() > Self::OUTPUT_CHANNEL_MAX_LINES {
-                let excess = entry.lines.len() - Self::OUTPUT_CHANNEL_MAX_LINES;
-                entry.lines.drain(0..excess);
+            entry.lines.push_back(value.to_string());
+            while entry.lines.len() > Self::OUTPUT_CHANNEL_MAX_LINES {
+                entry.lines.pop_front();
             }
         }
 
@@ -747,7 +758,7 @@ impl SessionManager {
             let mut map = self.output_channels.write().await;
             let entry = map.entry(channel.to_string()).or_insert_with(|| {
                 new_channel = true;
-                OutputChannelEntry { name: channel.to_string(), lines: Vec::new(), visible: false }
+                OutputChannelEntry { name: channel.to_string(), lines: VecDeque::new(), visible: false }
             });
             entry.visible = visible;
         }
@@ -856,54 +867,58 @@ impl SessionManager {
             }
         };
 
-        let mut results = Vec::new();
+        tokio::task::spawn_blocking(move || {
+            let mut results = Vec::new();
 
-        for root in roots {
-            let walker = WalkBuilder::new(&root)
-                .hidden(false)
-                .git_ignore(true)
-                .git_exclude(true)
-                .parents(true)
-                .ignore(true)
-                .build();
+            for root in roots {
+                let walker = WalkBuilder::new(&root)
+                    .hidden(false)
+                    .git_ignore(true)
+                    .git_exclude(true)
+                    .parents(true)
+                    .ignore(true)
+                    .build();
 
-            for entry in walker {
-                let entry = match entry {
-                    Ok(entry) => entry,
-                    Err(err) => {
-                        warn!("File search error: {}", err);
+                for entry in walker {
+                    let entry = match entry {
+                        Ok(entry) => entry,
+                        Err(err) => {
+                            warn!("File search error: {}", err);
+                            continue;
+                        }
+                    };
+
+                    let file_type = match entry.file_type() {
+                        Some(ty) => ty,
+                        None => continue,
+                    };
+
+                    if !file_type.is_file() {
                         continue;
                     }
-                };
 
-                let file_type = match entry.file_type() {
-                    Some(ty) => ty,
-                    None => continue,
-                };
+                    let relative = entry.path().strip_prefix(&root).unwrap_or(entry.path());
 
-                if !file_type.is_file() {
-                    continue;
-                }
+                    if !Self::matches_glob(&include_glob, relative) {
+                        continue;
+                    }
 
-                let relative = entry.path().strip_prefix(&root).unwrap_or(entry.path());
+                    if Self::matches_glob_optional(&exclude_glob, relative) {
+                        continue;
+                    }
 
-                if !Self::matches_glob(&include_glob, relative) {
-                    continue;
-                }
+                    results.push(entry.path().to_string_lossy().to_string());
 
-                if Self::matches_glob_optional(&exclude_glob, relative) {
-                    continue;
-                }
-
-                results.push(entry.path().to_string_lossy().to_string());
-
-                if results.len() >= max_results {
-                    return Ok(results);
+                    if results.len() >= max_results {
+                        return Ok(results);
+                    }
                 }
             }
-        }
 
-        Ok(results)
+            Ok(results)
+        })
+        .await
+        .map_err(|e| format!("File search task failed: {}", e))?
     }
 
     async fn register_file_system_watcher(
@@ -925,8 +940,10 @@ impl SessionManager {
         };
 
         let session = self.clone_for_handler();
-        let watcher_id_string = watcher_id.to_string();
         let matcher_clone = matcher.clone();
+        let roots_for_match = roots.clone();
+        let (event_tx, mut event_rx) =
+            tokio::sync::mpsc::channel::<(String, String)>(256);
 
         let mut watcher =
             notify::recommended_watcher(move |res: Result<Event, notify::Error>| match res {
@@ -964,18 +981,17 @@ impl SessionManager {
 
                     if let Some(kind) = event_type {
                         for path in event.paths {
-                            if !Self::matches_glob_arc(&matcher_clone, &path) {
+                            let relative = roots_for_match
+                                .iter()
+                                .find_map(|root| path.strip_prefix(root).ok())
+                                .unwrap_or(path.as_path());
+                            if !Self::matches_glob_arc(&matcher_clone, relative) {
                                 continue;
                             }
-                            let session_clone = session.clone();
-                            let watcher_id = watcher_id_string.clone();
                             let path_string = path.to_string_lossy().to_string();
-                            let kind_string = kind.to_string();
-                            tokio::spawn(async move {
-                                session_clone
-                                    .emit_fs_event(&watcher_id, &kind_string, &path_string)
-                                    .await;
-                            });
+                            if event_tx.try_send((kind.to_string(), path_string)).is_err() {
+                                warn!("File watcher event queue full, dropping event");
+                            }
                         }
                     }
                 }
@@ -990,6 +1006,29 @@ impl SessionManager {
                 .watch(root, RecursiveMode::Recursive)
                 .map_err(|e| format!("Failed to watch {:?}: {}", root, e))?;
         }
+
+        let watcher_id_for_task = watcher_id.to_string();
+        tokio::spawn(async move {
+            const DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(75);
+            loop {
+                let Some((kind, path)) = event_rx.recv().await else {
+                    break;
+                };
+                let mut batch: HashMap<String, String> = HashMap::new();
+                batch.insert(path, kind);
+                let deadline = tokio::time::Instant::now() + DEBOUNCE;
+                while let Ok(Some((kind, path))) =
+                    tokio::time::timeout_at(deadline, event_rx.recv()).await
+                {
+                    batch.insert(path, kind);
+                }
+                for (path, kind) in batch {
+                    session
+                        .emit_fs_event(&watcher_id_for_task, &kind, &path)
+                        .await;
+                }
+            }
+        });
 
         let mut map = self.extension_watchers.lock().await;
         map.insert(watcher_id.to_string(), watcher);
@@ -1058,7 +1097,7 @@ impl SessionManager {
             pending.remove(request_id)
         };
 
-        if let Some(sender) = sender {
+        if let Some((sender, _)) = sender {
             let _ = sender.send(action);
         }
 
@@ -1073,7 +1112,7 @@ impl SessionManager {
             pending.remove(request_id)
         };
 
-        if let Some(sender) = sender {
+        if let Some((sender, _)) = sender {
             let _ = sender.send(selection);
         }
 
@@ -1088,7 +1127,7 @@ impl SessionManager {
             pending.remove(request_id)
         };
 
-        if let Some(sender) = sender {
+        if let Some((sender, _)) = sender {
             let _ = sender.send(value);
         }
 
@@ -1103,7 +1142,7 @@ impl SessionManager {
             pending.remove(request_id)
         };
 
-        if let Some(sender) = sender {
+        if let Some((sender, _)) = sender {
             let _ = sender.send(result);
         }
 
@@ -1228,23 +1267,32 @@ impl SessionManager {
 
     /// Shutdown session
     pub async fn shutdown(&self) -> Result<(), String> {
-        info!("Shutting down session...");
+        self.shutdown_once
+            .get_or_init(|| async {
+                info!("Shutting down session...");
 
-        let _ = self.transition_lifecycle(SessionLifecycle::ShuttingDown).await;
+                let _ = self.transition_lifecycle(SessionLifecycle::ShuttingDown).await;
+                self.shutdown_notify.notify_waiters();
 
-        // Unload all extensions
-        let active = self.get_active_extensions().await;
-        for ext in active {
-            let _ = self.unload_extension(&ext.id).await;
-        }
+                let active = self.get_active_extensions().await;
+                for ext in active {
+                    let _ = self.unload_extension(&ext.id).await;
+                }
 
-        // Shutdown Extension Host
-        let mut manager = self.extension_host.lock().await;
-        manager.shutdown();
+                self.extension_watchers.lock().await.clear();
+                self.pending_message_requests.write().await.clear();
+                self.pending_quick_pick_requests.write().await.clear();
+                self.pending_execute_command_requests.write().await.clear();
+                self.pending_input_requests.write().await.clear();
 
-        let _ = self.transition_lifecycle(SessionLifecycle::Shutdown).await;
+                let mut manager = self.extension_host.lock().await;
+                manager.shutdown();
 
-        info!("Session shutdown complete");
+                let _ = self.transition_lifecycle(SessionLifecycle::Shutdown).await;
+
+                info!("Session shutdown complete");
+            })
+            .await;
         Ok(())
     }
 

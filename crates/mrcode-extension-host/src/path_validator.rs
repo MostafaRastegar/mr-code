@@ -78,8 +78,15 @@ impl PathValidator {
 
     pub fn add_workspace_folder(&mut self, path: PathBuf) {
         if let Ok(canonical) = fs::canonicalize(&path) {
-            self.allowed_roots.push(canonical);
+            if !self.allowed_roots.contains(&canonical) {
+                self.allowed_roots.push(canonical);
+            }
         }
+    }
+
+    pub fn remove_workspace_folder(&mut self, path: &Path) {
+        let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        self.allowed_roots.retain(|root| root != &canonical && root != path);
     }
 
     pub fn set_extensions_dir(&mut self, path: PathBuf) {
@@ -527,5 +534,18 @@ mod tests {
 
         // Verify that the validator doesn't crash and can still validate
         // (The actual validation depends on whether dirs exist on disk)
+    }
+
+    #[test]
+    fn test_remove_workspace_folder_revokes_access() {
+        let mut validator = PathValidator::new();
+        let current_dir = env::current_dir().unwrap();
+        validator.add_workspace_folder(current_dir.clone());
+
+        let file = current_dir.join("Cargo.toml");
+        assert!(validator.validate_file_path(&file.to_string_lossy()).is_ok());
+
+        validator.remove_workspace_folder(&current_dir);
+        assert!(validator.validate_file_path(&file.to_string_lossy()).is_err());
     }
 }

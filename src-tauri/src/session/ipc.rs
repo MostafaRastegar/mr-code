@@ -3,6 +3,7 @@ use crate::commands::{CommandInfo, CommandRegistry, LanguageFeaturesRegistry};
 use mrcode_extension_host::IncomingRequestHandler;
 use mrcode_extension_host::PathValidator;
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -20,12 +21,13 @@ const STALE_REQUEST_TIMEOUT_SECS: u64 = 300;
 /// Maximum time a blocking file I/O operation is allowed to run.
 /// Prevents hung filesystems (NFS, FUSE) from blocking a tokio worker thread
 /// indefinitely.
-const FILE_IO_TIMEOUT_SECS: u64 = 30;
+pub(super) const FILE_IO_TIMEOUT_SECS: u64 = 30;
 
 /// Remove orphaned mrcode-*.sock files from /tmp that belong to previous sessions.
 pub fn cleanup_stale_sockets() {
     #[cfg(target_family = "unix")]
     {
+        use std::os::unix::net::UnixStream;
         let socket_dir = std::path::Path::new("/tmp");
         let mut cleaned = 0;
         if let Ok(entries) = fs::read_dir(socket_dir) {
@@ -33,10 +35,22 @@ pub fn cleanup_stale_sockets() {
                 let name = entry.file_name();
                 let name_str = name.to_string_lossy();
                 if name_str.starts_with("mrcode-") && name_str.ends_with(".sock") {
-                    if let Err(e) = fs::remove_file(entry.path()) {
-                        warn!("Failed to remove stale socket {:?}: {}", entry.path(), e);
-                    } else {
-                        cleaned += 1;
+                    let path = entry.path();
+                    match UnixStream::connect(&path) {
+                        Ok(_) => continue,
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
+                            ) =>
+                        {
+                            if let Err(e) = fs::remove_file(&path) {
+                                warn!("Failed to remove stale socket {:?}: {}", path, e);
+                            } else {
+                                cleaned += 1;
+                            }
+                        }
+                        Err(_) => continue,
                     }
                 }
             }
@@ -62,6 +76,16 @@ fn fs_error(code: &str, message: &str) -> String {
     format!("{}: {}", code, message)
 }
 
+async fn purge_stale_requests<T>(
+    pending: &tokio::sync::RwLock<HashMap<String, (oneshot::Sender<T>, tokio::time::Instant)>>,
+    cutoff: tokio::time::Instant,
+) -> usize {
+    let mut map = pending.write().await;
+    let before = map.len();
+    map.retain(|_, (_, created)| *created > cutoff);
+    before - map.len()
+}
+
 impl SessionManager {
     /// Spawn a background task that periodically removes stale pending requests.
     ///
@@ -74,94 +98,37 @@ impl SessionManager {
         let pending_quick_pick = Arc::clone(&self.pending_quick_pick_requests);
         let pending_execute_cmd = Arc::clone(&self.pending_execute_command_requests);
         let pending_input = Arc::clone(&self.pending_input_requests);
+        let shutdown = Arc::clone(&self.shutdown_notify);
 
         tokio::spawn(async move {
             let interval = Duration::from_secs(60);
+            let max_age = Duration::from_secs(STALE_REQUEST_TIMEOUT_SECS);
             loop {
-                sleep(interval).await;
-
-                // Clean up message requests if too many are pending (sign of stale entries)
-                let stale_message_ids: Vec<String> = {
-                    let pending = pending_message.read().await;
-                    if pending.len() > 100 {
-                        pending.keys().cloned().collect()
-                    } else {
-                        Vec::new()
-                    }
-                };
-
-                if !stale_message_ids.is_empty() {
-                    let mut pending = pending_message.write().await;
-                    for id in stale_message_ids {
-                        if let Some(sender) = pending.remove(&id) {
-                            drop(sender);
-                            debug!("Cleaned up stale message request: {}", id);
-                        }
-                    }
-                    warn!("Cleaned up stale pending message requests");
+                tokio::select! {
+                    _ = sleep(interval) => {}
+                    _ = shutdown.notified() => break,
                 }
 
-                // Clean up quick pick requests
-                let stale_quick_pick_ids: Vec<String> = {
-                    let pending = pending_quick_pick.read().await;
-                    if pending.len() > 100 {
-                        pending.keys().cloned().collect()
-                    } else {
-                        Vec::new()
-                    }
-                };
+                let cutoff = tokio::time::Instant::now() - max_age;
 
-                if !stale_quick_pick_ids.is_empty() {
-                    let mut pending = pending_quick_pick.write().await;
-                    for id in stale_quick_pick_ids {
-                        if let Some(sender) = pending.remove(&id) {
-                            drop(sender);
-                            debug!("Cleaned up stale quick pick request: {}", id);
-                        }
-                    }
-                    warn!("Cleaned up stale pending quick pick requests");
+                let purged = purge_stale_requests(&pending_message, cutoff).await;
+                if purged > 0 {
+                    warn!("Cleaned up {} stale pending message request(s)", purged);
                 }
 
-                // Clean up execute command requests
-                let stale_execute_cmd_ids: Vec<String> = {
-                    let pending = pending_execute_cmd.read().await;
-                    if pending.len() > 100 {
-                        pending.keys().cloned().collect()
-                    } else {
-                        Vec::new()
-                    }
-                };
-
-                if !stale_execute_cmd_ids.is_empty() {
-                    let mut pending = pending_execute_cmd.write().await;
-                    for id in stale_execute_cmd_ids {
-                        if let Some(sender) = pending.remove(&id) {
-                            drop(sender);
-                            debug!("Cleaned up stale execute command request: {}", id);
-                        }
-                    }
-                    warn!("Cleaned up stale pending execute command requests");
+                let purged = purge_stale_requests(&pending_quick_pick, cutoff).await;
+                if purged > 0 {
+                    warn!("Cleaned up {} stale pending quick pick request(s)", purged);
                 }
 
-                // Clean up input requests
-                let stale_input_ids: Vec<String> = {
-                    let pending = pending_input.read().await;
-                    if pending.len() > 100 {
-                        pending.keys().cloned().collect()
-                    } else {
-                        Vec::new()
-                    }
-                };
+                let purged = purge_stale_requests(&pending_execute_cmd, cutoff).await;
+                if purged > 0 {
+                    warn!("Cleaned up {} stale pending execute command request(s)", purged);
+                }
 
-                if !stale_input_ids.is_empty() {
-                    let mut pending = pending_input.write().await;
-                    for id in stale_input_ids {
-                        if let Some(sender) = pending.remove(&id) {
-                            drop(sender);
-                            debug!("Cleaned up stale input request: {}", id);
-                        }
-                    }
-                    warn!("Cleaned up stale pending input requests");
+                let purged = purge_stale_requests(&pending_input, cutoff).await;
+                if purged > 0 {
+                    warn!("Cleaned up {} stale pending input request(s)", purged);
                 }
             }
         });
@@ -244,7 +211,10 @@ impl SessionManager {
             workspace_configurations: Arc::clone(&self.workspace_configurations),
             file_decoration_providers: Arc::clone(&self.file_decoration_providers),
             file_decorations: Arc::clone(&self.file_decorations),
+            file_decorations_by_uri: Arc::clone(&self.file_decorations_by_uri),
             extension_host_ready: Arc::clone(&self.extension_host_ready),
+            shutdown_notify: Arc::clone(&self.shutdown_notify),
+            shutdown_once: Arc::clone(&self.shutdown_once),
             initialized: Arc::clone(&self.initialized),
             lifecycle: Arc::clone(&self.lifecycle),
             secrets: Arc::clone(&self.secrets),
@@ -394,7 +364,7 @@ impl SessionManager {
         match msg_type {
             "extension-host-ready" => {
                 info!("[SessionManager] Extension host ready signal received");
-                self.extension_host_ready.notify_waiters();
+                self.extension_host_ready.notify_one();
                 Ok(json!({"success": true}))
             }
             "get-extensions-dir" => {
@@ -574,7 +544,7 @@ impl SessionManager {
                 let request_key = request_id.clone();
                 {
                     let mut pending = self.pending_message_requests.write().await;
-                    pending.insert(request_id.clone(), tx);
+                    pending.insert(request_id.clone(), (tx, tokio::time::Instant::now()));
                 }
 
                 self.emit_event(SessionEvent::WindowActionRequest {
@@ -584,9 +554,14 @@ impl SessionManager {
                     actions: actions_vec.clone(),
                 });
 
-                let result = match rx.await {
-                    Ok(action) => Ok(json!({"action": action})),
-                    Err(_) => Ok(json!({"action": null})),
+                let result = match tokio::time::timeout(
+                    Duration::from_secs(STALE_REQUEST_TIMEOUT_SECS),
+                    rx,
+                )
+                .await
+                {
+                    Ok(Ok(action)) => Ok(json!({"action": action})),
+                    _ => Ok(json!({"action": null})),
                 };
 
                 {
@@ -659,15 +634,7 @@ impl SessionManager {
                 let end_of_line =
                     payload.get("endOfLine").and_then(|v| v.as_i64()).map(|v| v as i32);
 
-                let path_clone = path.to_string();
-                let original = tokio::time::timeout(
-                    Duration::from_secs(FILE_IO_TIMEOUT_SECS),
-                    tokio::task::spawn_blocking(move || fs::read_to_string(&path_clone)),
-                )
-                .await
-                .map_err(|_| format!("Failed to read document {}: read timed out", path))?
-                .map_err(|e| format!("Task failed: {}", e))?
-                .map_err(|e| format!("Failed to read document {}: {}", path, e))?;
+                let original = self.read_document_content(path).await?;
                 let updated = Self::apply_text_edits(&original, &mut edits, end_of_line)?;
                 let version = self.persist_document(path, &updated).await?;
 
@@ -687,15 +654,7 @@ impl SessionManager {
                     .map(|range| TextEditPayload { range, new_text: plain.clone() })
                     .collect();
 
-                let path_clone = path.to_string();
-                let original = tokio::time::timeout(
-                    Duration::from_secs(FILE_IO_TIMEOUT_SECS),
-                    tokio::task::spawn_blocking(move || fs::read_to_string(&path_clone)),
-                )
-                .await
-                .map_err(|_| format!("Failed to read document {}: read timed out", path))?
-                .map_err(|e| format!("Task failed: {}", e))?
-                .map_err(|e| format!("Failed to read document {}: {}", path, e))?;
+                let original = self.read_document_content(path).await?;
                 let updated = Self::apply_text_edits(&original, &mut edits, None)?;
                 let version = self.persist_document(path, &updated).await?;
 
@@ -800,7 +759,7 @@ impl SessionManager {
                 let request_id = Uuid::new_v4().to_string();
                 {
                     let mut pending = self.pending_quick_pick_requests.write().await;
-                    pending.insert(request_id.clone(), tx);
+                    pending.insert(request_id.clone(), (tx, tokio::time::Instant::now()));
                 }
 
                 self.emit_event(SessionEvent::QuickPickRequest {
@@ -813,9 +772,14 @@ impl SessionManager {
                     match_on_detail,
                 });
 
-                let selection = match rx.await {
-                    Ok(value) => value.unwrap_or(Value::Null),
-                    Err(_) => Value::Null,
+                let selection = match tokio::time::timeout(
+                    Duration::from_secs(STALE_REQUEST_TIMEOUT_SECS),
+                    rx,
+                )
+                .await
+                {
+                    Ok(Ok(value)) => value.unwrap_or(Value::Null),
+                    _ => Value::Null,
                 };
 
                 {
@@ -846,7 +810,7 @@ impl SessionManager {
                 let request_id = Uuid::new_v4().to_string();
                 {
                     let mut pending = self.pending_input_requests.write().await;
-                    pending.insert(request_id.clone(), tx);
+                    pending.insert(request_id.clone(), (tx, tokio::time::Instant::now()));
                 }
 
                 self.emit_event(SessionEvent::InputBoxRequest {
@@ -858,7 +822,15 @@ impl SessionManager {
                     value_selection,
                 });
 
-                let result: Option<String> = rx.await.unwrap_or_default();
+                let result: Option<String> = match tokio::time::timeout(
+                    Duration::from_secs(STALE_REQUEST_TIMEOUT_SECS),
+                    rx,
+                )
+                .await
+                {
+                    Ok(Ok(value)) => value,
+                    _ => None,
+                };
 
                 {
                     let mut pending = self.pending_input_requests.write().await;
@@ -979,7 +951,7 @@ impl SessionManager {
                 let request_id = format!("cmd_{}", uuid::Uuid::new_v4());
                 {
                     let mut pending = self.pending_execute_command_requests.write().await;
-                    pending.insert(request_id.clone(), tx);
+                    pending.insert(request_id.clone(), (tx, tokio::time::Instant::now()));
                 }
 
                 self.emit_event(SessionEvent::ExecuteCommandRequest {
@@ -1226,14 +1198,11 @@ impl SessionManager {
                         };
                         for entry in dir_entries.flatten() {
                             let name = entry.file_name().to_string_lossy().to_string();
-                            let ft = if entry.path().is_file() {
-                                1
-                            } else if entry.path().is_dir() {
-                                2
-                            } else if entry.path().is_symlink() {
-                                64
-                            } else {
-                                0
+                            let ft = match entry.file_type() {
+                                Ok(file_type) if file_type.is_file() => 1,
+                                Ok(file_type) if file_type.is_dir() => 2,
+                                Ok(file_type) if file_type.is_symlink() => 64,
+                                _ => 0,
                             };
                             result.push((name, ft));
                         }
@@ -1288,7 +1257,14 @@ impl SessionManager {
                     })?;
 
                 let bytes: Vec<u8> = if let Some(arr) = content.as_array() {
-                    arr.iter().filter_map(|v| v.as_u64().map(|n| n as u8)).collect()
+                    let mut out = Vec::with_capacity(arr.len());
+                    for item in arr {
+                        match item.as_u64() {
+                            Some(n) if n <= u8::MAX as u64 => out.push(n as u8),
+                            _ => return Err("Unavailable: Invalid content format".to_string()),
+                        }
+                    }
+                    out
                 } else if let Some(s) = content.as_str() {
                     s.as_bytes().to_vec()
                 } else {
@@ -1640,7 +1616,7 @@ impl SessionManager {
             }
             _ => {
                 warn!("[SessionManager] Unhandled request type: {}", msg_type);
-                Ok(json!({"success": true}))
+                Err(format!("NotSupported: The '{}' request is not supported", msg_type))
             }
         }
     }
@@ -1687,5 +1663,51 @@ impl SessionManager {
 
         info!("[SessionManager] Extension host reconnected successfully");
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn purge_stale_requests_expires_only_old_entries() {
+        let pending: tokio::sync::RwLock<HashMap<String, (oneshot::Sender<Option<String>>, tokio::time::Instant)>> =
+            tokio::sync::RwLock::new(HashMap::new());
+        let (fresh_tx, _fresh_rx) = oneshot::channel();
+        let (stale_tx, stale_rx) = oneshot::channel();
+        {
+            let mut map = pending.write().await;
+            map.insert("fresh".to_string(), (fresh_tx, tokio::time::Instant::now()));
+            map.insert(
+                "stale".to_string(),
+                (stale_tx, tokio::time::Instant::now() - Duration::from_secs(600)),
+            );
+        }
+
+        let cutoff = tokio::time::Instant::now() - Duration::from_secs(STALE_REQUEST_TIMEOUT_SECS);
+        let purged = purge_stale_requests(&pending, cutoff).await;
+        assert_eq!(purged, 1);
+
+        let map = pending.read().await;
+        assert!(map.contains_key("fresh"));
+        assert!(!map.contains_key("stale"));
+        assert!(stale_rx.await.is_err());
+    }
+
+    #[test]
+    fn classify_io_error_maps_common_kinds() {
+        assert_eq!(
+            classify_io_error(&io::Error::new(io::ErrorKind::NotFound, "missing")),
+            "EntryNotFound"
+        );
+        assert_eq!(
+            classify_io_error(&io::Error::new(io::ErrorKind::PermissionDenied, "denied")),
+            "NoPermissions"
+        );
+        assert_eq!(
+            classify_io_error(&io::Error::new(io::ErrorKind::Other, "other")),
+            "Unavailable"
+        );
     }
 }

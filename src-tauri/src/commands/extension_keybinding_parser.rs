@@ -45,7 +45,7 @@ pub async fn parse_and_register_extension_keybindings(
         let mut platform_key = key.clone();
 
         // Check for platform-specific keys
-        if let Some(mac_key) = kb_obj.get("mac").and_then(|v| v.as_str()) {
+        if let Some(_mac_key) = kb_obj.get("mac").and_then(|v| v.as_str()) {
             #[cfg(target_os = "macos")]
             {
                 platform_key = mac_key.to_string();

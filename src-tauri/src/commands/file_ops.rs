@@ -1,3 +1,4 @@
+use ignore::WalkBuilder;
 use mrcode_core::CoreError;
 use mrcode_extension_host::PathValidator;
 use serde::{Deserialize, Serialize};
@@ -157,7 +158,7 @@ fn read_dir_recursive(
                 continue;
             }
 
-            let is_dir = entry_path.is_dir();
+            let is_dir = entry.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
             let node = FileNode {
                 name: name.to_string(),
                 path: path_str.clone(),
@@ -342,54 +343,59 @@ pub async fn rename_path(
 #[tauri::command]
 pub async fn search_files(
     query: String, root_path: String, max_results: Option<usize>,
+    path_validator: tauri::State<'_, Arc<RwLock<PathValidator>>>,
 ) -> Result<Vec<FileSearchResult>, String> {
+    let validator = path_validator.read().await;
+    let root = validate_path_sync(&root_path, &validator).map_err(|e| e.to_string())?;
+    drop(validator);
+    let root_str = root.to_string_lossy().to_string();
     let max = max_results.unwrap_or(100);
     let query_lower = query.to_lowercase();
     tokio::task::spawn_blocking(move || {
         let mut results = Vec::new();
+        let walker = WalkBuilder::new(&root_str)
+            .hidden(true)
+            .git_ignore(true)
+            .git_global(true)
+            .git_exclude(true)
+            .parents(true)
+            .ignore(true)
+            .filter_entry(|entry| {
+                let name = entry.file_name().to_string_lossy();
+                name != "node_modules" && name != "target"
+            })
+            .build();
 
-        fn walk_dir(
-            dir: &Path, query_lower: &str, results: &mut Vec<FileSearchResult>, max: usize,
-        ) {
+        for entry in walker.flatten() {
             if results.len() >= max {
-                return;
+                break;
+            }
+            if entry.path() == Path::new(&root_str) {
+                continue;
             }
 
-            if let Ok(entries) = fs::read_dir(dir) {
-                for entry in entries.flatten() {
-                    if results.len() >= max {
-                        return;
-                    }
-
-                    let name = entry.file_name().to_string_lossy().to_string();
-                    if name.starts_with('.') || name == "node_modules" || name == "target" {
-                        continue;
-                    }
-
-                    let path = entry.path().to_string_lossy().to_string();
-                    let is_dir = entry.path().is_dir();
-
-                    if name.to_lowercase().contains(query_lower) {
-                        results.push(FileSearchResult {
-                            name,
-                            path,
-                            node_type: if is_dir {
-                                "directory".to_string()
-                            } else {
-                                "file".to_string()
-                            },
-                        });
-                    }
-
-                    if is_dir {
-                        walk_dir(&entry.path(), query_lower, results, max);
-                    }
-                }
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !name.to_lowercase().contains(&query_lower) {
+                continue;
             }
+
+            let file_type = match entry.file_type() {
+                Some(ft) => ft,
+                None => continue,
+            };
+
+            results.push(FileSearchResult {
+                name,
+                path: entry.path().to_string_lossy().to_string(),
+                node_type: if file_type.is_dir() {
+                    "directory".to_string()
+                } else {
+                    "file".to_string()
+                },
+            });
         }
 
-        walk_dir(Path::new(&root_path), &query_lower, &mut results, max);
-        Ok(results)
+        Ok::<_, String>(results)
     })
     .await
     .map_err(|e| format!("Task failed: {}", e))?

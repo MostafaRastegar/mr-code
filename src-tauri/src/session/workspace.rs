@@ -3,7 +3,10 @@ use crate::commands::{
     FileDecoration, FileDecorationProvider, FindFilesOptions, TextSearchMatch, TextSearchOptions,
     TextSearchResult, WorkspaceConfiguration, WorkspaceFolder,
 };
-use regex::Regex;
+use grep_matcher::Matcher;
+use grep_regex::{RegexMatcher, RegexMatcherBuilder};
+use grep_searcher::sinks::UTF8;
+use grep_searcher::Searcher;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
@@ -80,8 +83,10 @@ impl SessionManager {
             state.workspace_folders.retain(|p| p != path);
         }
 
-        // Note: PathValidator doesn't support unregistration of individual paths.
-        // This is acceptable since removed workspace folders are no longer accessible.
+        {
+            let mut validator = self.path_validator.write().await;
+            validator.remove_workspace_folder(path);
+        }
 
         self.emit_event(SessionEvent::WorkspaceFolderRemoved { path: path.clone() });
         let state = self.get_state().await;
@@ -141,7 +146,23 @@ impl SessionManager {
     ) -> Result<(), String> {
         {
             let mut all_decorations = self.file_decorations.write().await;
-            all_decorations.insert(provider_id.clone(), decorations);
+            all_decorations.insert(provider_id.clone(), decorations.clone());
+        }
+
+        {
+            let mut index = self.file_decorations_by_uri.write().await;
+            for per_provider in index.values_mut() {
+                per_provider.remove(&provider_id);
+            }
+            index.retain(|_, per_provider| !per_provider.is_empty());
+            for decoration in &decorations {
+                index
+                    .entry(decoration.uri.clone())
+                    .or_default()
+                    .entry(provider_id.clone())
+                    .or_default()
+                    .push(decoration.clone());
+            }
         }
 
         if let Err(err) = self.app_handle.emit("file-decorations-changed", &provider_id) {
@@ -152,18 +173,13 @@ impl SessionManager {
     }
 
     pub async fn get_file_decorations(&self, uri: &str) -> Vec<FileDecoration> {
-        let all_decorations = self.file_decorations.read().await;
-        let mut result = Vec::new();
-
-        for decorations in all_decorations.values() {
-            for decoration in decorations {
-                if decoration.uri == uri {
-                    result.push(decoration.clone());
-                }
-            }
-        }
-
-        result
+        let index = self.file_decorations_by_uri.read().await;
+        index
+            .get(uri)
+            .map(|per_provider| {
+                per_provider.values().flat_map(|decorations| decorations.iter().cloned()).collect()
+            })
+            .unwrap_or_default()
     }
 
     pub async fn clear_workspace_data(&self, owner: &str) -> Result<(), String> {
@@ -183,6 +199,19 @@ impl SessionManager {
 
             let mut decorations = self.file_decorations.write().await;
             decorations.retain(|provider_id, _| provider_ids.contains(provider_id));
+
+            let mut index = self.file_decorations_by_uri.write().await;
+            index.clear();
+            for (provider_id, provider_decorations) in decorations.iter() {
+                for decoration in provider_decorations {
+                    index
+                        .entry(decoration.uri.clone())
+                        .or_default()
+                        .entry(provider_id.clone())
+                        .or_default()
+                        .push(decoration.clone());
+                }
+            }
         }
 
         Ok(())
@@ -209,25 +238,19 @@ impl SessionManager {
     pub async fn find_workspace_text(
         &self, options: &TextSearchOptions,
     ) -> Result<Vec<TextSearchResult>, String> {
-        let mut results = Vec::new();
         let max_results = options.max_results.unwrap_or(10000);
-        let mut match_count = 0;
 
-        let pattern = if options.is_regex {
-            Regex::new(&options.pattern).map_err(|e| format!("Invalid regex pattern: {}", e))?
+        let base = if options.is_regex {
+            options.pattern.clone()
         } else {
-            let escaped = regex::escape(&options.pattern);
-            let pattern_str =
-                if options.is_word_match { format!(r"\b{}\b", escaped) } else { escaped };
-
-            let regex_str = if options.is_case_sensitive {
-                pattern_str
-            } else {
-                format!("(?i){}", pattern_str)
-            };
-
-            Regex::new(&regex_str).map_err(|e| format!("Failed to create regex: {}", e))?
+            regex::escape(&options.pattern)
         };
+        let pattern = if options.is_word_match { format!(r"\b(?:{})\b", base) } else { base };
+
+        let matcher = RegexMatcherBuilder::new()
+            .case_insensitive(!options.is_case_sensitive)
+            .build(&pattern)
+            .map_err(|e| format!("Invalid regex pattern: {}", e))?;
 
         let include = options.include.as_deref().unwrap_or("**/*");
         let include_patterns = Self::split_patterns(include, "**/*");
@@ -235,48 +258,60 @@ impl SessionManager {
         let files =
             self.find_workspace_files(&include_patterns, &exclude_patterns, max_results).await?;
 
-        for file in files {
-            if match_count >= max_results {
-                break;
-            }
+        tokio::task::spawn_blocking(move || {
+            let mut results = Vec::new();
+            let mut match_count = 0;
 
-            let content = match fs::read_to_string(&file) {
-                Ok(content) => content,
-                Err(_) => continue,
-            };
-
-            let mut file_matches = Vec::new();
-
-            for (line_num, line) in content.lines().enumerate() {
-                for mat in pattern.find_iter(line) {
-                    if match_count >= max_results {
-                        break;
-                    }
-
-                    file_matches.push(TextSearchMatch {
-                        line: line_num,
-                        character: mat.start(),
-                        length: mat.end() - mat.start(),
-                        line_text: line.to_string(),
-                    });
-
-                    match_count += 1;
-                }
-
+            for file in files {
                 if match_count >= max_results {
                     break;
                 }
+
+                let path = Path::new(&file);
+                let relative = Self::workspace_uri_from_path(path);
+                let mut file_matches = Vec::new();
+                let mut searcher = Searcher::new();
+
+                let search_result = searcher.search_path(
+                    &matcher,
+                    path,
+                    UTF8(|lnum, line| {
+                        if match_count >= max_results {
+                            return Ok(false);
+                        }
+                        let line_str = line.trim_end_matches(['\r', '\n']);
+                        let _ = matcher.find_iter(line_str.as_bytes(), |m| {
+                            if match_count >= max_results {
+                                return false;
+                            }
+                            let character = line_str[..m.start()].chars().count();
+                            let length = line_str[m.start()..m.end()].chars().count();
+                            file_matches.push(TextSearchMatch {
+                                line: (lnum as usize).saturating_sub(1),
+                                character,
+                                length,
+                                line_text: line_str.to_string(),
+                            });
+                            match_count += 1;
+                            match_count < max_results
+                        });
+                        Ok(match_count < max_results)
+                    }),
+                );
+
+                if search_result.is_err() {
+                    continue;
+                }
+
+                if !file_matches.is_empty() {
+                    results.push(TextSearchResult { uri: relative, matches: file_matches });
+                }
             }
 
-            if !file_matches.is_empty() {
-                results.push(TextSearchResult {
-                    uri: Self::workspace_uri_from_path(Path::new(&file)),
-                    matches: file_matches,
-                });
-            }
-        }
-
-        Ok(results)
+            results
+        })
+        .await
+        .map_err(|e| format!("Text search task failed: {}", e))
     }
 
     fn workspace_config_key(section: &str, scope: Option<&str>) -> String {

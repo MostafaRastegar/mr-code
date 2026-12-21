@@ -13,7 +13,6 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::State;
-use tokio::sync::RwLock;
 
 /// Position in a document
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -460,10 +459,9 @@ fn position_payload(line: u32, character: u32) -> serde_json::Value {
 }
 
 async fn request_language_feature(
-    session: Arc<RwLock<SessionManager>>, request_name: &str, operation_name: &str,
+    session: Arc<SessionManager>, request_name: &str, operation_name: &str,
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-    let session = session.read().await;
     session
         .ipc_manager()
         .request(EXTENSION_HOST_ID, request_name, payload)
@@ -494,7 +492,7 @@ fn parse_result_field<T: DeserializeOwned>(
 #[tauri::command]
 pub async fn invoke_hover_provider(
     language_id: String, uri: String, line: u32, character: u32,
-    session: State<'_, Arc<RwLock<SessionManager>>>,
+    session: State<'_, Arc<SessionManager>>,
 ) -> Result<Option<HoverResult>, String> {
     let payload = json!({
         "languageId": language_id,
@@ -521,7 +519,7 @@ pub async fn invoke_hover_provider(
 #[tauri::command]
 pub async fn invoke_definition_provider(
     language_id: String, uri: String, line: u32, character: u32,
-    session: State<'_, Arc<RwLock<SessionManager>>>,
+    session: State<'_, Arc<SessionManager>>,
 ) -> Result<DefinitionResult, String> {
     let payload = json!({
         "languageId": language_id,
@@ -544,7 +542,7 @@ pub async fn invoke_definition_provider(
 #[tauri::command]
 pub async fn invoke_references_provider(
     language_id: String, uri: String, line: u32, character: u32, include_declaration: bool,
-    session: State<'_, Arc<RwLock<SessionManager>>>,
+    session: State<'_, Arc<SessionManager>>,
 ) -> Result<Vec<LocationResult>, String> {
     let payload = json!({
         "languageId": language_id,
@@ -570,7 +568,7 @@ pub async fn invoke_references_provider(
 pub async fn invoke_code_actions_provider(
     language_id: String, uri: String, start_line: u32, start_character: u32, end_line: u32,
     end_character: u32, diagnostics: Vec<serde_json::Value>,
-    session: State<'_, Arc<RwLock<SessionManager>>>,
+    session: State<'_, Arc<SessionManager>>,
 ) -> Result<Vec<CodeActionResult>, String> {
     let payload = json!({
         "languageId": language_id,
@@ -596,7 +594,7 @@ pub async fn invoke_code_actions_provider(
 /// Invoke document symbols provider via extension host
 #[tauri::command]
 pub async fn invoke_document_symbols_provider(
-    language_id: String, uri: String, session: State<'_, Arc<RwLock<SessionManager>>>,
+    language_id: String, uri: String, session: State<'_, Arc<SessionManager>>,
 ) -> Result<Vec<DocumentSymbolResult>, String> {
     let payload = json!({
         "languageId": language_id,
@@ -618,7 +616,7 @@ pub async fn invoke_document_symbols_provider(
 #[tauri::command]
 pub async fn invoke_document_formatting_provider(
     language_id: String, uri: String, tab_size: u32, insert_spaces: bool,
-    session: State<'_, Arc<RwLock<SessionManager>>>,
+    session: State<'_, Arc<SessionManager>>,
 ) -> Result<Vec<TextEditResult>, String> {
     let payload = json!({
         "languageId": language_id,
@@ -644,7 +642,7 @@ pub async fn invoke_document_formatting_provider(
 #[tauri::command]
 pub async fn invoke_completion_provider(
     language_id: String, uri: String, line: u32, character: u32, trigger_character: Option<String>,
-    session: State<'_, Arc<RwLock<SessionManager>>>,
+    session: State<'_, Arc<SessionManager>>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let payload = json!({
         "languageId": language_id,
@@ -674,7 +672,7 @@ pub async fn invoke_completion_provider(
 /// Trigger language activation event when a file is opened
 #[tauri::command]
 pub async fn trigger_language_activation(
-    language_id: String, session: State<'_, Arc<RwLock<SessionManager>>>,
+    language_id: String, session: State<'_, Arc<SessionManager>>,
 ) -> Result<(), String> {
     let payload = json!({
         "languageId": language_id

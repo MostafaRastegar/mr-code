@@ -41,6 +41,7 @@ impl ConfigurationStore {
     pub fn update(
         &mut self, section: Option<&str>, key: &str, value: Value,
     ) -> Result<bool, String> {
+        let previous = self.data.clone();
         let changed = if value.is_null() {
             self.remove_value(section, key)
         } else {
@@ -48,7 +49,10 @@ impl ConfigurationStore {
         };
 
         if changed {
-            self.save()?;
+            if let Err(err) = self.save() {
+                self.data = previous;
+                return Err(err);
+            }
         }
 
         Ok(changed)
@@ -67,10 +71,7 @@ impl ConfigurationStore {
             Some(path) => {
                 let mut current = &self.data;
                 for segment in path.split('.') {
-                    match current.get(segment) {
-                        Some(next) => current = next,
-                        None => return None,
-                    }
+                    current = current.get(segment)?;
                 }
                 Some(current)
             }
@@ -162,7 +163,64 @@ impl ConfigurationStore {
         let content = serde_json::to_string_pretty(&self.data)
             .map_err(|e| format!("Failed to serialize configuration: {}", e))?;
 
-        fs::write(&self.path, content)
-            .map_err(|e| format!("Failed to write configuration file {:?}: {}", self.path, e))
+        let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
+        let temp_path = parent.join(format!(
+            ".{}.tmp",
+            self.path.file_name().and_then(|n| n.to_str()).unwrap_or(DEFAULT_FILE_NAME)
+        ));
+
+        let write_result = (|| -> Result<(), String> {
+            fs::write(&temp_path, &content).map_err(|e| {
+                format!("Failed to write temporary configuration file {:?}: {}", temp_path, e)
+            })?;
+            fs::rename(&temp_path, &self.path).map_err(|e| {
+                format!("Failed to replace configuration file {:?}: {}", self.path, e)
+            })
+        })();
+
+        if let Err(err) = write_result {
+            let _ = fs::remove_file(&temp_path);
+            return Err(err);
+        }
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_rolls_back_memory_when_save_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocking_file = dir.path().join("not-a-directory");
+        fs::write(&blocking_file, "x").unwrap();
+        let path = blocking_file.join("settings.json");
+
+        let mut store = ConfigurationStore::empty(path);
+        let result = store.update(Some("editor"), "fontSize", serde_json::json!(16));
+        assert!(result.is_err());
+        assert_eq!(store.snapshot(Some("editor")), serde_json::json!({}));
+    }
+
+    #[test]
+    fn update_writes_atomically_without_leaving_temp_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut store = ConfigurationStore::new(path.clone()).unwrap();
+
+        assert!(store.update(Some("editor"), "fontSize", serde_json::json!(18)).unwrap());
+        let saved: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved["editor"]["fontSize"], 18);
+
+        let leftovers: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .filter(|name| name.ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty());
     }
 }

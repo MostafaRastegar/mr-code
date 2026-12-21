@@ -380,12 +380,26 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
-    app.run(|app_handle, event| {
-        if let tauri::RunEvent::Exit = event {
+    let exiting = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    app.run(move |app_handle, event| {
+        if let tauri::RunEvent::ExitRequested { api, .. } = event {
             use tauri::Manager;
-            if let Some(manager) = app_handle.try_state::<crate::agent::AgentManager>() {
-                tauri::async_runtime::block_on(manager.shutdown());
+            if exiting.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                return;
             }
+            api.prevent_exit();
+            let app_handle = app_handle.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Some(manager) = app_handle.try_state::<crate::agent::AgentManager>() {
+                    manager.shutdown().await;
+                }
+                if let Some(session) =
+                    app_handle.try_state::<std::sync::Arc<crate::session::SessionManager>>()
+                {
+                    let _ = session.shutdown().await;
+                }
+                app_handle.exit(0);
+            });
         }
     });
 }

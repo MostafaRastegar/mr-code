@@ -171,10 +171,10 @@ impl FileSystemRegistry {
 
         let id = provider.id.clone();
         providers.push(provider.clone());
+        drop(providers);
 
         info!("Registered provider: {} (scheme: {})", id, provider.scheme);
 
-        // Emit event
         if let Err(e) = self.app_handle.emit("filesystem-provider-registered", &provider) {
             error!("Failed to emit provider registered event: {}", e);
         }
@@ -199,9 +199,10 @@ impl FileSystemRegistry {
             )));
         }
 
+        drop(providers);
+
         info!("Unregistered provider for scheme: {}", scheme);
 
-        // Emit event
         if let Err(e) = self.app_handle.emit("filesystem-provider-unregistered", scheme) {
             error!("Failed to emit provider unregistered event: {}", e);
         }
@@ -242,10 +243,10 @@ impl FileSystemRegistry {
 
         let id = watcher.id.clone();
         watchers.insert(id.clone(), watcher.clone());
+        drop(watchers);
 
         info!("Created watcher: {} (pattern: {})", id, watcher.glob_pattern);
 
-        // Emit event
         if let Err(e) = self.app_handle.emit("file-watcher-created", &watcher) {
             error!("Failed to emit watcher created event: {}", e);
         }
@@ -267,9 +268,10 @@ impl FileSystemRegistry {
             )));
         }
 
+        drop(watchers);
+
         info!("Disposed watcher: {}", watcher_id);
 
-        // Emit event
         if let Err(e) = self.app_handle.emit("file-watcher-disposed", watcher_id) {
             error!("Failed to emit watcher disposed event: {}", e);
         }

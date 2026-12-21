@@ -1,29 +1,9 @@
 use std::path::PathBuf;
+use std::sync::OnceLock;
+use tracing_appender::non_blocking::WorkerGuard;
 use tracing_subscriber::EnvFilter;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum LogLevel {
-    Trace,
-    Debug,
-    Info,
-    Warn,
-    Error,
-}
-
-pub fn min_log_level() -> LogLevel {
-    #[cfg(debug_assertions)]
-    {
-        LogLevel::Trace
-    }
-    #[cfg(not(debug_assertions))]
-    {
-        LogLevel::Warn
-    }
-}
-
-pub fn should_log(level: LogLevel) -> bool {
-    level >= min_log_level()
-}
+static LOG_GUARD: OnceLock<WorkerGuard> = OnceLock::new();
 
 #[macro_export]
 macro_rules! log_debug {
@@ -51,34 +31,6 @@ macro_rules! log_error {
     ($($arg:tt)*) => {
         tracing::error!($($arg)*);
     };
-}
-
-pub struct LogEntry {
-    pub level: LogLevel,
-    pub module: String,
-    pub message: String,
-}
-
-impl LogEntry {
-    pub fn new(level: LogLevel, module: &str, message: &str) -> Self {
-        Self { level, module: module.to_string(), message: message.to_string() }
-    }
-
-    pub fn log(&self) {
-        if should_log(self.level) {
-            match self.level {
-                LogLevel::Trace => tracing::trace!(module = %self.module, "{}", self.message),
-                LogLevel::Debug => tracing::debug!(module = %self.module, "{}", self.message),
-                LogLevel::Info => tracing::info!(module = %self.module, "{}", self.message),
-                LogLevel::Warn => tracing::warn!(module = %self.module, "{}", self.message),
-                LogLevel::Error => tracing::error!(module = %self.module, "{}", self.message),
-            }
-        }
-    }
-}
-
-pub fn log(level: LogLevel, module: &str, message: &str) {
-    LogEntry::new(level, module, message).log();
 }
 
 /// Returns the log directory path for the application.
@@ -112,10 +64,11 @@ pub fn init() {
             eprintln!("Warning: could not create log directory {:?}: {}", log_path, e);
         }
 
-        // Rolling file appender: daily rotation, keeps log files in the configured directory
         let file_appender = tracing_appender::rolling::daily(&log_path, "mrcode.log");
+        let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
+        let _ = LOG_GUARD.set(guard);
 
-        let file_layer = fmt::layer().with_writer(file_appender).with_ansi(false);
+        let file_layer = fmt::layer().with_writer(non_blocking).with_ansi(false);
 
         tracing_subscriber::registry().with(filter).with(stdout_layer).with(file_layer).init();
     } else {
@@ -135,26 +88,6 @@ pub fn init() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_log_levels_ordering() {
-        assert!(LogLevel::Error > LogLevel::Warn);
-        assert!(LogLevel::Warn > LogLevel::Info);
-        assert!(LogLevel::Info > LogLevel::Debug);
-        assert!(LogLevel::Debug > LogLevel::Trace);
-    }
-
-    #[test]
-    fn test_should_log() {
-        #[cfg(debug_assertions)]
-        {
-            assert!(should_log(LogLevel::Trace));
-            assert!(should_log(LogLevel::Debug));
-        }
-
-        assert!(should_log(LogLevel::Warn));
-        assert!(should_log(LogLevel::Error));
-    }
 
     #[test]
     fn test_log_dir_returns_some_path() {

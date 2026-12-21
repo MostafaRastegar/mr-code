@@ -6,10 +6,19 @@
  */
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::time::Duration;
+use tokio::io::AsyncWriteExt;
 use tracing::{debug, error, info, warn};
 
-static HTTP_CLIENT: once_cell::sync::Lazy<reqwest::Client> =
-    once_cell::sync::Lazy::new(reqwest::Client::new);
+static HTTP_CLIENT: once_cell::sync::Lazy<reqwest::Client> = once_cell::sync::Lazy::new(|| {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(120))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new())
+});
+
+const MAX_VSIX_DOWNLOAD_SIZE: usize = 200 * 1024 * 1024;
 
 // Any endpoint added here must be documented in documentation/docs/reference/network-and-data.md
 const MARKETPLACE_API_URL: &str =
@@ -369,55 +378,79 @@ pub async fn download_extension(
         }
     }
 
-    // Save to temporary file
-    let temp_dir =
-        tempfile::tempdir().map_err(|e| format!("Failed to create temp directory: {}", e))?;
+    let file_name = format!(
+        "mrcode-{}-{}-{}-{}.vsix",
+        publisher,
+        extension_name,
+        version,
+        uuid::Uuid::new_v4()
+    );
+    let vsix_path = std::env::temp_dir().join(file_name);
 
-    let vsix_path =
-        temp_dir.path().join(format!("{}.{}-{}.vsix", publisher, extension_name, version));
+    let download_result = async {
+        let mut file = tokio::fs::File::create(&vsix_path)
+            .await
+            .map_err(|e| format!("Failed to create temporary VSIX file: {}", e))?;
+        let mut response = response;
+        let mut total = 0usize;
+        let mut header: Vec<u8> = Vec::with_capacity(16);
 
-    let bytes =
-        response.bytes().await.map_err(|e| format!("Failed to read response bytes: {}", e))?;
+        while let Some(chunk) =
+            response.chunk().await.map_err(|e| format!("Failed to read response chunk: {}", e))?
+        {
+            if header.len() < 16 {
+                let remaining = 16 - header.len();
+                header.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+            }
+            total += chunk.len();
+            if total > MAX_VSIX_DOWNLOAD_SIZE {
+                return Err(format!(
+                    "Extension package exceeds maximum allowed size ({} bytes)",
+                    MAX_VSIX_DOWNLOAD_SIZE
+                ));
+            }
+            file.write_all(&chunk)
+                .await
+                .map_err(|e| format!("Failed to write .vsix file: {}", e))?;
+        }
 
-    info!("[Marketplace] Downloaded {} bytes", bytes.len());
+        file.flush().await.map_err(|e| format!("Failed to flush .vsix file: {}", e))?;
 
-    if bytes.len() < 1024 {
-        return Err(format!(
-            "Downloaded file is too small ({} bytes), likely invalid",
-            bytes.len()
-        ));
-    }
+        info!("[Marketplace] Downloaded {} bytes", total);
 
-    if bytes.len() >= 4 && (&bytes[0..2] != b"PK") {
-        let preview = if bytes.len() >= 200 {
-            String::from_utf8_lossy(&bytes[0..200])
-        } else {
-            String::from_utf8_lossy(&bytes)
-        };
-        error!(
-            "[Marketplace] ERROR: File is not a ZIP. First bytes: {:?}",
-            &bytes[0..std::cmp::min(16, bytes.len())]
-        );
-        error!("[Marketplace] Preview: {}", preview);
-        return Err("Downloaded file is not a valid ZIP archive (invalid magic number). This usually means the marketplace API returned an error page instead of the extension file.".to_string());
-    }
+        if total < 1024 {
+            return Err(format!(
+                "Downloaded file is too small ({} bytes), likely invalid",
+                total
+            ));
+        }
 
-    let vsix_path_clone = vsix_path.clone();
-    tokio::task::spawn_blocking(move || {
-        std::fs::write(&vsix_path_clone, &bytes)
-            .map_err(|e| format!("Failed to write .vsix file: {}", e))?;
+        if header.len() >= 4 && (&header[0..2] != b"PK") {
+            let preview = String::from_utf8_lossy(&header[..header.len().min(200)]).to_string();
+            error!("[Marketplace] ERROR: File is not a ZIP. First bytes: {:?}", &header);
+            error!("[Marketplace] Preview: {}", preview);
+            return Err("Downloaded file is not a valid ZIP archive (invalid magic number). This usually means the marketplace API returned an error page instead of the extension file.".to_string());
+        }
 
-        let f = std::fs::File::open(&vsix_path_clone)
-            .map_err(|e| format!("Failed to open downloaded file for validation: {}", e))?;
-        zip::ZipArchive::new(f)
-            .map_err(|e| format!("Downloaded file is not a valid VSIX archive: {}", e))?;
+        let vsix_path_clone = vsix_path.clone();
+        tokio::task::spawn_blocking(move || {
+            let f = std::fs::File::open(&vsix_path_clone)
+                .map_err(|e| format!("Failed to open downloaded file for validation: {}", e))?;
+            zip::ZipArchive::new(f)
+                .map_err(|e| format!("Downloaded file is not a valid VSIX archive: {}", e))?;
+            Ok::<_, String>(())
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))??;
 
         Ok::<_, String>(())
-    })
-    .await
-    .map_err(|e| format!("Task join error: {}", e))??;
+    }
+    .await;
 
-    let _ = temp_dir.keep();
+    if let Err(err) = download_result {
+        let _ = tokio::fs::remove_file(&vsix_path).await;
+        return Err(err);
+    }
 
     Ok(vsix_path)
 }

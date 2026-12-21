@@ -153,17 +153,18 @@ impl TextDocumentRegistry {
 
     /// Register a text document
     pub fn register_text_document(&self, document: TextDocument) -> Result<(), CoreError> {
-        let mut documents = self
-            .documents
-            .write()
-            .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
-
-        let uri = document.uri.clone();
-        documents.insert(uri.clone(), document.clone());
+        let uri = {
+            let mut documents = self
+                .documents
+                .write()
+                .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+            let uri = document.uri.clone();
+            documents.insert(uri.clone(), document.clone());
+            uri
+        };
 
         info!("Registered document: {}", uri);
 
-        // Emit event
         if let Err(e) = self.app_handle.emit("text-document-opened", &document) {
             error!("Failed to emit document opened event: {}", e);
         }
@@ -173,18 +174,18 @@ impl TextDocumentRegistry {
 
     /// Unregister a text document
     pub fn unregister_text_document(&self, uri: &str) -> Result<(), CoreError> {
-        let mut documents = self
-            .documents
-            .write()
-            .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
-
-        let document = documents
-            .remove(uri)
-            .ok_or_else(|| CoreError::Config(format!("Text document not found: {}", uri)))?;
+        let document = {
+            let mut documents = self
+                .documents
+                .write()
+                .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+            documents
+                .remove(uri)
+                .ok_or_else(|| CoreError::Config(format!("Text document not found: {}", uri)))?
+        };
 
         info!("Unregistered document: {}", uri);
 
-        // Emit event
         if let Err(e) = self.app_handle.emit("text-document-closed", &document) {
             error!("Failed to emit document closed event: {}", e);
         }
@@ -209,8 +210,8 @@ impl TextDocumentRegistry {
         document.version = version;
 
         let event = TextDocumentChangeEvent { document: document.clone(), content_changes };
+        drop(documents);
 
-        // Emit event
         if let Err(e) = self.app_handle.emit("text-document-changed", &event) {
             error!("Failed to emit document changed event: {}", e);
         }
@@ -220,19 +221,21 @@ impl TextDocumentRegistry {
 
     /// Mark document as saved
     pub fn mark_document_saved(&self, uri: &str) -> Result<(), CoreError> {
-        let mut documents = self
-            .documents
-            .write()
-            .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+        let document = {
+            let mut documents = self
+                .documents
+                .write()
+                .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
 
-        let document = documents
-            .get_mut(uri)
-            .ok_or_else(|| CoreError::Config(format!("Text document not found: {}", uri)))?;
+            let document = documents
+                .get_mut(uri)
+                .ok_or_else(|| CoreError::Config(format!("Text document not found: {}", uri)))?;
 
-        document.is_dirty = false;
+            document.is_dirty = false;
+            document.clone()
+        };
 
-        // Emit event
-        if let Err(e) = self.app_handle.emit("text-document-saved", &document.clone()) {
+        if let Err(e) = self.app_handle.emit("text-document-saved", &document) {
             error!("Failed to emit document saved event: {}", e);
         }
 
@@ -263,17 +266,18 @@ impl TextDocumentRegistry {
 
     /// Register text editor
     pub fn register_text_editor(&self, editor: TextEditor) -> Result<(), CoreError> {
-        let mut editors = self
-            .editors
-            .write()
-            .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
-
-        let id = editor.id.clone();
-        editors.insert(id.clone(), editor.clone());
+        let id = {
+            let mut editors = self
+                .editors
+                .write()
+                .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+            let id = editor.id.clone();
+            editors.insert(id.clone(), editor.clone());
+            id
+        };
 
         info!("Registered editor: {}", id);
 
-        // Emit event
         if let Err(e) = self.app_handle.emit("text-editor-opened", &editor) {
             error!("Failed to emit editor opened event: {}", e);
         }
@@ -301,19 +305,21 @@ impl TextDocumentRegistry {
     pub fn update_editor_selections(
         &self, editor_id: &str, selections: Vec<Selection>,
     ) -> Result<(), CoreError> {
-        let mut editors = self
-            .editors
-            .write()
-            .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+        let editor = {
+            let mut editors = self
+                .editors
+                .write()
+                .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
 
-        let editor = editors
-            .get_mut(editor_id)
-            .ok_or_else(|| CoreError::Config(format!("Text editor not found: {}", editor_id)))?;
+            let editor = editors
+                .get_mut(editor_id)
+                .ok_or_else(|| CoreError::Config(format!("Text editor not found: {}", editor_id)))?;
 
-        editor.selections = selections;
+            editor.selections = selections;
+            editor.clone()
+        };
 
-        // Emit event
-        if let Err(e) = self.app_handle.emit("text-editor-selection-changed", &editor.clone()) {
+        if let Err(e) = self.app_handle.emit("text-editor-selection-changed", &editor) {
             error!("Failed to emit selection changed event: {}", e);
         }
 
@@ -324,20 +330,21 @@ impl TextDocumentRegistry {
     pub fn update_editor_visible_ranges(
         &self, editor_id: &str, visible_ranges: Vec<Range>,
     ) -> Result<(), CoreError> {
-        let mut editors = self
-            .editors
-            .write()
-            .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+        let editor = {
+            let mut editors = self
+                .editors
+                .write()
+                .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
 
-        let editor = editors
-            .get_mut(editor_id)
-            .ok_or_else(|| CoreError::Config(format!("Text editor not found: {}", editor_id)))?;
+            let editor = editors
+                .get_mut(editor_id)
+                .ok_or_else(|| CoreError::Config(format!("Text editor not found: {}", editor_id)))?;
 
-        editor.visible_ranges = visible_ranges;
+            editor.visible_ranges = visible_ranges;
+            editor.clone()
+        };
 
-        // Emit event
-        if let Err(e) = self.app_handle.emit("text-editor-visible-ranges-changed", &editor.clone())
-        {
+        if let Err(e) = self.app_handle.emit("text-editor-visible-ranges-changed", &editor) {
             error!("Failed to emit visible ranges changed event: {}", e);
         }
 
@@ -410,27 +417,26 @@ impl TextDocumentRegistry {
     pub fn set_editor_decorations(
         &self, editor_id: &str, decoration_type_id: &str, ranges: Vec<Range>, owner: &str,
     ) -> Result<(), CoreError> {
-        let mut decorations = self
-            .decorations
-            .write()
-            .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+        {
+            let mut decorations = self
+                .decorations
+                .write()
+                .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
 
-        let editor_decorations = decorations.entry(editor_id.to_string()).or_insert_with(Vec::new);
+            let editor_decorations = decorations.entry(editor_id.to_string()).or_insert_with(Vec::new);
 
-        // Remove existing decorations of this type
-        editor_decorations.retain(|d| d.decoration_type != decoration_type_id);
+            editor_decorations.retain(|d| d.decoration_type != decoration_type_id);
 
-        // Add new decorations
-        if !ranges.is_empty() {
-            editor_decorations.push(TextEditorDecoration {
-                id: format!("{}:{}", decoration_type_id, editor_id),
-                owner: owner.to_string(),
-                decoration_type: decoration_type_id.to_string(),
-                ranges,
-            });
+            if !ranges.is_empty() {
+                editor_decorations.push(TextEditorDecoration {
+                    id: format!("{}:{}", decoration_type_id, editor_id),
+                    owner: owner.to_string(),
+                    decoration_type: decoration_type_id.to_string(),
+                    ranges,
+                });
+            }
         }
 
-        // Emit event
         if let Err(e) =
             self.app_handle.emit(&format!("editor-decorations-changed:{}", editor_id), &editor_id)
         {

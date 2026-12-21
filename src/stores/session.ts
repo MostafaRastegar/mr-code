@@ -250,10 +250,18 @@ export async function initializeSession() {
           }));
           break;
 
-        case 'DocumentChanged':
-          editorStore.updateContent(data.path, data.content);
-          editorStore.markClean(data.path);
+        case 'DocumentChanged': {
+          const path = data.path as string;
+          if (typeof data.content === 'string') {
+            editorStore.updateContent(path, data.content);
+          } else if (editorStore.getState().openFiles.has(path)) {
+            void invoke<string>('read_file', { path })
+              .then((content) => editorStore.updateContent(path, content))
+              .catch(() => {});
+          }
+          editorStore.markClean(path);
           break;
+        }
 
         case 'EditorDecorations':
           if (typeof window !== 'undefined') {

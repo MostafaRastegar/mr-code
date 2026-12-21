@@ -135,8 +135,13 @@ export class FileSystemManager {
    * Read file as binary
    */
   async readFile(uri: string): Promise<Uint8Array> {
-    const data = await invoke<number[]>('fs_read_file', { uri });
-    return new Uint8Array(data);
+    const data = await invoke<string>('fs_read_file', { uri });
+    const binary = atob(data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
   }
 
   /**
@@ -151,7 +156,12 @@ export class FileSystemManager {
    * Write file as binary
    */
   async writeFile(uri: string, content: Uint8Array): Promise<void> {
-    await invoke('fs_write_file', { uri, content: Array.from(content) });
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < content.length; i += chunkSize) {
+      binary += String.fromCharCode(...content.subarray(i, i + chunkSize));
+    }
+    await invoke('fs_write_file', { uri, content: btoa(binary) });
   }
 
   /**

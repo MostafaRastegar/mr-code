@@ -85,10 +85,11 @@ impl TestRunnerRegistry {
             completed_at: None,
         };
 
-        let mut results = self.test_results.write().await;
-        results.insert(run_id.clone(), result.clone());
+        {
+            let mut results = self.test_results.write().await;
+            results.insert(run_id.clone(), result.clone());
+        }
 
-        // Emit event
         if let Err(e) = self.app_handle.emit("test-run-started", &result) {
             error!("[TestRunner] Failed to emit test run started event: {}", e);
         }
@@ -102,23 +103,27 @@ impl TestRunnerRegistry {
     pub async fn update_test_result(
         &self, run_id: &str, test_result: TestResult,
     ) -> Result<(), String> {
-        let mut results = self.test_results.write().await;
+        let found = {
+            let mut results = self.test_results.write().await;
 
-        if let Some(run_result) = results.get_mut(run_id) {
-            run_result.tests.push(test_result.clone());
+            if let Some(run_result) = results.get_mut(run_id) {
+                run_result.tests.push(test_result.clone());
 
-            // Update summary
-            match test_result.status {
-                TestResultStatus::Passed => run_result.summary.passed += 1,
-                TestResultStatus::Failed => run_result.summary.failed += 1,
-                TestResultStatus::Skipped => run_result.summary.skipped += 1,
+                match test_result.status {
+                    TestResultStatus::Passed => run_result.summary.passed += 1,
+                    TestResultStatus::Failed => run_result.summary.failed += 1,
+                    TestResultStatus::Skipped => run_result.summary.skipped += 1,
+                }
+                true
+            } else {
+                false
             }
+        };
 
-            // Emit event
+        if found {
             if let Err(e) = self.app_handle.emit("test-result-updated", &test_result) {
                 error!("[TestRunner] Failed to emit test result updated event: {}", e);
             }
-
             Ok(())
         } else {
             Err(format!("Test run '{}' not found", run_id))
@@ -127,16 +132,22 @@ impl TestRunnerRegistry {
 
     /// Complete test run
     pub async fn complete_test_run(&self, run_id: &str, duration_ms: u64) -> Result<(), String> {
-        let mut results = self.test_results.write().await;
+        let completed = {
+            let mut results = self.test_results.write().await;
 
-        if let Some(run_result) = results.get_mut(run_id) {
-            run_result.status =
-                if run_result.summary.failed > 0 { TestStatus::Failed } else { TestStatus::Passed };
-            run_result.summary.duration_ms = duration_ms;
-            run_result.completed_at = Some(chrono::Utc::now().to_rfc3339());
+            if let Some(run_result) = results.get_mut(run_id) {
+                run_result.status =
+                    if run_result.summary.failed > 0 { TestStatus::Failed } else { TestStatus::Passed };
+                run_result.summary.duration_ms = duration_ms;
+                run_result.completed_at = Some(chrono::Utc::now().to_rfc3339());
+                Some(run_result.clone())
+            } else {
+                None
+            }
+        };
 
-            // Emit event
-            if let Err(e) = self.app_handle.emit("test-run-completed", &*run_result) {
+        if let Some(run_result) = completed {
+            if let Err(e) = self.app_handle.emit("test-run-completed", &run_result) {
                 error!("[TestRunner] Failed to emit test run completed event: {}", e);
             }
 

@@ -688,15 +688,15 @@ impl LanguageFeaturesRegistry {
 
     /// Clear diagnostics for a specific owner
     pub fn clear_diagnostics(&self, owner: &str) -> Result<(), String> {
-        let mut all_diagnostics = self.diagnostics.write().map_err(|e| e.to_string())?;
+        {
+            let mut all_diagnostics = self.diagnostics.write().map_err(|e| e.to_string())?;
 
-        // Remove diagnostics that belong to this owner
-        all_diagnostics.retain(|_, diagnostics| {
-            diagnostics.retain(|d| d.source.as_deref() != Some(owner));
-            !diagnostics.is_empty()
-        });
+            all_diagnostics.retain(|_, diagnostics| {
+                diagnostics.retain(|d| d.source.as_deref() != Some(owner));
+                !diagnostics.is_empty()
+            });
+        }
 
-        // Emit event to frontend
         if let Err(e) = self.app_handle.emit("diagnostics-cleared", owner) {
             error!("Failed to emit diagnostics cleared event: {}", e);
         }

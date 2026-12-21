@@ -72,7 +72,7 @@ fn setup_app(app: &mut tauri::App<Wry>) -> SetupResult {
                 tauri::async_runtime::spawn(async move {
                     info!("[App] Main window destroyed, shutting down session");
                     am.shutdown().await;
-                    if let Err(e) = sm.read().await.shutdown().await {
+                    if let Err(e) = sm.shutdown().await {
                         error!("[App] Session shutdown error: {e}");
                     }
                 });
@@ -146,9 +146,9 @@ fn build_tray(app: &mut tauri::App<Wry>) -> SetupResult {
 
 fn register_session_manager(
     app: &mut tauri::App<Wry>, app_dirs: AppDirectories, path_validator: Arc<RwLock<PathValidator>>,
-) -> Arc<RwLock<SessionManager>> {
+) -> Arc<SessionManager> {
     let session_manager =
-        Arc::new(RwLock::new(SessionManager::new(app.handle().clone(), app_dirs, path_validator)));
+        Arc::new(SessionManager::new(app.handle().clone(), app_dirs, path_validator));
 
     app.manage(session_manager.clone());
     session_manager
@@ -177,16 +177,14 @@ fn register_feature_registries(app: &mut tauri::App<Wry>) {
     app.manage(TestRunnerRegistry::new(app_handle));
 }
 
-fn start_session_initialization(session_manager: Arc<RwLock<SessionManager>>) {
+fn start_session_initialization(session_manager: Arc<SessionManager>) {
     // Clean up stale IPC sockets from previous sessions before starting
     crate::session::ipc::cleanup_stale_sockets();
 
     tauri::async_runtime::spawn(async move {
-        let sm = session_manager.read().await;
-        // Start periodic cleanup of stale pending requests
-        sm.start_pending_request_cleanup();
+        session_manager.start_pending_request_cleanup();
 
-        if let Err(error) = sm.initialize().await {
+        if let Err(error) = session_manager.initialize().await {
             error!("[App] Failed to initialize session: {error}");
         }
     });

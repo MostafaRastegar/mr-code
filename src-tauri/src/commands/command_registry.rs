@@ -293,8 +293,8 @@ impl CommandRegistry {
         }
 
         commands.insert(command.id.clone(), command.clone());
+        drop(commands);
 
-        // Emit event to frontend
         let _ = self.app_handle.emit("command-registered", &command);
 
         Ok(())
@@ -317,8 +317,8 @@ impl CommandRegistry {
             }
 
             commands.remove(command_id);
+            drop(commands);
 
-            // Emit event to frontend
             let _ = self.app_handle.emit("command-unregistered", command_id);
 
             Ok(())

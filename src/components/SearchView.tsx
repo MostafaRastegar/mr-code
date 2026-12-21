@@ -173,7 +173,7 @@ export default function SearchView() {
 
     setReplacing(true);
     try {
-      const filesModified = await invoke<number>('replace_in_files', {
+      const result = await invoke<{ filesModified: number; matchesReplaced: number }>('replace_in_files', {
         rootPath,
         searchQuery: query,
         replaceText,
@@ -188,7 +188,9 @@ export default function SearchView() {
         },
       });
 
-      await showAlertPrompt(`Replaced in ${filesModified} file(s)`);
+      await showAlertPrompt(
+        `Replaced ${result.matchesReplaced} match(es) in ${result.filesModified} file(s)`
+      );
 
       await search();
     } catch (error) {

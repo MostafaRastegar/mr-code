@@ -18,6 +18,7 @@ const HEALTH_INTERVAL: Duration = Duration::from_secs(1);
 const HEALTHY_RESET_AFTER: Duration = Duration::from_secs(30);
 const MAX_AUTO_RESTARTS: u32 = 3;
 const SSE_MAX_BACKOFF: Duration = Duration::from_secs(30);
+const SSE_MAX_BUFFER_BYTES: usize = 4 * 1024 * 1024;
 const SUPPORTED_MAJOR_VERSION: u64 = 2;
 const MIN_OPENCODE_VERSION: (u64, u64, u64) = (2, 6, 0);
 
@@ -30,6 +31,19 @@ pub struct AgentStatus {
     pub workspace: Option<String>,
     pub port: Option<u16>,
     pub error: Option<String>,
+}
+
+fn error_status(
+    workspace: Option<String>, binary: Option<String>, version: Option<String>, error: String,
+) -> AgentStatus {
+    AgentStatus {
+        state: "error".to_string(),
+        binary,
+        version,
+        workspace,
+        port: None,
+        error: Some(error),
+    }
 }
 
 impl Default for AgentStatus {
@@ -121,7 +135,6 @@ struct RunningProcess {
     port: u16,
     password: String,
     workspace: Option<String>,
-    version: Option<String>,
 }
 
 struct AgentInner {
@@ -160,15 +173,6 @@ impl AgentManager {
 
     pub async fn status(&self) -> AgentStatus {
         self.inner.lock().await.status.clone()
-    }
-
-    async fn set_status(&self, status: AgentStatus) -> AgentStatus {
-        {
-            let mut inner = self.inner.lock().await;
-            inner.status = status.clone();
-        }
-        let _ = self.app.emit("agent://status", &status);
-        status
     }
 
     pub async fn detect(&self, binary_path: Option<String>) -> AgentDetection {
@@ -285,12 +289,7 @@ impl AgentManager {
                 let message = "OpenCode binary not found. Install opencode or set its path in Settings > Agent.".to_string();
                 self.set_status_if_current(
                     generation,
-                    AgentStatus {
-                        state: "error".to_string(),
-                        error: Some(message.clone()),
-                        workspace: workspace.clone(),
-                        ..AgentStatus::default()
-                    },
+                    error_status(workspace.clone(), None, None, message.clone()),
                 )
                 .await;
                 return Err(message);
@@ -298,12 +297,7 @@ impl AgentManager {
             Err(message) => {
                 self.set_status_if_current(
                     generation,
-                    AgentStatus {
-                        state: "error".to_string(),
-                        error: Some(message.clone()),
-                        workspace: workspace.clone(),
-                        ..AgentStatus::default()
-                    },
+                    error_status(workspace.clone(), None, None, message.clone()),
                 )
                 .await;
                 return Err(message);
@@ -317,14 +311,7 @@ impl AgentManager {
                 Err(message) => {
                     self.set_status_if_current(
                         generation,
-                        AgentStatus {
-                            state: "error".to_string(),
-                            binary: Some(binary_text.clone()),
-                            version: Some(version),
-                            workspace: workspace.clone(),
-                            error: Some(message.clone()),
-                            ..AgentStatus::default()
-                        },
+                        error_status(workspace.clone(), Some(binary_text.clone()), Some(version), message.clone()),
                     )
                     .await;
                     return Err(message);
@@ -333,13 +320,7 @@ impl AgentManager {
             Err(message) => {
                 self.set_status_if_current(
                     generation,
-                    AgentStatus {
-                        state: "error".to_string(),
-                        binary: Some(binary_text.clone()),
-                        workspace: workspace.clone(),
-                        error: Some(message.clone()),
-                        ..AgentStatus::default()
-                    },
+                    error_status(workspace.clone(), Some(binary_text.clone()), None, message.clone()),
                 )
                 .await;
                 return Err(message);
@@ -363,13 +344,7 @@ impl AgentManager {
             Err(message) => {
                 self.set_status_if_current(
                     generation,
-                    AgentStatus {
-                        state: "error".to_string(),
-                        binary: Some(binary_text.clone()),
-                        workspace: workspace.clone(),
-                        error: Some(message.clone()),
-                        ..AgentStatus::default()
-                    },
+                    error_status(workspace.clone(), Some(binary_text.clone()), None, message.clone()),
                 )
                 .await;
                 return Err(message);
@@ -398,13 +373,7 @@ impl AgentManager {
                 let message = format!("Failed to start OpenCode: {error}");
                 self.set_status_if_current(
                     generation,
-                    AgentStatus {
-                        state: "error".to_string(),
-                        binary: Some(binary_text.clone()),
-                        workspace: workspace.clone(),
-                        error: Some(message.clone()),
-                        ..AgentStatus::default()
-                    },
+                    error_status(workspace.clone(), Some(binary_text.clone()), None, message.clone()),
                 )
                 .await;
                 return Err(message);
@@ -445,13 +414,7 @@ impl AgentManager {
                 let message = format!("OpenCode exited before becoming ready ({exit})");
                 self.set_status_if_current(
                     generation,
-                    AgentStatus {
-                        state: "error".to_string(),
-                        binary: Some(binary_text.clone()),
-                        workspace: workspace.clone(),
-                        error: Some(message.clone()),
-                        ..AgentStatus::default()
-                    },
+                    error_status(workspace.clone(), Some(binary_text.clone()), None, message.clone()),
                 )
                 .await;
                 return Err(message);
@@ -481,13 +444,7 @@ impl AgentManager {
                 let message = "Timed out waiting for OpenCode server".to_string();
                 self.set_status_if_current(
                     generation,
-                    AgentStatus {
-                        state: "error".to_string(),
-                        binary: Some(binary_text.clone()),
-                        workspace: workspace.clone(),
-                        error: Some(message.clone()),
-                        ..AgentStatus::default()
-                    },
+                    error_status(workspace.clone(), Some(binary_text.clone()), None, message.clone()),
                 )
                 .await;
                 return Err(message);
@@ -500,14 +457,7 @@ impl AgentManager {
             let message = "OpenCode server did not report a protocol version".to_string();
             self.set_status_if_current(
                 generation,
-                AgentStatus {
-                    state: "error".to_string(),
-                    binary: Some(binary_text.clone()),
-                    version: binary_version,
-                    workspace: workspace.clone(),
-                    error: Some(message.clone()),
-                    ..AgentStatus::default()
-                },
+                error_status(workspace.clone(), Some(binary_text.clone()), binary_version, message.clone()),
             )
             .await;
             return Err(message);
@@ -516,14 +466,7 @@ impl AgentManager {
             let _ = child.kill().await;
             self.set_status_if_current(
                 generation,
-                AgentStatus {
-                    state: "error".to_string(),
-                    binary: Some(binary_text.clone()),
-                    version: Some(server_version),
-                    workspace: workspace.clone(),
-                    error: Some(message.clone()),
-                    ..AgentStatus::default()
-                },
+                error_status(workspace.clone(), Some(binary_text.clone()), Some(server_version), message.clone()),
             )
             .await;
             return Err(message);
@@ -532,14 +475,7 @@ impl AgentManager {
             let _ = child.kill().await;
             self.set_status_if_current(
                 generation,
-                AgentStatus {
-                    state: "error".to_string(),
-                    binary: Some(binary_text.clone()),
-                    version: Some(server_version),
-                    workspace: workspace.clone(),
-                    error: Some(message.clone()),
-                    ..AgentStatus::default()
-                },
+                error_status(workspace.clone(), Some(binary_text.clone()), Some(server_version), message.clone()),
             )
             .await;
             return Err(message);
@@ -547,6 +483,7 @@ impl AgentManager {
 
         let sse_handle = tokio::spawn(run_sse_loop(
             self.app.clone(),
+            self.client.clone(),
             port,
             password.clone(),
             self.permissions.clone(),
@@ -578,7 +515,6 @@ impl AgentManager {
                 port,
                 password,
                 workspace: workspace.clone(),
-                version: status.version.clone(),
             });
             inner.status = status.clone();
             if !auto_restart {
@@ -593,21 +529,25 @@ impl AgentManager {
     }
 
     pub async fn stop_server(&self) -> Result<AgentStatus, String> {
-        let mut inner = self.inner.lock().await;
-        inner.generation = inner.generation.wrapping_add(1);
-        inner.restart_attempts = 0;
-        if let Some(handle) = inner.sse_handle.take() {
+        let (process, sse_handle) = {
+            let mut inner = self.inner.lock().await;
+            inner.generation = inner.generation.wrapping_add(1);
+            inner.restart_attempts = 0;
+            let handle = inner.sse_handle.take();
+            let process = inner.process.take();
+            inner.status = AgentStatus::default();
+            (process, handle)
+        };
+        if let Some(handle) = sse_handle {
             handle.abort();
         }
-        if let Some(mut process) = inner.process.take() {
+        if let Some(mut process) = process {
             if let Err(error) = process.child.kill().await {
                 debug!("OpenCode process already stopped: {error}");
             }
             let _ = process.child.wait().await;
         }
         let status = AgentStatus::default();
-        inner.status = status.clone();
-        drop(inner);
         self.permissions.lock().await.clear();
         let _ = self.app.emit("agent://status", &status);
         Ok(status)
@@ -758,11 +698,13 @@ impl AgentManager {
             )
             .await?;
 
-        self.permissions.lock().await.remove(request_id);
-        let _ = self.app.emit(
-            "agent://permission-resolved",
-            json!({ "requestId": request_id }),
-        );
+        let removed = self.permissions.lock().await.remove(request_id).is_some();
+        if removed {
+            let _ = self.app.emit(
+                "agent://permission-resolved",
+                json!({ "requestId": request_id }),
+            );
+        }
         Ok(result)
     }
 }
@@ -1039,15 +981,13 @@ async fn record_agent_crash(
         } else {
             message
         };
-        let previous = &inner.status;
-        inner.status = AgentStatus {
-            state: "error".to_string(),
-            binary: previous.binary.clone(),
-            version: previous.version.clone(),
-            workspace: workspace.clone(),
-            port: None,
-            error: Some(error),
-        };
+        let next_status = error_status(
+            workspace.clone(),
+            inner.status.binary.clone(),
+            inner.status.version.clone(),
+            error,
+        );
+        inner.status = next_status;
         let status = inner.status.clone();
         drop(inner);
         manager.permissions.lock().await.clear();
@@ -1068,30 +1008,36 @@ async fn record_agent_crash(
     Some(backoff)
 }
 
-fn drain_sse_events(buffer: &mut String) -> Vec<Value> {
+fn drain_sse_events(buffer: &mut Vec<u8>) -> Vec<Value> {
     let mut events = Vec::new();
-    while let Some(index) = buffer.find('\n') {
-        let line = buffer[..index].trim_end_matches('\r').to_string();
-        buffer.drain(..=index);
-        let Some(data) = line.strip_prefix("data:") else {
-            continue;
-        };
-        let data = data.trim();
-        if data.is_empty() {
-            continue;
+    let mut start = 0usize;
+    while let Some(relative) = buffer[start..].iter().position(|&byte| byte == b'\n') {
+        let line_end = start + relative;
+        let mut line = &buffer[start..line_end];
+        if line.last() == Some(&b'\r') {
+            line = &line[..line.len() - 1];
         }
-        if let Ok(payload) = serde_json::from_str::<Value>(data) {
-            events.push(payload);
+        if let Some(data) = line.strip_prefix(b"data:") {
+            let data = String::from_utf8_lossy(data);
+            let data = data.trim();
+            if !data.is_empty() {
+                if let Ok(payload) = serde_json::from_str::<Value>(data) {
+                    events.push(payload);
+                }
+            }
         }
+        start = line_end + 1;
+    }
+    if start > 0 {
+        buffer.drain(..start);
     }
     events
 }
 
 async fn run_sse_loop(
-    app: AppHandle, port: u16, password: String,
+    app: AppHandle, client: reqwest::Client, port: u16, password: String,
     permissions: Arc<Mutex<HashMap<String, AgentPermission>>>,
 ) {
-    let client = reqwest::Client::new();
     let url = format!("http://127.0.0.1:{port}/api/event");
     let mut backoff = Duration::from_secs(1);
 
@@ -1105,11 +1051,15 @@ async fn run_sse_loop(
         match response {
             Ok(mut response) if response.status().is_success() => {
                 backoff = Duration::from_secs(1);
-                let mut buffer = String::new();
+                let mut buffer: Vec<u8> = Vec::new();
                 while let Ok(Some(chunk)) = response.chunk().await {
-                    buffer.push_str(&String::from_utf8_lossy(&chunk));
+                    buffer.extend_from_slice(&chunk);
                     for payload in drain_sse_events(&mut buffer) {
                         handle_agent_event(&app, &permissions, &payload).await;
+                    }
+                    if buffer.len() > SSE_MAX_BUFFER_BYTES {
+                        warn!("OpenCode event stream buffer exceeded limit, reconnecting");
+                        break;
                     }
                 }
             }
@@ -1151,11 +1101,13 @@ async fn handle_agent_event(
             .or_else(|| data.get("id"))
             .and_then(Value::as_str)
         {
-            permissions.lock().await.remove(request_id);
-            let _ = app.emit(
-                "agent://permission-resolved",
-                json!({ "requestId": request_id }),
-            );
+            let removed = permissions.lock().await.remove(request_id).is_some();
+            if removed {
+                let _ = app.emit(
+                    "agent://permission-resolved",
+                    json!({ "requestId": request_id }),
+                );
+            }
         }
     }
 
@@ -1190,15 +1142,13 @@ mod tests {
 
     #[test]
     fn sse_buffer_parses_complete_lines_and_keeps_partial() {
-        let mut buffer = String::from(
-            ": heartbeat\ndata: {\"type\":\"server.connected\",\"data\":{}}\ndata: {\"type\":\"partial",
-        );
+        let mut buffer = b": heartbeat\ndata: {\"type\":\"server.connected\",\"data\":{}}\ndata: {\"type\":\"partial".to_vec();
         let events = drain_sse_events(&mut buffer);
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["type"], "server.connected");
-        assert_eq!(buffer, "data: {\"type\":\"partial");
+        assert_eq!(String::from_utf8_lossy(&buffer), "data: {\"type\":\"partial");
 
-        buffer.push_str("\",\"data\":{}}\n");
+        buffer.extend_from_slice(b"\",\"data\":{}}\n");
         let events = drain_sse_events(&mut buffer);
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["type"], "partial");
@@ -1206,8 +1156,22 @@ mod tests {
     }
 
     #[test]
+    fn sse_buffer_handles_utf8_split_across_chunks() {
+        let payload = "data: {\"type\":\"message\",\"data\":{\"text\":\"سلام\"}}\n";
+        let bytes = payload.as_bytes();
+        let first = bytes.iter().position(|&b| b >= 0x80).unwrap() + 1;
+        let mut buffer = bytes[..first].to_vec();
+        assert!(drain_sse_events(&mut buffer).is_empty());
+        buffer.extend_from_slice(&bytes[first..]);
+        let events = drain_sse_events(&mut buffer);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["data"]["text"], "سلام");
+        assert!(buffer.is_empty());
+    }
+
+    #[test]
     fn sse_buffer_ignores_invalid_json_and_blank_data() {
-        let mut buffer = String::from("data: not-json\ndata:   \ndata: {\"ok\":true}\r\n");
+        let mut buffer = b"data: not-json\ndata:   \ndata: {\"ok\":true}\r\n".to_vec();
         let events = drain_sse_events(&mut buffer);
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["ok"], true);
