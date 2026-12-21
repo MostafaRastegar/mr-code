@@ -10,18 +10,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--border-color);
-  background-color: var(--bg-secondary);
+  background-color: var(--color-bg-secondary);
 }
 
 .channel-select {
-  background-color: var(--bg-primary);
+  background-color: var(--color-bg-tertiary);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
-  border-radius: 3px;
-  padding: 4px 8px;
+  border-radius: 6px;
+  padding: 3px 8px;
   font-size: 12px;
+  font-family: inherit;
   cursor: pointer;
 }
 
@@ -43,18 +44,24 @@
   padding: 4px;
   display: flex;
   align-items: center;
-  border-radius: 3px;
+  justify-content: center;
+  border-radius: 5px;
 }
 
-.output-action:hover {
-  background-color: var(--bg-hover);
+.output-action:hover:not(:disabled) {
+  background-color: var(--color-surface-hover);
   color: var(--text-primary);
+}
+
+.output-action:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .output-content {
   flex: 1;
   overflow-y: auto;
-  font-family: 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
   font-size: 13px;
   padding: 8px;
   line-height: 1.5;

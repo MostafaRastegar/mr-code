@@ -7,7 +7,14 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { editorStore, isDocumentDirty, type EditorTab, type OpenFile } from '../stores/editor';
 import { settingsStore } from '../lib/settings-store';
 import { debugStore } from '../stores/debug';
-import { IconFile, IconFileCode, IconBraces, IconFileText } from '@tabler/icons-react';
+import {
+  IconBraces,
+  IconCircleFilled,
+  IconFile,
+  IconFileCode,
+  IconFileText,
+  IconX,
+} from '@tabler/icons-react';
 import { initializeMonaco } from '../lib/monaco-loader';
 import { setMonacoInstance } from '../lib/monaco-instance';
 import ContextMenu from './ContextMenu';
@@ -15,6 +22,7 @@ import { systemCommands } from '../lib/contracts/commands';
 import { WindowEventName } from '../lib/contracts/events';
 import { languageFeaturesManager } from '../lib/language-features';
 import { showAlertPrompt, showConfirmPrompt } from '../stores/windowPrompt';
+import { clearStatusBarMessage, showStatusBarMessage } from '../stores/statusBarMessage';
 import { useStoreValue } from '../lib/hooks';
 import { get } from '../lib/store';
 import './EditorArea.css';
@@ -305,7 +313,14 @@ export default function EditorArea() {
     const openFile = get(editorStore).openFiles.get(changedPath);
     if (!openFile) return;
 
-    if (isDocumentDirty(openFile.state)) return;
+    if (isDocumentDirty(openFile.state)) {
+      showStatusBarMessage(
+        'editor-file-change-conflict',
+        `Skipped reloading ${changedPath}: unsaved changes`
+      );
+      setTimeout(() => clearStatusBarMessage('editor-file-change-conflict'), 5000);
+      return;
+    }
 
     try {
       const content = await invoke<string>('read_file', { path: changedPath });
@@ -315,7 +330,7 @@ export default function EditorArea() {
       if (!monaco) return;
       const uri = monaco.Uri.parse(`file://${changedPath}`);
       const model = monaco.editor.getModel(uri);
-      if (model) {
+      if (model && model.getValue() !== content) {
         model.setValue(content);
       }
     } catch (error) {
@@ -326,6 +341,7 @@ export default function EditorArea() {
   useEffect(() => {
     let cancelled = false;
     let fileWatchUnlisten: (() => void) | null = null;
+    let refreshEditorsListener: (() => void) | null = null;
     let decorationsListener: ((event: Event) => void) | null = null;
     let settingsUnsubscribe: (() => void) | null = null;
     let debugUnsubscribe: (() => void) | null = null;
@@ -637,6 +653,13 @@ export default function EditorArea() {
         return;
       }
 
+      refreshEditorsListener = () => {
+        for (const path of get(editorStore).openFiles.keys()) {
+          void handleFileChanged(path);
+        }
+      };
+      window.addEventListener(WindowEventName.refreshOpenEditors, refreshEditorsListener);
+
       const activeTab = getActiveTab();
       if (activeTab) {
         applyDecorationsForPath(activeTab.path);
@@ -683,6 +706,11 @@ export default function EditorArea() {
 
       if (fileWatchUnlisten) {
         fileWatchUnlisten();
+      }
+
+      if (refreshEditorsListener) {
+        window.removeEventListener(WindowEventName.refreshOpenEditors, refreshEditorsListener);
+        refreshEditorsListener = null;
       }
 
       if (settingsUnsubscribe) settingsUnsubscribe();
@@ -797,7 +825,7 @@ export default function EditorArea() {
                     <Icon size={14} />
                   </span>
                   <span className="tab-label">{tab.label}</span>
-                  {tab.isDirty && <span className="dirty-indicator">&#9679;</span>}
+                  {tab.isDirty && <span className="dirty-indicator"><IconCircleFilled size={8} /></span>}
                   <button
                     className="tab-close"
                     onClick={(e) => {
@@ -806,7 +834,7 @@ export default function EditorArea() {
                     }}
                     title="Close (Ctrl+W)"
                   >
-                    &times;
+                    <IconX size={13} />
                   </button>
                 </div>
               );

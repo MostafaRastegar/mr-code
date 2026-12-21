@@ -5,6 +5,7 @@ import { getCommandContext, type CommandContext } from '../lib/command-context';
 import { executeCommand as dispatchCommand } from '../lib/command-dispatcher';
 import { registryCommands } from '../lib/contracts/commands';
 import { evaluateWhenClause } from '../lib/when-clause';
+import { resolveAppIcon } from '../lib/app-icons';
 import './ContextMenu.css';
 
 interface MenuItem {
@@ -258,17 +259,24 @@ export default function ContextMenu({
         Array.from(groupedItems.entries()).map(([_groupName, items], groupIndex) => (
           <div key={_groupName}>
             {groupIndex > 0 && <div className="context-menu-separator" role="separator"></div>}
-            {items.map((item) => (
-              <button
-                key={item.command}
-                className="context-menu-item"
-                role="menuitem"
-                onClick={() => executeMenuItem(item)}
-              >
-                {item.icon && <span className="context-menu-icon">{item.icon}</span>}
-                <span className="context-menu-label">{item.title || item.command}</span>
-              </button>
-            ))}
+            {items.map((item) => {
+              const MenuIcon = item.icon ? resolveAppIcon(item.icon) : null;
+              return (
+                <button
+                  key={item.command}
+                  className="context-menu-item"
+                  role="menuitem"
+                  onClick={() => executeMenuItem(item)}
+                >
+                  {MenuIcon && (
+                    <span className="context-menu-icon">
+                      <MenuIcon size={14} />
+                    </span>
+                  )}
+                  <span className="context-menu-label">{item.title || item.command}</span>
+                </button>
+              );
+            })}
           </div>
         ))
       )}

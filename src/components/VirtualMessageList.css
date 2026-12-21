@@ -1,0 +1,22 @@
+.virtual-message-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+  padding: 12px;
+  display: block;
+}
+
+.virtual-message-spacer {
+  position: relative;
+  width: 100%;
+}
+
+.virtual-message-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding-bottom: 12px;
+  box-sizing: border-box;
+}

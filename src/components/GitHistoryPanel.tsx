@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { workspaceStore } from '../stores/workspace';
 import { useStoreSelector } from '../lib/hooks';
+import { IconAlertTriangle, IconHistory, IconRefresh } from '@tabler/icons-react';
 import './GitHistoryPanel.css';
 
 interface GitCommit {
@@ -97,10 +98,7 @@ export default function GitHistoryPanel() {
           onClick={() => void loadHistory(rootPath, limit)}
           title="Refresh"
         >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M13.65 2.35A8 8 0 102.35 13.65 8 8 0 1013.65 2.35zM8 14A6 6 0 118 2a6 6 0 010 12z" />
-            <path d="M8 4v4l3 1.5" />
-          </svg>
+          <IconRefresh size={14} />
         </button>
       </div>
 
@@ -111,12 +109,12 @@ export default function GitHistoryPanel() {
           </div>
         ) : error ? (
           <div className="error-state">
-            <span className="error-icon">⚠</span>
+            <span className="error-icon"><IconAlertTriangle size={15} /></span>
             <p>{error}</p>
           </div>
         ) : commits.length === 0 ? (
           <div className="empty-state">
-            <span className="empty-icon">📝</span>
+            <span className="empty-icon"><IconHistory size={28} stroke={1.5} /></span>
             <p>No commits yet</p>
             <p className="hint">Make your first commit to see history</p>
           </div>

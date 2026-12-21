@@ -8,7 +8,25 @@ import { workspaceStore } from '../stores/workspace';
 import { useStoreSelector } from '../lib/hooks';
 import { showConfirmPrompt } from '../stores/windowPrompt';
 import { showDiff } from '../stores/diffViewer';
+import { WindowEventName } from '../lib/contracts/events';
 import BranchSwitcher from './BranchSwitcher';
+import {
+  IconAlertTriangle,
+  IconArrowDown,
+  IconArrowRight,
+  IconArrowUp,
+  IconArrowsUpDown,
+  IconCheck,
+  IconChevronDown,
+  IconCircleFilled,
+  IconFileDiff,
+  IconGitBranch,
+  IconMinus,
+  IconPlus,
+  IconQuestionMark,
+  IconRefresh,
+  IconTrash,
+} from '@tabler/icons-react';
 import './GitView.css';
 
 interface GitChange {
@@ -88,6 +106,10 @@ export default function GitView() {
 
     let cancelled = false;
     let pollInterval: ReturnType<typeof setInterval> | null = null;
+    const handleRefreshWorkspace = () => {
+      debouncedRefresh();
+    };
+    window.addEventListener(WindowEventName.refreshWorkspace, handleRefreshWorkspace);
 
     // Listen for file changes instead of polling
     listen('file-changed', (event: any) => {
@@ -115,6 +137,7 @@ export default function GitView() {
 
     return () => {
       cancelled = true;
+      window.removeEventListener(WindowEventName.refreshWorkspace, handleRefreshWorkspace);
       // Clean up event listener
       if (fileChangeUnlistenRef.current) {
         fileChangeUnlistenRef.current();
@@ -131,20 +154,20 @@ export default function GitView() {
     };
   }, []);
 
-  function getStatusIcon(status: string): string {
+  function getStatusIcon(status: string) {
     switch (status) {
       case 'added':
-        return '✚';
+        return IconPlus;
       case 'modified':
-        return '●';
+        return IconCircleFilled;
       case 'deleted':
-        return '✖';
+        return IconMinus;
       case 'renamed':
-        return '➜';
+        return IconArrowRight;
       case 'conflicted':
-        return '⚠';
+        return IconAlertTriangle;
       default:
-        return '?';
+        return IconQuestionMark;
     }
   }
 
@@ -382,10 +405,7 @@ export default function GitView() {
             onClick={() => loadGitStatusRef.current()}
             title="Refresh"
           >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M13.65 2.35A8 8 0 102.35 13.65 8 8 0 1013.65 2.35zM8 14A6 6 0 118 2a6 6 0 010 12z" />
-              <path d="M8 4v4l3 1.5" />
-            </svg>
+            <IconRefresh size={14} />
           </button>
         </div>
 
@@ -396,7 +416,9 @@ export default function GitView() {
             </div>
           ) : error ? (
             <div className="error-state">
-              <span className="error-icon">⚠</span>
+              <span className="error-icon">
+                <IconAlertTriangle size={15} />
+              </span>
               <p>{error}</p>
               <p className="hint">Open a git repository to use source control</p>
             </div>
@@ -409,22 +431,24 @@ export default function GitView() {
                   onClick={() => setBranchSwitcherVisible(true)}
                   title="Switch branch"
                 >
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                    <path d="M11.75 2.5a.75.75 0 100 1.5.75.75 0 000-1.5zm-2.25.75a2.25 2.25 0 113 2.122V6A2.5 2.5 0 0110 8.5H6a1 1 0 00-1 1v1.128a2.251 2.251 0 11-1.5 0V5.372a2.25 2.25 0 111.5 0v1.836A2.492 2.492 0 016 7h4a1 1 0 001-1v-.628A2.25 2.25 0 019.5 3.25zM4.25 12a.75.75 0 100 1.5.75.75 0 000-1.5zM3.5 3.25a.75.75 0 111.5 0 .75.75 0 01-1.5 0z" />
-                  </svg>
+                  <IconGitBranch size={14} />
                   {gitStatus.branch}
-                  <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
-                    <path d="M4.427 7.427l3.396 3.396a.25.25 0 00.354 0l3.396-3.396A.25.25 0 0011.396 7H4.604a.25.25 0 00-.177.427z" />
-                  </svg>
+                  <IconChevronDown size={12} />
                 </button>
                 <div className="branch-actions">
                   {gitStatus.ahead > 0 || gitStatus.behind > 0 ? (
                     <div className="sync-status">
                       {gitStatus.ahead > 0 && (
-                        <span className="ahead">↑{gitStatus.ahead}</span>
+                        <span className="ahead">
+                          <IconArrowUp size={11} />
+                          {gitStatus.ahead}
+                        </span>
                       )}
                       {gitStatus.behind > 0 && (
-                        <span className="behind">↓{gitStatus.behind}</span>
+                        <span className="behind">
+                          <IconArrowDown size={11} />
+                          {gitStatus.behind}
+                        </span>
                       )}
                     </div>
                   ) : null}
@@ -433,22 +457,13 @@ export default function GitView() {
                     onClick={handleSync}
                     title="Sync (Pull & Push)"
                   >
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                      <path d="M8 2.5a5.5 5.5 0 0 1 5.5 5.5.75.75 0 0 0 1.5 0 7 7 0 1 0-7 7 .75.75 0 0 0 0-1.5A5.5 5.5 0 1 1 8 2.5z" />
-                      <path d="M13.25 8.75a.75.75 0 0 0 0-1.5h-3.5a.75.75 0 0 0-.75.75v3.5a.75.75 0 0 0 1.5 0V9.56l2.22 2.22a.75.75 0 1 0 1.06-1.06l-2.22-2.22h1.69z" />
-                    </svg>
+                    <IconArrowsUpDown size={14} />
                   </button>
                   <button className="action-btn" onClick={handlePull} title="Pull">
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                      <path d="M8 12.5a.75.75 0 0 1-.75-.75V3.56L5.03 5.78a.75.75 0 0 1-1.06-1.06l3.5-3.5a.75.75 0 0 1 1.06 0l3.5 3.5a.75.75 0 0 1-1.06 1.06L8.75 3.56v8.19a.75.75 0 0 1-.75.75z" />
-                      <path d="M3.5 9.75a.75.75 0 0 1 .75.75v1.75c0 .138.112.25.25.25h6.5a.25.25 0 0 0 .25-.25V10.5a.75.75 0 0 1 1.5 0v1.75A1.75 1.75 0 0 1 11 14H4.5A1.75 1.75 0 0 1 2.75 12.25V10.5a.75.75 0 0 1 .75-.75z" />
-                    </svg>
+                    <IconArrowDown size={14} />
                   </button>
                   <button className="action-btn" onClick={handlePush} title="Push">
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                      <path d="M8 1a.75.75 0 0 1 .75.75v8.19l2.22-2.22a.75.75 0 1 1 1.06 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-3.5-3.5a.75.75 0 0 1 1.06-1.06l2.22 2.22V1.75A.75.75 0 0 1 8 1z" />
-                      <path d="M3.5 9.75a.75.75 0 0 1 .75.75v1.75c0 .138.112.25.25.25h6.5a.25.25 0 0 0 .25-.25V10.5a.75.75 0 0 1 1.5 0v1.75A1.75 1.75 0 0 1 11 14H4.5A1.75 1.75 0 0 1 2.75 12.25V10.5a.75.75 0 0 1 .75-.75z" />
-                    </svg>
+                    <IconArrowUp size={14} />
                   </button>
                 </div>
               </div>
@@ -494,7 +509,10 @@ export default function GitView() {
                             className="status-icon"
                             style={{ color: getStatusColor(change.status) }}
                           >
-                            {getStatusIcon(change.status)}
+                            {(() => {
+                              const StatusIcon = getStatusIcon(change.status);
+                              return <StatusIcon size={14} stroke={2} />;
+                            })()}
                           </span>
                           <button
                             className="change-path"
@@ -510,16 +528,14 @@ export default function GitView() {
                               onClick={() => viewDiff(change.path, true)}
                               title="View Diff"
                             >
-                              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                                <path d="M1.5 1.75V13.5h13.75a.75.75 0 0 1 0 1.5H.75a.75.75 0 0 1-.75-.75V1.75a.75.75 0 0 1 1.5 0zm14.28 2.53-5.25 5.25a.75.75 0 0 1-1.06 0L7 7.06 4.28 9.78a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042l3.25-3.25a.75.75 0 0 1 1.06 0L10 7.94l4.72-4.72a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042z" />
-                              </svg>
+                              <IconFileDiff size={13} />
                             </button>
                             <button
                               className="file-action-btn"
                               onClick={() => unstageFile(change.path)}
                               title="Unstage"
                             >
-                              −
+                              <IconMinus size={13} />
                             </button>
                           </div>
                         </div>
@@ -535,9 +551,7 @@ export default function GitView() {
                         Changes ({unstagedChanges.length})
                       </span>
                       <button className="stage-all-btn" onClick={stageAll} title="Stage All">
-                        <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                          <path d="M8 2a.75.75 0 0 1 .75.75v4.5h4.5a.75.75 0 0 1 0 1.5h-4.5v4.5a.75.75 0 0 1-1.5 0v-4.5h-4.5a.75.75 0 0 1 0-1.5h4.5v-4.5A.75.75 0 0 1 8 2z" />
-                        </svg>
+                        <IconPlus size={13} />
                       </button>
                     </div>
                     <div className="changes-list">
@@ -547,7 +561,10 @@ export default function GitView() {
                             className="status-icon"
                             style={{ color: getStatusColor(change.status) }}
                           >
-                            {getStatusIcon(change.status)}
+                            {(() => {
+                              const StatusIcon = getStatusIcon(change.status);
+                              return <StatusIcon size={14} stroke={2} />;
+                            })()}
                           </span>
                           <button
                             className="change-path"
@@ -563,25 +580,21 @@ export default function GitView() {
                               onClick={() => viewDiff(change.path, false)}
                               title="View Diff"
                             >
-                              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                                <path d="M1.5 1.75V13.5h13.75a.75.75 0 0 1 0 1.5H.75a.75.75 0 0 1-.75-.75V1.75a.75.75 0 0 1 1.5 0zm14.28 2.53-5.25 5.25a.75.75 0 0 1-1.06 0L7 7.06 4.28 9.78a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042l3.25-3.25a.75.75 0 0 1 1.06 0L10 7.94l4.72-4.72a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042z" />
-                              </svg>
+                              <IconFileDiff size={13} />
                             </button>
                             <button
                               className="file-action-btn"
                               onClick={() => stageFile(change.path)}
                               title="Stage"
                             >
-                              +
+                              <IconPlus size={13} />
                             </button>
                             <button
                               className="file-action-btn discard-btn"
                               onClick={() => discardFile(change.path)}
                               title="Discard Changes"
                             >
-                              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                                <path d="M11 1.75V3h2.25a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5H5V1.75C5 .784 5.784 0 6.75 0h2.5C10.216 0 11 .784 11 1.75zM4.496 6.675l.66 6.6a.25.25 0 0 0 .249.225h5.19a.25.25 0 0 0 .249-.225l.66-6.6a.75.75 0 0 1 1.492.149l-.66 6.6A1.748 1.748 0 0 1 10.595 15h-5.19a1.75 1.75 0 0 1-1.741-1.575l-.66-6.6a.75.75 0 1 1 1.492-.15zM6.5 1.75V3h3V1.75a.25.25 0 0 0-.25-.25h-2.5a.25.25 0 0 0-.25.25z" />
-                              </svg>
+                              <IconTrash size={13} />
                             </button>
                           </div>
                         </div>
@@ -592,7 +605,9 @@ export default function GitView() {
 
                 {gitStatus.changes.length === 0 && (
                   <div className="no-changes">
-                    <span className="no-changes-icon">✓</span>
+                    <span className="no-changes-icon">
+                      <IconCheck size={26} stroke={1.75} />
+                    </span>
                     <p>No changes</p>
                     <p className="hint">Your working tree is clean</p>
                   </div>

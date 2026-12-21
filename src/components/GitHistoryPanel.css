@@ -104,7 +104,7 @@
 }
 
 .commit-id {
-  font-family: 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
   color: var(--color-accent);
   font-weight: 600;
 }
@@ -157,7 +157,7 @@
 }
 
 .commit-sha {
-  font-family: 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
   font-size: 11px;
 }
 

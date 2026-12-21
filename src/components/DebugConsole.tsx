@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStoreValue } from '../lib/hooks';
 import { debugConsole } from '../lib/stores';
+import { IconChevronRight, IconMessage, IconTrash } from '@tabler/icons-react';
 import './DebugConsole.css';
 
 export interface DebugConsoleProps {
@@ -75,16 +76,14 @@ export default function DebugConsole({ visible = false }: DebugConsoleProps) {
       <div className="header">
         <span className="title">Debug Console</span>
         <button className="clear-btn" onClick={clearConsole} title="Clear Console">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 1a7 7 0 110 14A7 7 0 018 1zM4 7h8v2H4z" />
-          </svg>
+          <IconTrash size={14} />
         </button>
       </div>
 
       <div className="console-content" ref={consoleContainer}>
         {messages.length === 0 ? (
           <div className="empty-state">
-            <span className="empty-icon">💬</span>
+            <span className="empty-icon"><IconMessage size={28} stroke={1.5} /></span>
             <p>Debug console ready</p>
             <p className="hint">Type expressions to evaluate during debugging</p>
           </div>
@@ -108,7 +107,7 @@ export default function DebugConsole({ visible = false }: DebugConsoleProps) {
 
       <form className="console-input" onSubmit={handleSubmit}>
         <div className="input-wrapper">
-          <span className="prompt">›</span>
+          <span className="prompt"><IconChevronRight size={15} /></span>
           <input
             type="text"
             value={inputValue}

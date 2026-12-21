@@ -4,7 +4,19 @@ import { useState } from 'react';
 import { useStoreValue } from '../lib/hooks';
 import { variables, scopes } from '../lib/stores';
 import type { Variable } from '../lib/types';
+import {
+  IconBolt,
+  IconCheck,
+  IconChevronRight,
+  IconCube,
+  IconLetterT,
+  IconList,
+  IconNumber,
+  IconPointFilled,
+  IconSearch,
+} from '@tabler/icons-react';
 import './VariablesPanel.css';
+
 
 export default function VariablesPanel() {
   const currentScopes = useStoreValue(scopes);
@@ -23,18 +35,19 @@ export default function VariablesPanel() {
     });
   }
 
-  function getVariableIcon(variable: Variable): string {
+  function getVariableIcon(variable: Variable) {
     const type = variable.type?.toLowerCase() || '';
-    if (type.includes('string')) return '📝';
-    if (type.includes('number') || type.includes('int') || type.includes('float')) return '🔢';
-    if (type.includes('bool')) return '✓';
-    if (type.includes('array') || type.includes('[]')) return '📋';
-    if (type.includes('object') || type.includes('{}')) return '📦';
-    if (type.includes('function')) return '⚡';
-    return '●';
+    if (type.includes('string')) return IconLetterT;
+    if (type.includes('number') || type.includes('int') || type.includes('float')) return IconNumber;
+    if (type.includes('bool')) return IconCheck;
+    if (type.includes('array') || type.includes('[]')) return IconList;
+    if (type.includes('object') || type.includes('{}')) return IconCube;
+    if (type.includes('function')) return IconBolt;
+    return IconPointFilled;
   }
 
   function renderVariable(variable: Variable) {
+    const VariableIcon = getVariableIcon(variable);
     return (
       <div key={variable.name} className="variable-item">
         <div className="variable-row">
@@ -42,13 +55,16 @@ export default function VariablesPanel() {
             <button
               className={`expand-icon${expandedItems.has(`var-${variable.name}`) ? ' expanded' : ''}`}
               onClick={() => toggleExpand(`var-${variable.name}`)}
+              aria-label="Toggle variable"
             >
-              ▶
+              <IconChevronRight size={13} />
             </button>
           ) : (
             <span className="no-expand"></span>
           )}
-          <span className="variable-icon">{getVariableIcon(variable)}</span>
+          <span className="variable-icon">
+            <VariableIcon size={13} />
+          </span>
           <span className="variable-name">{variable.name}</span>
           <span className="variable-separator">:</span>
           <span className="variable-value">{variable.value}</span>
@@ -67,7 +83,9 @@ export default function VariablesPanel() {
       <div className="content">
         {currentScopes.length === 0 && currentVariables.length === 0 ? (
           <div className="empty-state">
-            <span className="empty-icon">🔍</span>
+            <span className="empty-icon">
+              <IconSearch size={28} stroke={1.5} />
+            </span>
             <p>No variables to display</p>
             <p className="hint">Start debugging to view variables</p>
           </div>
@@ -82,7 +100,7 @@ export default function VariablesPanel() {
                   <span
                     className={`expand-icon${expandedItems.has(`scope-${scope.name}`) ? ' expanded' : ''}`}
                   >
-                    ▶
+                    <IconChevronRight size={13} />
                   </span>
                   <span className="scope-name">{scope.name}</span>
                 </button>

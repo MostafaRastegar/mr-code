@@ -232,7 +232,7 @@
 
 .branch-name {
   flex: 1;
-  font-family: 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
 }
 
 .current-badge {

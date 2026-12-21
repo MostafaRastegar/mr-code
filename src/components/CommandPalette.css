@@ -1,110 +1,119 @@
 .command-palette-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   background-color: var(--modal-overlay-bg);
+  backdrop-filter: blur(4px);
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding-top: 80px;
+  padding-top: 12vh;
   z-index: 1000;
 }
 
 .command-palette {
-  background-color: var(--modal-bg);
+  background-color: var(--color-bg-secondary);
   border: 1px solid var(--color-border);
-  border-radius: 6px;
-  width: 600px;
+  border-radius: 12px;
+  width: min(620px, 92vw);
   max-height: 500px;
   display: flex;
   flex-direction: column;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
 }
 
 .search-container {
-  padding: 12px;
+  padding: 4px 6px;
   border-bottom: 1px solid var(--color-border);
 }
 
 .search-input {
   width: 100%;
-  background-color: var(--color-bg-tertiary);
-  border: 1px solid var(--color-border);
+  background-color: transparent;
+  border: none;
   color: var(--color-text);
-  padding: 8px 12px;
-  border-radius: 4px;
+  padding: 12px 12px;
+  border-radius: 8px;
   font-size: 14px;
+  font-family: inherit;
   outline: none;
 }
 
-.search-input:focus {
-  border-color: var(--color-accent);
+.search-input::placeholder {
+  color: var(--color-text-secondary);
 }
 
 .commands-list {
   overflow-y: auto;
   max-height: 380px;
+  padding: 6px;
 }
 
 .command-item {
   width: 100%;
-  padding: 10px 16px;
+  padding: 8px 10px;
   background: none;
   border: none;
+  border-radius: 7px;
   color: var(--color-text);
   text-align: left;
   cursor: pointer;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   font-size: 13px;
+  font-family: inherit;
 }
 
 .command-item:hover,
 .command-item.selected {
-  background-color: var(--editor-selection);
+  background-color: var(--color-bg-tertiary);
 }
 
 .command-label {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .command-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .command-keybinding {
   color: var(--color-text-secondary);
-  font-size: 11px;
-  font-family: monospace;
-  background-color: var(--color-bg-tertiary);
+  font-size: 10.5px;
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  background-color: var(--color-bg);
   padding: 2px 6px;
-  border-radius: 3px;
+  border-radius: 4px;
   border: 1px solid var(--color-border);
 }
 
 .command-category {
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 .no-results {
-  padding: 20px;
+  padding: 28px 20px;
   text-align: center;
   color: var(--color-text-secondary);
   font-size: 13px;
 }
 
 .command-palette-footer {
-  padding: 8px 16px;
+  padding: 8px 14px;
   border-top: 1px solid var(--color-border);
-  background-color: var(--color-bg-tertiary);
+  background-color: transparent;
 }
 
 .hint {

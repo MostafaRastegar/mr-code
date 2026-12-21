@@ -1,5 +1,6 @@
 'use client';
 
+import { IconChevronDown, IconChevronRight } from '@tabler/icons-react';
 import type { TreeNode } from './ExtensionView';
 import './TreeItemView.css';
 
@@ -53,9 +54,9 @@ export default function TreeItemView({
       >
         <span className="icon">
           {node.item.collapsibleState === 1 ? (
-            '▸'
+            <IconChevronRight size={14} />
           ) : node.item.collapsibleState === 2 ? (
-            '▾'
+            <IconChevronDown size={14} />
           ) : null}
         </span>
         <span className="label">{getLabel(node)}</span>

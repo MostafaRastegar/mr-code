@@ -267,7 +267,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
   color: var(--text-primary);
   cursor: pointer;
   background: none;

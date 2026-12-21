@@ -10,61 +10,80 @@
 .panel-tabs {
   display: flex;
   align-items: center;
-  height: 35px;
+  height: var(--panel-header-height, 36px);
+  padding: 0 8px;
+  gap: 2px;
   border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-bg-secondary);
+  flex-shrink: 0;
 }
 
 .panel-tab {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px;
-  height: 100%;
+  padding: 0 10px;
+  height: 26px;
   background: none;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-radius: 6px;
   color: var(--color-text-secondary);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
+  font-family: inherit;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .panel-tab:hover {
   color: var(--color-text);
+  background-color: var(--color-surface-hover);
 }
 
 .panel-tab.active {
   color: var(--color-text);
-  border-bottom-color: var(--color-accent);
+  background-color: var(--color-bg-tertiary);
+}
+
+.panel-tab.active .panel-icon {
+  color: var(--color-accent);
 }
 
 .panel-icon {
-  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.panel-label {
+  font-weight: 500;
 }
 
 .problem-badge {
   display: flex;
   gap: 4px;
-  margin-left: 4px;
+  margin-left: 2px;
 }
 
 .error-count {
-  background: var(--color-error);
-  color: var(--color-text-on-accent);
+  background: var(--color-error-bg);
+  color: var(--color-error);
   font-size: 10px;
   font-weight: 600;
   padding: 1px 5px;
-  border-radius: 8px;
+  border-radius: 999px;
   min-width: 16px;
   text-align: center;
 }
 
 .warning-count {
-  background: var(--color-warning);
-  color: var(--color-text-on-accent);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
   font-size: 10px;
   font-weight: 600;
   padding: 1px 5px;
-  border-radius: 8px;
+  border-radius: 999px;
   min-width: 16px;
   text-align: center;
 }
@@ -72,21 +91,28 @@
 .panel-actions {
   margin-left: auto;
   display: flex;
-  gap: 4px;
-  padding-right: 8px;
+  align-items: center;
+  gap: 2px;
+  padding-right: 2px;
 }
 
 .panel-action {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: none;
   border: none;
+  border-radius: 5px;
   color: var(--color-text-secondary);
   cursor: pointer;
-  padding: 4px 8px;
-  font-size: 16px;
+  padding: 0;
 }
 
 .panel-action:hover {
   color: var(--color-text);
+  background-color: var(--color-surface-hover);
 }
 
 .panel-content {
@@ -117,35 +143,37 @@
 .terminal-tabs {
   display: flex;
   align-items: center;
-  background-color: var(--color-bg);
+  background-color: transparent;
   border-bottom: 1px solid var(--color-border);
-  padding: 0 8px;
+  padding: 4px 8px;
   gap: 4px;
 }
 
 .terminal-tab {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
+  gap: 6px;
+  padding: 4px 9px;
   background: none;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-radius: 6px;
   color: var(--color-text-secondary);
   cursor: pointer;
-  font-size: 13px;
-  transition: all 0.2s;
+  font-size: 12px;
+  font-family: inherit;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .terminal-tab:hover {
-  background-color: var(--color-bg-secondary);
+  background-color: var(--color-surface-hover);
   color: var(--color-text);
 }
 
 .terminal-tab.active {
   color: var(--color-text);
-  border-bottom-color: var(--color-accent);
-  background-color: var(--color-bg-secondary);
+  background-color: var(--color-bg-tertiary);
 }
 
 .terminal-tab-name {
@@ -162,29 +190,36 @@
   color: var(--color-text-secondary);
   cursor: pointer;
   opacity: 0.6;
-  transition: opacity 0.2s;
+  border-radius: 4px;
+  transition:
+    opacity 0.15s ease,
+    background-color 0.15s ease;
 }
 
 .terminal-tab-close:hover {
   opacity: 1;
   color: var(--color-text);
+  background-color: var(--color-surface-hover);
 }
 
 .terminal-tab-new {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px;
+  width: 24px;
+  height: 24px;
   background: none;
   border: none;
   color: var(--color-text-secondary);
   cursor: pointer;
-  border-radius: 4px;
-  transition: all 0.2s;
+  border-radius: 5px;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .terminal-tab-new:hover {
-  background-color: var(--color-bg-secondary);
+  background-color: var(--color-surface-hover);
   color: var(--color-text);
 }
 
@@ -218,15 +253,16 @@
 }
 
 .empty-state button {
-  padding: 8px 16px;
+  padding: 7px 14px;
   background-color: var(--color-accent);
   color: var(--color-text-on-accent);
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
+  font-family: inherit;
 }
 
 .empty-state button:hover {
-  opacity: 0.9;
+  background-color: var(--color-accent-hover);
 }

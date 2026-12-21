@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import type { editor } from 'monaco-editor';
 import { settingsStore } from '../lib/settings-store';
+import { IconFileDiff } from '@tabler/icons-react';
 import { get } from '../lib/store';
 import './DiffViewer.css';
 
@@ -74,12 +75,15 @@ export default function DiffViewer({
 
       monacoRef.current = monaco;
 
+      const currentSettings = get(settingsStore);
       const diffEditor = monaco.editor.createDiffEditor(containerRef.current, {
         enableSplitViewResizing: true,
         renderSideBySide: true,
         readOnly: true,
         automaticLayout: true,
-        theme: getMonacoTheme(get(settingsStore).theme.colorTheme),
+        theme: getMonacoTheme(currentSettings.theme.colorTheme),
+        fontFamily: currentSettings.editor.fontFamily,
+        fontSize: currentSettings.editor.fontSize,
         minimap: { enabled: true },
         scrollBeyondLastLine: false,
       });
@@ -88,6 +92,10 @@ export default function DiffViewer({
       settingsUnsubscribe = settingsStore.subscribe((settings) => {
         if (diffEditorRef.current) {
           monaco.editor.setTheme(getMonacoTheme(settings.theme.colorTheme));
+          diffEditorRef.current.updateOptions({
+            fontFamily: settings.editor.fontFamily,
+            fontSize: settings.editor.fontSize,
+          });
         }
       });
 
@@ -124,9 +132,7 @@ export default function DiffViewer({
     <div className="diff-viewer">
       <div className="diff-header">
         <div className="file-path">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M1.5 1.75V13.5h13.75a.75.75 0 0 1 0 1.5H.75a.75.75 0 0 1-.75-.75V1.75a.75.75 0 0 1 1.5 0zm14.28 2.53-5.25 5.25a.75.75 0 0 1-1.06 0L7 7.06 4.28 9.78a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042l3.25-3.25a.75.75 0 0 1 1.06 0L10 7.94l4.72-4.72a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042z" />
-          </svg>
+          <IconFileDiff size={14} />
           <span>{filePath}</span>
         </div>
       </div>

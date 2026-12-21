@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useStoreValue } from '../lib/hooks';
 import { callStack } from '../lib/stores';
 import type { StackFrame } from '../lib/types';
+import { IconStack2 } from '@tabler/icons-react';
 import './CallStackPanel.css';
 
 export default function CallStackPanel() {
@@ -30,7 +31,7 @@ export default function CallStackPanel() {
       <div className="content">
         {frames.length === 0 ? (
           <div className="empty-state">
-            <span className="empty-icon">📚</span>
+            <span className="empty-icon"><IconStack2 size={28} stroke={1.5} /></span>
             <p>No call stack to display</p>
             <p className="hint">Pause execution to view call stack</p>
           </div>

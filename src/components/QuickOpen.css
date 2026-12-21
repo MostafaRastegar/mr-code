@@ -1,56 +1,58 @@
 .quick-open-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   background-color: var(--modal-overlay-bg);
+  backdrop-filter: blur(4px);
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding-top: 80px;
+  padding-top: 12vh;
   z-index: 1000;
 }
 
 .quick-open {
-  background-color: var(--modal-bg);
+  background-color: var(--color-bg-secondary);
   border: 1px solid var(--color-border);
-  border-radius: 6px;
-  width: 600px;
+  border-radius: 12px;
+  width: min(600px, 92vw);
   max-height: 500px;
   display: flex;
   flex-direction: column;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
 }
 
 .search-container {
-  padding: 12px;
+  padding: 4px 6px;
   border-bottom: 1px solid var(--color-border);
 }
 
 .search-input {
   width: 100%;
-  background-color: var(--color-bg-tertiary);
-  border: 1px solid var(--color-border);
+  background-color: transparent;
+  border: none;
   color: var(--color-text);
-  padding: 8px 12px;
-  border-radius: 4px;
+  padding: 12px;
+  border-radius: 8px;
   font-size: 14px;
+  font-family: inherit;
   outline: none;
 }
 
-.search-input:focus {
-  border-color: var(--color-accent);
+.search-input::placeholder {
+  color: var(--color-text-secondary);
 }
 
 .files-list {
   overflow-y: auto;
   max-height: 380px;
+  padding: 6px;
 }
 
 .file-item {
   width: 100%;
-  padding: 10px 16px;
+  padding: 8px 10px;
+  border-radius: 7px;
   background: none;
   border: none;
   color: var(--color-text);
@@ -59,15 +61,18 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  font-family: inherit;
 }
 
 .file-item:hover,
 .file-item.selected {
-  background-color: var(--editor-selection);
+  background-color: var(--color-bg-tertiary);
 }
 
 .file-icon {
-  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-secondary);
   flex-shrink: 0;
 }
 
@@ -100,9 +105,9 @@
 }
 
 .quick-open-footer {
-  padding: 8px 16px;
+  padding: 8px 14px;
   border-top: 1px solid var(--color-border);
-  background-color: var(--color-bg-tertiary);
+  background-color: transparent;
 }
 
 .hint {

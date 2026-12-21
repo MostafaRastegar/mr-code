@@ -36,6 +36,7 @@ const DebugView = lazy(() => import('./DebugView'));
 const GitView = lazy(() => import('./GitView'));
 const SearchView = lazy(() => import('./SearchView'));
 const ExtensionView = lazy(() => import('./ExtensionView'));
+const AgentView = lazy(() => import('./AgentView'));
 
 interface ExtensionViewInfo {
   id: string;
@@ -319,6 +320,7 @@ export default function Sidebar() {
               ) : (
                 <div
                   ref={treeContainerRef}
+                  className="explorer-tree"
                   role="tree"
                   aria-label="File explorer"
                   tabIndex={0}
@@ -378,7 +380,9 @@ export default function Sidebar() {
         ) : (
           <PanelErrorBoundary key={currentActivity}>
             <Suspense fallback={<div className="panel-loader">Loading...</div>}>
-              {currentActivity === 'debug' ? (
+              {currentActivity === 'agent' ? (
+                <AgentView />
+              ) : currentActivity === 'debug' ? (
                 <DebugView />
               ) : currentActivity === 'scm' ? (
                 <GitView />

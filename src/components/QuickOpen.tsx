@@ -7,6 +7,15 @@ import { useStoreSelector } from '../lib/hooks';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
 import { focusTrap } from '../lib/focus-trap';
+import {
+  IconBraces,
+  IconFile,
+  IconFileCode,
+  IconFileText,
+  IconGlobe,
+  IconPalette,
+  IconSettings,
+} from '@tabler/icons-react';
 import './QuickOpen.css';
 
 export interface QuickOpenProps {
@@ -122,17 +131,17 @@ export default function QuickOpen({ visible = false, onClose }: QuickOpenProps) 
     return filePath.replace(rootPath + '/', '');
   }
 
-  function getFileIcon(fileName: string): string {
-    if (fileName.endsWith('.rs')) return '\u{1F980}';
-    if (fileName.endsWith('.ts')) return '\u{1F4D8}';
-    if (fileName.endsWith('.js')) return '\u{1F4DC}';
-    if (fileName.endsWith('.svelte')) return '\u{1F536}';
-    if (fileName.endsWith('.json')) return '\u{1F4CB}';
-    if (fileName.endsWith('.md')) return '\u{1F4DD}';
-    if (fileName.endsWith('.toml')) return '\u{2699}\u{FE0F}';
-    if (fileName.endsWith('.css')) return '\u{1F3A8}';
-    if (fileName.endsWith('.html')) return '\u{1F310}';
-    return '\u{1F4C4}';
+  function getFileIcon(fileName: string) {
+    if (fileName.endsWith('.rs')) return IconFileCode;
+    if (fileName.endsWith('.ts')) return IconFileCode;
+    if (fileName.endsWith('.js')) return IconFileCode;
+    if (fileName.endsWith('.svelte')) return IconFileCode;
+    if (fileName.endsWith('.json')) return IconBraces;
+    if (fileName.endsWith('.md')) return IconFileText;
+    if (fileName.endsWith('.toml')) return IconSettings;
+    if (fileName.endsWith('.css')) return IconPalette;
+    if (fileName.endsWith('.html')) return IconGlobe;
+    return IconFile;
   }
 
   useEffect(() => {
@@ -217,22 +226,27 @@ export default function QuickOpen({ visible = false, onClose }: QuickOpenProps) 
               )}
             </div>
           ) : (
-            filteredFiles.map((file, index) => (
-              <button
-                key={file.path}
-                className={`file-item${index === selectedIndex ? ' selected' : ''}`}
-                onClick={() => openFile(file)}
-                onMouseEnter={() => setSelectedIndex(index)}
-                role="option"
-                aria-selected={index === selectedIndex}
-              >
-                <span className="file-icon">{getFileIcon(file.name)}</span>
-                <div className="file-info">
-                  <span className="file-name">{file.name}</span>
-                  <span className="file-path">{getRelativePath(file.path)}</span>
-                </div>
-              </button>
-            ))
+            filteredFiles.map((file, index) => {
+              const FileIcon = getFileIcon(file.name);
+              return (
+                <button
+                  key={file.path}
+                  className={`file-item${index === selectedIndex ? ' selected' : ''}`}
+                  onClick={() => openFile(file)}
+                  onMouseEnter={() => setSelectedIndex(index)}
+                  role="option"
+                  aria-selected={index === selectedIndex}
+                >
+                  <span className="file-icon">
+                    <FileIcon size={16} />
+                  </span>
+                  <div className="file-info">
+                    <span className="file-name">{file.name}</span>
+                    <span className="file-path">{getRelativePath(file.path)}</span>
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
 

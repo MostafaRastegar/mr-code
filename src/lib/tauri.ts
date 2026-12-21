@@ -29,15 +29,23 @@ function createBuiltInActivityItems() {
       id: 'explorer',
       owner: '__core__',
       title: 'Explorer',
-      icon: '📁',
+      icon: 'folder',
       priority: 1000,
+      visible: true,
+    },
+    {
+      id: 'agent',
+      owner: '__core__',
+      title: 'Agent',
+      icon: 'robot',
+      priority: 950,
       visible: true,
     },
     {
       id: 'search',
       owner: '__core__',
       title: 'Search',
-      icon: '🔍',
+      icon: 'search',
       priority: 900,
       visible: true,
     },
@@ -45,7 +53,7 @@ function createBuiltInActivityItems() {
       id: 'scm',
       owner: '__core__',
       title: 'Source Control',
-      icon: '🔀',
+      icon: 'git-branch',
       priority: 800,
       visible: true,
     },
@@ -53,7 +61,7 @@ function createBuiltInActivityItems() {
       id: 'debug',
       owner: '__core__',
       title: 'Run and Debug',
-      icon: '🐛',
+      icon: 'bug',
       priority: 700,
       visible: true,
     },
@@ -61,7 +69,7 @@ function createBuiltInActivityItems() {
       id: 'extensions',
       owner: '__core__',
       title: 'Extensions',
-      icon: '🧩',
+      icon: 'puzzle',
       priority: 600,
       visible: true,
     },
@@ -126,6 +134,51 @@ function mockInvoke(command: string, args?: any): unknown {
     case 'create_terminal':
       mockTerminalCounter += 1;
       return `browser-terminal-${mockTerminalCounter}`;
+    case 'agent_get_status':
+      return {
+        state: 'error',
+        binary: null,
+        version: null,
+        workspace: null,
+        port: null,
+        error: 'OpenCode server is unavailable in browser preview.',
+      };
+    case 'agent_detect':
+      return {
+        available: false,
+        binary: null,
+        version: null,
+        error: 'OpenCode binary detection requires the desktop app.',
+      };
+    case 'agent_start_server':
+    case 'agent_stop_server':
+      return {
+        state: 'stopped',
+        binary: null,
+        version: null,
+        workspace: null,
+        port: null,
+        error: null,
+      };
+    case 'agent_list_sessions':
+      return { data: [] };
+    case 'agent_create_session':
+      return {
+        data: {
+          id: 'browser-session',
+          title: args?.title ?? 'Session',
+          agent: args?.agent ?? 'build',
+        },
+      };
+    case 'agent_set_mode':
+      return {};
+    case 'agent_get_messages':
+    case 'agent_abort_session':
+    case 'agent_list_permissions':
+      return { data: [] };
+    case 'agent_send_prompt':
+    case 'agent_respond_permission':
+      return {};
     case 'get_platform':
       return getMockPlatform();
     case 'get_file_language':

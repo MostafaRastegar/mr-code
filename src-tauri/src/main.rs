@@ -12,6 +12,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 // system-allocator uses the default Rust allocator, no configuration needed
 
+mod agent;
 mod bootstrap;
 mod commands;
 mod logging;
@@ -29,7 +30,7 @@ fn main() {
 
     let lsp_manager = LspManager::new();
 
-    bootstrap::configure_builder(tauri::Builder::default(), lsp_manager)
+    let app = bootstrap::configure_builder(tauri::Builder::default(), lsp_manager)
         .invoke_handler(tauri::generate_handler![
             read_file,
             write_file,
@@ -112,6 +113,18 @@ fn main() {
             initialize_session,
             get_session_state,
             get_session_lifecycle,
+            agent_get_status,
+            agent_detect,
+            agent_start_server,
+            agent_stop_server,
+            agent_list_sessions,
+            agent_create_session,
+            agent_get_messages,
+            agent_send_prompt,
+            agent_abort_session,
+            agent_set_mode,
+            agent_list_permissions,
+            agent_respond_permission,
             get_installed_extensions,
             get_active_extensions,
             session_load_extension,
@@ -364,6 +377,15 @@ fn main() {
             secret_delete,
             secret_has,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            use tauri::Manager;
+            if let Some(manager) = app_handle.try_state::<crate::agent::AgentManager>() {
+                tauri::async_runtime::block_on(manager.shutdown());
+            }
+        }
+    });
 }

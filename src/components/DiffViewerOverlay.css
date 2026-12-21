@@ -37,7 +37,7 @@
 .diff-title {
   font-size: 13px;
   font-weight: 500;
-  font-family: 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
   color: var(--color-text);
 }
 

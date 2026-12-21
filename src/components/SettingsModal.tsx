@@ -5,11 +5,12 @@ import { settingsStore, type Settings } from '../lib/settings-store';
 import { showConfirmPrompt } from '../stores/windowPrompt';
 import { focusTrap } from '../lib/focus-trap';
 import { useStoreValue } from '../lib/hooks';
+import { IconX } from '@tabler/icons-react';
 import './SettingsModal.css';
 
-type SettingsTab = 'editor' | 'theme' | 'terminal' | 'git';
+type SettingsTab = 'editor' | 'theme' | 'terminal' | 'git' | 'agent';
 
-const tabKeys: SettingsTab[] = ['editor', 'theme', 'terminal', 'git'];
+const tabKeys: SettingsTab[] = ['editor', 'theme', 'terminal', 'git', 'agent'];
 
 export interface SettingsModalProps {
   visible?: boolean;
@@ -118,9 +119,7 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
         <div className="settings-header">
           <h2>Settings</h2>
           <button className="close-btn" onClick={onClose} aria-label="Close settings">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8 2.146 2.854Z" />
-            </svg>
+            <IconX size={16} />
           </button>
         </div>
 
@@ -167,6 +166,15 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
               onClick={() => setActiveTab('git')}
             >
               Git
+            </button>
+            <button
+              className={`tab-btn${activeTab === 'agent' ? ' active' : ''}`}
+              role="tab"
+              aria-selected={activeTab === 'agent'}
+              tabIndex={activeTab === 'agent' ? 0 : -1}
+              onClick={() => setActiveTab('agent')}
+            >
+              Agent
             </button>
           </div>
 
@@ -389,6 +397,53 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
                     <span>Confirm before Sync</span>
                   </label>
                 </div>
+              </>
+            )}
+
+            {activeTab === 'agent' && (
+              <>
+                <h3>Agent Settings</h3>
+
+                <div className="setting-group">
+                  <label>
+                    <span className="label">OpenCode Binary Path</span>
+                    <input
+                      type="text"
+                      value={settings.agent.binaryPath}
+                      placeholder="Auto-detect (opencode on PATH)"
+                      onChange={(e) =>
+                        updateSettings((draft) => {
+                          draft.agent.binaryPath = e.target.value;
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+
+                <div className="setting-group">
+                  <label>
+                    <span className="label">Read File Permission</span>
+                    <select
+                      value={settings.agent.readPermissionPolicy}
+                      onChange={(e) =>
+                        updateSettings((draft) => {
+                          draft.agent.readPermissionPolicy = e.target
+                            .value as Settings['agent']['readPermissionPolicy'];
+                        })
+                      }
+                    >
+                      <option value="ask">Ask before reading files</option>
+                      <option value="allow">Allow reads automatically</option>
+                    </select>
+                  </label>
+                </div>
+
+                <p className="settings-hint">
+                  The binary path overrides <code>OPENCODE_BINARY</code> and PATH detection.
+                  OpenCode requires version 2.6 or newer. Configure providers and models in
+                  OpenCode (for example with <code>opencode auth login</code>) before starting
+                  the agent.
+                </p>
               </>
             )}
           </div>

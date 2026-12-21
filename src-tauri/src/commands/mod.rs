@@ -3,6 +3,7 @@
 
 mod activity_bar_ops;
 mod activity_bar_registry;
+mod agent_ops;
 mod app;
 mod command_ops;
 mod command_registry;
@@ -49,6 +50,7 @@ mod workspace_registry;
 
 pub use activity_bar_ops::*;
 pub use activity_bar_registry::*;
+pub use agent_ops::*;
 pub use app::*;
 pub use command_ops::*;
 pub use command_registry::*;

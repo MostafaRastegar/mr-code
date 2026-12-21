@@ -1,15 +1,19 @@
 .activity-bar {
-  width: 48px;
+  width: var(--activity-bar-width, 52px);
   background-color: var(--activity-bar-bg);
+  border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 4px 0;
+  padding: 8px 0;
+  gap: 2px;
+  flex-shrink: 0;
 }
 
 .activity-item {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -18,41 +22,50 @@
   color: var(--color-text-secondary);
   cursor: pointer;
   position: relative;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .activity-item:hover {
   background-color: var(--activity-bar-item-hover);
+  color: var(--color-text);
 }
 
 .activity-item.active {
   color: var(--color-text);
+  background-color: var(--activity-bar-item-hover);
 }
 
 .activity-item.active::before {
   content: '';
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 2px;
+  left: -6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: 0 3px 3px 0;
   background-color: var(--color-accent);
 }
 
 .icon {
-  font-size: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .badge {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 3px;
+  right: 3px;
   background-color: var(--color-accent);
   color: var(--color-text-on-accent);
-  font-size: 10px;
-  font-weight: bold;
-  min-width: 16px;
-  height: 16px;
-  border-radius: 8px;
+  font-size: 9px;
+  font-weight: 600;
+  min-width: 15px;
+  height: 15px;
+  border-radius: 999px;
   display: flex;
   align-items: center;
   justify-content: center;

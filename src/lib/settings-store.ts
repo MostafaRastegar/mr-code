@@ -22,12 +22,16 @@ export interface Settings {
     autoFetch: boolean;
     confirmSync: boolean;
   };
+  agent: {
+    binaryPath: string;
+    readPermissionPolicy: 'ask' | 'allow';
+  };
 }
 
 const defaultSettings: Settings = {
   editor: {
     fontSize: 14,
-    fontFamily: "'Fira Code', 'Consolas', monospace",
+    fontFamily: "'Droid Sans Mono', 'Vazirmatn', monospace",
     tabSize: 2,
     insertSpaces: true,
     wordWrap: 'off',
@@ -40,11 +44,15 @@ const defaultSettings: Settings = {
   },
   terminal: {
     fontSize: 14,
-    fontFamily: "'Menlo', 'Monaco', 'Courier New', monospace",
+    fontFamily: "'Droid Sans Mono', 'Vazirmatn', monospace",
   },
   git: {
     autoFetch: false,
     confirmSync: true,
+  },
+  agent: {
+    binaryPath: '',
+    readPermissionPolicy: 'ask',
   },
 };
 
@@ -55,7 +63,23 @@ function loadSettings(): Settings {
   if (!stored) return defaultSettings;
 
   try {
-    return { ...defaultSettings, ...JSON.parse(stored) };
+    const parsed = JSON.parse(stored) as Partial<Settings>;
+    const settings: Settings = {
+      ...defaultSettings,
+      ...parsed,
+      editor: { ...defaultSettings.editor, ...(parsed.editor ?? {}) },
+      theme: { ...defaultSettings.theme, ...(parsed.theme ?? {}) },
+      terminal: { ...defaultSettings.terminal, ...(parsed.terminal ?? {}) },
+      git: { ...defaultSettings.git, ...(parsed.git ?? {}) },
+      agent: { ...defaultSettings.agent, ...(parsed.agent ?? {}) },
+    };
+    if (settings.editor.fontFamily === "'Fira Code', 'Consolas', monospace") {
+      settings.editor.fontFamily = defaultSettings.editor.fontFamily;
+    }
+    if (settings.terminal.fontFamily === "'Menlo', 'Monaco', 'Courier New', monospace") {
+      settings.terminal.fontFamily = defaultSettings.terminal.fontFamily;
+    }
+    return settings;
   } catch (e) {
     console.error('[Settings] Failed to parse stored settings:', e);
     return defaultSettings;

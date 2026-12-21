@@ -1,10 +1,8 @@
 .settings-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   background: var(--modal-overlay-bg);
+  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -14,13 +12,14 @@
 .settings-modal {
   background: var(--modal-bg);
   border: 1px solid var(--modal-border);
-  border-radius: 6px;
-  width: 800px;
-  max-width: 90vw;
-  max-height: 90vh;
+  border-radius: 12px;
+  width: 780px;
+  max-width: 92vw;
+  max-height: 88vh;
   display: flex;
   flex-direction: column;
   box-shadow: var(--shadow-lg);
+  overflow: hidden;
 }
 
 .settings-header {
@@ -32,8 +31,9 @@
 }
 
 .settings-header h2 {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
+  letter-spacing: -0.2px;
   color: var(--text-primary);
   margin: 0;
 }
@@ -44,13 +44,16 @@
   color: var(--text-secondary);
   cursor: pointer;
   padding: 4px;
-  border-radius: 3px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .close-btn:hover {
-  background: var(--bg-hover);
+  background: var(--color-surface-hover);
   color: var(--text-primary);
 }
 
@@ -61,47 +64,55 @@
 }
 
 .settings-sidebar {
-  width: 200px;
-  background: var(--bg-secondary);
+  width: 176px;
+  background: var(--color-bg-secondary);
   border-right: 1px solid var(--border-color);
-  padding: 8px 0;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
 }
 
 .tab-btn {
   width: 100%;
   text-align: left;
-  padding: 8px 16px;
+  padding: 8px 10px;
   background: transparent;
   border: none;
+  border-radius: 6px;
   color: var(--text-secondary);
   cursor: pointer;
   font-size: 13px;
-  transition: all 0.1s;
-  border-left: 3px solid transparent;
+  font-family: inherit;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .tab-btn:hover {
-  background: var(--bg-hover);
+  background: var(--color-surface-hover);
   color: var(--text-primary);
 }
 
 .tab-btn.active {
-  background: var(--bg-active);
+  background: var(--color-bg-tertiary);
   color: var(--text-primary);
-  border-left-color: var(--accent-color);
+  font-weight: 500;
 }
 
 .settings-panel {
   flex: 1;
-  padding: 20px;
+  padding: 20px 24px;
   overflow-y: auto;
 }
 
 .settings-panel h3 {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.1px;
   color: var(--text-primary);
-  margin: 0 0 20px 0;
+  margin: 0 0 18px 0;
 }
 
 .setting-group {
@@ -115,7 +126,7 @@
 }
 
 .label {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--text-secondary);
   font-weight: 500;
 }
@@ -123,13 +134,16 @@
 .settings-modal input[type='text'],
 .settings-modal input[type='number'],
 .settings-modal select {
-  background: var(--bg-secondary);
+  background: var(--color-bg);
   border: 1px solid var(--border-color);
-  border-radius: 3px;
+  border-radius: 7px;
   color: var(--text-primary);
-  padding: 6px 8px;
+  padding: 8px 10px;
   font-size: 13px;
   font-family: inherit;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .settings-modal input[type='text']:focus,
@@ -137,6 +151,7 @@
 .settings-modal select:focus {
   outline: none;
   border-color: var(--accent-color);
+  box-shadow: 0 0 0 3px var(--color-selection-bg);
 }
 
 .checkbox-label {
@@ -146,9 +161,10 @@
 }
 
 .settings-modal input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   cursor: pointer;
+  accent-color: var(--accent-color);
 }
 
 .settings-footer {
@@ -167,34 +183,38 @@
 .reset-btn,
 .cancel-btn,
 .save-btn {
-  padding: 6px 16px;
-  border-radius: 3px;
+  padding: 7px 14px;
+  border-radius: 7px;
   font-size: 13px;
   font-weight: 500;
+  font-family: inherit;
   cursor: pointer;
-  transition: all 0.1s;
-  border: none;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+  border: 1px solid transparent;
 }
 
 .reset-btn {
   background: transparent;
   color: var(--text-secondary);
-  border: 1px solid var(--border-color);
+  border-color: var(--border-color);
 }
 
 .reset-btn:hover {
-  background: var(--bg-hover);
+  background: var(--color-surface-hover);
   color: var(--text-primary);
 }
 
 .cancel-btn {
-  background: var(--bg-secondary);
+  background: transparent;
   color: var(--text-primary);
-  border: 1px solid var(--border-color);
+  border-color: var(--border-color);
 }
 
 .cancel-btn:hover {
-  background: var(--bg-hover);
+  background: var(--color-surface-hover);
 }
 
 .save-btn {
@@ -203,5 +223,20 @@
 }
 
 .save-btn:hover {
-  opacity: 0.9;
+  background: var(--color-accent-hover);
+}
+
+.settings-hint {
+  margin: 14px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.settings-hint code {
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  font-size: 11px;
+  background-color: var(--bg-tertiary, var(--bg-secondary));
+  padding: 1px 4px;
+  border-radius: 4px;
 }

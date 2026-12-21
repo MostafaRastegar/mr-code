@@ -3,7 +3,7 @@ import { invoke } from '../lib/tauri';
 
 import { useEffect, useRef, useState } from 'react';
 
-import { IconPlus, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBug, IconFileText, IconHistory, IconMaximize, IconPlus, IconTerminal2, IconX } from '@tabler/icons-react';
 import ProblemsPanel from './ProblemsPanel';
 import OutputPanel from './OutputPanel';
 import DebugConsole from './DebugConsole';
@@ -17,11 +17,11 @@ import { useMonacoInstance, useStoreSelector, useStoreValue } from '../lib/hooks
 import './PanelArea.css';
 
 const panels = [
-  { id: 'problems', label: 'Problems', icon: '⚠️' },
-  { id: 'output', label: 'Output', icon: '📤' },
-  { id: 'debug', label: 'Debug Console', icon: '🐛' },
-  { id: 'terminal', label: 'Terminal', icon: '💻' },
-  { id: 'git-history', label: 'Git History', icon: '📜' },
+  { id: 'problems', label: 'Problems', Icon: IconAlertTriangle },
+  { id: 'output', label: 'Output', Icon: IconFileText },
+  { id: 'debug', label: 'Debug Console', Icon: IconBug },
+  { id: 'terminal', label: 'Terminal', Icon: IconTerminal2 },
+  { id: 'git-history', label: 'Git History', Icon: IconHistory },
 ];
 
 interface TerminalTab {
@@ -95,7 +95,9 @@ export default function PanelArea() {
             className={`panel-tab${activePanel === panel.id ? ' active' : ''}`}
             onClick={() => setActivePanel(panel.id)}
           >
-            <span className="panel-icon">{panel.icon}</span>
+            <span className="panel-icon">
+              <panel.Icon size={15} stroke={1.75} />
+            </span>
             <span className="panel-label">{panel.label}</span>
             {panel.id === 'problems' &&
               (problemCounts.errors > 0 || problemCounts.warnings > 0) && (
@@ -113,10 +115,10 @@ export default function PanelArea() {
 
         <div className="panel-actions">
           <button className="panel-action" title="Maximize Panel" onClick={maximizePanel}>
-            &#11014;&#65039;
+            <IconMaximize size={14} />
           </button>
           <button className="panel-action" title="Close Panel" onClick={closePanel}>
-            &times;
+            <IconX size={14} />
           </button>
         </div>
       </div>

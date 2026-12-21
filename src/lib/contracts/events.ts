@@ -16,6 +16,7 @@ export const WindowEventName = {
   openExtensions: 'openExtensions',
   openSettings: 'openSettings',
   refreshWorkspace: 'refreshWorkspace',
+  refreshOpenEditors: 'refreshOpenEditors',
   extensionTreeReveal: 'extensionTreeReveal',
   editorDecorations: 'editor-decorations',
   openDiff: 'openDiff',

@@ -3,6 +3,15 @@ import { getMonacoInstance } from './monaco-instance';
 import { activeActivity } from './activity-store';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
+import { agentStore } from '../stores/agent';
+import {
+  abortCurrentSession,
+  createSession,
+  ensureAgent,
+  refreshSessions,
+  setSelectedAgent,
+  stopAgent,
+} from './agent/controller';
 import { showConfirmPrompt, showLocalInputBox } from '../stores/windowPrompt';
 import { extensionCommands, systemCommands } from './contracts/commands';
 import { WindowEventName, dispatchWindowEvent } from './contracts/events';
@@ -215,6 +224,36 @@ async function copyRelativeFilePath(args: any[] = []) {
   await navigator.clipboard.writeText(relativePath);
 }
 
+function openAgent() {
+  activeActivity.set('agent');
+}
+
+async function createAgentSession() {
+  activeActivity.set('agent');
+  await ensureAgent();
+  if (get(agentStore).status.state === 'ready') {
+    await createSession();
+  }
+}
+
+async function toggleAgentMode() {
+  const current = get(agentStore).selectedAgent;
+  await setSelectedAgent(current === 'plan' ? 'build' : 'plan');
+}
+
+async function startAgentFromCommand() {
+  activeActivity.set('agent');
+  await ensureAgent();
+}
+
+async function refreshAgent() {
+  activeActivity.set('agent');
+  await ensureAgent();
+  if (get(agentStore).status.state === 'ready') {
+    await refreshSessions();
+  }
+}
+
 const builtinCommandHandlers: Record<string, CommandHandler> = {
   'explorer.newFile': (args) => createExplorerFile(args),
   'explorer.newFolder': (args) => createExplorerFolder(args),
@@ -241,6 +280,13 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'workbench.view.scm': () => focusActivity('scm'),
   'workbench.view.extensions': () => dispatchWindowEvent(WindowEventName.openExtensions),
   'workbench.action.openSettings': () => dispatchWindowEvent(WindowEventName.openSettings),
+  'mrcode.agent.open': () => openAgent(),
+  'mrcode.agent.newSession': () => createAgentSession(),
+  'mrcode.agent.toggleMode': () => toggleAgentMode(),
+  'mrcode.agent.start': () => startAgentFromCommand(),
+  'mrcode.agent.stop': () => stopAgent(),
+  'mrcode.agent.abort': () => abortCurrentSession(),
+  'mrcode.agent.refresh': () => refreshAgent(),
   'workbench.action.reloadWindow': () => window.location.reload(),
   'workbench.action.navigateBack': () => {},
   'workbench.action.navigateForward': () => {},

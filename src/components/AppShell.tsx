@@ -32,6 +32,7 @@ import {
   type AppShellState,
 } from '../lib/app-shell/controller';
 import { workspaceStore } from '../stores/workspace';
+import { disposeAgentController } from '../lib/agent/controller';
 
 import { startupPhase } from '../stores/startup';
 import { startupController } from '../lib/startup/controller';
@@ -146,6 +147,7 @@ export default function AppShell() {
     return () => {
       window.removeEventListener('error', handleWindowError);
       window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+      disposeAgentController();
       appShellController.destroy();
     };
   }, [appShellController]);

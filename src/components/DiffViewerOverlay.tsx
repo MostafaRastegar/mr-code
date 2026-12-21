@@ -2,6 +2,7 @@
 
 import { diffStore, closeDiff } from '../stores/diffViewer';
 import { useStoreValue } from '../lib/hooks';
+import { IconX } from '@tabler/icons-react';
 import DiffViewer from './DiffViewer';
 import './DiffViewerOverlay.css';
 
@@ -28,7 +29,7 @@ export default function DiffViewerOverlay() {
         <div className="diff-toolbar">
           <span className="diff-title">{diffState.filePath}</span>
           <button className="diff-close" onClick={() => closeDiff()} title="Close">
-            &times;
+            <IconX size={16} />
           </button>
         </div>
         <div className="diff-content">

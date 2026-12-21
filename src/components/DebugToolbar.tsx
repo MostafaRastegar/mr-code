@@ -5,6 +5,7 @@ import { invoke } from '../lib/tauri';
 import { useStoreValue } from '../lib/hooks';
 import { debugSession } from '../lib/stores';
 import type { DebugSession } from '../lib/types';
+import { IconPlayerPause, IconPlayerPlay, IconPlayerSkipForward, IconPlayerStop, IconStepInto, IconStepOut } from '@tabler/icons-react';
 import './DebugToolbar.css';
 
 export default function DebugToolbar() {
@@ -116,44 +117,29 @@ export default function DebugToolbar() {
           onClick={startDebug}
           title={canContinue ? 'Continue (F5)' : 'Start Debugging (F5)'}
         >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M3 3v10l9-5z" />
-          </svg>
+          <IconPlayerPlay size={16} />
         </button>
 
         <button className="btn" disabled={!canPause} onClick={pauseDebug} title="Pause (F6)">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M4 3h3v10H4zM9 3h3v10H9z" />
-          </svg>
+          <IconPlayerPause size={16} />
         </button>
 
         <button className="btn stop" disabled={!canStop} onClick={stopDebug} title="Stop (Shift+F5)">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <rect x="4" y="4" width="8" height="8" />
-          </svg>
+          <IconPlayerStop size={16} />
         </button>
 
         <div className="separator"></div>
 
         <button className="btn" disabled={!canStep} onClick={stepOver} title="Step Over (F10)">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M14 5.5l-4-3v2H7a3 3 0 00-3 3v1h1v-1a2 2 0 012-2h3v2l4-2.5z" />
-            <path d="M4 9h1v4h6v-1h1v1a1 1 0 01-1 1H5a1 1 0 01-1-1V9z" />
-          </svg>
+          <IconPlayerSkipForward size={16} />
         </button>
 
         <button className="btn" disabled={!canStep} onClick={stepInto} title="Step Into (F11)">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 10l-4-4h2.5V2h3v4H12l-4 4z" />
-            <path d="M4 12h8v2H4z" />
-          </svg>
+          <IconStepInto size={16} />
         </button>
 
         <button className="btn" disabled={!canStep} onClick={stepOut} title="Step Out (Shift+F11)">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 6l-4 4h2.5v4h3v-4H12l-4-4z" />
-            <path d="M4 2h8v2H4z" />
-          </svg>
+          <IconStepOut size={16} />
         </button>
       </div>
 

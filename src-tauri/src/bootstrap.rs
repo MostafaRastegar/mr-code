@@ -1,3 +1,4 @@
+use crate::agent::AgentManager;
 use crate::commands::{
     ActivityBarRegistry, CommandRegistry, ConfigurationRegistry, DebugConfigurationRegistry,
     FileSystemRegistry, KeybindingRegistry, LanguageFeaturesRegistry, MarketplaceUIRegistry,
@@ -40,6 +41,9 @@ fn setup_app(app: &mut tauri::App<Wry>) -> SetupResult {
     let app_dirs = register_app_directories(app)?;
     build_tray(app)?;
 
+    let agent_manager = AgentManager::new(app.handle().clone());
+    app.manage(agent_manager.clone());
+
     let path_validator = create_path_validator(&app_dirs);
     app.manage(path_validator.clone());
 
@@ -60,11 +64,14 @@ fn setup_app(app: &mut tauri::App<Wry>) -> SetupResult {
     // pending UI requests after the webview is gone.
     if let Some(window) = app.get_webview_window("main") {
         let sm = session_manager;
+        let am = agent_manager;
         window.on_window_event(move |event| {
             if let tauri::WindowEvent::Destroyed = event {
                 let sm = sm.clone();
+                let am = am.clone();
                 tauri::async_runtime::spawn(async move {
                     info!("[App] Main window destroyed, shutting down session");
+                    am.shutdown().await;
                     if let Err(e) = sm.read().await.shutdown().await {
                         error!("[App] Session shutdown error: {e}");
                     }

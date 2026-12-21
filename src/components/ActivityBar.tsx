@@ -7,6 +7,8 @@ import { activeActivity, type ActivityId } from '../lib/activity-store';
 import { registryCommands } from '../lib/contracts/commands';
 import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { useStoreValue } from '../lib/hooks';
+import { IconSettings } from '@tabler/icons-react';
+import { resolveAppIcon } from '../lib/app-icons';
 import './ActivityBar.css';
 
 export interface ActivityBarProps {
@@ -96,7 +98,9 @@ export default function ActivityBar({
 
   return (
     <div className="activity-bar" role="navigation" aria-label="Activity bar">
-      {activities.map((activity) => (
+      {activities.map((activity) => {
+        const ActivityIcon = resolveAppIcon(activity.icon);
+        return (
         <button
           key={activity.id}
           className={`activity-item${currentActivity === activity.id ? ' active' : ''}`}
@@ -105,14 +109,17 @@ export default function ActivityBar({
           aria-label={activity.title}
           aria-pressed={currentActivity === activity.id}
         >
-          <span className="icon">{activity.icon || '📦'}</span>
+          <span className="icon">
+            <ActivityIcon size={21} stroke={1.7} />
+          </span>
           {(activity.badge_count || activity.badge_text) && (
             <span className="badge">
               {activity.badge_text || activity.badge_count}
             </span>
           )}
         </button>
-      ))}
+        );
+      })}
 
       <div className="spacer"></div>
 
@@ -122,7 +129,9 @@ export default function ActivityBar({
         onClick={handleSettingsClick}
         aria-label="Settings"
       >
-        <span className="icon">⚙️</span>
+        <span className="icon">
+          <IconSettings size={20} stroke={1.7} />
+        </span>
       </button>
     </div>
   );
