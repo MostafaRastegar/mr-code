@@ -3025,7 +3025,7 @@ dependencies = [
 
 [[package]]
 name = "monaco-wasm"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
@@ -3043,7 +3043,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3093,7 +3093,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-agent"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "reqwest 0.11.27",
@@ -3106,7 +3106,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "directories",
  "pyo3",
@@ -3120,7 +3120,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-core-python"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "mrcode-core",
  "pyo3",
@@ -3128,7 +3128,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-dap"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3140,7 +3140,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-extension-host"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "aes-gcm",
  "governor",
@@ -3162,7 +3162,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-lsp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "lsp-types",
  "serde",
@@ -3174,7 +3174,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-remote"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "git2",
  "globset",
@@ -3193,7 +3193,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-session"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "globset",
@@ -3221,7 +3221,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-terminal"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "portable-pty",
  "serde",

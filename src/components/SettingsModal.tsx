@@ -250,6 +250,21 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
                 </div>
 
                 <div className="setting-group">
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={settings.editor.formatOnSave}
+                      onChange={(e) =>
+                        updateSettings((draft) => {
+                          draft.editor.formatOnSave = e.target.checked;
+                        })
+                      }
+                    />
+                    <span>Format On Save</span>
+                  </label>
+                </div>
+
+                <div className="setting-group">
                   <label>
                     <span className="label">Word Wrap</span>
                     <select

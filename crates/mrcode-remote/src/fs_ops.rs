@@ -134,31 +134,51 @@ pub fn list_directory(args: &Value) -> Result<Value, String> {
 
 pub fn get_file_language(args: &Value) -> Result<Value, String> {
     let path = arg_str(args, "path")?;
-    let ext = Path::new(&path).extension().and_then(|v| v.to_str()).unwrap_or("");
-    let language = match ext {
+    let file_name = Path::new(&path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    if file_name == "dockerfile"
+        || file_name == "containerfile"
+        || file_name.starts_with("dockerfile.")
+        || file_name.starts_with("containerfile.")
+        || file_name.ends_with(".dockerfile")
+    {
+        return Ok(Value::String("dockerfile".to_string()));
+    }
+
+    let ext = Path::new(&path)
+        .extension()
+        .and_then(|v| v.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let language = match ext.as_str() {
         "rs" => "rust",
-        "js" | "mjs" | "jsx" => "javascript",
-        "ts" | "tsx" => "typescript",
-        "py" => "python",
+        "js" | "jsx" | "mjs" | "cjs" => "javascript",
+        "ts" | "tsx" | "mts" | "cts" => "typescript",
+        "py" | "pyw" => "python",
         "go" => "go",
         "java" => "java",
-        "c" => "c",
-        "cpp" | "cc" | "cxx" | "h" | "hpp" => "cpp",
+        "c" | "h" => "c",
+        "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" => "cpp",
         "cs" => "csharp",
         "rb" => "ruby",
         "php" => "php",
         "swift" => "swift",
         "kt" => "kotlin",
         "scala" => "scala",
-        "sh" | "bash" => "shell",
-        "json" => "json",
+        "sh" | "bash" | "zsh" => "shell",
+        "json" | "jsonc" => "json",
         "xml" => "xml",
         "html" | "htm" => "html",
         "css" => "css",
         "scss" | "sass" => "scss",
+        "less" => "less",
         "md" | "markdown" => "markdown",
         "yaml" | "yml" => "yaml",
-        "toml" => "toml",
+        "toml" => "ini",
         "sql" => "sql",
         _ => "plaintext",
     };

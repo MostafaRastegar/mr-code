@@ -67,3 +67,4 @@ documentation/site/
 
 # Generated WASM tokenizer assets (npm run wasm:build)
 public/monaco-wasm/
+public/formatters/

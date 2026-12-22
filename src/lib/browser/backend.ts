@@ -17,6 +17,7 @@ import {
   browserPickFile,
 } from './fs';
 import { emitLocalEvent } from './events';
+import { languageFromPath } from '../languages';
 import { ensureRemoteAutoConnect, getRemoteConfig, remoteRpc } from './remote';
 import {
   BUILTIN_COMMANDS,
@@ -31,47 +32,6 @@ interface PersistedSession {
 }
 
 const SESSION_KEY = 'mrcode-browser-session-v1';
-const languageMap: Record<string, string> = {
-  rs: 'rust',
-  ts: 'typescript',
-  tsx: 'typescript',
-  js: 'javascript',
-  jsx: 'javascript',
-  mjs: 'javascript',
-  cjs: 'javascript',
-  json: 'json',
-  md: 'markdown',
-  markdown: 'markdown',
-  css: 'css',
-  scss: 'scss',
-  sass: 'scss',
-  html: 'html',
-  htm: 'html',
-  py: 'python',
-  go: 'go',
-  java: 'java',
-  c: 'c',
-  h: 'c',
-  cpp: 'cpp',
-  cc: 'cpp',
-  cxx: 'cpp',
-  hpp: 'cpp',
-  cs: 'csharp',
-  rb: 'ruby',
-  php: 'php',
-  swift: 'swift',
-  kt: 'kotlin',
-  scala: 'scala',
-  sh: 'shell',
-  bash: 'shell',
-  xml: 'xml',
-  yaml: 'yaml',
-  yml: 'yaml',
-  toml: 'toml',
-  sql: 'sql',
-  txt: 'plaintext',
-};
-
 function loadPersistedSession(): PersistedSession {
   if (typeof localStorage === 'undefined') {
     return { workspaceFolders: [], recentProjects: [] };
@@ -146,12 +106,6 @@ function emitSessionChanged(): void {
 
 function isLocalPath(value: unknown): value is string {
   return typeof value === 'string' && (value === BROWSER_PREFIX.slice(0, -1) || value.startsWith(BROWSER_PREFIX));
-}
-
-function languageFromPath(path: string): string {
-  const name = path.split(/[\\/]/).pop() ?? path;
-  const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
-  return languageMap[ext] ?? 'plaintext';
 }
 
 function requireLocalPath(path: unknown, command: string): string {

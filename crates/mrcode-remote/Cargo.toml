@@ -18,8 +18,8 @@ serde_json = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-mrcode-terminal = { path = "../mrcode-terminal", version = "0.3.0" }
-mrcode-agent = { path = "../mrcode-agent", version = "0.3.0" }
+mrcode-terminal = { path = "../mrcode-terminal", version = "0.4.0" }
+mrcode-agent = { path = "../mrcode-agent", version = "0.4.0" }
 git2 = "0.18"
 ignore = "0.4"
 regex = "1.10"

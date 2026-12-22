@@ -2,7 +2,8 @@ import { get } from './store';
 import { invoke } from './tauri';
 import { getMonacoInstance } from './monaco-instance';
 import { layoutStore } from '../stores/layout';
-import { saveTabFile } from './editor-save';
+import { saveAllTabs, saveTabFile } from './editor-save';
+import { formatEditorDocument } from './formatters';
 import { toggleTerminalPanel } from './panel-actions';
 import { activeActivity } from './activity-store';
 import { resetZoom, zoomIn, zoomOut } from './zoom';
@@ -90,9 +91,7 @@ function createUntitledFile() {
 }
 
 async function saveAllFiles() {
-  await editorStore.saveAll(async (path, content) => {
-    await systemCommands.writeFile(path, content);
-  });
+  await saveAllTabs();
 }
 
 function closeActiveFile() {
@@ -534,7 +533,9 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   copyRelativeFilePath: (args) => copyRelativeFilePath(args),
   'view.toggleSidebar': () => dispatchWindowEvent(WindowEventName.toggleSidebar),
   'view.togglePanel': () => dispatchWindowEvent(WindowEventName.togglePanel),
-  'editor.action.formatDocument': () => runEditorAction('editor.action.formatDocument'),
+  'editor.action.formatDocument': async () => {
+    await formatEditorDocument();
+  },
   'editor.action.commentLine': () => runEditorAction('editor.action.commentLine'),
   'editor.action.startFindReplaceAction': () =>
     runEditorAction('editor.action.startFindReplaceAction'),

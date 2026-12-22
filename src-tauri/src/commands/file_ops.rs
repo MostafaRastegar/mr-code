@@ -188,35 +188,52 @@ fn read_dir_recursive(
 
 #[tauri::command]
 pub async fn get_file_language(path: String) -> Result<String, String> {
-    let extension = Path::new(&path).extension().and_then(|ext| ext.to_str()).unwrap_or("");
+    let file_name = Path::new(&path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("")
+        .to_lowercase();
 
-    let language = match extension {
+    if file_name == "dockerfile"
+        || file_name == "containerfile"
+        || file_name.starts_with("dockerfile.")
+        || file_name.starts_with("containerfile.")
+        || file_name.ends_with(".dockerfile")
+    {
+        return Ok("dockerfile".to_string());
+    }
+
+    let extension = Path::new(&path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    let language = match extension.as_str() {
         "rs" => "rust",
-        "js" | "mjs" => "javascript",
-        "ts" => "typescript",
-        "jsx" => "javascript",
-        "tsx" => "typescript",
-        "py" => "python",
+        "js" | "jsx" | "mjs" | "cjs" => "javascript",
+        "ts" | "tsx" | "mts" | "cts" => "typescript",
+        "py" | "pyw" => "python",
         "go" => "go",
         "java" => "java",
-        "c" => "c",
-        "cpp" | "cc" | "cxx" => "cpp",
-        "h" | "hpp" => "cpp",
+        "c" | "h" => "c",
+        "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" => "cpp",
         "cs" => "csharp",
         "rb" => "ruby",
         "php" => "php",
         "swift" => "swift",
         "kt" => "kotlin",
         "scala" => "scala",
-        "sh" | "bash" => "shell",
-        "json" => "json",
+        "sh" | "bash" | "zsh" => "shell",
+        "json" | "jsonc" => "json",
         "xml" => "xml",
         "html" | "htm" => "html",
         "css" => "css",
         "scss" | "sass" => "scss",
+        "less" => "less",
         "md" | "markdown" => "markdown",
         "yaml" | "yml" => "yaml",
-        "toml" => "toml",
+        "toml" => "ini",
         "sql" => "sql",
         _ => "plaintext",
     };

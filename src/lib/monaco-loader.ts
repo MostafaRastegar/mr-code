@@ -79,5 +79,8 @@ export async function initializeMonaco() {
     }
   }
 
-  return loadMonaco();
+  const monaco = await loadMonaco();
+  const { registerBuiltInFormatters } = await import('./formatters/monaco');
+  registerBuiltInFormatters();
+  return monaco;
 }

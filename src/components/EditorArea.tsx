@@ -17,7 +17,8 @@ import {
 } from '@tabler/icons-react';
 import { initializeMonaco } from '../lib/monaco-loader';
 import { getMonacoInstance, setMonacoInstance } from '../lib/monaco-instance';
-import { saveTabFile } from '../lib/editor-save';
+import { saveAllTabs, saveTabFile } from '../lib/editor-save';
+import { formatEditorDocument } from '../lib/formatters';
 import { notifyLayoutDragEnd, notifyLayoutDragStart } from '../stores/layout';
 import ContextMenu from './ContextMenu';
 import { systemCommands } from '../lib/contracts/commands';
@@ -31,14 +32,46 @@ import './EditorArea.css';
 function getMonacoTheme(theme: string): string {
   switch (theme) {
     case 'light':
-      return 'vs-light';
-    case 'dark':
-      return 'vs-dark';
+      return 'mrcode-light';
     case 'high-contrast':
-      return 'hc-black';
+      return 'mrcode-high-contrast';
+    case 'dark':
     default:
-      return 'vs-dark';
+      return 'mrcode-dark';
   }
+}
+
+function defineMonacoThemes(monaco: any): void {
+  monaco.editor.defineTheme('mrcode-dark', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': '#13171d',
+      'editorGutter.background': '#13171d',
+      'minimap.background': '#13171d',
+    },
+  });
+  monaco.editor.defineTheme('mrcode-light', {
+    base: 'vs',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': '#f7f8fa',
+      'editorGutter.background': '#f7f8fa',
+      'minimap.background': '#f7f8fa',
+    },
+  });
+  monaco.editor.defineTheme('mrcode-high-contrast', {
+    base: 'hc-black',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': '#050505',
+      'editorGutter.background': '#050505',
+      'minimap.background': '#050505',
+    },
+  });
 }
 
 function getFileIcon(label: string) {
@@ -130,10 +163,7 @@ export default function EditorArea({
   }
 
   async function saveAllFiles() {
-    await editorStore.saveAll(async (path: string, content: string) => {
-      await systemCommands.writeFile(path, content);
-      console.log('File saved:', path);
-    });
+    await saveAllTabs();
   }
 
   function handleTabClick(tabId: string) {
@@ -369,6 +399,7 @@ export default function EditorArea({
       }
       if (cancelled) return;
       monacoRef.current = monaco;
+      defineMonacoThemes(monaco);
       setMonacoLoading(false);
 
       // Configure TypeScript/JavaScript language defaults
@@ -432,6 +463,7 @@ export default function EditorArea({
         tabSize: currentSettings.editor.tabSize,
         insertSpaces: currentSettings.editor.insertSpaces,
         glyphMargin: true,
+        contextmenu: false,
         // Enable IntelliSense features
         suggestOnTriggerCharacters: true,
         quickSuggestions: true,
@@ -628,6 +660,13 @@ export default function EditorArea({
           }
         }
       });
+
+      editor.addCommand(
+        monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF,
+        () => {
+          void formatEditorDocument();
+        }
+      );
 
       // Keyboard shortcuts
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {

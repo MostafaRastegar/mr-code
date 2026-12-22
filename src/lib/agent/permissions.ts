@@ -1,4 +1,5 @@
 import type { AgentPermission } from '../../stores/agent';
+import { languageFromPath } from '../languages';
 
 export interface PermissionFileDiff {
   file: string;
@@ -141,47 +142,6 @@ export function parsePatchToSides(patch: string): PatchSides {
   };
 }
 
-const LANGUAGE_BY_EXTENSION: Record<string, string> = {
-  ts: 'typescript',
-  tsx: 'typescript',
-  js: 'javascript',
-  jsx: 'javascript',
-  mjs: 'javascript',
-  cjs: 'javascript',
-  json: 'json',
-  css: 'css',
-  scss: 'scss',
-  less: 'less',
-  html: 'html',
-  htm: 'html',
-  md: 'markdown',
-  rs: 'rust',
-  py: 'python',
-  go: 'go',
-  java: 'java',
-  c: 'c',
-  h: 'cpp',
-  cpp: 'cpp',
-  cc: 'cpp',
-  cs: 'csharp',
-  rb: 'ruby',
-  php: 'php',
-  swift: 'swift',
-  kt: 'kotlin',
-  scala: 'scala',
-  sh: 'shell',
-  bash: 'shell',
-  zsh: 'shell',
-  yaml: 'yaml',
-  yml: 'yaml',
-  toml: 'ini',
-  xml: 'xml',
-  sql: 'sql',
-};
-
 export function languageForPath(path: string): string {
-  const name = path.split(/[\\/]/).pop() ?? '';
-  const dot = name.lastIndexOf('.');
-  if (dot === -1) return 'plaintext';
-  return LANGUAGE_BY_EXTENSION[name.slice(dot + 1).toLowerCase()] ?? 'plaintext';
+  return languageFromPath(path);
 }

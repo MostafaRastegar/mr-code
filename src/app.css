@@ -42,7 +42,7 @@
   --activity-bar-bg: #0b0e12;
   --activity-bar-item-hover: rgba(255, 255, 255, 0.055);
 
-  --editor-bg: #0e1116;
+  --editor-bg: var(--color-bg-secondary);
   --editor-fg: #e6e9ef;
   --editor-selection: #26324d;
   --editor-line-number: #4c5566;
@@ -144,7 +144,7 @@
   --activity-bar-bg: #f2f4f8;
   --activity-bar-item-hover: rgba(15, 23, 42, 0.055);
 
-  --editor-bg: #ffffff;
+  --editor-bg: var(--color-bg-secondary);
   --editor-fg: #181c22;
   --editor-selection: #cfd8ff;
   --editor-line-number: #98a2b3;
@@ -233,7 +233,7 @@
   --activity-bar-bg: #000000;
   --activity-bar-item-hover: #1a1a1a;
 
-  --editor-bg: #000000;
+  --editor-bg: var(--color-bg-secondary);
   --editor-fg: #ffffff;
   --editor-selection: #334e88;
   --editor-line-number: #ffffff;

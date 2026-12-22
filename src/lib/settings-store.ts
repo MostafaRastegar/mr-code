@@ -6,6 +6,7 @@ export interface Settings {
     fontFamily: string;
     tabSize: number;
     insertSpaces: boolean;
+    formatOnSave: boolean;
     wordWrap: 'on' | 'off' | 'wordWrapColumn';
     lineNumbers: 'on' | 'off' | 'relative';
     minimap: boolean;
@@ -35,6 +36,7 @@ const defaultSettings: Settings = {
     fontFamily: "'Droid Sans Mono', 'Vazirmatn', monospace",
     tabSize: 2,
     insertSpaces: true,
+    formatOnSave: false,
     wordWrap: 'off',
     lineNumbers: 'on',
     minimap: true,
