@@ -6,6 +6,7 @@ plans/**
 tsconfig.json
 vitest.config.ts
 package-lock.json
+.gitignore
 build.mjs
 **/*.test.ts
 **/*.tsbuildinfo

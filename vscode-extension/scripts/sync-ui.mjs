@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, existsSync } from 'node:fs';
+import { cpSync, mkdirSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -39,4 +39,17 @@ for (const file of files) {
   cpSync(from, to);
 }
 
-console.log(`Synced ${files.length} agent UI files from MRCode.`);
+const fontsSrc = join(repo, 'public', 'fonts');
+const fontsDest = join(dest, 'styles', 'fonts');
+mkdirSync(fontsDest, { recursive: true });
+for (const entry of readdirSync(fontsSrc)) {
+  if (!entry.endsWith('.woff2')) continue;
+  cpSync(join(fontsSrc, entry), join(fontsDest, entry));
+}
+const appFonts = readFileSync(join(src, 'app', 'fonts.css'), 'utf8').replace(
+  /url\('\/fonts\//g,
+  "url('./fonts/"
+);
+writeFileSync(join(dest, 'styles', 'fonts.css'), appFonts);
+
+console.log(`Synced ${files.length} agent UI files and web fonts from MRCode.`);

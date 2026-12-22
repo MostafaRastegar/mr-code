@@ -37,6 +37,7 @@ const webviewOptions = {
   minify: true,
   sourcemap: false,
   define: { 'process.env.NODE_ENV': '"production"' },
+  assetNames: 'fonts/[name]-[hash]',
   loader: { '.woff': 'file', '.woff2': 'file', '.ttf': 'file' },
   logLevel: 'info',
 };

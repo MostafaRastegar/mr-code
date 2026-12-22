@@ -1,3 +1,4 @@
+import './styles/fonts.css';
 import './styles/theme.css';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
