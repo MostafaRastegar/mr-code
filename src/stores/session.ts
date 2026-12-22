@@ -1,4 +1,11 @@
-import { listen, type UnlistenFn, invoke, open } from '../lib/tauri';
+import {
+  getCurrentWindow,
+  isTauriRuntime,
+  listen,
+  type UnlistenFn,
+  invoke,
+  open,
+} from '../lib/tauri';
 import { writable, derived, get } from '../lib/store';
 
 
@@ -76,8 +83,29 @@ let sessionUnlisten: UnlistenFn | null = null;
 
 let workspaceRestoreAttempted = false;
 
+function isBlankSessionWindow(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (new URLSearchParams(window.location.search).get('blank') === '1') {
+      return true;
+    }
+  } catch {
+  }
+  if (!isTauriRuntime()) return false;
+  try {
+    const label = getCurrentWindow().label;
+    return Boolean(label && label !== 'main');
+  } catch {
+    return false;
+  }
+}
+
 async function restoreWorkspaceFromState(state: SessionState): Promise<void> {
   if (workspaceRestoreAttempted) return;
+  if (isBlankSessionWindow()) {
+    workspaceRestoreAttempted = true;
+    return;
+  }
   if (get(workspaceStore).rootPath) {
     workspaceRestoreAttempted = true;
     return;

@@ -72,6 +72,7 @@ export interface OpenFile {
   content: string;
   state: DocumentState;
   language: string;
+  languageAuto?: boolean;
 }
 
 export interface EditorTab {
@@ -218,7 +219,13 @@ function createEditorStore() {
       });
     },
 
-    openFile: (path: string, content: string, language: string = 'typescript', groupId?: string) => {
+    openFile: (
+      path: string,
+      content: string,
+      language: string = 'typescript',
+      groupId?: string,
+      options?: { languageAuto?: boolean }
+    ) => {
       update((state) => {
         const id = path;
         const label = path.split('/').pop() || path;
@@ -227,7 +234,13 @@ function createEditorStore() {
           state.groups.push({ id: targetGroupId, tabIds: [], activeTabId: null });
         }
 
-        state.openFiles.set(path, { path, content, state: 'Open', language });
+        state.openFiles.set(path, {
+          path,
+          content,
+          state: 'Open',
+          language,
+          languageAuto: options?.languageAuto,
+        });
 
         const existing = state.tabs.find((t) => t.id === id);
         if (!existing) {
@@ -362,6 +375,28 @@ function createEditorStore() {
         const file = state.openFiles.get(path);
         if (file) {
           state.openFiles.set(path, { ...file, content });
+        }
+        return state;
+      });
+    },
+
+    setLanguage: (path: string, language: string, options?: { manual?: boolean }) => {
+      const monaco = getLoadedMonaco();
+      if (monaco) {
+        const uri = monaco.Uri.parse(editorPathToUri(path));
+        const model = monaco.editor.getModel(uri);
+        if (model && model.getLanguageId() !== language) {
+          monaco.editor.setModelLanguage(model, language);
+        }
+      }
+      update((state) => {
+        const file = state.openFiles.get(path);
+        if (file) {
+          state.openFiles.set(path, {
+            ...file,
+            language,
+            languageAuto: options?.manual ? false : file.languageAuto,
+          });
         }
         return state;
       });

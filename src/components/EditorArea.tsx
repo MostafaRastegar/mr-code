@@ -19,6 +19,7 @@ import { initializeMonaco } from '../lib/monaco-loader';
 import { getMonacoInstance, setMonacoInstance } from '../lib/monaco-instance';
 import { saveAllTabs, saveTabFile } from '../lib/editor-save';
 import { formatEditorDocument } from '../lib/formatters';
+import { detectLanguageFromContent } from '../lib/languages';
 import { notifyLayoutDragEnd, notifyLayoutDragStart } from '../stores/layout';
 import ContextMenu from './ContextMenu';
 import { systemCommands } from '../lib/contracts/commands';
@@ -122,6 +123,7 @@ export default function EditorArea({
   const monacoRef = useRef<any>(null);
   const isProgrammaticChangeRef = useRef(false);
   const autoSaveTimeoutRef = useRef<number | null>(null);
+  const languageDetectTimeoutRef = useRef<number | null>(null);
   const breakpointDecorationsRef = useRef<string[]>([]);
   const decorationCacheRef = useRef(new Map<string, Map<string, any[]>>());
   const decorationHandlesRef = useRef(new Map<string, string[]>());
@@ -620,6 +622,24 @@ export default function EditorArea({
           editorStore.updateContent(activeTab.path, content);
           editorStore.markDirty(activeTab.path);
 
+          if (activeTab.path.startsWith('untitled:')) {
+            const file = editorStore.getState().openFiles.get(activeTab.path);
+            if (file?.languageAuto !== false) {
+              if (languageDetectTimeoutRef.current !== null) {
+                window.clearTimeout(languageDetectTimeoutRef.current);
+              }
+              languageDetectTimeoutRef.current = window.setTimeout(() => {
+                languageDetectTimeoutRef.current = null;
+                const current = editorStore.getState().openFiles.get(activeTab.path);
+                if (!current || current.languageAuto === false) return;
+                const detected = detectLanguageFromContent(editor.getValue());
+                if (detected && detected !== current.language) {
+                  editorStore.setLanguage(activeTab.path, detected);
+                }
+              }, 300);
+            }
+          }
+
           if (!isProgrammaticChangeRef.current) {
             const changes = e.changes.map((change: any) => ({
               range: change.range
@@ -778,6 +798,10 @@ export default function EditorArea({
         clearTimeout(autoSaveTimeoutRef.current);
         autoSaveTimeoutRef.current = null;
       }
+      if (languageDetectTimeoutRef.current !== null) {
+        window.clearTimeout(languageDetectTimeoutRef.current);
+        languageDetectTimeoutRef.current = null;
+      }
 
       for (const path of watchedFilesRef.current) {
         invoke('stop_watching_file', { path }).catch(() => {});
@@ -798,6 +822,9 @@ export default function EditorArea({
     if (!editor || !monaco || !activeFile || !activeTab) return;
 
     const model = getOrCreateModel(activeTab.path, activeFile.content, activeFile.language);
+    if (model && model.getLanguageId() !== activeFile.language) {
+      monaco.editor.setModelLanguage(model, activeFile.language);
+    }
     const currentModel = editor.getModel();
     if (currentModel !== model) {
       const savedViewState = editor.saveViewState();

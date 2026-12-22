@@ -1,7 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { get } from '../lib/store';
 import { useMonacoInstance, useStoreSelector, useStoreValue } from '../lib/hooks';
+import { editorStore } from '../stores/editor';
+import { languageDisplayName } from '../lib/languages';
+import LanguagePicker from './LanguagePicker';
 import { getLoadedMonaco } from '../lib/monaco-loader';
 import { workspaceStore } from '../stores/workspace';
 import {
@@ -33,6 +37,15 @@ import './StatusBar.css';
 export default function StatusBar() {
   const monacoInstance = useMonacoInstance();
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
+  const activeTabPath = useStoreSelector(editorStore, (state) => {
+    const tab = state.tabs.find((item) => item.id === state.activeTabId);
+    return tab?.path ?? null;
+  });
+  const activeLanguage = useStoreSelector(editorStore, (state) => {
+    const tab = state.tabs.find((item) => item.id === state.activeTabId);
+    if (!tab) return 'plaintext';
+    return state.openFiles.get(tab.path)?.language ?? 'plaintext';
+  });
   const dynamicLeft = useStoreValue(leftStatusBarStore);
   const dynamicRight = useStoreValue(rightStatusBarStore);
   const transientMessage = useStoreValue(statusBarMessageStore);
@@ -48,7 +61,7 @@ export default function StatusBar() {
   const [line, setLine] = useState(1);
   const [column, setColumn] = useState(1);
   const [encoding] = useState('UTF-8');
-  const [language, setLanguage] = useState('Plain Text');
+  const [languagePickerOpen, setLanguagePickerOpen] = useState(false);
   const [errorCount, setErrorCount] = useState(0);
   const [warningCount, setWarningCount] = useState(0);
 
@@ -134,7 +147,13 @@ export default function StatusBar() {
     const model = editor.getModel();
     if (model) {
       const languageId = model.getLanguageId();
-      setLanguage(languageId.charAt(0).toUpperCase() + languageId.slice(1));
+      const tab = get(editorStore).tabs.find((item) => item.id === get(editorStore).activeTabId);
+      if (tab) {
+        const file = get(editorStore).openFiles.get(tab.path);
+        if (file && file.language !== languageId) {
+          editorStore.setLanguage(tab.path, languageId);
+        }
+      }
     }
   }, []);
 
@@ -197,6 +216,7 @@ export default function StatusBar() {
   }, [rootPath, loadGitBranch]);
 
   return (
+    <>
     <div className="status-bar" role="status" aria-label="Status bar" aria-live="polite">
       <div className="status-left">
         {transientMessage && (
@@ -325,8 +345,14 @@ export default function StatusBar() {
           {encoding}
         </button>
 
-        <button className="status-item" title="Select Language Mode">
-          {language}
+        <button
+          className="status-item"
+          title="Select Language Mode"
+          aria-label="Select Language Mode"
+          disabled={!activeTabPath}
+          onClick={() => activeTabPath && setLanguagePickerOpen(true)}
+        >
+          {languageDisplayName(activeLanguage)}
         </button>
 
         <button className="status-item" title="Feedback">
@@ -334,5 +360,13 @@ export default function StatusBar() {
         </button>
       </div>
     </div>
+    {languagePickerOpen && activeTabPath && (
+      <LanguagePicker
+        currentLanguage={activeLanguage}
+        onSelect={(language) => editorStore.setLanguage(activeTabPath, language, { manual: true })}
+        onClose={() => setLanguagePickerOpen(false)}
+      />
+    )}
+    </>
   );
 }

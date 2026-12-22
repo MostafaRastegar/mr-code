@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { languageFromPath } from './languages';
+import { detectLanguageFromContent, languageFromPath } from './languages';
 import { languageForPath } from './agent/permissions';
 
 describe('languageFromPath', () => {
@@ -34,5 +34,20 @@ describe('languageFromPath', () => {
     expect(languageForPath('/repo/Dockerfile')).toBe('dockerfile');
     expect(languageForPath('/repo/main.h')).toBe('c');
     expect(languageForPath('/repo/main.hpp')).toBe('cpp');
+  });
+});
+
+describe('detectLanguageFromContent', () => {
+  it('detects requested languages from blank/untitled content', () => {
+    expect(detectLanguageFromContent('')).toBe('plaintext');
+    expect(detectLanguageFromContent('interface A {\n  x: number;\n}')).toBe('typescript');
+    expect(detectLanguageFromContent('const a = { b: 1 };')).toBe('javascript');
+    expect(detectLanguageFromContent('{\n  "name": "mrcode"\n}')).toBe('json');
+    expect(detectLanguageFromContent('name: mrcode\nversion: 1.0')).toBe('yaml');
+    expect(detectLanguageFromContent('# Title\n\nSome text')).toBe('markdown');
+    expect(detectLanguageFromContent('def main():\n    print("hi")')).toBe('python');
+    expect(detectLanguageFromContent('#include <iostream>\nint main() { std::cout << "hi"; }')).toBe('cpp');
+    expect(detectLanguageFromContent('#include <stdio.h>\nint main() { return 0; }')).toBe('c');
+    expect(detectLanguageFromContent('FROM node:20 AS build\nRUN npm ci')).toBe('dockerfile');
   });
 });

@@ -88,7 +88,7 @@ let untitledCounter = 0;
 function createUntitledFile() {
   untitledCounter += 1;
   const path = `untitled://Untitled-${untitledCounter}`;
-  editorStore.openFile(path, '', 'plaintext');
+  editorStore.openFile(path, '', 'plaintext', undefined, { languageAuto: true });
 }
 
 async function saveAllFiles() {

@@ -480,7 +480,11 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
         },
       } as T;
     case 'create_new_window':
-      if (typeof window !== 'undefined') window.open(window.location.href, '_blank');
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.set('blank', '1');
+        window.open(url.toString(), '_blank');
+      }
       return null as T;
     case 'update_text_document':
       return 0 as T;
