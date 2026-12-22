@@ -1,10 +1,11 @@
-use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
+use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 use tracing::{debug, error, info, instrument};
 
 use crate::TerminalEventSender;
@@ -131,6 +132,7 @@ pub struct TerminalInstance {
     pub(crate) info: TerminalInfo,
     pub(crate) state: TerminalState,
     writer: Box<dyn Write + Send>,
+    child_killer: Box<dyn ChildKiller + Send + Sync>,
     master: Arc<Mutex<Box<dyn MasterPty + Send>>>,
     start_sender: Option<Sender<()>>,
     shutdown_signal: ShutdownSignal,
@@ -306,9 +308,10 @@ impl TerminalManager {
         }
 
         // Spawn the shell
-        let _child = slave
+        let child = slave
             .spawn_command(cmd)
             .map_err(|e| format!("Failed to spawn shell: {}", e))?;
+        let child_killer = child.clone_killer();
 
         // Prepare IO handles
         let mut reader = master
@@ -357,9 +360,10 @@ impl TerminalManager {
 
                 match reader.read(&mut buf) {
                     Ok(0) => {
-                        // EOF - terminal closed
-                        info!("Terminal {} closed (EOF)", terminal_id);
-                        sender.send_close(&terminal_id);
+                        if !shutdown_flag.load(Ordering::SeqCst) {
+                            info!("Terminal {} closed (EOF)", terminal_id);
+                            sender.send_close(&terminal_id);
+                        }
                         break;
                     }
                     Ok(n) => {
@@ -385,6 +389,7 @@ impl TerminalManager {
             info: info.clone(),
             state: TerminalState::Created,
             writer,
+            child_killer,
             master: Arc::clone(&master),
             start_sender: Some(start_tx),
             shutdown_signal,
@@ -422,8 +427,8 @@ impl TerminalManager {
 
     pub fn write_to_terminal(&self, id: &str, data: &str) -> Result<(), String> {
         let mut terminals = self.terminals.lock().unwrap_or_else(|e| {
-            error!("terminals lock poisoned: {e}");
-            panic!("terminals lock is unrecoverable")
+            error!("terminals lock poisoned, recovering: {e}");
+            e.into_inner()
         });
         let terminal = terminals
             .get_mut(id)
@@ -444,8 +449,8 @@ impl TerminalManager {
 
     pub fn resize_terminal(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {
         let mut terminals = self.terminals.lock().unwrap_or_else(|e| {
-            error!("terminals lock poisoned: {e}");
-            panic!("terminals lock is unrecoverable")
+            error!("terminals lock poisoned, recovering: {e}");
+            e.into_inner()
         });
         let terminal = terminals
             .get_mut(id)
@@ -465,31 +470,39 @@ impl TerminalManager {
             .map_err(|e| format!("Failed to resize terminal: {}", e))
     }
 
+    fn shutdown_instance(mut terminal: TerminalInstance) {
+        terminal.state = TerminalState::ShuttingDown;
+        terminal.shutdown_signal.signal();
+        let _ = terminal.child_killer.kill();
+        drop(terminal.writer);
+        drop(terminal.master);
+        if let Some(handle) = terminal.reader_handle.take() {
+            let (done_tx, done_rx) = mpsc::channel();
+            thread::spawn(move || {
+                let _ = handle.join();
+                let _ = done_tx.send(());
+            });
+            let _ = done_rx.recv_timeout(Duration::from_millis(500));
+        }
+        terminal.state = TerminalState::Closed;
+    }
+
     #[instrument(skip(self))]
     pub fn close_terminal(&self, id: &str) -> Result<(), String> {
-        let mut terminals = self.terminals.lock().unwrap_or_else(|e| {
-            error!("terminals lock poisoned: {e}");
-            panic!("terminals lock is unrecoverable")
-        });
-        if let Some(mut terminal) = terminals.remove(id) {
-            // Signal the reader thread to stop
-            terminal.state = TerminalState::ShuttingDown;
-            terminal.shutdown_signal.signal();
-
-            // Drop the master to close the PTY (this will cause read to return EOF/error)
-            drop(terminal.master);
-
-            // Wait for the reader thread to finish (with timeout)
-            if let Some(handle) = terminal.reader_handle.take() {
-                // Don't block indefinitely - the drop of master should cause the read to return
-                let _ = handle.join();
+        let terminal = {
+            let mut terminals = self.terminals.lock().unwrap_or_else(|e| {
+                error!("terminals lock poisoned, recovering: {e}");
+                e.into_inner()
+            });
+            terminals.remove(id)
+        };
+        match terminal {
+            Some(terminal) => {
+                Self::shutdown_instance(terminal);
+                info!("Terminal {} closed and cleaned up", id);
+                Ok(())
             }
-
-            terminal.state = TerminalState::Closed;
-            info!("Terminal {} closed and cleaned up", id);
-            Ok(())
-        } else {
-            Err(format!("Terminal {} not found", id))
+            None => Err(format!("Terminal {} not found", id)),
         }
     }
 
@@ -522,22 +535,17 @@ impl TerminalManager {
 
     /// Close all terminals (for shutdown)
     pub fn close_all(&self) {
-        let mut terminals = self.terminals.lock().unwrap_or_else(|e| {
-            tracing::warn!("Terminals lock poisoned, recovering: {}", e);
-            e.into_inner()
-        });
-        let ids: Vec<String> = terminals.keys().cloned().collect();
+        let terminals: Vec<TerminalInstance> = {
+            let mut terminals = self.terminals.lock().unwrap_or_else(|e| {
+                tracing::warn!("Terminals lock poisoned, recovering: {}", e);
+                e.into_inner()
+            });
+            let ids: Vec<String> = terminals.keys().cloned().collect();
+            ids.into_iter().filter_map(|id| terminals.remove(&id)).collect()
+        };
 
-        for id in ids {
-            if let Some(mut terminal) = terminals.remove(&id) {
-                terminal.state = TerminalState::ShuttingDown;
-                terminal.shutdown_signal.signal();
-                drop(terminal.master);
-                if let Some(handle) = terminal.reader_handle.take() {
-                    let _ = handle.join();
-                }
-                terminal.state = TerminalState::Closed;
-            }
+        for terminal in terminals {
+            Self::shutdown_instance(terminal);
         }
 
         info!("All terminals closed");

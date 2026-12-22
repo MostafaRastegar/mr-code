@@ -305,6 +305,23 @@ function createLayoutStore() {
       }
     },
 
+    closeColumn: (columnId: string) => {
+      const current = getState();
+      if (current.columns.length <= 1) return;
+      const column = current.columns.find((item) => item.id === columnId);
+      if (!column) return;
+      mutate((layout) => {
+        layout.columns = layout.columns.filter((item) => item.id !== columnId);
+        ensureColumnNotEmpty(layout);
+        return layout;
+      });
+      for (const pane of column.panes) {
+        if (pane.type === 'editor') {
+          editorStore.closeGroup(pane.id);
+        }
+      }
+    },
+
     closePane: (paneId: string) => {
       mutate((layout) => {
         const found = findPane(layout, paneId);

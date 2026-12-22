@@ -61,7 +61,6 @@ export default function Terminal({
     let settingsUnsubscribe: (() => void) | null = null;
     let fitTimeout: ReturnType<typeof setTimeout> | null = null;
     let resizeRaf: number | null = null;
-    let closedByBackend = false;
 
     (async () => {
       const [{ Terminal: XTermCtor }, { FitAddon: FitAddonCtor }, { WebLinksAddon }] =
@@ -122,7 +121,6 @@ export default function Terminal({
       }, 10);
 
       const closedUnlisten = await listen(`terminal-closed:${terminalId}`, () => {
-        closedByBackend = true;
         onCloseRef.current?.();
       });
       if (disposed) {
@@ -194,9 +192,7 @@ export default function Terminal({
       }
       terminalRef.current = null;
       fitAddonRef.current = null;
-      if (!closedByBackend) {
-        invoke('close_terminal', { terminalId }).catch(() => {});
-      }
+      invoke('close_terminal', { terminalId }).catch(() => {});
     };
   }, [terminalId]);
 

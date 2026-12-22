@@ -130,8 +130,25 @@ export default function LayoutGrid() {
             </>
           )}
 
+          {layout.columns.length > 1 && (
+            <div className="column-header">
+              <button
+                className="column-close-btn"
+                title="Close column"
+                onClick={() => layoutStore.closeColumn(column.id)}
+              >
+                <IconX size={11} />
+              </button>
+            </div>
+          )}
+
           {column.panes.map((pane) => {
             const active = pane.type === 'editor' && pane.id === activeGroupId;
+            const editorPaneCount = layout.columns.reduce(
+              (count, item) =>
+                count + item.panes.filter((entry) => entry.type === 'editor').length,
+              0
+            );
             return (
               <div
                 key={pane.id}
@@ -148,7 +165,10 @@ export default function LayoutGrid() {
                 onDrop={(event) => handlePaneDrop(event, pane, column)}
               >
                 {pane.type === 'editor' ? (
-                  <EditorArea groupId={pane.id} />
+                  <EditorArea
+                    groupId={pane.id}
+                    onClosePane={editorPaneCount > 1 ? () => layoutStore.closePane(pane.id) : undefined}
+                  />
                 ) : (
                   <>
                     <div

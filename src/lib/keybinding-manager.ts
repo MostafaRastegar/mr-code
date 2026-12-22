@@ -76,8 +76,12 @@ export class KeybindingManager {
   }
 
   private handleKeyDown(event: KeyboardEvent) {
-    // Don't handle keybindings in input fields (unless it's Escape)
-    if (this.isInputElement(event.target) && event.key !== 'Escape') {
+    // Don't handle keybindings in input fields (unless it's Escape or global Backquote shortcut)
+    if (
+      this.isInputElement(event.target) &&
+      event.key !== 'Escape' &&
+      !(event.code === 'Backquote' && (event.ctrlKey || event.metaKey))
+    ) {
       return;
     }
 
@@ -146,22 +150,25 @@ export class KeybindingManager {
   private eventToKeyString(event: KeyboardEvent): string | null {
     const parts: string[] = [];
 
-    // Add modifiers
+    // Add modifiers in canonical order: Ctrl, Shift, Alt, Meta
     if (event.ctrlKey) {
-      parts.push(this.platform === 'macos' ? 'Ctrl' : 'Ctrl');
+      parts.push('Ctrl');
+    }
+    if (event.shiftKey) {
+      parts.push('Shift');
     }
     if (event.altKey) {
       parts.push('Alt');
-    }
-    if (event.shiftKey && this.needsShiftInKey(event.key)) {
-      parts.push('Shift');
     }
     if (event.metaKey) {
       parts.push(this.platform === 'macos' ? 'Cmd' : 'Meta');
     }
 
     // Add the actual key
-    const key = this.normalizeEventKey(event.key);
+    let key = this.normalizeEventKey(event.key);
+    if (event.code === 'Backquote') {
+      key = '`';
+    }
     if (!key) {
       return null;
     }
@@ -169,12 +176,6 @@ export class KeybindingManager {
     parts.push(key);
 
     return parts.join('+');
-  }
-
-  private needsShiftInKey(key: string): boolean {
-    // Shift is only needed for non-printable keys
-    // For letters, Shift is implied by uppercase (handled by event.key)
-    return key.length > 1; // Multi-character keys like 'ArrowUp', 'F1', etc.
   }
 
   private normalizeEventKey(key: string): string | null {

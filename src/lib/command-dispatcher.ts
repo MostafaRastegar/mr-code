@@ -3,6 +3,7 @@ import { invoke } from './tauri';
 import { getMonacoInstance } from './monaco-instance';
 import { layoutStore } from '../stores/layout';
 import { saveTabFile } from './editor-save';
+import { toggleTerminalPanel } from './panel-actions';
 import { activeActivity } from './activity-store';
 import { resetZoom, zoomIn, zoomOut } from './zoom';
 import { editorStore } from '../stores/editor';
@@ -551,8 +552,7 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'workbench.action.reloadWindow': () => window.location.reload(),
   'workbench.action.navigateBack': () => navigateHistory(-1),
   'workbench.action.navigateForward': () => navigateHistory(1),
-  'workbench.action.terminal.toggleTerminal': () =>
-    dispatchWindowEvent(WindowEventName.togglePanel),
+  'workbench.action.terminal.toggleTerminal': () => toggleTerminalPanel(),
   'mrcode.toggleResourceMetrics': () => dispatchWindowEvent(WindowEventName.toggleResourceMetrics),
   'mrcode.agent.center': () => openAgentCenter('overview'),
   'mrcode.agent.commands': () => openAgentCenter('commands'),

@@ -8,6 +8,7 @@ import { workspaceStore } from '../stores/workspace';
 import { outputChannelReveal } from '../stores/outputChannels';
 import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { problemCountsStore } from '../stores/problems';
+import { panelStore } from '../stores/panel';
 import { useMonacoInstance, useStoreSelector, useStoreValue } from '../lib/hooks';
 import './PanelArea.css';
 
@@ -31,7 +32,8 @@ interface TerminalTab {
 }
 
 export default function PanelArea() {
-  const [activePanel, setActivePanel] = useState('problems');
+  const activePanel = useStoreValue(panelStore);
+  const setActivePanel = (panel: string) => panelStore.set(panel as any);
   const [mountedPanels, setMountedPanels] = useState<Set<string>>(() => new Set(['problems']));
   const problemCounts = useStoreValue(problemCountsStore);
   const monacoInstance = useMonacoInstance();

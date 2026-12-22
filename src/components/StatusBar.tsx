@@ -20,8 +20,10 @@ import {
   IconMessage,
   IconMinus,
   IconPlus,
+  IconTerminal2,
 } from '@tabler/icons-react';
 import { zoomStore, zoomIn, zoomOut, resetZoom } from '../lib/zoom';
+import { toggleTerminalPanel } from '../lib/panel-actions';
 import './StatusBar.css';
 
 export default function StatusBar() {
@@ -242,6 +244,14 @@ export default function StatusBar() {
       </div>
 
       <div className="status-right">
+        <button
+          className="status-item"
+          title="Toggle Terminal (Ctrl+`)"
+          aria-label="Toggle Terminal"
+          onClick={() => toggleTerminalPanel()}
+        >
+          <IconTerminal2 size={14} stroke={1.75} />
+        </button>
         {dynamicRight.map((item) => (
           <button
             key={itemKey(item)}

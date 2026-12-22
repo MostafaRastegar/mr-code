@@ -55,7 +55,13 @@ function getFileIcon(label: string) {
   return IconFile;
 }
 
-export default function EditorArea({ groupId = 'group-1' }: { groupId?: string }) {
+export default function EditorArea({
+  groupId = 'group-1',
+  onClosePane,
+}: {
+  groupId?: string;
+  onClosePane?: () => void;
+}) {
   const editorState = useStoreValue(editorStore);
   const group = editorState.groups.find((item) => item.id === groupId);
   const tabs = editorState.tabs.filter((tab) => tab.groupId === groupId);
@@ -822,6 +828,7 @@ export default function EditorArea({ groupId = 'group-1' }: { groupId?: string }
         aria-label="Editor"
         onMouseDown={() => editorStore.setActiveGroup(groupId)}
       >
+        <div className="editor-tabs-row">
         <div className="editor-tabs" ref={editorTabsContainerRef}>
           {tabs.length === 0 ? (
             <div className="empty-tabs">
@@ -867,6 +874,19 @@ export default function EditorArea({ groupId = 'group-1' }: { groupId?: string }
               );
             })
           )}
+        </div>
+        {onClosePane && (
+          <button
+            className="editor-pane-close"
+            title="Close row"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClosePane();
+            }}
+          >
+            <IconX size={13} />
+          </button>
+        )}
         </div>
 
         {breadcrumbs.length > 0 && (

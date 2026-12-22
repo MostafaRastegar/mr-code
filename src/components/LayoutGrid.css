@@ -135,3 +135,33 @@
   border-color: var(--color-accent);
   color: var(--color-text);
 }
+
+.column-header {
+  height: 18px;
+  min-height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 3px;
+  background-color: var(--color-bg-secondary);
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+}
+
+.column-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 14px;
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.column-close-btn:hover {
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
+}

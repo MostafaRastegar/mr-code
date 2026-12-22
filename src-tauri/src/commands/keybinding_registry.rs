@@ -174,6 +174,30 @@ impl KeybindingRegistry {
                 owner: "__builtin__".to_string(),
                 args: None,
             },
+            Keybinding {
+                command: "workbench.action.files.newUntitledFile".to_string(),
+                key: format!("{}+N", modifier),
+                when: None,
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
+            Keybinding {
+                command: "workbench.action.newWindow".to_string(),
+                key: format!("{}+Shift+N", modifier),
+                when: None,
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
+            Keybinding {
+                command: "workbench.action.terminal.toggleTerminal".to_string(),
+                key: format!("{}+`", modifier),
+                when: None,
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
             // Editor operations
             Keybinding {
                 command: "editor.action.formatDocument".to_string(),

@@ -6,12 +6,40 @@
   position: relative;
 }
 
-.editor-tabs {
+.editor-tabs-row {
   display: flex;
+  align-items: stretch;
   background-color: var(--color-bg-secondary);
   border-bottom: 1px solid var(--color-border);
   height: var(--editor-tab-height, 36px);
+  flex-shrink: 0;
+}
+
+.editor-tabs {
+  flex: 1;
+  display: flex;
+  background-color: transparent;
+  height: 100%;
   overflow-x: auto;
+  min-width: 0;
+}
+
+.editor-pane-close {
+  width: 28px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.editor-pane-close:hover {
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
 }
 
 .empty-tabs {
