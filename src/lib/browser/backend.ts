@@ -479,6 +479,29 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
           cpu_count: 1,
         },
       } as T;
+    case 'write_clipboard_text': {
+      const text = typeof a.text === 'string' ? a.text : '';
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return null as T;
+      }
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      document.execCommand('copy');
+      textarea.remove();
+      return null as T;
+    }
+    case 'read_clipboard_text': {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+        return (await navigator.clipboard.readText()) as T;
+      }
+      return '' as T;
+    }
     case 'create_new_window':
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);

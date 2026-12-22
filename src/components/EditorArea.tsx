@@ -20,6 +20,7 @@ import { getMonacoInstance, setMonacoInstance } from '../lib/monaco-instance';
 import { saveAllTabs, saveTabFile } from '../lib/editor-save';
 import { formatEditorDocument } from '../lib/formatters';
 import { detectLanguageFromContent } from '../lib/languages';
+import { executeCommand as dispatchCommand } from '../lib/command-dispatcher';
 import { notifyLayoutDragEnd, notifyLayoutDragStart } from '../stores/layout';
 import ContextMenu from './ContextMenu';
 import { systemCommands } from '../lib/contracts/commands';
@@ -688,6 +689,27 @@ export default function EditorArea({
           void formatEditorDocument();
         }
       );
+      editor.addCommand(
+        monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyC,
+        () => {
+          void dispatchCommand('editor.action.clipboardCopyAction');
+        }
+      );
+
+      editor.addCommand(
+        monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyX,
+        () => {
+          void dispatchCommand('editor.action.clipboardCutAction');
+        }
+      );
+
+      editor.addCommand(
+        monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyV,
+        () => {
+          void dispatchCommand('editor.action.clipboardPasteAction');
+        }
+      );
+
 
       // Keyboard shortcuts
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {

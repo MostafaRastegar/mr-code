@@ -31,6 +31,8 @@ fn main() {
 
     let app = bootstrap::configure_builder(tauri::Builder::default(), lsp_manager)
         .invoke_handler(tauri::generate_handler![
+            read_clipboard_text,
+            write_clipboard_text,
             read_file,
             write_file,
             list_directory,

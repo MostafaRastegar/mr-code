@@ -121,6 +121,11 @@ function runEditorAction(actionId: string) {
 
 async function writeClipboardText(text: string): Promise<void> {
   try {
+    await invoke('write_clipboard_text', { text });
+    return;
+  } catch {
+  }
+  try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
       return;
@@ -143,7 +148,12 @@ async function writeClipboardText(text: string): Promise<void> {
 }
 
 async function readClipboardText(): Promise<string> {
-  if (navigator.clipboard?.readText) {
+  try {
+    const text = await invoke<string>('read_clipboard_text');
+    if (typeof text === 'string' && text.length > 0) return text;
+  } catch {
+  }
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
     return navigator.clipboard.readText();
   }
   return '';
@@ -469,7 +479,7 @@ async function copyFilePath(args: any[] = []) {
     path = entered.trim();
   }
 
-  await navigator.clipboard.writeText(path);
+  await writeClipboardText(path);
 }
 
 async function copyRelativeFilePath(args: any[] = []) {
@@ -488,7 +498,7 @@ async function copyRelativeFilePath(args: any[] = []) {
   const relativePath =
     rootPath && path.startsWith(`${rootPath}/`) ? path.slice(rootPath.length + 1) : basename(path);
 
-  await navigator.clipboard.writeText(relativePath);
+  await writeClipboardText(relativePath);
 }
 
 async function copyExplorerItems(args: any[] = []) {
