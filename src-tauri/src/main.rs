@@ -66,6 +66,7 @@ fn main() {
             list_terminals,
             terminal_ready,
             minimize_to_tray,
+            create_new_window,
             restore_from_tray,
             is_window_visible,
             window_message_action,

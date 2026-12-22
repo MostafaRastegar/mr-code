@@ -11,6 +11,7 @@ export async function enableWindowPersistence() {
   if (windowCloseHandlerInstalled) return;
 
   const window = getCurrentWindow();
+  if (window.label && window.label !== 'main') return;
 
   // Listen for close requested event
   await window.onCloseRequested(async (event) => {

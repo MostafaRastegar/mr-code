@@ -53,7 +53,6 @@ const DebugView = lazy(() => import('./DebugView'));
 const GitView = lazy(() => import('./GitView'));
 const SearchView = lazy(() => import('./SearchView'));
 const ExtensionView = lazy(() => import('./ExtensionView'));
-const AgentView = lazy(() => import('./AgentView'));
 
 interface ExtensionViewInfo {
   id: string;
@@ -866,9 +865,7 @@ export default function Sidebar() {
         ) : (
           <PanelErrorBoundary key={currentActivity}>
             <Suspense fallback={<div className="panel-loader">Loading...</div>}>
-              {currentActivity === 'agent' ? (
-                <AgentView />
-              ) : currentActivity === 'debug' ? (
+              {currentActivity === 'debug' ? (
                 <DebugView />
               ) : currentActivity === 'scm' ? (
                 <GitView />

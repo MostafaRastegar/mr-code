@@ -4,10 +4,10 @@ import { getCurrentWindow } from '../lib/tauri';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ActivityBar from './ActivityBar';
 import Sidebar from './Sidebar';
-import EditorArea from './EditorArea';
-import PanelArea from './PanelArea';
 import StatusBar from './StatusBar';
 import ResizeHandle from './ResizeHandle';
+import TitleBar from './TitleBar';
+import LayoutGrid from './LayoutGrid';
 import ToastContainer from './ToastContainer';
 import { settingsStore } from '../lib/settings-store';
 import '../lib/keybinding-manager';
@@ -160,13 +160,9 @@ export default function AppShell() {
     (delta: number) => appShellController.resizeSidebar(delta),
     [appShellController]
   );
-  const handlePanelResize = useCallback(
-    (delta: number) => appShellController.resizePanel(delta),
-    [appShellController]
-  );
-
   return (
     <main className={`app theme-${theme}`}>
+      <TitleBar />
       <div className="layout">
         <ActivityBar
           sidebarVisible={shellState.sidebarVisible}
@@ -190,21 +186,8 @@ export default function AppShell() {
 
         <div className="main-content">
           <div className="editor-container" data-command-focus="editor">
-            <EditorArea />
+            <LayoutGrid />
           </div>
-
-          {shellState.panelVisible && (
-            <>
-              <ResizeHandle direction="vertical" onResize={handlePanelResize} />
-              <div
-                className="panel-container"
-                data-command-focus="panel"
-                style={{ height: `${shellState.panelHeight}px` }}
-              >
-                <PanelArea />
-              </div>
-            </>
-          )}
         </div>
       </div>
 

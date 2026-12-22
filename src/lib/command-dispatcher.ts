@@ -1,6 +1,8 @@
 import { get } from './store';
 import { invoke } from './tauri';
 import { getMonacoInstance } from './monaco-instance';
+import { layoutStore } from '../stores/layout';
+import { saveTabFile } from './editor-save';
 import { activeActivity } from './activity-store';
 import { resetZoom, zoomIn, zoomOut } from './zoom';
 import { editorStore } from '../stores/editor';
@@ -75,16 +77,15 @@ function activeWorkspaceState() {
 }
 
 async function saveActiveFile() {
-  const state = activeEditorState();
-  const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
-  const monacoInstance = getMonacoInstance();
+  await saveTabFile();
+}
 
-  if (!activeTab || !monacoInstance) {
-    return;
-  }
+let untitledCounter = 0;
 
-  await systemCommands.writeFile(activeTab.path, monacoInstance.getValue());
-  editorStore.markClean(activeTab.path);
+function createUntitledFile() {
+  untitledCounter += 1;
+  const path = `untitled://Untitled-${untitledCounter}`;
+  editorStore.openFile(path, '', 'plaintext');
 }
 
 async function saveAllFiles() {
@@ -504,6 +505,15 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'explorer.newFile': (args) => createExplorerFile(args),
   'explorer.newFolder': (args) => createExplorerFolder(args),
   'file.save': () => saveActiveFile(),
+  'workbench.action.files.newUntitledFile': () => createUntitledFile(),
+  'workbench.action.newWindow': () => invoke('create_new_window'),
+  'workbench.action.splitEditorRight': () => layoutStore.splitActiveEditor(),
+  'workbench.action.splitEditorDown': () => layoutStore.splitActiveEditorDown(),
+  'mrcode.layout.single': () => layoutStore.applyPreset('single'),
+  'mrcode.layout.two': () => layoutStore.applyPreset('two'),
+  'mrcode.layout.three': () => layoutStore.applyPreset('three'),
+  'mrcode.layout.reset': () => layoutStore.applyPreset('reset'),
+  'mrcode.agent.togglePane': () => layoutStore.toggleAgentPane(),
   'file.saveAll': () => saveAllFiles(),
   'file.rename': (args) => renameExplorerPath(args),
   'file.delete': (args) => deleteExplorerPath(args),

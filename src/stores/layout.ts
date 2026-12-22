@@ -1,0 +1,427 @@
+import { get, writable } from '../lib/store';
+import { editorStore } from './editor';
+
+export type LayoutPaneType = 'editor' | 'agent' | 'panel';
+
+export interface LayoutPane {
+  id: string;
+  type: LayoutPaneType;
+}
+
+export interface LayoutColumn {
+  id: string;
+  width: number;
+  panes: LayoutPane[];
+}
+
+export interface WorkspaceLayout {
+  columns: LayoutColumn[];
+}
+
+export type LayoutPreset = 'single' | 'two' | 'three' | 'reset';
+export type DropPosition = 'left' | 'right' | 'center';
+
+const STORAGE_KEY = 'mrcode-workspace-layout-v1';
+let counter = 0;
+
+function nextId(prefix: string): string {
+  counter += 1;
+  return `${prefix}-${Date.now().toString(36)}-${counter}`;
+}
+
+function defaultLayout(): WorkspaceLayout {
+  return {
+    columns: [
+      {
+        id: 'col-1',
+        width: 1,
+        panes: [
+          { id: 'group-1', type: 'editor' },
+          { id: 'panel-1', type: 'panel' },
+        ],
+      },
+    ],
+  };
+}
+
+function sanitizeLayout(input: unknown): WorkspaceLayout {
+  if (!input || typeof input !== 'object') return defaultLayout();
+  const raw = input as { columns?: unknown };
+  if (!Array.isArray(raw.columns) || raw.columns.length === 0) return defaultLayout();
+  const seen = new Set<string>();
+  const columns: LayoutColumn[] = [];
+  for (const rawColumn of raw.columns) {
+    if (!rawColumn || typeof rawColumn !== 'object') continue;
+    const column = rawColumn as { id?: unknown; width?: unknown; panes?: unknown };
+    if (!Array.isArray(column.panes)) continue;
+    const panes: LayoutPane[] = [];
+    for (const rawPane of column.panes) {
+      if (!rawPane || typeof rawPane !== 'object') continue;
+      const pane = rawPane as { id?: unknown; type?: unknown };
+      if (typeof pane.id !== 'string' || seen.has(pane.id)) continue;
+      if (pane.type !== 'editor' && pane.type !== 'agent' && pane.type !== 'panel') continue;
+      seen.add(pane.id);
+      panes.push({ id: pane.id, type: pane.type });
+    }
+    if (panes.length === 0) continue;
+    const id = typeof column.id === 'string' ? column.id : nextId('col');
+    const width = typeof column.width === 'number' && Number.isFinite(column.width) && column.width > 0 ? column.width : 1;
+    columns.push({ id, width, panes });
+  }
+  if (columns.length === 0) return defaultLayout();
+  if (!columns.some((column) => column.panes.some((pane) => pane.type === 'editor'))) {
+    const groupId = nextId('group');
+    columns[0].panes.unshift({ id: groupId, type: 'editor' });
+  }
+  return { columns };
+}
+
+function loadLayout(): WorkspaceLayout {
+  if (typeof localStorage === 'undefined') return defaultLayout();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultLayout();
+    return sanitizeLayout(JSON.parse(raw));
+  } catch {
+    return defaultLayout();
+  }
+}
+
+function saveLayout(layout: WorkspaceLayout): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
+  } catch {
+    // ignore persistence failure
+  }
+}
+
+function findPane(layout: WorkspaceLayout, paneId: string): { column: LayoutColumn; index: number } | null {
+  for (const column of layout.columns) {
+    const index = column.panes.findIndex((pane) => pane.id === paneId);
+    if (index !== -1) return { column, index };
+  }
+  return null;
+}
+
+function editorPaneIds(layout: WorkspaceLayout): string[] {
+  return layout.columns.flatMap((column) =>
+    column.panes.filter((pane) => pane.type === 'editor').map((pane) => pane.id)
+  );
+}
+
+function reconcileEditorGroups(layout: WorkspaceLayout): void {
+  const ids = editorPaneIds(layout);
+  for (const id of ids) {
+    editorStore.ensureGroup(id);
+  }
+  const state = editorStore.getState();
+  if (!ids.includes(state.activeGroupId)) {
+    if (ids.length > 0) editorStore.setActiveGroup(ids[0]);
+  }
+}
+
+function createLayoutStore() {
+  const initial = loadLayout();
+  const { subscribe, update, getState } = writable<WorkspaceLayout>(initial);
+  reconcileEditorGroups(initial);
+
+  const mutate = (updater: (layout: WorkspaceLayout) => WorkspaceLayout) => {
+    update((layout) => {
+      const next = sanitizeLayout(updater(layout));
+      saveLayout(next);
+      reconcileEditorGroups(next);
+      return next;
+    });
+  };
+
+  const createEditorPane = (): LayoutPane => {
+    const id = nextId('group');
+    const pane: LayoutPane = { id, type: 'editor' };
+    editorStore.ensureGroup(id);
+    return pane;
+  };
+
+  const ensureColumns = (layout: WorkspaceLayout, count: number) => {
+    while (layout.columns.length < count) {
+      const pane = createEditorPane();
+      layout.columns.push({ id: nextId('col'), width: 1, panes: [pane] });
+    }
+  };
+
+  const ensureColumnNotEmpty = (layout: WorkspaceLayout) => {
+    if (layout.columns.length === 0) {
+      const pane = createEditorPane();
+      layout.columns.push({ id: nextId('col'), width: 1, panes: [pane] });
+    }
+    if (!layout.columns.some((column) => column.panes.some((pane) => pane.type === 'editor'))) {
+      const pane = createEditorPane();
+      layout.columns[0].panes.unshift(pane);
+    }
+  };
+
+  const splitActiveEditor = (mode: 'right' | 'down') => {
+    mutate((layout) => {
+      const activeGroupId = editorStore.getState().activeGroupId;
+      let sourceColumn = layout.columns.find((column) =>
+        column.panes.some((pane) => pane.id === activeGroupId)
+      );
+      if (!sourceColumn) {
+        sourceColumn = layout.columns.find((column) =>
+          column.panes.some((pane) => pane.type === 'editor')
+        );
+      }
+      if (!sourceColumn) return layout;
+      const sourcePane = sourceColumn.panes.find((pane) => pane.type === 'editor');
+      const sourceGroupId = sourcePane?.id ?? activeGroupId;
+      const newPane = createEditorPane();
+      const sourceState = editorStore.getState();
+      const sourceGroup = sourceState.groups.find((group) => group.id === sourceGroupId);
+      const tabToMove = sourceGroup?.activeTabId;
+      if (mode === 'right') {
+        const columnIndex = layout.columns.findIndex((column) => column.id === sourceColumn!.id);
+        layout.columns.splice(columnIndex + 1, 0, {
+          id: nextId('col'),
+          width: 1,
+          panes: [newPane],
+        });
+      } else {
+        const paneIndex = sourceColumn.panes.findIndex((pane) => pane.id === sourceGroupId);
+        sourceColumn.panes.splice(paneIndex + 1, 0, newPane);
+      }
+      if (tabToMove) {
+        editorStore.moveTab(tabToMove, newPane.id);
+      } else {
+        editorStore.setActiveGroup(newPane.id);
+      }
+      return layout;
+    });
+  };
+
+  return {
+    subscribe,
+    getState,
+    applyPreset: (preset: LayoutPreset) => {
+      if (preset === 'reset') {
+        const current = getState();
+        const groups = current.columns.flatMap((column) =>
+          column.panes.filter((pane) => pane.type === 'editor').map((pane) => pane.id)
+        );
+        for (const id of groups) {
+          editorStore.closeGroup(id);
+        }
+        editorStore.closeGroup('group-1');
+        mutate(() => defaultLayout());
+        return;
+      }
+      if (preset === 'single') {
+        mutate((layout) => {
+          const panes = layout.columns.flatMap((column) => column.panes);
+          const unique: LayoutPane[] = [];
+          const seen = new Set<string>();
+          for (const pane of panes) {
+            if (seen.has(pane.id)) continue;
+            if (pane.type === 'panel' && unique.some((item) => item.type === 'panel')) continue;
+            if (pane.type === 'agent' && unique.some((item) => item.type === 'agent')) continue;
+            seen.add(pane.id);
+            unique.push(pane);
+          }
+          return {
+            columns: [{ id: layout.columns[0]?.id ?? nextId('col'), width: 1, panes: unique }],
+          };
+        });
+        return;
+      }
+      if (preset === 'two') {
+        mutate((layout) => {
+          ensureColumns(layout, 2);
+          return layout;
+        });
+        return;
+      }
+      mutate((layout) => {
+        ensureColumns(layout, 3);
+        return layout;
+      });
+    },
+
+    splitActiveEditor: () => splitActiveEditor('right'),
+    splitActiveEditorDown: () => splitActiveEditor('down'),
+
+    openAgentPane: () => {
+      mutate((layout) => {
+        if (layout.columns.some((column) => column.panes.some((pane) => pane.type === 'agent'))) {
+          return layout;
+        }
+        const target = layout.columns[layout.columns.length - 1];
+        target.panes.push({ id: nextId('agent'), type: 'agent' });
+        return layout;
+      });
+    },
+
+    toggleAgentPane: () => {
+      const state = getState();
+      const existing = state.columns.flatMap((column) => column.panes).find((pane) => pane.type === 'agent');
+      if (existing) {
+        mutate((layout) => {
+          const found = findPane(layout, existing.id);
+          if (!found) return layout;
+          found.column.panes.splice(found.index, 1);
+          if (found.column.panes.length === 0) {
+            layout.columns = layout.columns.filter((column) => column.id !== found.column.id);
+          }
+          ensureColumnNotEmpty(layout);
+          return layout;
+        });
+      } else {
+        mutate((layout) => {
+          const target = layout.columns[layout.columns.length - 1];
+          target.panes.push({ id: nextId('agent'), type: 'agent' });
+          return layout;
+        });
+      }
+    },
+
+    togglePanelPane: () => {
+      const state = getState();
+      const existing = state.columns.flatMap((column) => column.panes).find((pane) => pane.type === 'panel');
+      if (existing) {
+        mutate((layout) => {
+          const found = findPane(layout, existing.id);
+          if (!found) return layout;
+          found.column.panes.splice(found.index, 1);
+          if (found.column.panes.length === 0) {
+            layout.columns = layout.columns.filter((column) => column.id !== found.column.id);
+          }
+          ensureColumnNotEmpty(layout);
+          return layout;
+        });
+      } else {
+        mutate((layout) => {
+          const target = layout.columns[0];
+          target.panes.push({ id: nextId('panel'), type: 'panel' });
+          return layout;
+        });
+      }
+    },
+
+    closePane: (paneId: string) => {
+      mutate((layout) => {
+        const found = findPane(layout, paneId);
+        if (!found) return layout;
+        if (found.column.panes.length === 1 && layout.columns.length === 1 && found.column.panes[0].type === 'editor') {
+          return layout;
+        }
+        found.column.panes.splice(found.index, 1);
+        if (found.column.panes.length === 0) {
+          layout.columns = layout.columns.filter((column) => column.id !== found.column.id);
+        }
+        ensureColumnNotEmpty(layout);
+        return layout;
+      });
+      const pane = getState().columns.flatMap((column) => column.panes).find((item) => item.id === paneId);
+      if (!pane) editorStore.closeGroup(paneId);
+    },
+
+    movePane: (paneId: string, targetColumnId: string, position: DropPosition) => {
+      mutate((layout) => {
+        const found = findPane(layout, paneId);
+        if (!found) return layout;
+        const pane = found.column.panes[found.index];
+        found.column.panes.splice(found.index, 1);
+        const sourceColumn = found.column;
+        if (sourceColumn.panes.length === 0) {
+          layout.columns = layout.columns.filter((column) => column.id !== sourceColumn.id);
+        }
+        const targetColumn = layout.columns.find((column) => column.id === targetColumnId);
+        if (!targetColumn) {
+          if (layout.columns.length === 0) {
+            layout.columns.push({ id: nextId('col'), width: 1, panes: [pane] });
+          }
+          ensureColumnNotEmpty(layout);
+          return layout;
+        }
+        if (position === 'center') {
+          targetColumn.panes.push(pane);
+        } else {
+          const index = layout.columns.findIndex((column) => column.id === targetColumnId);
+          layout.columns.splice(position === 'left' ? index : index + 1, 0, {
+            id: nextId('col'),
+            width: 1,
+            panes: [pane],
+          });
+        }
+        ensureColumnNotEmpty(layout);
+        return layout;
+      });
+    },
+
+    dropTab: (tabId: string, targetColumnId: string, position: DropPosition) => {
+      mutate((layout) => {
+        const targetColumn = layout.columns.find((column) => column.id === targetColumnId);
+        if (!targetColumn) return layout;
+        const ensureEditorInColumn = (column: LayoutColumn): string => {
+          const existing = column.panes.find((pane) => pane.type === 'editor');
+          if (existing) return existing.id;
+          const pane = createEditorPane();
+          column.panes.unshift(pane);
+          return pane.id;
+        };
+        if (position === 'center') {
+          const groupId = ensureEditorInColumn(targetColumn);
+          editorStore.moveTab(tabId, groupId);
+          return layout;
+        }
+        const pane = createEditorPane();
+        const index = layout.columns.findIndex((column) => column.id === targetColumnId);
+        layout.columns.splice(position === 'left' ? index : index + 1, 0, {
+          id: nextId('col'),
+          width: 1,
+          panes: [pane],
+        });
+        editorStore.moveTab(tabId, pane.id);
+        return layout;
+      });
+    },
+
+    resizeColumns: (columnId: string, delta: number) => {
+      mutate((layout) => {
+        const index = layout.columns.findIndex((column) => column.id === columnId);
+        if (index === -1) return layout;
+        const current = layout.columns[index];
+        const neighbor = layout.columns[index + 1] ?? layout.columns[index - 1];
+        if (!neighbor) return layout;
+        const total = current.width + neighbor.width;
+        const minWidth = 0.2;
+        const nextWidth = Math.min(total - minWidth, Math.max(minWidth, current.width + delta));
+        const otherWidth = total - nextWidth;
+        if (nextWidth < minWidth || otherWidth < minWidth) return layout;
+        current.width = nextWidth;
+        neighbor.width = otherWidth;
+        return layout;
+      });
+    },
+  };
+}
+
+export const layoutStore = createLayoutStore();
+export function getLayout(): WorkspaceLayout {
+  return get(layoutStore);
+}
+
+export interface LayoutDragInfo {
+  kind: 'pane' | 'tab';
+  id: string;
+}
+
+export const LAYOUT_DRAG_EVENT = 'mrcode-layout-drag';
+
+export function notifyLayoutDragStart(kind: LayoutDragInfo['kind'], id: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(LAYOUT_DRAG_EVENT, { detail: { kind, id } }));
+}
+
+export function notifyLayoutDragEnd(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(LAYOUT_DRAG_EVENT, { detail: null }));
+}

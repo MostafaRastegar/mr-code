@@ -4,6 +4,7 @@ import {
 } from '../preload';
 import { enableWindowPersistence } from '../window-persistence';
 import { WindowEventName } from '../contracts/events';
+import { layoutStore } from '../../stores/layout';
 
 export interface AppShellState {
   sidebarVisible: boolean;
@@ -190,6 +191,7 @@ export function createAppShellController({
   }
 
   function togglePanel() {
+    layoutStore.togglePanelPane();
     updateState((state) => ({
       ...state,
       panelVisible: !state.panelVisible,

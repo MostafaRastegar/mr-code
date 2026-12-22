@@ -80,24 +80,45 @@ export interface EditorTab {
   label: string;
   isDirty: boolean;
   isPinned: boolean;
+  groupId: string;
+}
+
+export interface EditorGroup {
+  id: string;
+  tabIds: string[];
+  activeTabId: string | null;
 }
 
 interface EditorState {
   openFiles: Map<string, OpenFile>;
   tabs: EditorTab[];
+  groups: EditorGroup[];
+  activeGroupId: string;
   activeTabId: string | null;
   autoSaveEnabled: boolean;
   autoSaveDelay: number;
 }
 
+export function editorPathToUri(path: string): string {
+  return path.startsWith('untitled:') ? path : `file://${path}`;
+}
+
 function disposeModelForPath(path: string): void {
   const monaco = getLoadedMonaco();
   if (!monaco) return;
-  const uri = monaco.Uri.parse(`file://${path}`);
+  const uri = monaco.Uri.parse(editorPathToUri(path));
   const model = monaco.editor.getModel(uri);
   if (model) {
     model.dispose();
   }
+}
+
+function syncActiveGroup(state: EditorState): void {
+  if (!state.groups.some((group) => group.id === state.activeGroupId)) {
+    state.activeGroupId = state.groups[0]?.id ?? 'group-1';
+  }
+  const activeGroup = state.groups.find((group) => group.id === state.activeGroupId);
+  state.activeTabId = activeGroup?.activeTabId ?? null;
 }
 
 /** Derive tab isDirty from the OpenFile state for backward compatibility. */
@@ -110,6 +131,8 @@ function createEditorStore() {
   const { subscribe, update, getState } = writable<EditorState>({
     openFiles: new Map(),
     tabs: [],
+    groups: [{ id: 'group-1', tabIds: [], activeTabId: null }],
+    activeGroupId: 'group-1',
     activeTabId: null,
     autoSaveEnabled: false,
     autoSaveDelay: 1000,
@@ -118,24 +141,119 @@ function createEditorStore() {
   return {
     subscribe,
     getState,
-    openFile: (path: string, content: string, language: string = 'typescript') => {
+    ensureGroup: (groupId: string) => {
+      update((state) => {
+        if (!state.groups.some((group) => group.id === groupId)) {
+          state.groups.push({ id: groupId, tabIds: [], activeTabId: null });
+        }
+        syncActiveGroup(state);
+        return state;
+      });
+    },
+
+    closeGroup: (groupId: string) => {
+      update((state) => {
+        const group = state.groups.find((item) => item.id === groupId);
+        if (!group) return state;
+        const monacoInstance = getMonacoInstance();
+        for (const tabId of group.tabIds) {
+          const index = state.tabs.findIndex((tab) => tab.id === tabId);
+          if (index === -1) continue;
+          const tab = state.tabs[index];
+          state.openFiles.delete(tab.path);
+          state.tabs.splice(index, 1);
+          disposeModelForPath(tab.path);
+        }
+        state.groups = state.groups.filter((item) => item.id !== groupId);
+        if (state.groups.length === 0) {
+          state.groups.push({ id: 'group-1', tabIds: [], activeTabId: null });
+        }
+        syncActiveGroup(state);
+        if (state.tabs.length === 0 && monacoInstance) {
+          monacoInstance.setValue('');
+        }
+        return state;
+      });
+    },
+
+    setActiveGroup: (groupId: string) => {
+      update((state) => {
+        if (!state.groups.some((group) => group.id === groupId)) {
+          state.groups.push({ id: groupId, tabIds: [], activeTabId: null });
+        }
+        state.activeGroupId = groupId;
+        syncActiveGroup(state);
+        return state;
+      });
+    },
+
+    moveTab: (tabId: string, targetGroupId: string, index?: number) => {
+      update((state) => {
+        const tab = state.tabs.find((item) => item.id === tabId);
+        if (!tab) return state;
+        if (!state.groups.some((group) => group.id === targetGroupId)) {
+          state.groups.push({ id: targetGroupId, tabIds: [], activeTabId: null });
+        }
+        const sourceGroup = state.groups.find((group) => group.id === tab.groupId);
+        if (sourceGroup) {
+          const sourceIndex = sourceGroup.tabIds.indexOf(tabId);
+          if (sourceIndex !== -1) sourceGroup.tabIds.splice(sourceIndex, 1);
+          if (sourceGroup.activeTabId === tabId) {
+            sourceGroup.activeTabId = sourceGroup.tabIds[Math.max(0, sourceIndex - 1)] ?? null;
+          }
+        }
+        const targetGroup = state.groups.find((group) => group.id === targetGroupId)!;
+        const targetIndex = targetGroup.tabIds.indexOf(tabId);
+        if (targetIndex !== -1) targetGroup.tabIds.splice(targetIndex, 1);
+        if (typeof index === 'number') {
+          targetGroup.tabIds.splice(Math.max(0, Math.min(index, targetGroup.tabIds.length)), 0, tabId);
+        } else {
+          targetGroup.tabIds.push(tabId);
+        }
+        tab.groupId = targetGroupId;
+        targetGroup.activeTabId = tabId;
+        state.activeGroupId = targetGroupId;
+        syncActiveGroup(state);
+        return state;
+      });
+    },
+
+    openFile: (path: string, content: string, language: string = 'typescript', groupId?: string) => {
       update((state) => {
         const id = path;
         const label = path.split('/').pop() || path;
+        const targetGroupId = groupId ?? state.activeGroupId;
+        if (!state.groups.some((group) => group.id === targetGroupId)) {
+          state.groups.push({ id: targetGroupId, tabIds: [], activeTabId: null });
+        }
 
         state.openFiles.set(path, { path, content, state: 'Open', language });
 
-        if (!state.tabs.find((t) => t.id === id)) {
+        const existing = state.tabs.find((t) => t.id === id);
+        if (!existing) {
           state.tabs.push({
             id,
             path,
             label,
             isDirty: false,
             isPinned: false,
+            groupId: targetGroupId,
           });
+          const targetGroup = state.groups.find((group) => group.id === targetGroupId)!;
+          targetGroup.tabIds.push(id);
+          targetGroup.activeTabId = id;
+          state.activeGroupId = targetGroupId;
+        } else {
+          existing.groupId = existing.groupId || targetGroupId;
+          const group = state.groups.find((item) => item.id === existing.groupId);
+          if (group) {
+            if (!group.tabIds.includes(id)) group.tabIds.push(id);
+            group.activeTabId = id;
+            state.activeGroupId = group.id;
+          }
         }
 
-        state.activeTabId = id;
+        syncActiveGroup(state);
 
         return state;
       });
@@ -154,30 +272,30 @@ function createEditorStore() {
           return state;
         }
 
-        // Transition to Closing
         if (file) {
           state.openFiles.set(tab.path, { ...file, state: 'Closing' });
         }
 
-        // Transition to Closed: dispose model and remove
         state.openFiles.delete(tab.path);
         state.tabs.splice(index, 1);
+
+        const group = state.groups.find((item) => item.id === tab.groupId);
+        if (group) {
+          const groupIndex = group.tabIds.indexOf(tabId);
+          if (groupIndex !== -1) group.tabIds.splice(groupIndex, 1);
+          if (group.activeTabId === tabId) {
+            group.activeTabId = group.tabIds[Math.max(0, groupIndex - 1)] ?? null;
+          }
+        }
 
         const monacoInstance = getMonacoInstance();
         if (monacoInstance) {
           disposeModelForPath(tab.path);
         }
 
-        if (state.activeTabId === tabId) {
-          if (state.tabs.length > 0) {
-            const newActiveTab = state.tabs[Math.max(0, index - 1)];
-            state.activeTabId = newActiveTab.id;
-          } else {
-            state.activeTabId = null;
-            if (monacoInstance) {
-              monacoInstance.setValue('');
-            }
-          }
+        syncActiveGroup(state);
+        if (state.tabs.length === 0 && monacoInstance) {
+          monacoInstance.setValue('');
         }
 
         return state;
@@ -189,9 +307,12 @@ function createEditorStore() {
         const tab = state.tabs.find((t) => t.id === tabId);
         if (!tab) return state;
 
-        state.activeTabId = tabId;
-
-        // Note: Monaco editor will be updated reactively by the EditorArea component
+        const group = state.groups.find((item) => item.id === tab.groupId);
+        if (group) {
+          group.activeTabId = tabId;
+          state.activeGroupId = group.id;
+        }
+        syncActiveGroup(state);
 
         return state;
       });
@@ -266,8 +387,8 @@ function createEditorStore() {
         state = s;
       });
 
-      const dirtyFiles = Array.from(state!.openFiles.entries()).filter(([_, file]) =>
-        isDocumentDirty(file.state)
+      const dirtyFiles = Array.from(state!.openFiles.entries()).filter(
+        ([path, file]) => isDocumentDirty(file.state) && !path.startsWith('untitled:')
       );
 
       for (const [path, file] of dirtyFiles) {

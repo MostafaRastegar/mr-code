@@ -1,0 +1,137 @@
+.layout-grid {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+}
+
+.layout-column {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  min-height: 0;
+}
+
+.layout-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  border: 1px solid transparent;
+}
+
+.layout-pane.pane-panel {
+  flex: 0 0 220px;
+  min-height: 120px;
+}
+
+.layout-pane.active {
+  border-color: var(--color-border);
+}
+
+.layout-pane.drop-target {
+  border-color: var(--color-accent);
+}
+
+.layout-pane-header {
+  height: 28px;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 4px;
+  background-color: var(--color-bg-secondary);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.layout-pane-header:active {
+  cursor: grabbing;
+}
+
+.pane-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.6;
+}
+
+.pane-title {
+  flex: 1;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.pane-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.pane-close-btn:hover {
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
+}
+
+.layout-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.pane-loader {
+  padding: 12px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.column-drop-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 22px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(109, 140, 255, 0.08);
+  border: 1px dashed transparent;
+  color: transparent;
+  font-size: 10px;
+  writing-mode: vertical-rl;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.column-drop-edge.left {
+  left: 0;
+}
+
+.column-drop-edge.right {
+  right: 0;
+}
+
+.column-drop-edge.active,
+.column-drop-edge:hover {
+  background-color: rgba(109, 140, 255, 0.22);
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}

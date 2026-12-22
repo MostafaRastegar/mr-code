@@ -4,7 +4,7 @@ import { invoke, listen } from '../lib/tauri';
 import { Fragment, useEffect, useRef, useState } from 'react';
 
 
-import { editorStore, isDocumentDirty, type EditorTab, type OpenFile } from '../stores/editor';
+import { editorPathToUri, editorStore, isDocumentDirty, type EditorTab, type OpenFile } from '../stores/editor';
 import { settingsStore } from '../lib/settings-store';
 import { debugStore } from '../stores/debug';
 import {
@@ -16,7 +16,9 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { initializeMonaco } from '../lib/monaco-loader';
-import { setMonacoInstance } from '../lib/monaco-instance';
+import { getMonacoInstance, setMonacoInstance } from '../lib/monaco-instance';
+import { saveTabFile } from '../lib/editor-save';
+import { notifyLayoutDragEnd, notifyLayoutDragStart } from '../stores/layout';
 import ContextMenu from './ContextMenu';
 import { systemCommands } from '../lib/contracts/commands';
 import { WindowEventName } from '../lib/contracts/events';
@@ -53,24 +55,27 @@ function getFileIcon(label: string) {
   return IconFile;
 }
 
-function getActiveTab(): EditorTab | undefined {
-  const state = get(editorStore);
-  return state.tabs.find((t) => t.id === state.activeTabId);
-}
-
-function getActiveFile(): OpenFile | null {
-  const state = get(editorStore);
-  const tab = state.tabs.find((t) => t.id === state.activeTabId);
-  return tab ? state.openFiles.get(tab.path) ?? null : null;
-}
-
-export default function EditorArea() {
+export default function EditorArea({ groupId = 'group-1' }: { groupId?: string }) {
   const editorState = useStoreValue(editorStore);
-  const tabs = editorState.tabs;
-  const activeTabId = editorState.activeTabId;
+  const group = editorState.groups.find((item) => item.id === groupId);
+  const tabs = editorState.tabs.filter((tab) => tab.groupId === groupId);
+  const activeTabId = group?.activeTabId ?? null;
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const activeFile = activeTab ? editorState.openFiles.get(activeTab.path) : null;
   const breadcrumbs = activeTab ? activeTab.path.split('/').filter(Boolean) : [];
+
+  function getActiveTab(): EditorTab | undefined {
+    const state = get(editorStore);
+    const currentGroup = state.groups.find((item) => item.id === groupId);
+    if (!currentGroup?.activeTabId) return state.tabs.find((t) => t.id === activeTabId);
+    return state.tabs.find((t) => t.id === currentGroup.activeTabId);
+  }
+
+  function getActiveFile(): OpenFile | null {
+    const state = get(editorStore);
+    const tab = getActiveTab();
+    return tab ? state.openFiles.get(tab.path) ?? null : null;
+  }
 
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const editorTabsContainerRef = useRef<HTMLDivElement | null>(null);
@@ -97,7 +102,7 @@ export default function EditorArea() {
 
   function getOrCreateModel(path: string, content: string, language: string): any {
     const monaco = monacoRef.current;
-    const uri = monaco.Uri.parse(`file://${path}`);
+    const uri = monaco.Uri.parse(editorPathToUri(path));
     let model = monaco.editor.getModel(uri);
     if (!model) {
       model = monaco.editor.createModel(content, language, uri);
@@ -106,15 +111,13 @@ export default function EditorArea() {
   }
 
   async function saveCurrentFile() {
-    if (!getActiveFile() || !getActiveTab()) return;
+    const tab = getActiveTab();
+    if (!getActiveFile() || !tab) return;
     const editor = editorRef.current;
-    if (!editor) return;
-    const tab = getActiveTab()!;
 
     try {
-      const content = editor.getValue();
-      await systemCommands.writeFile(tab.path, content);
-      editorStore.markClean(tab.path);
+      const content = editor ? editor.getValue() : undefined;
+      await saveTabFile(tab.id, content);
     } catch (error) {
       await showAlertPrompt(`Failed to save file: ${error}`, { level: 'error' });
     }
@@ -145,15 +148,12 @@ export default function EditorArea() {
       );
 
       if (action === true) {
-        const file = get(editorStore).openFiles.get(tab.path);
-        if (file) {
-          try {
-            await systemCommands.writeFile(tab.path, file.content);
-            editorStore.markClean(tab.path);
-          } catch (error) {
-            await showAlertPrompt(`Failed to save file: ${error}`, { level: 'error' });
-            return;
-          }
+        try {
+          const saved = await saveTabFile(tab.id);
+          if (!saved) return;
+        } catch (error) {
+          await showAlertPrompt(`Failed to save file: ${error}`, { level: 'error' });
+          return;
         }
       } else if (action === false) {
         // "Don't Save" — proceed to close without saving
@@ -328,7 +328,7 @@ export default function EditorArea() {
 
       const monaco = monacoRef.current;
       if (!monaco) return;
-      const uri = monaco.Uri.parse(`file://${changedPath}`);
+      const uri = monaco.Uri.parse(editorPathToUri(changedPath));
       const model = monaco.editor.getModel(uri);
       if (model && model.getValue() !== content) {
         model.setValue(content);
@@ -465,6 +465,10 @@ export default function EditorArea() {
 
       // Store Monaco instance in module singleton
       setMonacoInstance(editor);
+      editor.onDidFocusEditorWidget(() => {
+        editorStore.setActiveGroup(groupId);
+        setMonacoInstance(editor);
+      });
 
       // Initialize language features manager
       try {
@@ -707,7 +711,9 @@ export default function EditorArea() {
       if (editor) {
         editor.dispose();
         editorRef.current = null;
-        setMonacoInstance(null);
+        if (getMonacoInstance() === editor) {
+          setMonacoInstance(null);
+        }
       }
 
       if (fileWatchUnlisten) {
@@ -764,6 +770,7 @@ export default function EditorArea() {
   useEffect(() => {
     const currentPaths = new Set(tabs.map((t) => t.path));
     for (const path of currentPaths) {
+      if (path.startsWith('untitled:')) continue;
       if (!watchedFilesRef.current.has(path)) {
         watchedFilesRef.current.add(path);
         invoke('start_watching_file', { path }).catch((err: any) => {
@@ -773,9 +780,11 @@ export default function EditorArea() {
     }
     for (const path of watchedFilesRef.current) {
       if (!currentPaths.has(path)) {
-        invoke('stop_watching_file', { path }).catch((err: any) => {
-          console.error('Failed to stop watching file:', path, err);
-        });
+        if (!path.startsWith('untitled:')) {
+          invoke('stop_watching_file', { path }).catch((err: any) => {
+            console.error('Failed to stop watching file:', path, err);
+          });
+        }
       }
     }
     watchedFilesRef.current = currentPaths;
@@ -807,7 +816,12 @@ export default function EditorArea() {
 
   return (
     <>
-      <div className="editor-area" role="main" aria-label="Editor">
+      <div
+        className="editor-area"
+        role="main"
+        aria-label="Editor"
+        onMouseDown={() => editorStore.setActiveGroup(groupId)}
+      >
         <div className="editor-tabs" ref={editorTabsContainerRef}>
           {tabs.length === 0 ? (
             <div className="empty-tabs">
@@ -822,6 +836,13 @@ export default function EditorArea() {
                   className={`tab${tab.id === activeTabId ? ' active' : ''}`}
                   role="tab"
                   tabIndex={0}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('application/x-mrcode-tab', tab.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    notifyLayoutDragStart('tab', tab.id);
+                  }}
+                  onDragEnd={() => notifyLayoutDragEnd()}
                   onClick={() => handleTabClick(tab.id)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleTabClick(tab.id);

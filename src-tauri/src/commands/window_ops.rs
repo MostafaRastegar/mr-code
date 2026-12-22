@@ -1,7 +1,8 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tracing::info;
 
-use tauri::{AppHandle, Manager, State, Window};
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, Window};
 
 use crate::session::SessionManager;
 
@@ -62,4 +63,28 @@ pub async fn window_execute_command_result(
     result: Option<serde_json::Value>,
 ) -> Result<(), String> {
     session.resolve_execute_command(&request_id, result).await
+}
+
+static WINDOW_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+#[tauri::command]
+pub async fn create_new_window(app: AppHandle) -> Result<(), String> {
+    let mut index = WINDOW_COUNTER.fetch_add(1, Ordering::SeqCst) + 1;
+    let label = loop {
+        let candidate = format!("window-{index}");
+        if app.get_webview_window(&candidate).is_none() {
+            break candidate;
+        }
+        index += 1;
+    };
+    let window = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+        .title("MRCode")
+        .inner_size(1400.0, 900.0)
+        .min_inner_size(800.0, 600.0)
+        .decorations(false)
+        .build()
+        .map_err(|e| e.to_string())?;
+    window.set_focus().map_err(|e| e.to_string())?;
+    info!("[Window] Created new window {}", label);
+    Ok(())
 }

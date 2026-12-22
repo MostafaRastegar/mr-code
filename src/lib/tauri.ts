@@ -5,7 +5,7 @@ import {
   type UnlistenFn,
 } from '@tauri-apps/api/event';
 import { getCurrentWindow as tauriGetCurrentWindow, type Window } from '@tauri-apps/api/window';
-import { open as tauriOpen } from '@tauri-apps/plugin-dialog';
+import { open as tauriOpen, save as tauriSave } from '@tauri-apps/plugin-dialog';
 
 export type { UnlistenFn };
 
@@ -259,6 +259,14 @@ export function getCurrentWindow(): Window {
 export async function open(options?: any): Promise<any> {
   if (isTauriRuntime()) {
     return tauriOpen(options);
+  }
+  void options;
+  return null;
+}
+
+export async function saveFileDialog(options?: any): Promise<string | null> {
+  if (isTauriRuntime()) {
+    return tauriSave(options);
   }
   void options;
   return null;
