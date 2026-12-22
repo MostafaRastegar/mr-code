@@ -58,6 +58,7 @@ impl Keybinding {
 
     /// Convert platform-specific key to current platform
     /// E.g., "Cmd+S" on Mac becomes "Ctrl+S" on Windows/Linux
+    #[allow(dead_code)]
     pub fn platform_key(&self, target_platform: &str) -> String {
         let key = self.key.as_str();
 
@@ -394,6 +395,7 @@ impl KeybindingRegistry {
     }
 
     /// Remove all keybindings from a specific owner
+    #[allow(dead_code)]
     pub fn clear_keybindings_by_owner(&self, owner: &str) {
         let mut keybindings = self.keybindings.write().unwrap_or_else(|e| {
             warn!("keybinding_registry write lock poisoned, recovering: {}", e);

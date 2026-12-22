@@ -38,7 +38,7 @@ function VirtualRow({ rowKey, offset, onMeasure, children }: VirtualRowProps) {
     if (!node) return;
     const report = () => {
       const height = node.getBoundingClientRect().height || node.offsetHeight;
-      if (height > 0) onMeasure(rowKey, height);
+      if (height > 0) onMeasure(rowKey, Math.ceil(height));
     };
     report();
     if (typeof ResizeObserver === 'undefined') return;
@@ -51,7 +51,7 @@ function VirtualRow({ rowKey, offset, onMeasure, children }: VirtualRowProps) {
     <div
       ref={rowRef}
       className="virtual-message-row"
-      style={{ transform: `translateY(${offset}px)` }}
+      style={{ top: `${offset}px` }}
     >
       {children}
     </div>
@@ -88,6 +88,7 @@ export default function VirtualMessageList<T>({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const heightsRef = useRef<Map<string, number>>(new Map());
   const nearBottomRef = useRef(true);
+  const lastFollowKeyRef = useRef<string | undefined>(undefined);
   const rafRef = useRef<number | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -104,7 +105,7 @@ export default function VirtualMessageList<T>({
     result[0] = 0;
     for (let index = 0; index < keys.length; index += 1) {
       result[index + 1] =
-        result[index] + (heightsRef.current.get(keys[index]) ?? estimateHeight);
+        result[index] + Math.ceil(heightsRef.current.get(keys[index]) ?? estimateHeight);
     }
     return result;
   }, [keys, estimateHeight, heightsVersion]);
@@ -186,6 +187,10 @@ export default function VirtualMessageList<T>({
     if (keys.length === 0) return;
     const node = containerRef.current;
     if (!node) return;
+    if (lastFollowKeyRef.current !== followKey) {
+      lastFollowKeyRef.current = followKey;
+      nearBottomRef.current = true;
+    }
     if (nearBottomRef.current) {
       node.scrollTop = node.scrollHeight;
       setScrollTop(node.scrollTop);

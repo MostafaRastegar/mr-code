@@ -1,5 +1,13 @@
 import { writable } from '../lib/store';
 import type { StreamingProjection } from '../lib/agent/streaming';
+import type {
+  AgentForm,
+  AgentInboxItem,
+  AgentModelRef,
+  OpenCodeAgent,
+  OpenCodeCommand,
+  OpenCodeModel,
+} from '../lib/agent/api';
 
 export interface AgentStatus {
   state: 'stopped' | 'starting' | 'ready' | 'error' | string;
@@ -21,10 +29,19 @@ export interface AgentSession {
   id: string;
   title?: string;
   agent?: string;
+  model?: AgentModelRef;
   parentID?: string;
   outcome?: string;
+  cost?: number;
+  tokens?: {
+    input?: number;
+    output?: number;
+    reasoning?: number;
+    cache?: { read?: number; write?: number };
+  };
   location?: { directory?: string };
-  time?: { created?: number; updated?: number; busy?: number; idle?: number };
+  time?: { created?: number; updated?: number; busy?: number; idle?: number; archived?: number };
+  archived?: boolean;
   [key: string]: unknown;
 }
 
@@ -49,7 +66,9 @@ export interface AgentMessagePart {
     status?: string;
     input?: Record<string, unknown>;
     output?: unknown;
+    content?: unknown;
     error?: unknown;
+    metadata?: Record<string, unknown>;
   };
   [key: string]: unknown;
 }
@@ -62,6 +81,8 @@ export interface AgentMessage {
   model?: { id?: string; providerID?: string };
   content?: AgentMessagePart[];
   time?: { created?: number; completed?: number; firstToken?: number; streamed?: number };
+  text?: string;
+  command?: string;
   [key: string]: unknown;
 }
 
@@ -73,13 +94,22 @@ export interface AgentState {
   activeSessionId: string | null;
   messages: AgentMessage[];
   permissions: AgentPermission[];
+  forms: AgentForm[];
+  inbox: AgentInboxItem[];
+  agents: OpenCodeAgent[];
+  commands: OpenCodeCommand[];
+  models: OpenCodeModel[];
+  defaultModel: OpenCodeModel | null;
   streaming: boolean;
   streamingProjection: StreamingProjection | null;
   loadingSessions: boolean;
   loadingMessages: boolean;
   starting: boolean;
   error: string | null;
-  selectedAgent: 'build' | 'plan';
+  selectedAgent: string;
+  sessionCursor: string | null;
+  hasMoreSessions: boolean;
+  resyncing: boolean;
 }
 
 const initialState: AgentState = {
@@ -90,6 +120,12 @@ const initialState: AgentState = {
   activeSessionId: null,
   messages: [],
   permissions: [],
+  forms: [],
+  inbox: [],
+  agents: [],
+  commands: [],
+  models: [],
+  defaultModel: null,
   streaming: false,
   streamingProjection: null,
   loadingSessions: false,
@@ -97,6 +133,9 @@ const initialState: AgentState = {
   starting: false,
   error: null,
   selectedAgent: 'build',
+  sessionCursor: null,
+  hasMoreSessions: false,
+  resyncing: false,
 };
 
 export const agentStore = writable<AgentState>(initialState);
@@ -116,11 +155,20 @@ export function resetAgentStore(): void {
     state.activeSessionId = null;
     state.messages = [];
     state.permissions = [];
+    state.forms = [];
+    state.inbox = [];
+    state.agents = [];
+    state.commands = [];
+    state.models = [];
+    state.defaultModel = null;
     state.streaming = false;
     state.streamingProjection = null;
     state.loadingSessions = false;
     state.loadingMessages = false;
     state.starting = false;
     state.error = null;
+    state.sessionCursor = null;
+    state.hasMoreSessions = false;
+    state.resyncing = false;
   });
 }

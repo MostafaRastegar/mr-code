@@ -184,6 +184,7 @@ impl StatusBarRegistry {
     }
 
     /// Get a specific status bar item
+    #[allow(dead_code)]
     pub fn get_item(&self, key: &str) -> Option<StatusBarItem> {
         let items = self.items.read().unwrap_or_else(|e| {
             warn!("status_bar_registry read lock poisoned, recovering: {}", e);
@@ -229,6 +230,7 @@ impl StatusBarRegistry {
     }
 
     /// Get the AppHandle (for creating items from commands)
+    #[allow(dead_code)]
     pub fn app_handle(&self) -> &AppHandle {
         &self.app_handle
     }

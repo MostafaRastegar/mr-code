@@ -78,7 +78,7 @@ export default function VirtualList<T = any>({
       <div className="virtual-list-spacer" style={{ height: `${totalHeight}px` }}>
         <div
           className="virtual-list-content"
-          style={{ transform: `translateY(${offsetY}px)` }}
+          style={{ top: `${offsetY}px` }}
         >
           {visibleItems.map((item, i) => (
             <Fragment key={startIndex + i}>{children(item, startIndex + i)}</Fragment>

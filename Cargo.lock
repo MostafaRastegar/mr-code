@@ -3063,7 +3063,6 @@ dependencies = [
  "mrcode-dap",
  "mrcode-extension-host",
  "mrcode-lsp",
- "mrcode-session",
  "mrcode-terminal",
  "notify",
  "once_cell",

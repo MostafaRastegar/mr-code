@@ -18,7 +18,10 @@ import {
   IconCheck,
   IconGitBranch,
   IconMessage,
+  IconMinus,
+  IconPlus,
 } from '@tabler/icons-react';
+import { zoomStore, zoomIn, zoomOut, resetZoom } from '../lib/zoom';
 import './StatusBar.css';
 
 export default function StatusBar() {
@@ -27,6 +30,7 @@ export default function StatusBar() {
   const dynamicLeft = useStoreValue(leftStatusBarStore);
   const dynamicRight = useStoreValue(rightStatusBarStore);
   const transientMessage = useStoreValue(statusBarMessageStore);
+  const zoom = useStoreValue(zoomStore);
 
   const [branch, setBranch] = useState('main');
   const [line, setLine] = useState(1);
@@ -254,6 +258,33 @@ export default function StatusBar() {
             {item.text}
           </button>
         ))}
+
+        <div className="status-zoom" role="group" aria-label="Zoom controls">
+          <button
+            className="status-item zoom-btn"
+            title="Zoom out (Ctrl+-)"
+            aria-label="Zoom out"
+            onClick={zoomOut}
+          >
+            <IconMinus size={12} stroke={1.9} />
+          </button>
+          <button
+            className="status-item zoom-value"
+            title="Reset zoom (Ctrl+0)"
+            aria-label={`Zoom ${Math.round(zoom * 100)} percent, click to reset`}
+            onClick={resetZoom}
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            className="status-item zoom-btn"
+            title="Zoom in (Ctrl+=)"
+            aria-label="Zoom in"
+            onClick={zoomIn}
+          >
+            <IconPlus size={12} stroke={1.9} />
+          </button>
+        </div>
 
         <button className="status-item" title="Go to Line/Column">
           Ln {line}, Col {column}

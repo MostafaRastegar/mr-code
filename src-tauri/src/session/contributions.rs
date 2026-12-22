@@ -264,10 +264,12 @@ impl ExtensionContributes {
         serde_json::from_value(value.clone()).unwrap_or_default()
     }
 
+    #[allow(dead_code)]
     pub fn all_command_ids(&self) -> Vec<String> {
         self.commands.iter().map(|c| c.command.clone()).collect()
     }
 
+    #[allow(dead_code)]
     pub fn language_ids_for_extension(&self, file_ext: &str) -> Vec<String> {
         let ext =
             if file_ext.starts_with('.') { file_ext.to_string() } else { format!(".{}", file_ext) };
@@ -283,6 +285,7 @@ impl ExtensionContributes {
             .collect()
     }
 
+    #[allow(dead_code)]
     pub fn activation_events(&self) -> Vec<String> {
         let mut events = Vec::new();
 

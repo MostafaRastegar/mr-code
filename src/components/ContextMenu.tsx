@@ -42,6 +42,9 @@ export interface ContextMenuProps {
 const explorerResourceCommands = new Set([
   'explorer.newFile',
   'explorer.newFolder',
+  'explorer.copy',
+  'explorer.paste',
+  'explorer.duplicate',
   'file.rename',
   'file.delete',
   'copyFilePath',
@@ -189,6 +192,7 @@ export default function ContextMenu({
       if (explorerResourceCommands.has(item.command)) {
         args.push({
           resourceType: context.custom?.explorerResourceIsDirectory ? 'directory' : 'file',
+          selectedItems: context.custom?.explorerSelectedItems,
         });
       }
 

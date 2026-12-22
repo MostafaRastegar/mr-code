@@ -54,6 +54,7 @@ impl ResourceMonitor {
     /**
      * Set the extension host PID for tracking
      */
+    #[allow(dead_code)]
     pub fn set_extension_host_pid(&self, pid: u32) {
         let mut ext_pid = self.extension_host_pid.lock().unwrap_or_else(|e| {
             warn!("extension_host_pid lock poisoned, recovering: {}", e);

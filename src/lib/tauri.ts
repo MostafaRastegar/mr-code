@@ -163,7 +163,7 @@ function mockInvoke(command: string, args?: any): unknown {
         error: null,
       };
     case 'agent_list_sessions':
-      return { data: [] };
+      return { data: [], cursor: { next: null } };
     case 'agent_create_session':
       return {
         data: {
@@ -177,7 +177,29 @@ function mockInvoke(command: string, args?: any): unknown {
     case 'agent_get_messages':
     case 'agent_abort_session':
     case 'agent_list_permissions':
+    case 'agent_list_saved_permissions':
+    case 'agent_list_agents':
+    case 'agent_list_commands':
+    case 'agent_list_models':
+    case 'agent_list_providers':
+    case 'agent_list_skills':
+    case 'agent_list_mcp':
+    case 'agent_list_plugins':
+    case 'agent_list_integrations':
+    case 'agent_list_credentials':
+    case 'agent_list_shells':
+    case 'agent_list_forms':
+    case 'agent_list_session_forms':
+    case 'agent_list_inbox':
       return { data: [] };
+    case 'agent_get_default_model':
+    case 'agent_get_session':
+    case 'agent_get_integration':
+    case 'agent_list_mcp_resources':
+    case 'agent_get_session_form':
+      return { data: null };
+    case 'agent_get_config':
+      return [];
     case 'agent_send_prompt':
     case 'agent_respond_permission':
       return {};
@@ -193,9 +215,18 @@ function mockInvoke(command: string, args?: any): unknown {
             : 'plaintext';
     case 'read_file':
       return '';
+    case 'copy_path':
+      return args?.source ?? '';
+    case 'create_file':
+    case 'create_folder':
+    case 'delete_file':
+    case 'delete_folder':
+    case 'rename_path':
+      return undefined;
     case 'git_status':
       return { branch: 'main', files: [], ahead: 0, behind: 0 };
     default:
+      if (command.startsWith('agent_')) return {};
       return null;
   }
 }

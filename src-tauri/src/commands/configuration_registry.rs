@@ -45,6 +45,7 @@ pub struct ConfigurationChangeEvent {
 }
 
 /// Configuration value with metadata
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfigurationValue {
     pub key: String,
@@ -58,6 +59,7 @@ pub struct ConfigurationRegistry {
     schemas: Arc<RwLock<HashMap<String, ConfigurationSchema>>>,
     user_settings: Arc<RwLock<HashMap<String, Value>>>,
     workspace_settings: Arc<RwLock<HashMap<String, Value>>>,
+    #[allow(dead_code)]
     workspace_folder_settings: Arc<RwLock<HashMap<String, HashMap<String, Value>>>>,
     settings_path: Arc<RwLock<Option<PathBuf>>>,
     workspace_path: Arc<RwLock<Option<PathBuf>>>,

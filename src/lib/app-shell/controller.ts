@@ -14,6 +14,8 @@ export interface AppShellState {
   metricsVisible: boolean;
   galleryVisible: boolean;
   settingsVisible: boolean;
+  opencodeCenterVisible: boolean;
+  opencodeCenterTab: string;
   sidebarWidth: number;
   panelHeight: number;
 }
@@ -26,7 +28,8 @@ type OverlayVisibilityKey =
   | 'symbolSearchVisible'
   | 'metricsVisible'
   | 'galleryVisible'
-  | 'settingsVisible';
+  | 'settingsVisible'
+  | 'opencodeCenterVisible';
 
 interface AppShellControllerOptions {
   getState: ShellStateGetter;
@@ -48,6 +51,8 @@ export function createDefaultAppShellState(): AppShellState {
     metricsVisible: false,
     galleryVisible: false,
     settingsVisible: false,
+    opencodeCenterVisible: false,
+    opencodeCenterTab: 'overview',
     sidebarWidth: 250,
     panelHeight: 200,
   };
@@ -168,6 +173,15 @@ export function createAppShellController({
     updateState((state) => ({ ...state, settingsVisible: true }));
   }
 
+  function openOpencodeCenter(event: Event) {
+    const detail = (event as CustomEvent<{ tab?: string }>).detail;
+    updateState((state) => ({
+      ...state,
+      opencodeCenterVisible: true,
+      opencodeCenterTab: detail?.tab || 'overview',
+    }));
+  }
+
   function toggleSidebar() {
     updateState((state) => ({
       ...state,
@@ -225,6 +239,7 @@ export function createAppShellController({
     window.addEventListener(WindowEventName.toggleResourceMetrics, toggleMetrics);
     window.addEventListener(WindowEventName.openExtensions, openExtensions);
     window.addEventListener(WindowEventName.openSettings, openSettings);
+    window.addEventListener(WindowEventName.openOpenCodeCenter, openOpencodeCenter);
     window.addEventListener(WindowEventName.focusExplorer, revealSidebar);
     window.addEventListener(WindowEventName.focusSearch, revealSidebar);
     window.addEventListener(WindowEventName.focusGit, revealSidebar);
@@ -248,6 +263,7 @@ export function createAppShellController({
     window.removeEventListener(WindowEventName.toggleResourceMetrics, toggleMetrics);
     window.removeEventListener(WindowEventName.openExtensions, openExtensions);
     window.removeEventListener(WindowEventName.openSettings, openSettings);
+    window.removeEventListener(WindowEventName.openOpenCodeCenter, openOpencodeCenter);
     window.removeEventListener(WindowEventName.focusExplorer, revealSidebar);
     window.removeEventListener(WindowEventName.focusSearch, revealSidebar);
     window.removeEventListener(WindowEventName.focusGit, revealSidebar);

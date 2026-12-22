@@ -26,11 +26,12 @@ import {
   type AppShellState,
 } from '../lib/app-shell/controller';
 import { workspaceStore } from '../stores/workspace';
-import { disposeAgentController } from '../lib/agent/controller';
+import { disposeAgentController, ensureAgent, initializeAgent } from '../lib/agent/controller';
 
 import { startupPhase } from '../stores/startup';
 import { startupController } from '../lib/startup/controller';
 import { updateSplashVisibility } from '../lib/startup/splash';
+import { initializeZoom } from '../lib/zoom';
 import './AppShell.css';
 
 const CommandPalette = lazy(() => import('./CommandPalette'));
@@ -45,6 +46,7 @@ const InputBoxModal = lazy(() => import('./InputBoxModal'));
 const LocalInputBoxModal = lazy(() => import('./LocalInputBoxModal'));
 const DiffViewerOverlay = lazy(() => import('./DiffViewerOverlay'));
 const ErrorOverlay = lazy(() => import('./ErrorOverlay'));
+const AgentCenter = lazy(() => import('./AgentCenter'));
 
 export default function AppShell() {
   const theme = useStoreSelector(settingsStore, (s) => s.theme.colorTheme);
@@ -56,6 +58,8 @@ export default function AppShell() {
   const inputBox = useStoreValue(inputBoxStore);
   const appError = useStoreValue(appErrorStore);
   const phase = useStoreValue(startupPhase);
+  const agentPrewarm = useStoreSelector(settingsStore, (s) => s.agent?.prewarm ?? true);
+  const agentBinaryPath = useStoreSelector(settingsStore, (s) => s.agent?.binaryPath ?? '');
 
   const [shellState, setShellState] = useState<AppShellState>(createDefaultAppShellState);
   const shellStateRef = useRef(shellState);
@@ -98,9 +102,26 @@ export default function AppShell() {
   }, [rootPath]);
 
   useEffect(() => {
-    startupController.markMounted();
-    startupController.markShellReady();
-    startupController.initializeSession();
+    const disposeZoom = initializeZoom();
+    return disposeZoom;
+  }, []);
+
+  useEffect(() => {
+    void initializeAgent();
+    if (!agentPrewarm || !rootPath) return;
+    const timer = window.setTimeout(() => {
+      void ensureAgent();
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [rootPath, agentPrewarm, agentBinaryPath]);
+
+  useEffect(() => {
+    const phase = startupPhase.getState();
+    if (phase === 'Booting' || phase === 'Mounted' || phase === 'ShellReady') {
+      startupController.markMounted();
+      startupController.markShellReady();
+      startupController.initializeSession();
+    }
     appShellController.initialize();
 
     const handleWindowError = (event: ErrorEvent) => {
@@ -229,6 +250,15 @@ export default function AppShell() {
           <SettingsModal
             visible
             onClose={() => appShellController.setOverlayVisibility('settingsVisible', false)}
+          />
+        )}
+        {shellState.opencodeCenterVisible && (
+          <AgentCenter
+            visible
+            initialTab={shellState.opencodeCenterTab}
+            onClose={() =>
+              appShellController.setOverlayVisibility('opencodeCenterVisible', false)
+            }
           />
         )}
         {shellState.metricsVisible && (

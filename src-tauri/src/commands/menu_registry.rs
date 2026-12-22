@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter};
 use tracing::warn;
 
 /// Menu contribution locations (matches VS Code menu IDs)
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum MenuLocation {
@@ -31,6 +32,7 @@ pub enum MenuLocation {
     Custom(String),
 }
 
+#[allow(dead_code)]
 impl MenuLocation {
     pub fn from_str(s: &str) -> Self {
         match s {
@@ -153,7 +155,7 @@ impl MenuRegistry {
             MenuItem {
                 command: "explorer.newFile".to_string(),
                 location: Some("explorer/context".to_string()),
-                when: Some("explorerResourceIsDirectory".to_string()),
+                when: None,
                 group: Some("1_new".to_string()),
                 title: Some("New File".to_string()),
                 icon: None,
@@ -163,7 +165,7 @@ impl MenuRegistry {
             MenuItem {
                 command: "explorer.newFolder".to_string(),
                 location: Some("explorer/context".to_string()),
-                when: Some("explorerResourceIsDirectory".to_string()),
+                when: None,
                 group: Some("1_new".to_string()),
                 title: Some("New Folder".to_string()),
                 icon: None,
@@ -186,6 +188,36 @@ impl MenuRegistry {
                 when: None,
                 group: Some("2_workspace".to_string()),
                 title: Some("Rename".to_string()),
+                icon: None,
+                owner: "__builtin__".to_string(),
+                alt: None,
+            },
+            MenuItem {
+                command: "explorer.copy".to_string(),
+                location: Some("explorer/context".to_string()),
+                when: None,
+                group: Some("5_cutcopypaste".to_string()),
+                title: Some("Copy".to_string()),
+                icon: None,
+                owner: "__builtin__".to_string(),
+                alt: None,
+            },
+            MenuItem {
+                command: "explorer.paste".to_string(),
+                location: Some("explorer/context".to_string()),
+                when: None,
+                group: Some("5_cutcopypaste".to_string()),
+                title: Some("Paste".to_string()),
+                icon: None,
+                owner: "__builtin__".to_string(),
+                alt: None,
+            },
+            MenuItem {
+                command: "explorer.duplicate".to_string(),
+                location: Some("explorer/context".to_string()),
+                when: None,
+                group: Some("5_cutcopypaste".to_string()),
+                title: Some("Duplicate".to_string()),
                 icon: None,
                 owner: "__builtin__".to_string(),
                 alt: None,
@@ -293,6 +325,7 @@ impl MenuRegistry {
     }
 
     /// Remove all menu items from a specific owner (when extension deactivates)
+    #[allow(dead_code)]
     pub fn clear_menu_items_by_owner(&self, owner: &str) {
         let mut menus = self.menus.write().unwrap_or_else(|e| {
             warn!("menu_registry write lock poisoned, recovering: {}", e);
@@ -345,6 +378,7 @@ pub struct MenuContext {
     pub custom: HashMap<String, serde_json::Value>,
 }
 
+#[allow(dead_code)]
 impl MenuContext {
     pub fn new() -> Self {
         Self::default()

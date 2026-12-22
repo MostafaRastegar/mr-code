@@ -33,9 +33,19 @@ import {
   IconLoader2,
   IconClock,
   IconX,
+  IconFilePlus,
+  IconFolderPlus,
+  IconPencil,
+  IconTrash,
+  IconCopy,
+  IconClipboard,
+  IconRefresh,
+  IconFoldDown,
 } from '@tabler/icons-react';
 import { activeActivity } from '../lib/activity-store';
 import { WindowEventName } from '../lib/contracts/events';
+import { executeCommand } from '../lib/command-dispatcher';
+import { explorerClipboardStore } from '../lib/explorer-clipboard';
 import ContextMenu from './ContextMenu';
 import './Sidebar.css';
 
@@ -128,6 +138,13 @@ export default function Sidebar() {
 
   const treeContainerRef = useRef<HTMLDivElement | null>(null);
   const focusedRowIndexRef = useRef(-1);
+  const clipboard = useStoreValue(explorerClipboardStore);
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
+  const [selectionAnchor, setSelectionAnchor] = useState<string | null>(null);
+  const selectedPathsRef = useRef(selectedPaths);
+  selectedPathsRef.current = selectedPaths;
+  const selectionAnchorRef = useRef(selectionAnchor);
+  selectionAnchorRef.current = selectionAnchor;
 
   const virtualListOptions: VirtualListOptions = { itemHeight: 24, overscan: 8 };
 
@@ -162,14 +179,30 @@ export default function Sidebar() {
     const handleRefreshWorkspace = () => {
       void refreshWorkspace();
     };
+    const handleCollapseAll = () => {
+      const next = new Set<string>();
+      expandedPathsRef.current = next;
+      setExpandedPaths(next);
+    };
 
     window.addEventListener(WindowEventName.refreshWorkspace, handleRefreshWorkspace);
+    window.addEventListener(WindowEventName.collapseAllExplorer, handleCollapseAll);
     void loadExtensionViews();
 
     return () => {
       window.removeEventListener(WindowEventName.refreshWorkspace, handleRefreshWorkspace);
+      window.removeEventListener(WindowEventName.collapseAllExplorer, handleCollapseAll);
     };
   }, []);
+
+  useEffect(() => {
+    if (!selectedFile) return;
+    setSelectedPaths((previous) => {
+      if (previous.has(selectedFile)) return previous;
+      return new Set([selectedFile]);
+    });
+    setSelectionAnchor((previous) => previous ?? selectedFile);
+  }, [selectedFile]);
 
   useEffect(() => {
     if (!recentMenuVisible) return;
@@ -267,33 +300,102 @@ export default function Sidebar() {
     );
   }
 
-  async function loadWorkspace(path: string) {
-    try {
-      const tree = await invoke<FileNode[]>('read_directory', { path });
-      workspaceStore.setFileTree(
-        tree.map((node) => ({
-          ...node,
-          dirState: node.node_type === 'directory' ? 'Collapsed' : undefined,
-        }))
-      );
-    } catch (error) {
-      console.error('Failed to load workspace:', error);
-    }
-  }
-
   async function refreshWorkspace() {
     const rootPath = get(workspaceStore).rootPath;
-    if (rootPath) {
-      await loadWorkspace(rootPath);
+    if (!rootPath) return;
+    const expanded = Array.from(expandedPathsRef.current).sort((a, b) => a.length - b.length);
+    await workspaceStore.loadRootTree(rootPath);
+    for (const path of expanded) {
+      await workspaceStore.expandDirectory(path);
     }
   }
 
-  async function handleRowClick(row: VirtualTreeRow) {
+  function selectedItemsFor(path?: string, resourceType?: 'file' | 'directory') {
+    const paths = new Set(selectedPathsRef.current);
+    if (path) paths.add(path);
+    const items: Array<{ path: string; resourceType: 'file' | 'directory' }> = [];
+    for (const row of flatRows) {
+      if (!paths.has(row.id)) continue;
+      const type =
+        row.node.node_type === 'directory'
+          ? 'directory'
+          : row.node.node_type === 'file'
+            ? 'file'
+            : 'file';
+      items.push({ path: row.id, resourceType: type });
+    }
+    if (path && !items.some((item) => item.path === path)) {
+      items.push({ path, resourceType: resourceType ?? 'file' });
+    }
+    return items;
+  }
+
+  function toolbarTargetArgs() {
+    const paths = Array.from(selectedPathsRef.current);
+    if (paths.length === 1) {
+      const node = workspaceStore.findNode(get(workspaceStore).fileTree, paths[0]);
+      if (node?.node_type === 'directory') {
+        return [node.path, { resourceType: 'directory' }];
+      }
+      if (node?.node_type === 'file') {
+        return [node.path, { resourceType: 'file' }];
+      }
+    }
+    const rootPath = get(workspaceStore).rootPath;
+    return rootPath ? [rootPath, { resourceType: 'directory' }] : [];
+  }
+
+  function pasteTargetArgs() {
+    const target = toolbarTargetArgs();
+    const path = target[0] as string | undefined;
+    const details = (target[1] ?? {}) as { resourceType?: 'file' | 'directory' };
+    if (path && details.resourceType === 'directory') return target;
+    if (path && details.resourceType === 'file') {
+      const slash = path.lastIndexOf('/');
+      return [slash >= 0 ? path.slice(0, slash) : path, { resourceType: 'directory' }];
+    }
+    const rootPath = get(workspaceStore).rootPath;
+    return rootPath ? [rootPath, { resourceType: 'directory' }] : [];
+  }
+
+  async function handleRowClick(
+    row: VirtualTreeRow,
+    event: { shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean } = {}
+  ) {
+    const path = row.node.path;
+    const current = selectedPathsRef.current;
+    if (event.shiftKey && selectionAnchorRef.current) {
+      const anchorIndex = flatRows.findIndex((entry) => entry.id === selectionAnchorRef.current);
+      const rowIndex = flatRows.findIndex((entry) => entry.id === path);
+      if (anchorIndex >= 0 && rowIndex >= 0) {
+        const start = Math.min(anchorIndex, rowIndex);
+        const end = Math.max(anchorIndex, rowIndex);
+        const next = new Set(selectedPathsRef.current);
+        for (let index = start; index <= end; index += 1) {
+          next.add(flatRows[index].id);
+        }
+        setSelectedPaths(next);
+        return;
+      }
+    }
+    if (event.ctrlKey || event.metaKey) {
+      const next = new Set(current);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
+      setSelectedPaths(next);
+      setSelectionAnchor(path);
+      return;
+    }
+    setSelectedPaths(new Set([path]));
+    setSelectionAnchor(path);
     if (row.node.node_type === 'directory') {
       await toggleDirectory(row.node);
     } else {
-      workspaceStore.selectFile(row.node.path);
-      await openFile(row.node.path);
+      workspaceStore.selectFile(path);
+      await openFile(path);
     }
   }
 
@@ -328,8 +430,19 @@ export default function Sidebar() {
     }
   }
 
-  function handleRowContextMenu(e: React.MouseEvent<HTMLButtonElement>, row: VirtualTreeRow) {
+  function handleRowContextMenu(
+    e: React.MouseEvent<HTMLElement>,
+    row: VirtualTreeRow
+  ) {
     e.preventDefault();
+    e.stopPropagation();
+    if (!selectedPathsRef.current.has(row.node.path)) {
+      const next = new Set([row.node.path]);
+      setSelectedPaths(next);
+      selectedPathsRef.current = next;
+      setSelectionAnchor(row.node.path);
+      selectionAnchorRef.current = row.node.path;
+    }
     setContextMenuX(e.clientX);
     setContextMenuY(e.clientY);
     setContextMenuNode(row.node);
@@ -343,42 +456,129 @@ export default function Sidebar() {
   function getTreeRowElements(): HTMLButtonElement[] {
     const treeContainer = treeContainerRef.current;
     if (!treeContainer) return [];
-    return Array.from(treeContainer.querySelectorAll<HTMLButtonElement>('button.tree-row'));
+    return Array.from(treeContainer.querySelectorAll<HTMLButtonElement>('.tree-row-main'));
+  }
+
+  function focusTreeRow(rows: HTMLButtonElement[], index: number, extend: boolean) {
+    const clamped = Math.max(0, Math.min(index, flatRows.length - 1));
+    focusedRowIndexRef.current = clamped;
+    rows[clamped]?.focus();
+    const row = flatRows[clamped];
+    if (!row) return;
+    if (extend && selectionAnchorRef.current) {
+      const anchorIndex = flatRows.findIndex((entry) => entry.id === selectionAnchorRef.current);
+      if (anchorIndex >= 0) {
+        const start = Math.min(anchorIndex, clamped);
+        const end = Math.max(anchorIndex, clamped);
+        const next = new Set(selectedPathsRef.current);
+        for (let position = start; position <= end; position += 1) {
+          next.add(flatRows[position].id);
+        }
+        setSelectedPaths(next);
+        return;
+      }
+    }
+    setSelectedPaths(new Set([row.id]));
+    setSelectionAnchor(row.id);
   }
 
   function handleTreeKeydown(e: React.KeyboardEvent<HTMLDivElement>) {
     const rows = getTreeRowElements();
     if (rows.length === 0) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+
+    if (mod && key === 'a') {
+      e.preventDefault();
+      const next = new Set(flatRows.map((row) => row.id));
+      setSelectedPaths(next);
+      setSelectionAnchor(flatRows[0]?.id ?? null);
+      return;
+    }
+    if (mod && key === 'c') {
+      const items = selectedItemsFor();
+      if (items.length > 0) {
+        e.preventDefault();
+        void executeCommand('explorer.copy', [
+          items[0].path,
+          { selectedItems: items },
+        ]);
+      }
+      return;
+    }
+    if (mod && key === 'v') {
+      e.preventDefault();
+      const activeRow = flatRows[focusedRowIndexRef.current];
+      const targetNode = activeRow?.node;
+      const targetArgs = targetNode
+        ? targetNode.node_type === 'directory'
+          ? [targetNode.path, { resourceType: 'directory' }]
+          : [
+              targetNode.path.slice(0, Math.max(0, targetNode.path.lastIndexOf('/'))),
+              { resourceType: 'directory' },
+            ]
+        : pasteTargetArgs();
+      void executeCommand('explorer.paste', targetArgs);
+      return;
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      const items = selectedItemsFor();
+      if (items.length > 0) {
+        e.preventDefault();
+        void executeCommand('file.delete', [
+          items[0].path,
+          { selectedItems: items },
+        ]);
+      }
+      return;
+    }
+    if (e.key === 'F2' && selectedPathsRef.current.size === 1) {
+      e.preventDefault();
+      const path = Array.from(selectedPathsRef.current)[0];
+      const node = workspaceStore.findNode(get(workspaceStore).fileTree, path);
+      void executeCommand('file.rename', [
+        path,
+        { resourceType: node?.node_type ?? 'file' },
+      ]);
+      return;
+    }
+    if (e.key === 'Enter') {
+      const activeRow = flatRows[focusedRowIndexRef.current];
+      if (activeRow) {
+        e.preventDefault();
+        void handleRowClick(activeRow);
+      }
+      return;
+    }
 
     switch (e.key) {
       case 'ArrowDown': {
         e.preventDefault();
-        focusedRowIndexRef.current = Math.min(focusedRowIndexRef.current + 1, rows.length - 1);
-        rows[focusedRowIndexRef.current]?.focus();
+        focusTreeRow(rows, focusedRowIndexRef.current + 1, e.shiftKey);
         break;
       }
       case 'ArrowUp': {
         e.preventDefault();
-        focusedRowIndexRef.current = Math.max(focusedRowIndexRef.current - 1, 0);
-        rows[focusedRowIndexRef.current]?.focus();
+        focusTreeRow(rows, focusedRowIndexRef.current - 1, e.shiftKey);
         break;
       }
       case 'Home': {
         e.preventDefault();
-        focusedRowIndexRef.current = 0;
-        rows[focusedRowIndexRef.current]?.focus();
+        focusTreeRow(rows, 0, e.shiftKey);
         break;
       }
       case 'End': {
         e.preventDefault();
-        focusedRowIndexRef.current = rows.length - 1;
-        rows[focusedRowIndexRef.current]?.focus();
+        focusTreeRow(rows, rows.length - 1, e.shiftKey);
         break;
       }
       case 'Escape': {
         if (contextMenuVisible) {
           e.preventDefault();
           closeContextMenu();
+        } else if (selectedPathsRef.current.size > 0) {
+          setSelectedPaths(new Set());
+          setSelectionAnchor(null);
         }
         break;
       }
@@ -390,6 +590,12 @@ export default function Sidebar() {
   }
 
   const activeExtensionView = extensionViews.find((extView) => extView.id === currentActivity);
+  const selectedTreeItems = flatRows
+    .filter((row) => selectedPaths.has(row.id))
+    .map((row) => ({
+      path: row.node.path,
+      resourceType: row.node.node_type,
+    }));
 
   return (
     <>
@@ -425,6 +631,75 @@ export default function Sidebar() {
               </div>
             </div>
 
+            <div className="explorer-toolbar" role="toolbar" aria-label="Explorer actions">
+              <button
+                className="explorer-toolbar-btn"
+                title="New File"
+                aria-label="New File"
+                disabled={!selectedFile && !get(workspaceStore).rootPath}
+                onClick={() =>
+                  void executeCommand('explorer.newFile', toolbarTargetArgs())
+                }
+              >
+                <IconFilePlus size={15} />
+              </button>
+              <button
+                className="explorer-toolbar-btn"
+                title="New Folder"
+                aria-label="New Folder"
+                disabled={!selectedFile && !get(workspaceStore).rootPath}
+                onClick={() =>
+                  void executeCommand('explorer.newFolder', toolbarTargetArgs())
+                }
+              >
+                <IconFolderPlus size={15} />
+              </button>
+              <button
+                className="explorer-toolbar-btn"
+                title="Refresh Explorer"
+                aria-label="Refresh Explorer"
+                onClick={() => void refreshWorkspace()}
+              >
+                <IconRefresh size={15} />
+              </button>
+              <button
+                className="explorer-toolbar-btn"
+                title="Collapse All"
+                aria-label="Collapse All"
+                onClick={() => {
+                  const next = new Set<string>();
+                  expandedPathsRef.current = next;
+                  setExpandedPaths(next);
+                }}
+              >
+                <IconFoldDown size={15} />
+              </button>
+              <span className="explorer-toolbar-spacer" />
+              <button
+                className="explorer-toolbar-btn"
+                title="Copy Selected"
+                aria-label="Copy Selected"
+                disabled={selectedTreeItems.length === 0}
+                onClick={() =>
+                  void executeCommand('explorer.copy', [
+                    selectedTreeItems[0]?.path,
+                    { selectedItems: selectedTreeItems },
+                  ])
+                }
+              >
+                <IconCopy size={15} />
+              </button>
+              <button
+                className="explorer-toolbar-btn"
+                title="Paste"
+                aria-label="Paste"
+                disabled={clipboard.length === 0}
+                onClick={() => void executeCommand('explorer.paste', pasteTargetArgs())}
+              >
+                <IconClipboard size={15} />
+              </button>
+            </div>
+
             <div className="sidebar-content">
               {fileTree.length === 0 ? (
                 <div className="empty-state">
@@ -444,47 +719,143 @@ export default function Sidebar() {
                   <VirtualList items={flatRows} options={virtualListOptions}>
                     {(row: VirtualTreeRow, rowIndex: number) => {
                       const Icon = getIconComponent(row.node, expandedPaths);
+                      const isDirectory = row.node.node_type === 'directory';
                       const isSelected =
-                        row.node.node_type === 'file' && selectedFile === row.node.path;
+                        selectedPaths.has(row.node.path) ||
+                        (selectedPaths.size === 0 &&
+                          row.node.node_type === 'file' &&
+                          selectedFile === row.node.path);
+                      const rowItems = selectedPaths.has(row.node.path)
+                        ? selectedTreeItems.filter((item) =>
+                            selectedPaths.has(item.path)
+                          )
+                        : [{ path: row.node.path, resourceType: row.node.node_type }];
+                      const actionItems =
+                        rowItems.length > 0
+                          ? rowItems
+                          : [{ path: row.node.path, resourceType: row.node.node_type }];
                       return (
-                        <button
+                        <div
                           key={row.id}
                           className={`tree-row${isSelected ? ' selected' : ''}`}
                           style={{ paddingLeft: `${row.depth * 12 + 8}px` }}
                           role="treeitem"
                           aria-selected={isSelected}
                           aria-expanded={
-                            row.node.node_type === 'directory'
+                            isDirectory
                               ? expandedPaths.has(row.node.path)
                                 ? 'true'
                                 : 'false'
                               : undefined
                           }
-                          onClick={() => handleRowClick(row)}
-                          onFocus={() => handleRowFocus(rowIndex)}
-                          onContextMenu={(e) => {
-                            e.stopPropagation();
-                            handleRowContextMenu(e, row);
-                          }}
+                          onContextMenu={(e) => handleRowContextMenu(e, row)}
                         >
-                          {row.node.node_type === 'directory' ? (
-                            <span className="tree-toggle">
-                              {isNodeLoading(row.node) ? (
-                                <IconLoader2 size={14} className="spinning" />
-                              ) : expandedPaths.has(row.node.path) ? (
-                                <IconChevronDown size={14} />
-                              ) : (
-                                <IconChevronRight size={14} />
-                              )}
+                          <button
+                            className="tree-row-main"
+                            onClick={(e) => void handleRowClick(row, e)}
+                            onFocus={() => handleRowFocus(rowIndex)}
+                          >
+                            {isDirectory ? (
+                              <span className="tree-toggle">
+                                {isNodeLoading(row.node) ? (
+                                  <IconLoader2 size={14} className="spinning" />
+                                ) : expandedPaths.has(row.node.path) ? (
+                                  <IconChevronDown size={14} />
+                                ) : (
+                                  <IconChevronRight size={14} />
+                                )}
+                              </span>
+                            ) : (
+                              <span className="tree-toggle tree-toggle-file"></span>
+                            )}
+                            <span className="tree-icon">
+                              <Icon size={16} />
                             </span>
-                          ) : (
-                            <span className="tree-toggle tree-toggle-file"></span>
-                          )}
-                          <span className="tree-icon">
-                            <Icon size={16} />
+                            <span className="tree-name">{row.node.name}</span>
+                          </button>
+                          <span className="tree-row-actions">
+                            {isDirectory && (
+                              <>
+                                <button
+                                  className="tree-action-btn"
+                                  title="New File"
+                                  aria-label="New File"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void executeCommand('explorer.newFile', [
+                                      row.node.path,
+                                      { resourceType: 'directory' },
+                                    ]);
+                                  }}
+                                >
+                                  <IconFilePlus size={13} />
+                                </button>
+                                <button
+                                  className="tree-action-btn"
+                                  title="New Folder"
+                                  aria-label="New Folder"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void executeCommand('explorer.newFolder', [
+                                      row.node.path,
+                                      { resourceType: 'directory' },
+                                    ]);
+                                  }}
+                                >
+                                  <IconFolderPlus size={13} />
+                                </button>
+                              </>
+                            )}
+                            <button
+                              className="tree-action-btn"
+                              title="Rename"
+                              aria-label="Rename"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void executeCommand('file.rename', [
+                                  row.node.path,
+                                  { resourceType: row.node.node_type },
+                                ]);
+                              }}
+                            >
+                              <IconPencil size={13} />
+                            </button>
+                            <button
+                              className="tree-action-btn"
+                              title="Copy"
+                              aria-label="Copy"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void executeCommand('explorer.copy', [
+                                  row.node.path,
+                                  {
+                                    resourceType: row.node.node_type,
+                                    selectedItems: actionItems,
+                                  },
+                                ]);
+                              }}
+                            >
+                              <IconCopy size={13} />
+                            </button>
+                            <button
+                              className="tree-action-btn danger"
+                              title="Delete"
+                              aria-label="Delete"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void executeCommand('file.delete', [
+                                  row.node.path,
+                                  {
+                                    resourceType: row.node.node_type,
+                                    selectedItems: actionItems,
+                                  },
+                                ]);
+                              }}
+                            >
+                              <IconTrash size={13} />
+                            </button>
                           </span>
-                          <span className="tree-name">{row.node.name}</span>
-                        </button>
+                        </div>
                       );
                     }}
                   </VirtualList>
@@ -528,6 +899,18 @@ export default function Sidebar() {
           custom: {
             explorerResourceIsDirectory: contextMenuNode?.node_type === 'directory',
             explorerResourceIsFile: contextMenuNode?.node_type === 'file',
+            explorerSelectedItems:
+              selectedTreeItems.length > 0
+                ? selectedTreeItems
+                : contextMenuNode
+                  ? [
+                      {
+                        path: contextMenuNode.path,
+                        resourceType: contextMenuNode.node_type,
+                      },
+                    ]
+                  : [],
+            explorerSelectedCount: selectedPaths.size,
           },
         }}
         onClose={closeContextMenu}

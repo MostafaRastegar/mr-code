@@ -68,6 +68,7 @@ pub struct TextSearchMatch {
 }
 
 /// Registry for workspace-related features
+#[allow(dead_code)]
 pub struct WorkspaceRegistry {
     folders: Arc<RwLock<Vec<WorkspaceFolder>>>,
     configurations: Arc<RwLock<HashMap<String, WorkspaceConfiguration>>>,
@@ -76,6 +77,7 @@ pub struct WorkspaceRegistry {
     app_handle: AppHandle,
 }
 
+#[allow(dead_code)]
 impl WorkspaceRegistry {
     pub fn new(app_handle: AppHandle) -> Self {
         Self {

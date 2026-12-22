@@ -1,23 +1,70 @@
 import { get } from './store';
+import { invoke } from './tauri';
 import { getMonacoInstance } from './monaco-instance';
 import { activeActivity } from './activity-store';
+import { resetZoom, zoomIn, zoomOut } from './zoom';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
 import { agentStore } from '../stores/agent';
 import {
   abortCurrentSession,
+  compactSession,
   createSession,
+  deleteSession,
   ensureAgent,
+  forkSession,
   refreshSessions,
+  renameSession,
   setSelectedAgent,
   stopAgent,
 } from './agent/controller';
 import { showConfirmPrompt, showLocalInputBox } from '../stores/windowPrompt';
+import { toastStore } from './error-handler';
+import { getExplorerClipboard, setExplorerClipboard, type ExplorerClipboardItem } from './explorer-clipboard';
 import { extensionCommands, systemCommands } from './contracts/commands';
-import { WindowEventName, dispatchWindowEvent } from './contracts/events';
+import {
+  WindowEventName,
+  dispatchWindowDetailEvent,
+  dispatchWindowEvent,
+} from './contracts/events';
 
 type CommandHandler = (args?: any[]) => void | Promise<void>;
 type ExplorerResourceType = 'file' | 'directory';
+
+const tabHistory: string[] = [];
+let tabHistoryIndex = -1;
+let lastTabId: string | null = null;
+
+editorStore.subscribe((state) => {
+  const active = state.activeTabId;
+  if (!active) {
+    lastTabId = null;
+    return;
+  }
+  if (active === lastTabId) return;
+  if (tabHistory[tabHistoryIndex] !== active) {
+    tabHistory.splice(tabHistoryIndex + 1);
+    tabHistory.push(active);
+    tabHistoryIndex = tabHistory.length - 1;
+  }
+  lastTabId = active;
+});
+
+function navigateHistory(direction: -1 | 1) {
+  const state = editorStore.getState();
+  if (state.tabs.length === 0) return;
+  let index = tabHistoryIndex + direction;
+  while (index >= 0 && index < tabHistory.length) {
+    const id = tabHistory[index];
+    if (state.tabs.some((tab) => tab.id === id)) {
+      tabHistoryIndex = index;
+      lastTabId = id;
+      editorStore.switchTab(id);
+      return;
+    }
+    index += direction;
+  }
+}
 
 function activeEditorState() {
   return get(editorStore);
@@ -80,20 +127,55 @@ function focusActivity(activity: 'explorer' | 'search' | 'scm') {
   dispatchWindowEvent(WindowEventName.focusGit);
 }
 
+interface ExplorerResourceItem extends ExplorerClipboardItem {}
+
 function getResourceTarget(args: any[] = []): {
   path?: string;
   resourceType?: ExplorerResourceType;
+  items: ExplorerResourceItem[];
 } {
   const [path, details] = args;
+  const detailRecord =
+    details && typeof details === 'object' ? (details as Record<string, unknown>) : null;
   const resourceType =
-    details && typeof details === 'object' && 'resourceType' in details
-      ? (details.resourceType as ExplorerResourceType | undefined)
+    detailRecord && typeof detailRecord.resourceType === 'string'
+      ? (detailRecord.resourceType as ExplorerResourceType)
       : undefined;
+  const rawItems = detailRecord?.selectedItems;
+  const items: ExplorerResourceItem[] = [];
+  if (Array.isArray(rawItems)) {
+    for (const entry of rawItems) {
+      if (!entry || typeof entry !== 'object') continue;
+      const record = entry as Record<string, unknown>;
+      const entryPath = record.path ?? record.resourcePath;
+      if (typeof entryPath !== 'string' || !entryPath) continue;
+      const entryType =
+        record.resourceType === 'directory' || record.type === 'directory'
+          ? 'directory'
+          : 'file';
+      items.push({ path: entryPath, resourceType: entryType });
+    }
+  }
+  if (items.length === 0 && typeof path === 'string' && path) {
+    const node = workspaceStore.findNode(activeWorkspaceState().fileTree, path);
+    const inferred = resourceType ?? node?.node_type ?? 'file';
+    items.push({ path, resourceType: inferred });
+  }
 
   return {
     path: typeof path === 'string' ? path : undefined,
     resourceType,
+    items,
   };
+}
+
+function resourceItemsFromArgs(args: any[] = []): ExplorerResourceItem[] {
+  const { path, resourceType, items } = getResourceTarget(args);
+  if (items.length > 0) return items;
+  if (path) {
+    return [{ path, resourceType: resourceType ?? 'file' }];
+  }
+  return [];
 }
 
 function resolveDirectoryTarget(path: string, resourceType?: ExplorerResourceType) {
@@ -114,13 +196,31 @@ function basename(path: string) {
   return lastSlash >= 0 ? path.slice(lastSlash + 1) : path;
 }
 
+function parentDirectory(path: string) {
+  const lastSlash = path.lastIndexOf('/');
+  return lastSlash >= 0 ? path.slice(0, lastSlash) : path;
+}
+
 function refreshWorkspace() {
   dispatchWindowEvent(WindowEventName.refreshWorkspace);
 }
 
+async function openWorkspaceFile(path: string) {
+  try {
+    const content = await invoke<string>('read_file', { path });
+    const language = await invoke<string>('get_file_language', { path });
+    workspaceStore.selectFile(path);
+    editorStore.openFile(path, content, language);
+  } catch (error) {
+    console.error('Failed to open created file:', error);
+  }
+}
+
 async function createExplorerFile(args: any[] = []) {
-  const { path, resourceType } = getResourceTarget(args);
-  if (!path) {
+  const target = getResourceTarget(args);
+  const targetItem = target.items[0];
+  const basePath = target.path || targetItem?.path || activeWorkspaceState().rootPath;
+  if (!basePath) {
     return;
   }
 
@@ -129,14 +229,21 @@ async function createExplorerFile(args: any[] = []) {
     return;
   }
 
-  const directory = resolveDirectoryTarget(path, resourceType);
-  await systemCommands.createFile(joinPath(directory, fileName.trim()));
+  const directory = resolveDirectoryTarget(
+    basePath,
+    target.resourceType ?? (target.path ? targetItem?.resourceType : undefined)
+  );
+  const newPath = joinPath(directory, fileName.trim());
+  await systemCommands.createFile(newPath);
   refreshWorkspace();
+  await openWorkspaceFile(newPath);
 }
 
 async function createExplorerFolder(args: any[] = []) {
-  const { path, resourceType } = getResourceTarget(args);
-  if (!path) {
+  const target = getResourceTarget(args);
+  const targetItem = target.items[0];
+  const basePath = target.path || targetItem?.path || activeWorkspaceState().rootPath;
+  if (!basePath) {
     return;
   }
 
@@ -145,15 +252,27 @@ async function createExplorerFolder(args: any[] = []) {
     return;
   }
 
-  const directory = resolveDirectoryTarget(path, resourceType);
+  const directory = resolveDirectoryTarget(
+    basePath,
+    target.resourceType ?? (target.path ? targetItem?.resourceType : undefined)
+  );
   await systemCommands.createFolder(joinPath(directory, folderName.trim()));
   refreshWorkspace();
 }
 
 async function renameExplorerPath(args: any[] = []) {
-  const { path } = getResourceTarget(args);
+  let { path, resourceType } = getResourceTarget(args);
+  const items = resourceItemsFromArgs(args);
+  if (items.length > 1 && path && !args?.[1]?.selectedItems) {
+    path = items[0].path;
+    resourceType = items[0].resourceType;
+  }
   if (!path) {
-    return;
+    const entered = await showLocalInputBox('Enter file path to rename:', {
+      placeholder: 'path/to/file',
+    });
+    if (!entered?.trim()) return;
+    path = entered.trim();
   }
 
   const currentName = basename(path);
@@ -162,25 +281,34 @@ async function renameExplorerPath(args: any[] = []) {
     return;
   }
 
-  const lastSlash = path.lastIndexOf('/');
-  const parent = lastSlash >= 0 ? path.slice(0, lastSlash) : '';
+  const parent = parentDirectory(path);
   const newPath = parent ? joinPath(parent, nextName.trim()) : nextName.trim();
 
   await systemCommands.renamePath(path, newPath);
+  if (
+    editorStore.getState().tabs.some((tab) => tab.path === path)
+  ) {
+    workspaceStore.selectFile(newPath);
+  }
   refreshWorkspace();
 }
 
 async function deleteExplorerPath(args: any[] = []) {
-  const { path, resourceType } = getResourceTarget(args);
-  if (!path || !resourceType) {
-    return;
+  let items = resourceItemsFromArgs(args);
+  if (items.length === 0) {
+    const entered = await showLocalInputBox('Enter path to delete:', {
+      placeholder: 'path/to/file',
+    });
+    if (!entered?.trim()) return;
+    items = [{ path: entered.trim(), resourceType: 'file' }];
   }
 
-  const itemName = basename(path);
   const message =
-    resourceType === 'directory'
-      ? `Delete folder "${itemName}" and all its contents?`
-      : `Delete file "${itemName}"?`;
+    items.length === 1
+      ? items[0].resourceType === 'directory'
+        ? `Delete folder "${basename(items[0].path)}" and all its contents?`
+        : `Delete file "${basename(items[0].path)}"?`
+      : `Delete ${items.length} selected items?`;
 
   if (
     !(await showConfirmPrompt(message, {
@@ -192,28 +320,45 @@ async function deleteExplorerPath(args: any[] = []) {
     return;
   }
 
-  if (resourceType === 'directory') {
-    await systemCommands.deleteFolder(path);
-  } else {
-    await systemCommands.deleteFile(path);
+  for (const item of items) {
+    if (item.resourceType === 'directory') {
+      await systemCommands.deleteFolder(item.path);
+    } else {
+      await systemCommands.deleteFile(item.path);
+    }
+    const tabs = get(editorStore).tabs;
+    for (const tab of tabs) {
+      if (tab.path === item.path || tab.path.startsWith(`${item.path}/`)) {
+        editorStore.closeTab(tab.id);
+      }
+    }
   }
-
   refreshWorkspace();
 }
 
 async function copyFilePath(args: any[] = []) {
-  const { path } = getResourceTarget(args);
+  const items = resourceItemsFromArgs(args);
+  let path = items[0]?.path ?? getResourceTarget(args).path;
   if (!path) {
-    return;
+    const entered = await showLocalInputBox('Enter file path to copy:', {
+      placeholder: 'path/to/file',
+    });
+    if (!entered?.trim()) return;
+    path = entered.trim();
   }
 
   await navigator.clipboard.writeText(path);
 }
 
 async function copyRelativeFilePath(args: any[] = []) {
-  const { path } = getResourceTarget(args);
+  const items = resourceItemsFromArgs(args);
+  let path = items[0]?.path ?? getResourceTarget(args).path;
   if (!path) {
-    return;
+    const entered = await showLocalInputBox('Enter file path to copy:', {
+      placeholder: 'path/to/file',
+    });
+    if (!entered?.trim()) return;
+    path = entered.trim();
   }
 
   const workspace = activeWorkspaceState();
@@ -222,6 +367,77 @@ async function copyRelativeFilePath(args: any[] = []) {
     rootPath && path.startsWith(`${rootPath}/`) ? path.slice(rootPath.length + 1) : basename(path);
 
   await navigator.clipboard.writeText(relativePath);
+}
+
+async function copyExplorerItems(args: any[] = []) {
+  const items = resourceItemsFromArgs(args);
+  if (items.length === 0) return;
+  setExplorerClipboard(items);
+  toastStore.show({
+    type: 'info',
+    message: `Copied ${items.length} item${items.length > 1 ? 's' : ''}`,
+    duration: 1500,
+  });
+}
+
+function resolvePasteDirectory(args: any[] = []): string | undefined {
+  const resolved = getResourceTarget(args);
+  const item = resolved.items[0];
+  const selection = resolved.path || item?.path;
+  if (selection) {
+    if (resolved.resourceType === 'directory') return selection;
+    if (resolved.resourceType === 'file') return parentDirectory(selection);
+    if (item?.resourceType === 'directory') return selection;
+    return parentDirectory(selection);
+  }
+  const workspace = activeWorkspaceState();
+  const selected = workspace.selectedFile;
+  if (selected) return parentDirectory(selected);
+  return workspace.rootPath ?? undefined;
+}
+
+async function pasteExplorerItems(args: any[] = []) {
+  const items = getExplorerClipboard();
+  if (items.length === 0) return;
+  const targetDir = resolvePasteDirectory(args);
+  if (!targetDir) return;
+  let copied = 0;
+  for (const item of items) {
+    try {
+      await systemCommands.copyPath(item.path, targetDir);
+      copied += 1;
+    } catch (error) {
+      toastStore.show({
+        type: 'error',
+        message: `Failed to paste ${basename(item.path)}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        duration: 4000,
+      });
+    }
+  }
+  if (copied > 0) {
+    toastStore.show({
+      type: 'success',
+      message: `Pasted ${copied} item${copied > 1 ? 's' : ''}`,
+      duration: 1500,
+    });
+    refreshWorkspace();
+  }
+}
+
+async function duplicateExplorerItems(args: any[] = []) {
+  const items = resourceItemsFromArgs(args);
+  if (items.length === 0) return;
+  for (const item of items) {
+    await systemCommands.copyPath(item.path, parentDirectory(item.path));
+  }
+  toastStore.show({
+    type: 'success',
+    message: `Duplicated ${items.length} item${items.length > 1 ? 's' : ''}`,
+    duration: 1500,
+  });
+  refreshWorkspace();
 }
 
 function openAgent() {
@@ -254,6 +470,36 @@ async function refreshAgent() {
   }
 }
 
+function openAgentCenter(tab: string) {
+  dispatchWindowDetailEvent(WindowEventName.openOpenCodeCenter, { tab });
+}
+
+async function renameAgentSession() {
+  const state = get(agentStore);
+  const sessionId = state.activeSessionId;
+  if (!sessionId) return;
+  const session = state.sessions.find((item) => item.id === sessionId);
+  const title = await showLocalInputBox('Rename session', {
+    value: session?.title ?? '',
+    placeholder: 'Session title',
+  });
+  if (!title?.trim()) return;
+  await renameSession(sessionId, title.trim());
+}
+
+async function deleteAgentSession() {
+  const state = get(agentStore);
+  const sessionId = state.activeSessionId;
+  if (!sessionId) return;
+  const session = state.sessions.find((item) => item.id === sessionId);
+  const confirmed = await showConfirmPrompt(
+    `Delete session "${session?.title ?? sessionId}"?`,
+    { level: 'warning', confirmLabel: 'Delete', cancelLabel: 'Cancel' }
+  );
+  if (!confirmed) return;
+  await deleteSession(sessionId);
+}
+
 const builtinCommandHandlers: Record<string, CommandHandler> = {
   'explorer.newFile': (args) => createExplorerFile(args),
   'explorer.newFolder': (args) => createExplorerFolder(args),
@@ -261,6 +507,11 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'file.saveAll': () => saveAllFiles(),
   'file.rename': (args) => renameExplorerPath(args),
   'file.delete': (args) => deleteExplorerPath(args),
+  'explorer.copy': (args) => copyExplorerItems(args),
+  'explorer.paste': (args) => pasteExplorerItems(args),
+  'explorer.duplicate': (args) => duplicateExplorerItems(args),
+  'explorer.refresh': () => refreshWorkspace(),
+  'explorer.collapseAll': () => dispatchWindowEvent(WindowEventName.collapseAllExplorer),
   'file.close': () => closeActiveFile(),
   'file.closeAll': () => closeAllFiles(),
   copyFilePath: (args) => copyFilePath(args),
@@ -288,11 +539,32 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'mrcode.agent.abort': () => abortCurrentSession(),
   'mrcode.agent.refresh': () => refreshAgent(),
   'workbench.action.reloadWindow': () => window.location.reload(),
-  'workbench.action.navigateBack': () => {},
-  'workbench.action.navigateForward': () => {},
+  'workbench.action.navigateBack': () => navigateHistory(-1),
+  'workbench.action.navigateForward': () => navigateHistory(1),
   'workbench.action.terminal.toggleTerminal': () =>
     dispatchWindowEvent(WindowEventName.togglePanel),
   'mrcode.toggleResourceMetrics': () => dispatchWindowEvent(WindowEventName.toggleResourceMetrics),
+  'mrcode.agent.center': () => openAgentCenter('overview'),
+  'mrcode.agent.commands': () => openAgentCenter('commands'),
+  'mrcode.agent.models': () => openAgentCenter('models'),
+  'mrcode.agent.agents': () => openAgentCenter('agents'),
+  'mrcode.agent.integrations': () => openAgentCenter('integrations'),
+  'mrcode.agent.mcp': () => openAgentCenter('mcp'),
+  'mrcode.agent.plugins': () => openAgentCenter('plugins'),
+  'mrcode.agent.permissions': () => openAgentCenter('permissions'),
+  'mrcode.agent.skills': () => openAgentCenter('skills'),
+  'mrcode.agent.config': () => openAgentCenter('config'),
+  'mrcode.agent.compact': () => compactSession(),
+  'mrcode.agent.fork': async () => {
+    activeActivity.set('agent');
+    await ensureAgent();
+    await forkSession();
+  },
+  'mrcode.agent.renameSession': () => renameAgentSession(),
+  'mrcode.agent.deleteSession': () => deleteAgentSession(),
+  'workbench.action.zoomIn': () => zoomIn(),
+  'workbench.action.zoomOut': () => zoomOut(),
+  'workbench.action.zoomReset': () => resetZoom(),
 };
 
 export async function executeCommand(commandId: string, args: any[] = []) {

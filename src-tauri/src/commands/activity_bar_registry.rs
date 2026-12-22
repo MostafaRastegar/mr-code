@@ -241,6 +241,7 @@ impl ActivityBarRegistry {
     }
 
     /// Get a specific activity bar item
+    #[allow(dead_code)]
     pub fn get_item(&self, key: &str) -> Option<ActivityBarItem> {
         let items = self.items.read().unwrap_or_else(|e| {
             warn!("activity_bar_registry read lock poisoned, recovering: {}", e);
@@ -286,6 +287,7 @@ impl ActivityBarRegistry {
     }
 
     /// Get the AppHandle
+    #[allow(dead_code)]
     pub fn app_handle(&self) -> &AppHandle {
         &self.app_handle
     }

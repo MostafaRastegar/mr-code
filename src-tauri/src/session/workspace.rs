@@ -4,7 +4,7 @@ use crate::commands::{
     TextSearchResult, WorkspaceConfiguration, WorkspaceFolder,
 };
 use grep_matcher::Matcher;
-use grep_regex::{RegexMatcher, RegexMatcherBuilder};
+use grep_regex::RegexMatcherBuilder;
 use grep_searcher::sinks::UTF8;
 use grep_searcher::Searcher;
 use serde::{Deserialize, Serialize};

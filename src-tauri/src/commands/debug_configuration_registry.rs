@@ -30,6 +30,7 @@ pub struct DebugConfigurationProvider {
 }
 
 /// Debug adapter descriptor
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum DebugAdapterDescriptor {
@@ -46,6 +47,7 @@ pub enum DebugAdapterDescriptor {
 }
 
 /// Debug adapter executable options
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DebugAdapterExecutableOptions {
     pub cwd: Option<String>,

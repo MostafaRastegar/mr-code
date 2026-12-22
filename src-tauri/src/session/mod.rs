@@ -231,11 +231,13 @@ struct TextEditPayload {
 
 #[derive(Debug, Clone)]
 struct StatusMessageEntry {
+    #[allow(dead_code)]
     text: String,
 }
 
 #[derive(Debug, Clone)]
 struct OutputChannelEntry {
+    #[allow(dead_code)]
     name: String,
     lines: VecDeque<String>,
     visible: bool,
@@ -1307,11 +1309,13 @@ impl SessionManager {
     }
 
     /// Get reference to LSP pool
+    #[allow(dead_code)]
     pub fn lsp_pool(&self) -> &Arc<RwLock<LspServerPool>> {
         &self.lsp_pool
     }
 
     /// Get reference to debug pool
+    #[allow(dead_code)]
     pub fn debug_pool(&self) -> &Arc<RwLock<DebugAdapterPool>> {
         &self.debug_pool
     }

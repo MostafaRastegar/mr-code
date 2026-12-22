@@ -150,6 +150,7 @@ pub struct AgentManager {
     app: AppHandle,
     inner: Arc<Mutex<AgentInner>>,
     permissions: Arc<Mutex<HashMap<String, AgentPermission>>>,
+    version_cache: Arc<Mutex<HashMap<PathBuf, String>>>,
     client: reqwest::Client,
     start_lock: Arc<Mutex<()>>,
 }
@@ -166,6 +167,7 @@ impl AgentManager {
                 restart_attempts: 0,
             })),
             permissions: Arc::new(Mutex::new(HashMap::new())),
+            version_cache: Arc::new(Mutex::new(HashMap::new())),
             client: reqwest::Client::new(),
             start_lock: Arc::new(Mutex::new(())),
         }
@@ -200,14 +202,25 @@ impl AgentManager {
         };
 
         let binary_text = binary.to_string_lossy().to_string();
-        match version_output(&binary).await {
+        let cached = self.version_cache.lock().await.get(&binary).cloned();
+        let version = match cached {
+            Some(version) => Ok(version),
+            None => version_output(&binary).await,
+        };
+        match version {
             Ok(version) => match validate_version(&version) {
-                Ok(()) => AgentDetection {
-                    available: true,
-                    binary: Some(binary_text),
-                    version: Some(version),
-                    error: None,
-                },
+                Ok(()) => {
+                    self.version_cache
+                        .lock()
+                        .await
+                        .insert(binary.clone(), version.clone());
+                    AgentDetection {
+                        available: true,
+                        binary: Some(binary_text),
+                        version: Some(version),
+                        error: None,
+                    }
+                }
                 Err(error) => AgentDetection {
                     available: false,
                     binary: Some(binary_text),
@@ -305,26 +318,36 @@ impl AgentManager {
         };
 
         let binary_text = binary.to_string_lossy().to_string();
-        let binary_version = match version_output(&binary).await {
-            Ok(version) => match validate_version(&version) {
-                Ok(()) => Some(version),
+        let cached_version = self.version_cache.lock().await.get(&binary).cloned();
+        let binary_version = match cached_version {
+            Some(version) => Some(version),
+            None => match version_output(&binary).await {
+                Ok(version) => match validate_version(&version) {
+                    Ok(()) => {
+                        self.version_cache
+                            .lock()
+                            .await
+                            .insert(binary.clone(), version.clone());
+                        Some(version)
+                    }
+                    Err(message) => {
+                        self.set_status_if_current(
+                            generation,
+                            error_status(workspace.clone(), Some(binary_text.clone()), Some(version), message.clone()),
+                        )
+                        .await;
+                        return Err(message);
+                    }
+                },
                 Err(message) => {
                     self.set_status_if_current(
                         generation,
-                        error_status(workspace.clone(), Some(binary_text.clone()), Some(version), message.clone()),
+                        error_status(workspace.clone(), Some(binary_text.clone()), None, message.clone()),
                     )
                     .await;
                     return Err(message);
                 }
             },
-            Err(message) => {
-                self.set_status_if_current(
-                    generation,
-                    error_status(workspace.clone(), Some(binary_text.clone()), None, message.clone()),
-                )
-                .await;
-                return Err(message);
-            }
         };
 
         self.set_status_if_current(
@@ -602,12 +625,56 @@ impl AgentManager {
         serde_json::from_str(&text).or(Ok(Value::String(text)))
     }
 
-    pub async fn list_sessions(&self) -> Result<Value, String> {
-        self.api_request(reqwest::Method::GET, "/api/session", None).await
+    pub async fn list_sessions(
+        &self,
+        directory: Option<String>,
+        parent_id: Option<String>,
+        archived: Option<bool>,
+        search: Option<String>,
+        limit: Option<u32>,
+        order: Option<String>,
+        cursor: Option<String>,
+    ) -> Result<Value, String> {
+        let mut params: Vec<(&str, String)> = Vec::new();
+        if let Some(directory) = directory.filter(|value| !value.trim().is_empty()) {
+            params.push(("directory", canonicalize_directory(&directory)));
+        }
+        if let Some(parent_id) = parent_id {
+            params.push((
+                "parentID",
+                if parent_id == "root" || parent_id == "null" {
+                    "null".to_string()
+                } else {
+                    parent_id
+                },
+            ));
+        }
+        if let Some(archived) = archived {
+            params.push(("archived", archived.to_string()));
+        }
+        if let Some(search) = search.filter(|value| !value.is_empty()) {
+            params.push(("search", search));
+        }
+        if let Some(limit) = limit {
+            params.push(("limit", limit.to_string()));
+        }
+        if let Some(order) = order.filter(|value| !value.is_empty()) {
+            params.push(("order", order));
+        }
+        if let Some(cursor) = cursor.filter(|value| !value.is_empty()) {
+            params.push(("cursor", cursor));
+        }
+        let path = if params.is_empty() {
+            "/api/session".to_string()
+        } else {
+            format!("/api/session?{}", encode_params(&params))
+        };
+        self.api_request(reqwest::Method::GET, &path, None).await
     }
 
     pub async fn create_session(
         &self, title: Option<String>, agent: Option<String>,
+        model: Option<Value>, parent_id: Option<String>,
     ) -> Result<Value, String> {
         let mut body = serde_json::Map::new();
         if let Some(title) = title {
@@ -615,6 +682,12 @@ impl AgentManager {
         }
         if let Some(agent) = agent {
             body.insert("agent".to_string(), Value::String(agent));
+        }
+        if let Some(model) = model {
+            body.insert("model".to_string(), model);
+        }
+        if let Some(parent_id) = parent_id {
+            body.insert("parentID".to_string(), Value::String(parent_id));
         }
         self.api_request(
             reqwest::Method::POST,
@@ -624,20 +697,182 @@ impl AgentManager {
         .await
     }
 
-    pub async fn get_messages(&self, session_id: &str) -> Result<Value, String> {
+    pub async fn get_session(&self, session_id: &str) -> Result<Value, String> {
         self.api_request(
             reqwest::Method::GET,
-            &format!("/api/session/{session_id}/message"),
+            &format!("/api/session/{session_id}"),
             None,
         )
         .await
     }
 
-    pub async fn send_prompt(&self, session_id: &str, text: &str) -> Result<Value, String> {
+    pub async fn update_session(
+        &self, session_id: &str, title: Option<String>, archived: Option<bool>,
+    ) -> Result<Value, String> {
+        let mut body = serde_json::Map::new();
+        if let Some(title) = title {
+            body.insert("title".to_string(), Value::String(title));
+        }
+        if let Some(archived) = archived {
+            body.insert("archived".to_string(), Value::Bool(archived));
+        }
+        self.api_request(
+            reqwest::Method::PATCH,
+            &format!("/api/session/{session_id}"),
+            Some(Value::Object(body)),
+        )
+        .await
+    }
+
+    pub async fn delete_session(&self, session_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::DELETE,
+            &format!("/api/session/{session_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn fork_session(
+        &self, session_id: &str, before: Option<String>,
+    ) -> Result<Value, String> {
+        let mut body = serde_json::Map::new();
+        if let Some(before) = before {
+            body.insert("before".to_string(), Value::String(before));
+        }
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/session/{session_id}/fork"),
+            Some(Value::Object(body)),
+        )
+        .await
+    }
+
+    pub async fn compact_session(&self, session_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/session/{session_id}/compact"),
+            Some(json!({})),
+        )
+        .await
+    }
+
+    pub async fn revert_stage(
+        &self, session_id: &str, message_id: String, files: Option<bool>,
+    ) -> Result<Value, String> {
+        let mut body = serde_json::Map::new();
+        body.insert("messageID".to_string(), Value::String(message_id));
+        if let Some(files) = files {
+            body.insert("files".to_string(), Value::Bool(files));
+        }
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/session/{session_id}/revert/stage"),
+            Some(Value::Object(body)),
+        )
+        .await
+    }
+
+    pub async fn revert_commit(&self, session_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/session/{session_id}/revert/commit"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn revert_clear(&self, session_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::DELETE,
+            &format!("/api/session/{session_id}/revert"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn get_messages(&self, session_id: &str) -> Result<Value, String> {
+        let mut all = Vec::new();
+        let mut cursor: Option<String> = None;
+        let mut page = 0;
+        loop {
+            let path = match cursor.as_deref() {
+                Some(cursor) => format!(
+                    "/api/session/{session_id}/message?{}",
+                    encode_params(&[("cursor", cursor.to_string())])
+                ),
+                None => format!(
+                    "/api/session/{session_id}/message?{}",
+                    encode_params(&[("order", "asc".to_string())])
+                ),
+            };
+            let value = self
+                .api_request(reqwest::Method::GET, &path, None)
+                .await?;
+            let page_data = value
+                .get("data")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let page_len = page_data.len();
+            all.extend(page_data);
+            let next = value
+                .pointer("/cursor/next")
+                .and_then(Value::as_str)
+                .filter(|cursor| !cursor.is_empty())
+                .map(str::to_string);
+            if next.is_none() || page_len == 0 {
+                break;
+            }
+            cursor = next;
+            page += 1;
+            if page > 200 || all.len() > 50_000 {
+                break;
+            }
+        }
+        Ok(json!({
+            "data": all,
+            "cursor": { "previous": null, "next": null }
+        }))
+    }
+
+    pub async fn send_prompt(
+        &self, session_id: &str, text: &str, extra: Option<Value>,
+    ) -> Result<Value, String> {
+        let mut body = serde_json::Map::new();
+        body.insert("text".to_string(), Value::String(text.to_string()));
+        if let Some(Value::Object(extra)) = extra {
+            for (key, value) in extra {
+                if key != "text" {
+                    body.insert(key, value);
+                }
+            }
+        }
         self.api_request(
             reqwest::Method::POST,
             &format!("/api/session/{session_id}/prompt"),
-            Some(json!({ "text": text })),
+            Some(Value::Object(body)),
+        )
+        .await
+    }
+
+    pub async fn run_command(
+        &self, session_id: &str, name: &str, text: &str, extra: Option<Value>,
+    ) -> Result<Value, String> {
+        let mut body = serde_json::Map::new();
+        body.insert("name".to_string(), Value::String(name.to_string()));
+        body.insert("text".to_string(), Value::String(text.to_string()));
+        if let Some(Value::Object(extra)) = extra {
+            for (key, value) in extra {
+                if key != "name" && key != "text" {
+                    body.insert(key, value);
+                }
+            }
+        }
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/session/{session_id}/command"),
+            Some(Value::Object(body)),
         )
         .await
     }
@@ -645,8 +880,8 @@ impl AgentManager {
     pub async fn set_session_agent(
         &self, session_id: &str, agent: &str,
     ) -> Result<Value, String> {
-        if !matches!(agent, "build" | "plan") {
-            return Err(format!("Invalid agent mode: {agent}"));
+        if agent.trim().is_empty() {
+            return Err("Agent mode is required".to_string());
         }
         self.api_request(
             reqwest::Method::POST,
@@ -656,11 +891,22 @@ impl AgentManager {
         .await
     }
 
+    pub async fn set_session_model(
+        &self, session_id: &str, model: Value,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/session/{session_id}/model"),
+            Some(json!({ "model": model })),
+        )
+        .await
+    }
+
     pub async fn abort_session(&self, session_id: &str) -> Result<Value, String> {
         self.api_request(
             reqwest::Method::POST,
-            &format!("/api/session/{session_id}/abort"),
-            Some(json!({})),
+            &format!("/api/session/{session_id}/interrupt"),
+            None,
         )
         .await
     }
@@ -706,6 +952,441 @@ impl AgentManager {
             );
         }
         Ok(result)
+    }
+
+    pub async fn list_saved_permissions(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/permission/saved", None)
+            .await
+    }
+
+    pub async fn update_saved_permission(
+        &self, permission_id: &str, action: Option<String>, resource: Option<String>,
+    ) -> Result<Value, String> {
+        let mut body = serde_json::Map::new();
+        if let Some(action) = action {
+            body.insert("action".to_string(), Value::String(action));
+        }
+        if let Some(resource) = resource {
+            body.insert("resource".to_string(), Value::String(resource));
+        }
+        self.api_request(
+            reqwest::Method::PATCH,
+            &format!("/api/permission/saved/{permission_id}"),
+            Some(Value::Object(body)),
+        )
+        .await
+    }
+
+    pub async fn delete_saved_permission(&self, permission_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::DELETE,
+            &format!("/api/permission/saved/{permission_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn list_agents(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/agent", None).await
+    }
+
+    pub async fn list_commands(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/command", None).await
+    }
+
+    pub async fn list_models(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/model", None).await
+    }
+
+    pub async fn get_default_model(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/model/default", None)
+            .await
+    }
+
+    pub async fn list_providers(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/provider", None).await
+    }
+
+    pub async fn list_skills(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/skill", None).await
+    }
+
+    pub async fn list_mcp(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/mcp", None).await
+    }
+
+    pub async fn list_mcp_resources(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/mcp/resource", None)
+            .await
+    }
+
+    pub async fn list_plugins(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/plugin", None).await
+    }
+
+    pub async fn check_plugin_updates(&self, target: Option<String>) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            "/api/plugin/check",
+            Some(json!({ "target": target })),
+        )
+        .await
+    }
+
+    pub async fn update_plugins(&self, targets: Vec<String>) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            "/api/plugin/update",
+            Some(json!({ "targets": targets })),
+        )
+        .await
+    }
+
+    pub async fn get_config(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/config", None).await
+    }
+
+    pub async fn reload_config(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::POST, "/api/location/reload", None)
+            .await
+    }
+
+    pub async fn list_integrations(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/integration", None)
+            .await
+    }
+
+    pub async fn get_integration(&self, integration_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::GET,
+            &format!("/api/integration/{integration_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn connect_integration_oauth(
+        &self, integration_id: &str, method_id: String, answer: Option<Value>,
+        label: Option<String>,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/integration/{integration_id}/connect/oauth"),
+            Some(json!({ "methodID": method_id, "answer": answer, "label": label })),
+        )
+        .await
+    }
+
+    pub async fn get_integration_oauth_attempt(
+        &self, integration_id: &str, attempt_id: &str,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::GET,
+            &format!("/api/integration/{integration_id}/connect/oauth/{attempt_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn complete_integration_oauth(
+        &self, integration_id: &str, attempt_id: &str, code: Option<String>,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/integration/{integration_id}/connect/oauth/{attempt_id}/complete"),
+            Some(json!({ "code": code })),
+        )
+        .await
+    }
+
+    pub async fn cancel_integration_oauth(
+        &self, integration_id: &str, attempt_id: &str,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::DELETE,
+            &format!("/api/integration/{integration_id}/connect/oauth/{attempt_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn connect_integration_key(
+        &self, integration_id: &str, key: String, answer: Option<Value>, label: Option<String>,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/integration/{integration_id}/connect/key"),
+            Some(json!({ "key": key, "answer": answer, "label": label })),
+        )
+        .await
+    }
+
+    pub async fn connect_integration_command(
+        &self, integration_id: &str, method_id: String, label: Option<String>,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/integration/{integration_id}/connect/command"),
+            Some(json!({ "methodID": method_id, "label": label })),
+        )
+        .await
+    }
+
+    pub async fn get_integration_command_attempt(
+        &self, integration_id: &str, attempt_id: &str,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::GET,
+            &format!("/api/integration/{integration_id}/connect/command/{attempt_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn cancel_integration_command(
+        &self, integration_id: &str, attempt_id: &str,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::DELETE,
+            &format!("/api/integration/{integration_id}/connect/command/{attempt_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn connect_integration_external(
+        &self, integration_id: &str, method_id: String, answer: Option<Value>,
+        label: Option<String>,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/integration/{integration_id}/connect/external"),
+            Some(json!({ "methodID": method_id, "answer": answer, "label": label })),
+        )
+        .await
+    }
+
+    pub async fn list_credentials(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/credential", None)
+            .await
+    }
+
+    pub async fn create_credential(&self, input: Value) -> Result<Value, String> {
+        self.api_request(reqwest::Method::POST, "/api/credential", Some(input))
+            .await
+    }
+
+    pub async fn update_credential(
+        &self, credential_id: &str, label: String,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::PATCH,
+            &format!("/api/credential/{credential_id}"),
+            Some(json!({ "label": label })),
+        )
+        .await
+    }
+
+    pub async fn delete_credential(&self, credential_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::DELETE,
+            &format!("/api/credential/{credential_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn activate_credential(&self, credential_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/credential/{credential_id}/activate"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn run_session_shell(
+        &self, session_id: &str, command: &str,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/session/{session_id}/shell"),
+            Some(json!({ "command": command })),
+        )
+        .await
+    }
+
+    pub async fn list_shells(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/shell", None).await
+    }
+
+    pub async fn run_shell(&self, command: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            "/api/shell",
+            Some(json!({ "command": command })),
+        )
+        .await
+    }
+
+    pub async fn get_shell(&self, shell_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::GET,
+            &format!("/api/shell/{shell_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn delete_shell(&self, shell_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::DELETE,
+            &format!("/api/shell/{shell_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn get_shell_output(
+        &self, shell_id: &str, cursor: Option<u64>, limit: Option<u32>,
+    ) -> Result<Value, String> {
+        let mut params: Vec<(&str, String)> = Vec::new();
+        if let Some(cursor) = cursor {
+            params.push(("cursor", cursor.to_string()));
+        }
+        if let Some(limit) = limit {
+            params.push(("limit", limit.to_string()));
+        }
+        let path = if params.is_empty() {
+            format!("/api/shell/{shell_id}/output")
+        } else {
+            format!("/api/shell/{shell_id}/output?{}", encode_params(&params))
+        };
+        self.api_request(reqwest::Method::GET, &path, None).await
+    }
+
+    pub async fn list_inbox(&self, session_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::GET,
+            &format!("/api/session/{session_id}/inbox"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn update_inbox(
+        &self, session_id: &str, inbox_id: &str, delivery: Value,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::PATCH,
+            &format!("/api/session/{session_id}/inbox/{inbox_id}"),
+            Some(json!({ "delivery": delivery })),
+        )
+        .await
+    }
+
+    pub async fn cancel_inbox(
+        &self, session_id: &str, inbox_id: &str,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::DELETE,
+            &format!("/api/session/{session_id}/inbox/{inbox_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn list_forms(&self) -> Result<Value, String> {
+        self.api_request(reqwest::Method::GET, "/api/form", None).await
+    }
+
+    pub async fn list_session_forms(&self, session_id: &str) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::GET,
+            &format!("/api/session/{session_id}/form"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn get_session_form(
+        &self, session_id: &str, form_id: &str,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::GET,
+            &format!("/api/session/{session_id}/form/{form_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn reply_form(
+        &self, session_id: &str, form_id: &str, answer: Value,
+    ) -> Result<Value, String> {
+        self.api_request(
+            reqwest::Method::POST,
+            &format!("/api/session/{session_id}/form/{form_id}/reply"),
+            Some(json!({ "answer": answer })),
+        )
+        .await
+    }
+
+    pub async fn cancel_form(
+        &self, session_id: &str, form_id: &str, message: Option<String>,
+    ) -> Result<Value, String> {
+        let path = match message.filter(|value| !value.is_empty()) {
+            Some(message) => format!(
+                "/api/session/{session_id}/form/{form_id}?{}",
+                encode_params(&[("message", message)])
+            ),
+            None => format!("/api/session/{session_id}/form/{form_id}"),
+        };
+        self.api_request(reqwest::Method::DELETE, &path, None).await
+    }
+
+    pub async fn find_files(
+        &self, query: &str, directory: Option<String>, file_type: Option<String>,
+    ) -> Result<Value, String> {
+        let mut params: Vec<(&str, String)> = Vec::new();
+        params.push(("query", query.to_string()));
+        if let Some(directory) = directory.filter(|value| !value.trim().is_empty()) {
+            params.push(("location[directory]", canonicalize_directory(&directory)));
+        }
+        if let Some(file_type) = file_type.filter(|value| !value.is_empty()) {
+            params.push(("type", file_type));
+        }
+        let path = format!("/api/fs/find?{}", encode_params(&params));
+        self.api_request(reqwest::Method::GET, &path, None).await
+    }
+}
+
+fn encode_component(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+fn encode_params(params: &[(&str, String)]) -> String {
+    params
+        .iter()
+        .map(|(key, value)| format!("{}={}", encode_component(key), encode_component(value)))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+fn canonicalize_directory(directory: &str) -> String {
+    let trimmed = directory.trim();
+    match std::fs::canonicalize(trimmed) {
+        Ok(path) => path.to_string_lossy().to_string(),
+        Err(_) => trimmed
+            .trim_end_matches(|c| c == '/' || c == '\\')
+            .to_string(),
     }
 }
 
@@ -1040,6 +1721,7 @@ async fn run_sse_loop(
 ) {
     let url = format!("http://127.0.0.1:{port}/api/event");
     let mut backoff = Duration::from_secs(1);
+    let mut connected_once = false;
 
     loop {
         let response = client
@@ -1051,6 +1733,10 @@ async fn run_sse_loop(
         match response {
             Ok(mut response) if response.status().is_success() => {
                 backoff = Duration::from_secs(1);
+                if connected_once {
+                    let _ = app.emit("agent://resync", json!({}));
+                }
+                connected_once = true;
                 let mut buffer: Vec<u8> = Vec::new();
                 while let Ok(Some(chunk)) = response.chunk().await {
                     buffer.extend_from_slice(&chunk);

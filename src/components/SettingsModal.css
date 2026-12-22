@@ -154,6 +154,11 @@
   box-shadow: 0 0 0 3px var(--color-selection-bg);
 }
 
+.settings-modal select option {
+  background: var(--color-bg-secondary);
+  color: var(--text-primary);
+}
+
 .checkbox-label {
   flex-direction: row !important;
   align-items: center;

@@ -120,3 +120,19 @@
   font-size: 11px;
   color: var(--color-text-secondary);
 }
+
+.command-item.disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.command-item.disabled:hover {
+  background-color: transparent;
+}
+
+.command-disabled-reason {
+  display: block;
+  font-size: 10px;
+  color: var(--color-text-secondary);
+  margin-top: 2px;
+}

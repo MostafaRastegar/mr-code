@@ -16,10 +16,12 @@ export const WindowEventName = {
   openExtensions: 'openExtensions',
   openSettings: 'openSettings',
   refreshWorkspace: 'refreshWorkspace',
+  collapseAllExplorer: 'collapseAllExplorer',
   refreshOpenEditors: 'refreshOpenEditors',
   extensionTreeReveal: 'extensionTreeReveal',
   editorDecorations: 'editor-decorations',
   openDiff: 'openDiff',
+  openOpenCodeCenter: 'openOpenCodeCenter',
 } as const;
 
 export function dispatchWindowEvent(name: (typeof WindowEventName)[keyof typeof WindowEventName]) {

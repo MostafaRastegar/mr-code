@@ -1,5 +1,6 @@
 'use client';
 import { listen } from '../lib/tauri';
+import { get } from '../lib/store';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -8,6 +9,11 @@ import { keybindingManager } from '../lib/keybinding-manager';
 import { executeCommand as dispatchCommand } from '../lib/command-dispatcher';
 import { registryCommands } from '../lib/contracts/commands';
 import { evaluateWhenClause } from '../lib/when-clause';
+import { agentStore } from '../stores/agent';
+import { agentApi } from '../lib/agent/api';
+import { runVisualCommand } from '../lib/agent/controller';
+import { showLocalInputBox } from '../stores/windowPrompt';
+import { toastStore } from '../lib/error-handler';
 import { focusTrap } from '../lib/focus-trap';
 import './CommandPalette.css';
 
@@ -25,6 +31,8 @@ interface Command {
   label: string;
   category?: string;
   keybinding?: string;
+  disabled?: boolean;
+  disabledReason?: string;
   action: () => void | Promise<void>;
 }
 
@@ -47,19 +55,18 @@ export default function CommandPalette({ visible = false, onClose }: CommandPale
   async function loadCommands(context: CommandContext) {
     try {
       const commandInfos = await registryCommands.getAllCommands<CommandInfo>();
-      const availableCommands = commandInfos.filter((cmdInfo) =>
-        evaluateWhenClause(cmdInfo.when, context)
-      );
-
       const commands = await Promise.all(
-        availableCommands.map(async (cmdInfo) => {
+        commandInfos.map(async (cmdInfo) => {
           const keybinding = await keybindingManager.getKeybindingForCommand(cmdInfo.id);
+          const enabled = evaluateWhenClause(cmdInfo.when, context);
 
           return {
             id: cmdInfo.id,
             label: cmdInfo.label,
             category: cmdInfo.category,
             keybinding: keybinding || undefined,
+            disabled: !enabled,
+            disabledReason: enabled ? undefined : 'Unavailable in the current context',
             action: async () => {
               await dispatchCommand(cmdInfo.id);
             },
@@ -67,9 +74,38 @@ export default function CommandPalette({ visible = false, onClose }: CommandPale
         })
       );
 
-      setAllCommands(commands);
+      let opencodeCommands: Command[] = [];
+      if (get(agentStore).status.state === 'ready') {
+        try {
+          const response = await agentApi.listCommands();
+          opencodeCommands = (response?.data ?? []).map((command) => ({
+            id: `opencode.command.${command.name}`,
+            label: `/${command.name}`,
+            category: 'OpenCode',
+            action: async () => {
+              const args = await showLocalInputBox(`Arguments for /${command.name}`, {
+                placeholder: command.description ?? 'optional arguments',
+              });
+              if (args === null) return;
+              const ok = await runVisualCommand(command.name, args);
+              if (!ok) {
+                throw new Error(`OpenCode command /${command.name} failed to start`);
+              }
+            },
+          }));
+        } catch {
+          opencodeCommands = [];
+        }
+      }
+
+      setAllCommands([...commands, ...opencodeCommands]);
     } catch (error) {
       console.error('[CommandPalette] Failed to load commands:', error);
+      toastStore.show({
+        type: 'error',
+        message: `Failed to load commands: ${error instanceof Error ? error.message : String(error)}`,
+        duration: 3500,
+      });
       setAllCommands([]);
     }
   }
@@ -85,6 +121,7 @@ export default function CommandPalette({ visible = false, onClose }: CommandPale
           cmd.label.toLowerCase().includes(query) || cmd.category?.toLowerCase().includes(query)
       )
       .sort((a, b) => {
+        if (Boolean(a.disabled) !== Boolean(b.disabled)) return a.disabled ? 1 : -1;
         const aLower = a.label.toLowerCase();
         const bLower = b.label.toLowerCase();
         const aStarts = aLower.startsWith(query);
@@ -100,11 +137,29 @@ export default function CommandPalette({ visible = false, onClose }: CommandPale
   }, [searchQuery, allCommands]);
 
   async function executeCommand(command: Command) {
+    if (command.disabled) return;
     try {
       await command.action();
       onClose();
     } catch (error) {
       console.error('Failed to execute command:', error);
+      toastStore.show({
+        type: 'error',
+        message: `Command failed: ${error instanceof Error ? error.message : String(error)}`,
+        duration: 3500,
+      });
+    }
+  }
+
+  function moveSelection(direction: -1 | 1) {
+    if (filteredCommands.length === 0) return;
+    let index = selectedIndex;
+    for (let step = 0; step < filteredCommands.length; step += 1) {
+      index = Math.max(0, Math.min(filteredCommands.length - 1, index + direction));
+      if (!filteredCommands[index]?.disabled) {
+        setSelectedIndex(index);
+        return;
+      }
     }
   }
 
@@ -124,11 +179,11 @@ export default function CommandPalette({ visible = false, onClose }: CommandPale
       switch (e.key) {
         case 'ArrowDown':
           e.preventDefault();
-          setSelectedIndex((idx) => Math.min(idx + 1, filteredCommands.length - 1));
+          moveSelection(1);
           break;
         case 'ArrowUp':
           e.preventDefault();
-          setSelectedIndex((idx) => Math.max(idx - 1, 0));
+          moveSelection(-1);
           break;
         case 'Enter':
           e.preventDefault();
@@ -238,13 +293,22 @@ export default function CommandPalette({ visible = false, onClose }: CommandPale
             filteredCommands.map((command, index) => (
               <button
                 key={command.id}
-                className={`command-item${index === selectedIndex ? ' selected' : ''}`}
+                className={`command-item${index === selectedIndex ? ' selected' : ''}${
+                  command.disabled ? ' disabled' : ''
+                }`}
+                disabled={command.disabled}
+                title={command.disabledReason}
                 onClick={() => executeCommand(command)}
                 onMouseEnter={() => setSelectedIndex(index)}
                 role="option"
                 aria-selected={index === selectedIndex}
               >
-                <span className="command-label">{command.label}</span>
+                <span className="command-label">
+                  {command.label}
+                  {command.disabled && command.disabledReason && (
+                    <small className="command-disabled-reason">{command.disabledReason}</small>
+                  )}
+                </span>
                 <div className="command-meta">
                   {command.keybinding && (
                     <span className="command-keybinding">{command.keybinding}</span>

@@ -274,6 +274,92 @@ pub async fn create_folder(
     .map_err(|e| format!("Task failed: {}", e))?
 }
 
+
+fn copy_dir_recursive(source: &Path, destination: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(destination)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let entry_type = entry.file_type()?;
+        let target = destination.join(entry.file_name());
+        if entry_type.is_dir() {
+            copy_dir_recursive(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+fn unique_copy_destination(directory: &Path, source: &Path) -> std::path::PathBuf {
+    let name = source
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| "copy".to_string());
+    let initial = directory.join(&name);
+    if !initial.exists() {
+        return initial;
+    }
+    let path = Path::new(&name);
+    let stem = path
+        .file_stem()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_else(|| name.clone());
+    let extension = path
+        .extension()
+        .map(|value| format!(".{}", value.to_string_lossy()))
+        .unwrap_or_default();
+    for index in 1..10_000 {
+        let suffix = if index == 1 {
+            " copy".to_string()
+        } else {
+            format!(" copy {index}")
+        };
+        let candidate = directory.join(format!("{stem}{suffix}{extension}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    directory.join(format!("{stem} copy{extension}"))
+}
+
+#[tauri::command]
+pub async fn copy_path(
+    source: String, destination_directory: String,
+    path_validator: tauri::State<'_, Arc<RwLock<PathValidator>>>,
+) -> Result<String, String> {
+    let validator = path_validator.read().await;
+    let validated_source = validate_path_sync(&source, &validator).map_err(|e| e.to_string())?;
+    let validated_destination =
+        validate_path_sync(&destination_directory, &validator).map_err(|e| e.to_string())?;
+    let source_str = validated_source.to_string_lossy().to_string();
+    let destination_str = validated_destination.to_string_lossy().to_string();
+    drop(validator);
+    tokio::task::spawn_blocking(move || {
+        let source_path = Path::new(&source_str);
+        if !source_path.exists() {
+            return Err("Source path does not exist".to_string());
+        }
+        let destination_dir = Path::new(&destination_str);
+        if !destination_dir.is_dir() {
+            return Err("Destination is not a directory".to_string());
+        }
+        if source_path.is_dir() && destination_dir.starts_with(source_path) {
+            return Err("Cannot copy a folder into itself".to_string());
+        }
+        let destination = unique_copy_destination(destination_dir, source_path);
+        if source_path.is_dir() {
+            copy_dir_recursive(source_path, &destination)
+                .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))?;
+        } else {
+            fs::copy(source_path, &destination)
+                .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))?;
+        }
+        Ok(destination.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
+}
+
 #[tauri::command]
 pub async fn delete_file(
     path: String, path_validator: tauri::State<'_, Arc<RwLock<PathValidator>>>,

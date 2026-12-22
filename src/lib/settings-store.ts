@@ -25,6 +25,7 @@ export interface Settings {
   agent: {
     binaryPath: string;
     readPermissionPolicy: 'ask' | 'allow';
+    prewarm: boolean;
   };
 }
 
@@ -53,6 +54,7 @@ const defaultSettings: Settings = {
   agent: {
     binaryPath: '',
     readPermissionPolicy: 'ask',
+    prewarm: true,
   },
 };
 

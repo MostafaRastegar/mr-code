@@ -6,6 +6,7 @@ import { showConfirmPrompt } from '../stores/windowPrompt';
 import { focusTrap } from '../lib/focus-trap';
 import { useStoreValue } from '../lib/hooks';
 import { IconX } from '@tabler/icons-react';
+import { ZOOM_LEVELS, setZoom, zoomStore } from '../lib/zoom';
 import './SettingsModal.css';
 
 type SettingsTab = 'editor' | 'theme' | 'terminal' | 'git' | 'agent';
@@ -19,6 +20,7 @@ export interface SettingsModalProps {
 
 export default function SettingsModal({ visible = false, onClose }: SettingsModalProps) {
   const storeSettings = useStoreValue(settingsStore);
+  const zoom = useStoreValue(zoomStore);
   const [settings, setSettings] = useState<Settings>(() =>
     JSON.parse(JSON.stringify(storeSettings))
   );
@@ -323,6 +325,27 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
                     </select>
                   </label>
                 </div>
+
+                <div className="setting-group">
+                  <label>
+                    <span className="label">Interface Zoom</span>
+                    <select
+                      value={zoom}
+                      onChange={(e) => void setZoom(Number(e.target.value))}
+                    >
+                      {ZOOM_LEVELS.map((level) => (
+                        <option key={level} value={level}>
+                          {Math.round(level * 100)}%
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <p className="settings-hint">
+                  Zoom in with Ctrl+=, zoom out with Ctrl+-, and reset with Ctrl+0 anywhere in
+                  the app.
+                </p>
               </>
             )}
 
@@ -417,6 +440,21 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
                         })
                       }
                     />
+                  </label>
+                </div>
+
+                <div className="setting-group">
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={settings.agent.prewarm}
+                      onChange={(e) =>
+                        updateSettings((draft) => {
+                          draft.agent.prewarm = e.target.checked;
+                        })
+                      }
+                    />
+                    <span className="label">Start OpenCode in background when a project opens</span>
                   </label>
                 </div>
 

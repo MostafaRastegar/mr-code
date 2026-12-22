@@ -13,6 +13,7 @@ pub struct SettingsUIRegistry {
     categories: Arc<RwLock<Vec<SettingsCategory>>>,
     ui_schemas: Arc<RwLock<HashMap<String, SettingUISchema>>>,
     configuration_registry: Arc<ConfigurationRegistry>,
+    #[allow(dead_code)]
     app_handle: AppHandle,
 }
 

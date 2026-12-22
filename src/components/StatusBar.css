@@ -62,3 +62,20 @@
 .status-item svg {
   flex-shrink: 0;
 }
+
+.status-zoom {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.status-item.zoom-btn {
+  padding: 0 4px;
+}
+
+.status-item.zoom-value {
+  min-width: 42px;
+  justify-content: center;
+  padding: 0 3px;
+  font-variant-numeric: tabular-nums;
+}
