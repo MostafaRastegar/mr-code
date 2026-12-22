@@ -1,4 +1,5 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
+import { getLoadedMonaco } from '../monaco-loader';
 import { MonacoEditingRegistrar } from './registrars/editing-registrar';
 import { MonacoFormattingRegistrar } from './registrars/formatting-registrar';
 import { MonacoNavigationRegistrar } from './registrars/navigation-registrar';
@@ -9,6 +10,7 @@ import type { DocumentSelector, SemanticTokensLegend } from './types';
 
 export class LanguageFeatureMonacoRegistrar {
   private readonly disposables: monaco.IDisposable[] = [];
+  private readonly pendingRegistrations: Array<() => void> = [];
   private readonly providerClient = new LanguageFeatureProviderClient();
   private readonly context: MonacoRegistrationContext = {
     disposables: this.disposables,
@@ -19,106 +21,142 @@ export class LanguageFeatureMonacoRegistrar {
   private readonly formattingRegistrar = new MonacoFormattingRegistrar(this.context);
   private readonly symbolRegistrar = new MonacoSymbolRegistrar(this.context);
 
-  registerHoverProvider(selector: DocumentSelector, providerId: string) {
-    this.navigationRegistrar.registerHoverProvider(selector, providerId);
+  private schedule(task: () => void) {
+    if (!getLoadedMonaco()) {
+      this.pendingRegistrations.push(task);
+      return;
+    }
+    task();
   }
 
-  registerDefinitionProvider(selector: DocumentSelector, providerId: string) {
-    this.navigationRegistrar.registerDefinitionProvider(selector, providerId);
+  activate() {
+    const pending = this.pendingRegistrations.splice(0);
+    for (const task of pending) {
+      task();
+    }
   }
 
-  registerCompletionProvider(
+  async registerHoverProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() => this.navigationRegistrar.registerHoverProvider(selector, providerId));
+  }
+
+  async registerDefinitionProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() => this.navigationRegistrar.registerDefinitionProvider(selector, providerId));
+  }
+
+  async registerCompletionProvider(
     selector: DocumentSelector,
     providerId: string,
     triggerCharacters: string[],
   ) {
-    this.editingRegistrar.registerCompletionProvider(selector, providerId, triggerCharacters);
+    this.schedule(() =>
+      this.editingRegistrar.registerCompletionProvider(selector, providerId, triggerCharacters),
+    );
   }
 
-  registerSignatureHelpProvider(
+  async registerSignatureHelpProvider(
     selector: DocumentSelector,
     providerId: string,
     triggerCharacters: string[],
     retriggerCharacters: string[],
   ) {
-    this.editingRegistrar.registerSignatureHelpProvider(
-      selector,
-      providerId,
-      triggerCharacters,
-      retriggerCharacters,
+    this.schedule(() =>
+      this.editingRegistrar.registerSignatureHelpProvider(
+        selector,
+        providerId,
+        triggerCharacters,
+        retriggerCharacters,
+      ),
     );
   }
 
-  registerReferencesProvider(selector: DocumentSelector, providerId: string) {
-    this.navigationRegistrar.registerReferencesProvider(selector, providerId);
+  async registerReferencesProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() => this.navigationRegistrar.registerReferencesProvider(selector, providerId));
   }
 
-  registerCodeLensProvider(selector: DocumentSelector, providerId: string) {
-    this.symbolRegistrar.registerCodeLensProvider(selector, providerId);
+  async registerCodeLensProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() => this.symbolRegistrar.registerCodeLensProvider(selector, providerId));
   }
 
-  registerDocumentHighlightProvider(selector: DocumentSelector, providerId: string) {
-    this.navigationRegistrar.registerDocumentHighlightProvider(selector, providerId);
+  async registerDocumentHighlightProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() =>
+      this.navigationRegistrar.registerDocumentHighlightProvider(selector, providerId),
+    );
   }
 
-  registerFoldingRangeProvider(selector: DocumentSelector, providerId: string) {
-    this.navigationRegistrar.registerFoldingRangeProvider(selector, providerId);
+  async registerFoldingRangeProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() => this.navigationRegistrar.registerFoldingRangeProvider(selector, providerId));
   }
 
-  registerRenameProvider(
+  async registerRenameProvider(
     selector: DocumentSelector,
     providerId: string,
     prepareProvider: boolean,
   ) {
-    this.editingRegistrar.registerRenameProvider(selector, providerId, prepareProvider);
+    this.schedule(() =>
+      this.editingRegistrar.registerRenameProvider(selector, providerId, prepareProvider),
+    );
   }
 
-  registerDocumentSymbolsProvider(selector: DocumentSelector, providerId: string) {
-    this.symbolRegistrar.registerDocumentSymbolsProvider(selector, providerId);
+  async registerDocumentSymbolsProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() => this.symbolRegistrar.registerDocumentSymbolsProvider(selector, providerId));
   }
 
-  registerDocumentFormattingProvider(selector: DocumentSelector, providerId: string) {
-    this.formattingRegistrar.registerDocumentFormattingProvider(selector, providerId);
+  async registerDocumentFormattingProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() =>
+      this.formattingRegistrar.registerDocumentFormattingProvider(selector, providerId),
+    );
   }
 
-  registerRangeFormattingProvider(selector: DocumentSelector, providerId: string) {
-    this.formattingRegistrar.registerRangeFormattingProvider(selector, providerId);
+  async registerRangeFormattingProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() =>
+      this.formattingRegistrar.registerRangeFormattingProvider(selector, providerId),
+    );
   }
 
-  registerOnTypeFormattingProvider(
+  async registerOnTypeFormattingProvider(
     selector: DocumentSelector,
     providerId: string,
     triggerCharacters: string[],
   ) {
-    this.formattingRegistrar.registerOnTypeFormattingProvider(
-      selector,
-      providerId,
-      triggerCharacters,
+    this.schedule(() =>
+      this.formattingRegistrar.registerOnTypeFormattingProvider(
+        selector,
+        providerId,
+        triggerCharacters,
+      ),
     );
   }
 
-  registerSemanticTokensProvider(
+  async registerSemanticTokensProvider(
     selector: DocumentSelector,
     providerId: string,
     legend: SemanticTokensLegend,
   ) {
-    this.symbolRegistrar.registerSemanticTokensProvider(selector, providerId, legend);
+    this.schedule(() =>
+      this.symbolRegistrar.registerSemanticTokensProvider(selector, providerId, legend),
+    );
   }
 
-  registerColorProvider(selector: DocumentSelector, providerId: string) {
-    this.symbolRegistrar.registerColorProvider(selector, providerId);
+  async registerColorProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() => this.symbolRegistrar.registerColorProvider(selector, providerId));
   }
 
-  registerSelectionRangeProvider(selector: DocumentSelector, providerId: string) {
-    this.navigationRegistrar.registerSelectionRangeProvider(selector, providerId);
+  async registerSelectionRangeProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() =>
+      this.navigationRegistrar.registerSelectionRangeProvider(selector, providerId),
+    );
   }
 
-  registerLinkedEditingRangeProvider(selector: DocumentSelector, providerId: string) {
-    this.navigationRegistrar.registerLinkedEditingRangeProvider(selector, providerId);
+  async registerLinkedEditingRangeProvider(selector: DocumentSelector, providerId: string) {
+    this.schedule(() =>
+      this.navigationRegistrar.registerLinkedEditingRangeProvider(selector, providerId),
+    );
   }
 
   dispose() {
     this.disposables.forEach((disposable) => disposable.dispose());
     this.disposables.length = 0;
+    this.pendingRegistrations.length = 0;
   }
 }

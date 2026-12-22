@@ -365,6 +365,24 @@ export class ExtensionHostBridge extends EventEmitter {
       });
     });
 
+    this.ipc.on('selectionChanged', async (payload: unknown) => {
+      const validatedPayload = InputValidator.validatePayload(payload);
+      this.emit('selectionChanged', validatedPayload);
+      return { success: true };
+    });
+
+    this.ipc.on('visibleRangesChanged', async (payload: unknown) => {
+      const validatedPayload = InputValidator.validatePayload(payload);
+      this.emit('visibleRangesChanged', validatedPayload);
+      return { success: true };
+    });
+
+    this.ipc.on('textDocumentChanged', async (payload: unknown) => {
+      const validatedPayload = InputValidator.validatePayload(payload);
+      this.emit('textDocumentChanged', validatedPayload);
+      return { success: true };
+    });
+
     // ==================== Activation Event Handlers ====================
 
     // Signal startup finished - triggers onStartupFinished extensions

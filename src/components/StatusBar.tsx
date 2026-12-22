@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMonacoInstance, useStoreSelector, useStoreValue } from '../lib/hooks';
+import { getLoadedMonaco } from '../lib/monaco-loader';
 import { workspaceStore } from '../stores/workspace';
 import {
   leftStatusBarItems as leftStatusBarStore,
@@ -39,18 +40,10 @@ export default function StatusBar() {
   monacoInstanceRef.current = monacoInstance;
   const rootPathRef = useRef(rootPath);
   rootPathRef.current = rootPath;
-  const cachedMonacoRef = useRef<typeof import('monaco-editor') | null>(null);
   const markersListenerRef = useRef<{ dispose: () => void } | null>(null);
   const cursorUpdateUnsubscribeRef = useRef<{ dispose: () => void } | null>(null);
 
   const itemKey = (item: StatusBarItemState) => `${item.owner}:${item.id}`;
-
-  async function ensureMonaco() {
-    if (!cachedMonacoRef.current) {
-      cachedMonacoRef.current = await import('monaco-editor');
-    }
-    return cachedMonacoRef.current;
-  }
 
   const updateProblemCounts = useCallback(async () => {
     const editor = monacoInstanceRef.current;
@@ -68,7 +61,12 @@ export default function StatusBar() {
     }
 
     try {
-      const monaco = await ensureMonaco();
+      const monaco = getLoadedMonaco();
+      if (!monaco) {
+        setErrorCount(0);
+        setWarningCount(0);
+        return;
+      }
       const markers = monaco.editor.getModelMarkers({ resource: model.uri });
       setErrorCount(markers.filter((m) => m.severity === monaco.MarkerSeverity.Error).length);
       setWarningCount(markers.filter((m) => m.severity === monaco.MarkerSeverity.Warning).length);
@@ -125,21 +123,9 @@ export default function StatusBar() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    (async () => {
-      const monaco = await ensureMonaco();
-      if (cancelled) return;
-
-      void updateProblemCounts();
-      markersListenerRef.current = monaco.editor.onDidChangeMarkers(() => {
-        void updateProblemCounts();
-      });
-      void loadGitBranch();
-    })();
+    void loadGitBranch();
 
     return () => {
-      cancelled = true;
       if (markersListenerRef.current) {
         markersListenerRef.current.dispose();
         markersListenerRef.current = null;
@@ -149,10 +135,21 @@ export default function StatusBar() {
         cursorUpdateUnsubscribeRef.current = null;
       }
     };
-  }, [updateProblemCounts, loadGitBranch]);
+  }, [loadGitBranch]);
 
   useEffect(() => {
-    if (!monacoInstance) return;
+    if (!monacoInstance) {
+      setErrorCount(0);
+      setWarningCount(0);
+      return;
+    }
+
+    const monaco = getLoadedMonaco();
+    if (monaco) {
+      markersListenerRef.current = monaco.editor.onDidChangeMarkers(() => {
+        void updateProblemCounts();
+      });
+    }
 
     void updateProblemCounts();
     updateCursorPosition();
@@ -167,6 +164,10 @@ export default function StatusBar() {
 
     return () => {
       subscription.dispose();
+      if (markersListenerRef.current) {
+        markersListenerRef.current.dispose();
+        markersListenerRef.current = null;
+      }
       if (cursorUpdateUnsubscribeRef.current === subscription) {
         cursorUpdateUnsubscribeRef.current = null;
       }

@@ -1,4 +1,5 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
+import { requireMonaco } from '../monaco-loader';
 import {
   DiagnosticSeverity,
   type Diagnostic,
@@ -16,6 +17,7 @@ export function convertRangeToMonaco(range: Range): monaco.IRange {
 }
 
 export function convertLocationToMonaco(location: Location): monaco.languages.Location {
+  const monaco = requireMonaco();
   return {
     uri: monaco.Uri.parse(location.uri),
     range: convertRangeToMonaco(location.range),
@@ -29,6 +31,7 @@ export function convertSelectionRange(range: any): monaco.languages.SelectionRan
 }
 
 export function convertDocumentSymbol(symbol: any): monaco.languages.DocumentSymbol {
+  const monaco = requireMonaco();
   return {
     name: symbol.name,
     detail: symbol.detail || '',
@@ -45,6 +48,7 @@ export function convertDocumentSymbol(symbol: any): monaco.languages.DocumentSym
 export function convertSeverityToMonaco(
   severity: DiagnosticSeverity,
 ): monaco.MarkerSeverity {
+  const monaco = requireMonaco();
   switch (severity) {
     case DiagnosticSeverity.Error:
       return monaco.MarkerSeverity.Error;
@@ -60,6 +64,7 @@ export function convertSeverityToMonaco(
 }
 
 export function updateMonacoDiagnostics(uri: string, diagnostics: Diagnostic[]) {
+  const monaco = requireMonaco();
   const model = monaco.editor.getModels().find((candidate) => candidate.uri.toString() === uri);
   if (!model) {
     return;

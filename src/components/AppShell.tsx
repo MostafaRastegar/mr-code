@@ -9,12 +9,6 @@ import PanelArea from './PanelArea';
 import StatusBar from './StatusBar';
 import ResizeHandle from './ResizeHandle';
 import ToastContainer from './ToastContainer';
-import WindowPromptModal from './WindowPromptModal';
-import QuickPickModal from './QuickPickModal';
-import InputBoxModal from './InputBoxModal';
-import LocalInputBoxModal from './LocalInputBoxModal';
-import DiffViewerOverlay from './DiffViewerOverlay';
-import ErrorOverlay from './ErrorOverlay';
 import { settingsStore } from '../lib/settings-store';
 import '../lib/keybinding-manager';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
@@ -45,17 +39,12 @@ const SymbolSearch = lazy(() => import('./SymbolSearch'));
 const ResourceMetrics = lazy(() => import('./ResourceMetrics'));
 const ExtensionGallery = lazy(() => import('./ExtensionGallery'));
 const SettingsModal = lazy(() => import('./SettingsModal'));
-
-function prefetchOverlays() {
-  void Promise.all([
-    import('./CommandPalette'),
-    import('./QuickOpen'),
-    import('./SymbolSearch'),
-    import('./ResourceMetrics'),
-    import('./ExtensionGallery'),
-    import('./SettingsModal'),
-  ]);
-}
+const WindowPromptModal = lazy(() => import('./WindowPromptModal'));
+const QuickPickModal = lazy(() => import('./QuickPickModal'));
+const InputBoxModal = lazy(() => import('./InputBoxModal'));
+const LocalInputBoxModal = lazy(() => import('./LocalInputBoxModal'));
+const DiffViewerOverlay = lazy(() => import('./DiffViewerOverlay'));
+const ErrorOverlay = lazy(() => import('./ErrorOverlay'));
 
 export default function AppShell() {
   const theme = useStoreSelector(settingsStore, (s) => s.theme.colorTheme);
@@ -113,12 +102,6 @@ export default function AppShell() {
     startupController.markShellReady();
     startupController.initializeSession();
     appShellController.initialize();
-
-    const idle =
-      typeof requestIdleCallback !== 'undefined'
-        ? requestIdleCallback
-        : (cb: () => void) => setTimeout(cb, 100);
-    idle(() => prefetchOverlays());
 
     const handleWindowError = (event: ErrorEvent) => {
       if (
@@ -208,14 +191,14 @@ export default function AppShell() {
 
       <ToastContainer />
 
-      {windowPrompt && <WindowPromptModal prompt={windowPrompt} />}
-      {quickPick && <QuickPickModal request={quickPick} />}
-      {inputBox && <InputBoxModal request={inputBox} />}
-      {localInputBox && <LocalInputBoxModal request={localInputBox} />}
-      {diff && <DiffViewerOverlay />}
-      {appError && <ErrorOverlay error={appError} />}
-
       <Suspense fallback={null}>
+        {windowPrompt && <WindowPromptModal prompt={windowPrompt} />}
+        {quickPick && <QuickPickModal request={quickPick} />}
+        {inputBox && <InputBoxModal request={inputBox} />}
+        {localInputBox && <LocalInputBoxModal request={localInputBox} />}
+        {diff && <DiffViewerOverlay />}
+        {appError && <ErrorOverlay error={appError} />}
+
         {shellState.commandPaletteVisible && (
           <CommandPalette
             visible

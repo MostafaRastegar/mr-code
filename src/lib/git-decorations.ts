@@ -1,6 +1,7 @@
 import { invoke } from './tauri';
 
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
+import { requireMonaco } from './monaco-loader';
 
 export interface GitDecoration {
   line: number;
@@ -47,6 +48,7 @@ export class GitDecorationService {
   private parseDiffToDecorations(diff: any): monaco.editor.IModelDeltaDecoration[] {
     if (!diff || !diff.diff_text) return [];
 
+    const monaco = requireMonaco();
     const decorations: monaco.editor.IModelDeltaDecoration[] = [];
     const lines = diff.diff_text.split('\n');
     let currentLine = 0;

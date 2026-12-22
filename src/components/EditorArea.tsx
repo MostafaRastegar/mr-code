@@ -20,7 +20,6 @@ import { setMonacoInstance } from '../lib/monaco-instance';
 import ContextMenu from './ContextMenu';
 import { systemCommands } from '../lib/contracts/commands';
 import { WindowEventName } from '../lib/contracts/events';
-import { languageFeaturesManager } from '../lib/language-features';
 import { showAlertPrompt, showConfirmPrompt } from '../stores/windowPrompt';
 import { clearStatusBarMessage, showStatusBarMessage } from '../stores/statusBarMessage';
 import { useStoreValue } from '../lib/hooks';
@@ -89,6 +88,7 @@ export default function EditorArea() {
   const documentVersionsRef = useRef<Record<string, number>>({});
 
   const [monacoLoading, setMonacoLoading] = useState(true);
+  const hasOpenDocuments = tabs.length > 0;
 
   const [contextMenuVisible, setContextMenuVisible] = useState(false);
   const [contextMenuX, setContextMenuX] = useState(0);
@@ -339,6 +339,12 @@ export default function EditorArea() {
   }
 
   useEffect(() => {
+    if (!hasOpenDocuments) {
+      setMonacoLoading(false);
+      return;
+    }
+
+    setMonacoLoading(true);
     let cancelled = false;
     let fileWatchUnlisten: (() => void) | null = null;
     let refreshEditorsListener: (() => void) | null = null;
@@ -350,8 +356,7 @@ export default function EditorArea() {
       // Lazy load Monaco Editor
       let monaco: any;
       try {
-        await initializeMonaco();
-        monaco = await import('monaco-editor');
+        monaco = await initializeMonaco();
       } catch (error) {
         console.error('Failed to load Monaco Editor:', error);
         return;
@@ -463,6 +468,7 @@ export default function EditorArea() {
 
       // Initialize language features manager
       try {
+        const { languageFeaturesManager } = await import('../lib/language-features');
         await languageFeaturesManager.initialize(editor);
         console.log('[EditorArea] Language features initialized');
       } catch (error) {
@@ -731,7 +737,7 @@ export default function EditorArea() {
       modelCacheRef.current.clear();
       viewStatesRef.current.clear();
     };
-  }, []);
+  }, [hasOpenDocuments]);
 
   // Update editor when active file changes
   useEffect(() => {
@@ -858,7 +864,7 @@ export default function EditorArea() {
         )}
 
         <div className="editor-container" ref={editorContainerRef}>
-          {monacoLoading && (
+          {monacoLoading && hasOpenDocuments && (
             <div className="editor-loading">
               <div className="loading-spinner"></div>
               <p>Loading editor...</p>

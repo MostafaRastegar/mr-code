@@ -1,4 +1,5 @@
 import { writable } from '../lib/store';
+import { getLoadedMonaco } from '../lib/monaco-loader';
 import { getMonacoInstance } from '../lib/monaco-instance';
 
 /**
@@ -90,17 +91,13 @@ interface EditorState {
 }
 
 function disposeModelForPath(path: string): void {
-  void import('monaco-editor')
-    .then((monaco) => {
-      const uri = monaco.Uri.parse(`file://${path}`);
-      const model = monaco.editor.getModel(uri);
-      if (model) {
-        model.dispose();
-      }
-    })
-    .catch(() => {
-      // Monaco not loaded yet, nothing to dispose
-    });
+  const monaco = getLoadedMonaco();
+  if (!monaco) return;
+  const uri = monaco.Uri.parse(`file://${path}`);
+  const model = monaco.editor.getModel(uri);
+  if (model) {
+    model.dispose();
+  }
 }
 
 /** Derive tab isDirty from the OpenFile state for backward compatibility. */

@@ -1,4 +1,5 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
+import { getLoadedMonaco } from '../../monaco-loader';
 import { registerForSelectorLanguages } from './shared';
 import type { MonacoRegistrationContext } from './shared';
 import type { DocumentSelector } from '../types';
@@ -7,6 +8,8 @@ export class MonacoNavigationRegistrar {
   constructor(private readonly context: MonacoRegistrationContext) {}
 
   registerHoverProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerHoverProvider(language, {
         provideHover: async (model, position) => {
@@ -21,6 +24,8 @@ export class MonacoNavigationRegistrar {
   }
 
   registerDefinitionProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerDefinitionProvider(language, {
         provideDefinition: async (model, position) => {
@@ -35,6 +40,8 @@ export class MonacoNavigationRegistrar {
   }
 
   registerReferencesProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerReferenceProvider(language, {
         provideReferences: async (model, position, context) => {
@@ -50,6 +57,8 @@ export class MonacoNavigationRegistrar {
   }
 
   registerDocumentHighlightProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerDocumentHighlightProvider(language, {
         provideDocumentHighlights: async (model, position) => {
@@ -64,6 +73,8 @@ export class MonacoNavigationRegistrar {
   }
 
   registerFoldingRangeProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerFoldingRangeProvider(language, {
         provideFoldingRanges: async (model) => {
@@ -77,6 +88,8 @@ export class MonacoNavigationRegistrar {
   }
 
   registerSelectionRangeProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerSelectionRangeProvider(language, {
         provideSelectionRanges: async (model, positions) => {
@@ -91,6 +104,8 @@ export class MonacoNavigationRegistrar {
   }
 
   registerLinkedEditingRangeProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerLinkedEditingRangeProvider(language, {
         provideLinkedEditingRanges: async (model, position) => {

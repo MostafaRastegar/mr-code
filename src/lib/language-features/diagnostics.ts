@@ -1,6 +1,6 @@
 import { listen } from '../tauri';
 
-import * as monaco from 'monaco-editor';
+import { requireMonaco } from '../monaco-loader';
 import { updateMonacoDiagnostics } from './monaco-conversions';
 import * as languageFeaturesTransport from './transport';
 import type { Diagnostic } from './types';
@@ -13,6 +13,7 @@ export class LanguageFeatureDiagnostics {
     });
 
     await listen<string>('diagnostics-cleared', () => {
+      const monaco = requireMonaco();
       monaco.editor.getModels().forEach((model) => {
         monaco.editor.setModelMarkers(model, 'extension', []);
       });

@@ -1,4 +1,5 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
+import { getLoadedMonaco } from '../../monaco-loader';
 import { registerForSelectorLanguages } from './shared';
 import type { MonacoRegistrationContext } from './shared';
 import type { DocumentSelector } from '../types';
@@ -7,6 +8,8 @@ export class MonacoFormattingRegistrar {
   constructor(private readonly context: MonacoRegistrationContext) {}
 
   registerDocumentFormattingProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerDocumentFormattingEditProvider(language, {
         provideDocumentFormattingEdits: async (model, options) => {
@@ -21,6 +24,8 @@ export class MonacoFormattingRegistrar {
   }
 
   registerRangeFormattingProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerDocumentRangeFormattingEditProvider(language, {
         provideDocumentRangeFormattingEdits: async (model, range, options) => {
@@ -40,6 +45,8 @@ export class MonacoFormattingRegistrar {
     providerId: string,
     triggerCharacters: string[],
   ) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerOnTypeFormattingEditProvider(language, {
         autoFormatTriggerCharacters: triggerCharacters,

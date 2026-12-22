@@ -1,4 +1,5 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
+import { getLoadedMonaco } from '../../monaco-loader';
 import { registerForSelectorLanguages } from './shared';
 import type { MonacoRegistrationContext } from './shared';
 import type { DocumentSelector, SemanticTokensLegend } from '../types';
@@ -7,6 +8,8 @@ export class MonacoSymbolRegistrar {
   constructor(private readonly context: MonacoRegistrationContext) {}
 
   registerCodeLensProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerCodeLensProvider(language, {
         provideCodeLenses: async (model) => {
@@ -20,6 +23,8 @@ export class MonacoSymbolRegistrar {
   }
 
   registerDocumentSymbolsProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerDocumentSymbolProvider(language, {
         provideDocumentSymbols: async (model) => {
@@ -37,6 +42,8 @@ export class MonacoSymbolRegistrar {
     providerId: string,
     legend: SemanticTokensLegend,
   ) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerDocumentSemanticTokensProvider(language, {
         getLegend: () => ({
@@ -55,6 +62,8 @@ export class MonacoSymbolRegistrar {
   }
 
   registerColorProvider(selector: DocumentSelector, providerId: string) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerColorProvider(language, {
         provideDocumentColors: async (model) => {

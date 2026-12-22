@@ -1,20 +1,21 @@
 'use client';
 import { invoke } from '../lib/tauri';
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 
 import { IconAlertTriangle, IconBug, IconFileText, IconHistory, IconMaximize, IconPlus, IconTerminal2, IconX } from '@tabler/icons-react';
-import ProblemsPanel from './ProblemsPanel';
-import OutputPanel from './OutputPanel';
-import DebugConsole from './DebugConsole';
-import Terminal from './Terminal';
-import GitHistoryPanel from './GitHistoryPanel';
 import { workspaceStore } from '../stores/workspace';
 import { outputChannelReveal } from '../stores/outputChannels';
 import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { problemCountsStore } from '../stores/problems';
 import { useMonacoInstance, useStoreSelector, useStoreValue } from '../lib/hooks';
 import './PanelArea.css';
+
+const ProblemsPanel = lazy(() => import('./ProblemsPanel'));
+const OutputPanel = lazy(() => import('./OutputPanel'));
+const DebugConsole = lazy(() => import('./DebugConsole'));
+const Terminal = lazy(() => import('./Terminal'));
+const GitHistoryPanel = lazy(() => import('./GitHistoryPanel'));
 
 const panels = [
   { id: 'problems', label: 'Problems', Icon: IconAlertTriangle },
@@ -30,7 +31,8 @@ interface TerminalTab {
 }
 
 export default function PanelArea() {
-  const [activePanel, setActivePanel] = useState('terminal');
+  const [activePanel, setActivePanel] = useState('problems');
+  const [mountedPanels, setMountedPanels] = useState<Set<string>>(() => new Set(['problems']));
   const problemCounts = useStoreValue(problemCountsStore);
   const monacoInstance = useMonacoInstance();
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
@@ -38,9 +40,12 @@ export default function PanelArea() {
 
   const [terminals, setTerminals] = useState<TerminalTab[]>([]);
   const [activeTerminalId, setActiveTerminalId] = useState<string | null>(null);
-  const didInitRef = useRef(false);
+  const terminalInitializedRef = useRef(false);
+  const creatingTerminalRef = useRef(false);
 
   async function createNewTerminal() {
+    if (creatingTerminalRef.current) return;
+    creatingTerminalRef.current = true;
     try {
       const name = `Terminal ${terminals.length + 1}`;
       const terminalId = await invoke<string>('create_terminal', {
@@ -54,6 +59,8 @@ export default function PanelArea() {
       setActivePanel('terminal');
     } catch (error) {
       console.error('Failed to create terminal:', error);
+    } finally {
+      creatingTerminalRef.current = false;
     }
   }
 
@@ -75,10 +82,19 @@ export default function PanelArea() {
   }
 
   useEffect(() => {
-    if (didInitRef.current) return;
-    didInitRef.current = true;
+    setMountedPanels((prev) => {
+      if (prev.has(activePanel)) return prev;
+      const next = new Set(prev);
+      next.add(activePanel);
+      return next;
+    });
+  }, [activePanel]);
+
+  useEffect(() => {
+    if (activePanel !== 'terminal' || terminalInitializedRef.current) return;
+    terminalInitializedRef.current = true;
     void createNewTerminal();
-  }, []);
+  }, [activePanel]);
 
   useEffect(() => {
     if (outputReveal && activePanel !== 'output') {
@@ -125,79 +141,99 @@ export default function PanelArea() {
 
       <div className="panel-content">
         <div className={`panel-view${activePanel !== 'problems' ? ' hidden' : ''}`}>
-          <ProblemsPanel visible={activePanel === 'problems'} editor={monacoInstance} />
+          {mountedPanels.has('problems') && (
+            <Suspense fallback={null}>
+              <ProblemsPanel visible={activePanel === 'problems'} editor={monacoInstance} />
+            </Suspense>
+          )}
         </div>
         <div className={`panel-view${activePanel !== 'output' ? ' hidden' : ''}`}>
-          <OutputPanel visible={activePanel === 'output'} />
+          {mountedPanels.has('output') && (
+            <Suspense fallback={null}>
+              <OutputPanel visible={activePanel === 'output'} />
+            </Suspense>
+          )}
         </div>
         <div className={`panel-view${activePanel !== 'debug' ? ' hidden' : ''}`}>
-          <DebugConsole visible={activePanel === 'debug'} />
+          {mountedPanels.has('debug') && (
+            <Suspense fallback={null}>
+              <DebugConsole visible={activePanel === 'debug'} />
+            </Suspense>
+          )}
         </div>
         <div className={`panel-view${activePanel !== 'git-history' ? ' hidden' : ''}`}>
-          <GitHistoryPanel />
+          {mountedPanels.has('git-history') && (
+            <Suspense fallback={null}>
+              <GitHistoryPanel />
+            </Suspense>
+          )}
         </div>
         <div className={`panel-view${activePanel !== 'terminal' ? ' hidden' : ''}`}>
-          <div className="terminal-panel">
-            {terminals.length > 0 && (
-              <div className="terminal-tabs">
+          {mountedPanels.has('terminal') && (
+            <div className="terminal-panel">
+              {terminals.length > 0 && (
+                <div className="terminal-tabs">
+                  {terminals.map((terminal) => (
+                    <div
+                      key={terminal.id}
+                      className={`terminal-tab${activeTerminalId === terminal.id ? ' active' : ''}`}
+                      role="tab"
+                      tabIndex={0}
+                      onClick={() => setActiveTerminalId(terminal.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') setActiveTerminalId(terminal.id);
+                      }}
+                    >
+                      <span className="terminal-tab-name">{terminal.name}</span>
+                      <button
+                        className="terminal-tab-close"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          closeTerminal(terminal.id);
+                        }}
+                        title="Close terminal"
+                      >
+                        <IconX size={14} />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    className="terminal-tab-new"
+                    onClick={() => void createNewTerminal()}
+                    title="New Terminal"
+                  >
+                    <IconPlus size={14} />
+                  </button>
+                </div>
+              )}
+
+              <div className="terminal-content">
                 {terminals.map((terminal) => (
                   <div
                     key={terminal.id}
-                    className={`terminal-tab${activeTerminalId === terminal.id ? ' active' : ''}`}
-                    role="tab"
-                    tabIndex={0}
-                    onClick={() => setActiveTerminalId(terminal.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') setActiveTerminalId(terminal.id);
-                    }}
+                    className={`terminal-instance${
+                      activeTerminalId !== terminal.id ? ' hidden' : ''
+                    }`}
                   >
-                    <span className="terminal-tab-name">{terminal.name}</span>
-                    <button
-                      className="terminal-tab-close"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        closeTerminal(terminal.id);
-                      }}
-                      title="Close terminal"
-                    >
-                      <IconX size={14} />
-                    </button>
+                    <Suspense fallback={null}>
+                      <Terminal
+                        terminalId={terminal.id}
+                        visible={activePanel === 'terminal' && activeTerminalId === terminal.id}
+                        onClose={() => closeTerminal(terminal.id)}
+                      />
+                    </Suspense>
                   </div>
                 ))}
-                <button
-                  className="terminal-tab-new"
-                  onClick={() => void createNewTerminal()}
-                  title="New Terminal"
-                >
-                  <IconPlus size={14} />
-                </button>
+
+                {terminals.length === 0 && (
+                  <div className="empty-state">
+                    <p>No terminals open</p>
+                    <button onClick={() => void createNewTerminal()}>Create Terminal</button>
+                  </div>
+                )}
               </div>
-            )}
-
-            <div className="terminal-content">
-              {terminals.map((terminal) => (
-                <div
-                  key={terminal.id}
-                  className={`terminal-instance${
-                    activeTerminalId !== terminal.id ? ' hidden' : ''
-                  }`}
-                >
-                  <Terminal
-                    terminalId={terminal.id}
-                    visible={activePanel === 'terminal' && activeTerminalId === terminal.id}
-                    onClose={() => closeTerminal(terminal.id)}
-                  />
-                </div>
-              ))}
-
-              {terminals.length === 0 && (
-                <div className="empty-state">
-                  <p>No terminals open</p>
-                  <button onClick={() => void createNewTerminal()}>Create Terminal</button>
-                </div>
-              )}
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
 import { EditingProviderClient } from './provider-clients/editing-provider-client';
 import { FormattingProviderClient } from './provider-clients/formatting-provider-client';
 import { NavigationProviderClient } from './provider-clients/navigation-provider-client';

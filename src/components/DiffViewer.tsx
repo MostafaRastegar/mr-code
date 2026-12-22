@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import type { editor } from 'monaco-editor';
 import { settingsStore } from '../lib/settings-store';
+import { loadMonaco } from '../lib/monaco-loader';
 import { IconFileDiff } from '@tabler/icons-react';
 import { get } from '../lib/store';
 import './DiffViewer.css';
@@ -70,7 +71,7 @@ export default function DiffViewer({
     let settingsUnsubscribe: (() => void) | null = null;
 
     (async () => {
-      const monaco = await import('monaco-editor');
+      const monaco = await loadMonaco();
       if (cancelled || !containerRef.current) return;
 
       monacoRef.current = monaco;

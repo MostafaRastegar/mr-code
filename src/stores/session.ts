@@ -25,7 +25,6 @@ import {
   disposeOutputChannel,
   setOutputChannelVisibility,
 } from './outputChannels';
-import { languageFeaturesManager } from '../lib/language-features';
 
 export interface ExtensionInfo {
   id: string;
@@ -366,12 +365,16 @@ export async function initializeSession() {
           break;
 
         case 'DiagnosticsUpdated':
-          languageFeaturesManager.publishDiagnostics(data.uri, data.diagnostics || []);
+          void import('../lib/language-features').then(({ languageFeaturesManager }) =>
+            languageFeaturesManager.publishDiagnostics(data.uri, data.diagnostics || [])
+          );
           break;
 
         case 'DiagnosticsCleared':
           if (data.uri) {
-            languageFeaturesManager.publishDiagnostics(data.uri, []);
+            void import('../lib/language-features').then(({ languageFeaturesManager }) =>
+              languageFeaturesManager.publishDiagnostics(data.uri, [])
+            );
           }
           break;
 
@@ -517,6 +520,7 @@ async function handleProviderRegistered(data: any): Promise<void> {
   const selector = normalizeSelector(selectorData);
 
   try {
+    const { languageFeaturesManager } = await import('../lib/language-features');
     switch (provider_type) {
       case 'completion':
         await languageFeaturesManager.registerCompletionProvider(

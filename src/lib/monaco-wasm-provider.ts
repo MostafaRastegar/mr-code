@@ -1,5 +1,6 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
 import { tokenizeText, setTokenizerLanguage } from './wasm-tokenizer';
+import { requireMonaco } from './monaco-loader';
 
 /**
  * Monaco tokenizer provider powered by WASM
@@ -74,6 +75,7 @@ export function registerWasmTokenizer(
   monacoLanguage: string = 'javascript'
 ) {
   try {
+    const monaco = requireMonaco();
     monaco.languages.setTokensProvider(languageId, new WasmTokensProvider(monacoLanguage));
     console.log(`[WASM] Registered tokenizer for ${languageId}`);
   } catch (error) {

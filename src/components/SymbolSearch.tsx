@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
+import { getLoadedMonaco } from '../lib/monaco-loader';
 import { IconFileText, IconHash } from '@tabler/icons-react';
 import { useMonacoInstance } from '../lib/hooks';
 import { focusTrap } from '../lib/focus-trap';
@@ -54,34 +55,25 @@ export default function SymbolSearch({ visible = false, onClose }: SymbolSearchP
   }
 
   function getSymbolKindIcon(kind: monaco.languages.SymbolKind) {
-    switch (kind) {
-      case monaco.languages.SymbolKind.File:
-        return IconFileText;
-      case monaco.languages.SymbolKind.Module:
-      case monaco.languages.SymbolKind.Namespace:
-      case monaco.languages.SymbolKind.Package:
-        return IconHash;
-      case monaco.languages.SymbolKind.Class:
-      case monaco.languages.SymbolKind.Method:
-      case monaco.languages.SymbolKind.Property:
-      case monaco.languages.SymbolKind.Field:
-      case monaco.languages.SymbolKind.Constructor:
-      case monaco.languages.SymbolKind.Enum:
-      case monaco.languages.SymbolKind.Interface:
-      case monaco.languages.SymbolKind.Function:
-      case monaco.languages.SymbolKind.Variable:
-      case monaco.languages.SymbolKind.Constant:
-      case monaco.languages.SymbolKind.String:
-      case monaco.languages.SymbolKind.Number:
-      case monaco.languages.SymbolKind.Boolean:
-      case monaco.languages.SymbolKind.Array:
-      default:
-        return IconHash;
+    const symbolKind = getLoadedMonaco()?.languages.SymbolKind;
+    if (symbolKind && kind === symbolKind.File) {
+      return IconFileText;
     }
+    if (
+      symbolKind &&
+      (kind === symbolKind.Module ||
+        kind === symbolKind.Namespace ||
+        kind === symbolKind.Package)
+    ) {
+      return IconHash;
+    }
+    return IconHash;
   }
 
   function getSymbolKindLabel(kind: monaco.languages.SymbolKind): string {
-    return monaco.languages.SymbolKind[kind] || 'Symbol';
+    const symbolKind = getLoadedMonaco()?.languages.SymbolKind;
+    if (!symbolKind) return 'Symbol';
+    return symbolKind[kind] || 'Symbol';
   }
 
   async function selectSymbol(symbol: Symbol) {

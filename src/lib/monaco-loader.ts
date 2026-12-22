@@ -1,9 +1,26 @@
 let initialized = false;
 let monacoPromise: Promise<typeof import('monaco-editor')> | null = null;
+let monacoRuntime: typeof import('monaco-editor') | null = null;
 
-export function loadMonaco() {
+type MonacoModule = typeof import('monaco-editor');
+
+export function getLoadedMonaco(): MonacoModule | null {
+  return monacoRuntime;
+}
+
+export function requireMonaco(): MonacoModule {
+  if (!monacoRuntime) {
+    throw new Error('Monaco Editor is not loaded');
+  }
+  return monacoRuntime;
+}
+
+export function loadMonaco(): Promise<MonacoModule> {
   if (!monacoPromise) {
-    monacoPromise = import('monaco-editor');
+    monacoPromise = import('monaco-editor').then((module) => {
+      monacoRuntime = module;
+      return module;
+    });
   }
   return monacoPromise;
 }

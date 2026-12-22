@@ -1,5 +1,4 @@
 import {
-  preloadCriticalModules,
   restoreWorkspaceState,
   cacheWorkspaceState,
 } from '../preload';
@@ -236,8 +235,6 @@ export function createAppShellController({
 
     loadPersistedDimensions();
     applyCachedWorkspaceState();
-
-    preloadCriticalModules();
 
     cacheInterval = window.setInterval(cacheCurrentWorkspaceState, 5000);
   }

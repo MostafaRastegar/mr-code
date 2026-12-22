@@ -1,4 +1,5 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
+import { requireMonaco } from '../../monaco-loader';
 import {
   convertLocationToMonaco,
   convertRangeToMonaco,
@@ -95,6 +96,7 @@ export class NavigationProviderClient extends BaseProviderClient {
       );
 
       if (result && Array.isArray(result)) {
+        const monaco = requireMonaco();
         return result.map((highlight: any) => ({
           range: convertRangeToMonaco(highlight.range),
           kind: highlight.kind || monaco.languages.DocumentHighlightKind.Text,

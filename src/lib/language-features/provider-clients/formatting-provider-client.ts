@@ -1,4 +1,4 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
 import { convertRangeToMonaco } from '../monaco-conversions';
 import { BaseProviderClient, toProviderPosition, toProviderRange } from './shared';
 

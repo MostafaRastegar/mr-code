@@ -1,4 +1,5 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
+import { getLoadedMonaco } from '../../monaco-loader';
 import { registerForSelectorLanguages } from './shared';
 import type { MonacoRegistrationContext } from './shared';
 import type { DocumentSelector } from '../types';
@@ -11,6 +12,8 @@ export class MonacoEditingRegistrar {
     providerId: string,
     triggerCharacters: string[],
   ) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerCompletionItemProvider(language, {
         triggerCharacters,
@@ -31,6 +34,8 @@ export class MonacoEditingRegistrar {
     triggerCharacters: string[],
     retriggerCharacters: string[],
   ) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerSignatureHelpProvider(language, {
         signatureHelpTriggerCharacters: triggerCharacters,
@@ -51,6 +56,8 @@ export class MonacoEditingRegistrar {
     providerId: string,
     prepareProvider: boolean,
   ) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     registerForSelectorLanguages(this.context, selector, (language) =>
       monaco.languages.registerRenameProvider(language, {
         provideRenameEdits: async (model, position, newName) => {

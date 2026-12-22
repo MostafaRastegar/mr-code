@@ -24,7 +24,7 @@ export class LanguageFeatureFormattingRegistration {
 
     const id = await languageFeaturesTransport.registerDocumentFormattingProvider(provider);
 
-    this.context.monacoRegistrar.registerDocumentFormattingProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerDocumentFormattingProvider(selector, providerId);
 
     logProviderRegistered('document formatting', id);
     return id;
@@ -43,7 +43,7 @@ export class LanguageFeatureFormattingRegistration {
 
     const id = await languageFeaturesTransport.registerRangeFormattingProvider(provider);
 
-    this.context.monacoRegistrar.registerRangeFormattingProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerRangeFormattingProvider(selector, providerId);
 
     logProviderRegistered('range formatting', id);
     return id;
@@ -64,7 +64,7 @@ export class LanguageFeatureFormattingRegistration {
 
     const id = await languageFeaturesTransport.registerOnTypeFormattingProvider(provider);
 
-    this.context.monacoRegistrar.registerOnTypeFormattingProvider(
+    await this.context.monacoRegistrar.registerOnTypeFormattingProvider(
       selector,
       providerId,
       triggerCharacters,

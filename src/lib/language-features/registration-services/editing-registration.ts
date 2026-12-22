@@ -26,7 +26,7 @@ export class LanguageFeatureEditingRegistration {
 
     const id = await languageFeaturesTransport.registerCompletionProvider(provider);
 
-    this.context.monacoRegistrar.registerCompletionProvider(
+    await this.context.monacoRegistrar.registerCompletionProvider(
       selector,
       providerId,
       triggerCharacters,
@@ -53,7 +53,7 @@ export class LanguageFeatureEditingRegistration {
 
     const id = await languageFeaturesTransport.registerSignatureHelpProvider(provider);
 
-    this.context.monacoRegistrar.registerSignatureHelpProvider(
+    await this.context.monacoRegistrar.registerSignatureHelpProvider(
       selector,
       providerId,
       triggerCharacters,
@@ -79,7 +79,7 @@ export class LanguageFeatureEditingRegistration {
 
     const id = await languageFeaturesTransport.registerRenameProvider(provider);
 
-    this.context.monacoRegistrar.registerRenameProvider(selector, providerId, prepareProvider);
+    await this.context.monacoRegistrar.registerRenameProvider(selector, providerId, prepareProvider);
 
     logProviderRegistered('rename', id);
     return id;

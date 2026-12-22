@@ -1,4 +1,4 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
 import { LanguageFeatureDiagnostics } from './language-features/diagnostics';
 import { LanguageFeatureMonacoRegistrar } from './language-features/monaco-registrar';
 import { LanguageFeatureEditingRegistration } from './language-features/registration-services/editing-registration';
@@ -74,6 +74,7 @@ export class LanguageFeaturesManager {
     if (this.initialized) return;
 
     this.initialized = true;
+    this.monacoRegistrar.activate();
 
     await this.diagnostics.initialize();
 

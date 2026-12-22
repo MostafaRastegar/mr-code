@@ -28,7 +28,7 @@ export class LanguageFeatureNavigationRegistration {
 
     const id = await languageFeaturesTransport.registerHoverProvider(provider);
 
-    this.context.monacoRegistrar.registerHoverProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerHoverProvider(selector, providerId);
 
     logProviderRegistered('hover', id);
     return id;
@@ -47,7 +47,7 @@ export class LanguageFeatureNavigationRegistration {
 
     const id = await languageFeaturesTransport.registerDefinitionProvider(provider);
 
-    this.context.monacoRegistrar.registerDefinitionProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerDefinitionProvider(selector, providerId);
 
     logProviderRegistered('definition', id);
     return id;
@@ -66,7 +66,7 @@ export class LanguageFeatureNavigationRegistration {
 
     const id = await languageFeaturesTransport.registerReferencesProvider(provider);
 
-    this.context.monacoRegistrar.registerReferencesProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerReferencesProvider(selector, providerId);
 
     logProviderRegistered('references', id);
     return id;
@@ -85,7 +85,7 @@ export class LanguageFeatureNavigationRegistration {
 
     const id = await languageFeaturesTransport.registerDocumentHighlightProvider(provider);
 
-    this.context.monacoRegistrar.registerDocumentHighlightProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerDocumentHighlightProvider(selector, providerId);
 
     logProviderRegistered('document highlight', id);
     return id;
@@ -104,7 +104,7 @@ export class LanguageFeatureNavigationRegistration {
 
     const id = await languageFeaturesTransport.registerFoldingRangeProvider(provider);
 
-    this.context.monacoRegistrar.registerFoldingRangeProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerFoldingRangeProvider(selector, providerId);
 
     logProviderRegistered('folding range', id);
     return id;
@@ -123,7 +123,7 @@ export class LanguageFeatureNavigationRegistration {
 
     const id = await languageFeaturesTransport.registerSelectionRangeProvider(provider);
 
-    this.context.monacoRegistrar.registerSelectionRangeProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerSelectionRangeProvider(selector, providerId);
 
     logProviderRegistered('selection range', id);
     return id;
@@ -142,7 +142,7 @@ export class LanguageFeatureNavigationRegistration {
 
     const id = await languageFeaturesTransport.registerLinkedEditingRangeProvider(provider);
 
-    this.context.monacoRegistrar.registerLinkedEditingRangeProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerLinkedEditingRangeProvider(selector, providerId);
 
     logProviderRegistered('linked editing range', id);
     return id;

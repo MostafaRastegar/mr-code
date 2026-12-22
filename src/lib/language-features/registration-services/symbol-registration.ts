@@ -27,7 +27,7 @@ export class LanguageFeatureSymbolRegistration {
 
     const id = await languageFeaturesTransport.registerCodeLensProvider(provider);
 
-    this.context.monacoRegistrar.registerCodeLensProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerCodeLensProvider(selector, providerId);
 
     logProviderRegistered('code lens', id);
     return id;
@@ -46,7 +46,7 @@ export class LanguageFeatureSymbolRegistration {
 
     const id = await languageFeaturesTransport.registerDocumentSymbolsProvider(provider);
 
-    this.context.monacoRegistrar.registerDocumentSymbolsProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerDocumentSymbolsProvider(selector, providerId);
 
     logProviderRegistered('document symbols', id);
     return id;
@@ -79,7 +79,7 @@ export class LanguageFeatureSymbolRegistration {
 
     const id = await languageFeaturesTransport.registerSemanticTokensProvider(provider);
 
-    this.context.monacoRegistrar.registerSemanticTokensProvider(selector, providerId, legend);
+    await this.context.monacoRegistrar.registerSemanticTokensProvider(selector, providerId, legend);
 
     logProviderRegistered('semantic tokens', id);
     return id;
@@ -98,7 +98,7 @@ export class LanguageFeatureSymbolRegistration {
 
     const id = await languageFeaturesTransport.registerColorProvider(provider);
 
-    this.context.monacoRegistrar.registerColorProvider(selector, providerId);
+    await this.context.monacoRegistrar.registerColorProvider(selector, providerId);
 
     logProviderRegistered('color', id);
     return id;

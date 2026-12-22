@@ -1,4 +1,5 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
+import { requireMonaco } from '../../monaco-loader';
 import { convertRangeToMonaco } from '../monaco-conversions';
 import { BaseProviderClient, toProviderPosition } from './shared';
 
@@ -16,6 +17,7 @@ export class EditingProviderClient extends BaseProviderClient {
       );
 
       if (result && result.items) {
+        const monaco = requireMonaco();
         return {
           suggestions: result.items.map((item: any) => ({
             label: item.label,
@@ -84,6 +86,7 @@ export class EditingProviderClient extends BaseProviderClient {
       ]);
 
       if (result && result.changes) {
+        const monaco = requireMonaco();
         const edits: monaco.languages.WorkspaceEdit = {
           edits: [],
         };

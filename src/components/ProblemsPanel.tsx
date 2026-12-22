@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
+import { getLoadedMonaco } from '../lib/monaco-loader';
 import { IconAlertCircle, IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react';
 import { problemCountsStore } from '../stores/problems';
 import './ProblemsPanel.css';
@@ -29,6 +30,8 @@ export default function ProblemsPanel({ visible = true, editor }: ProblemsPanelP
 
   const updateProblems = useCallback(() => {
     if (!editor) return;
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
 
     const allMarkers = monaco.editor.getModelMarkers({});
     const model = editor.getModel();
@@ -67,25 +70,25 @@ export default function ProblemsPanel({ visible = true, editor }: ProblemsPanelP
   }, [editor]);
 
   function getSeverityIcon(severity: monaco.MarkerSeverity) {
-    switch (severity) {
-      case monaco.MarkerSeverity.Error:
-        return IconAlertCircle;
-      case monaco.MarkerSeverity.Warning:
-        return IconAlertTriangle;
-      default:
-        return IconInfoCircle;
+    const markerSeverity = getLoadedMonaco()?.MarkerSeverity;
+    if (severity === markerSeverity?.Error) {
+      return IconAlertCircle;
     }
+    if (severity === markerSeverity?.Warning) {
+      return IconAlertTriangle;
+    }
+    return IconInfoCircle;
   }
 
   function getSeverityClass(severity: monaco.MarkerSeverity): string {
-    switch (severity) {
-      case monaco.MarkerSeverity.Error:
-        return 'error';
-      case monaco.MarkerSeverity.Warning:
-        return 'warning';
-      default:
-        return 'info';
+    const markerSeverity = getLoadedMonaco()?.MarkerSeverity;
+    if (severity === markerSeverity?.Error) {
+      return 'error';
     }
+    if (severity === markerSeverity?.Warning) {
+      return 'warning';
+    }
+    return 'info';
   }
 
   function handleProblemClick(problem: Problem) {
@@ -104,6 +107,8 @@ export default function ProblemsPanel({ visible = true, editor }: ProblemsPanelP
   }, [updateProblems]);
 
   useEffect(() => {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
     const markersListener = monaco.editor.onDidChangeMarkers(() => {
       updateProblems();
     });

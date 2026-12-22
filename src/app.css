@@ -348,3 +348,8 @@ body {
   height: 0;
   border-top: 2px solid var(--color-git-deleted);
 }
+
+.app-bootstrap-shell {
+  width: 100%;
+  height: 100%;
+}
