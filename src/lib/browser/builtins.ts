@@ -747,7 +747,7 @@ export const BUILTIN_MENU_ITEMS: BuiltinMenuItem[] = [
   {
     "command": "editor.action.formatDocument",
     "location": "editor/context",
-    "when": "editorHasSelection",
+    "when": null,
     "group": "1_modification",
     "title": "Format Document",
     "icon": null,
@@ -757,9 +757,59 @@ export const BUILTIN_MENU_ITEMS: BuiltinMenuItem[] = [
   {
     "command": "editor.action.commentLine",
     "location": "editor/context",
-    "when": "editorTextFocus",
+    "when": null,
     "group": "1_modification",
     "title": "Toggle Line Comment",
+    "icon": null,
+    "owner": "__builtin__",
+    "alt": null
+  },
+  {
+    "command": "editor.action.clipboardCutAction",
+    "location": "editor/context",
+    "when": null,
+    "group": "3_cutcopypaste",
+    "title": "Cut",
+    "icon": null,
+    "owner": "__builtin__",
+    "alt": null
+  },
+  {
+    "command": "editor.action.clipboardCopyAction",
+    "location": "editor/context",
+    "when": null,
+    "group": "3_cutcopypaste",
+    "title": "Copy",
+    "icon": null,
+    "owner": "__builtin__",
+    "alt": null
+  },
+  {
+    "command": "editor.action.clipboardPasteAction",
+    "location": "editor/context",
+    "when": null,
+    "group": "3_cutcopypaste",
+    "title": "Paste",
+    "icon": null,
+    "owner": "__builtin__",
+    "alt": null
+  },
+  {
+    "command": "editor.action.selectAll",
+    "location": "editor/context",
+    "when": null,
+    "group": "3_cutcopypaste",
+    "title": "Select All",
+    "icon": null,
+    "owner": "__builtin__",
+    "alt": null
+  },
+  {
+    "command": "actions.find",
+    "location": "editor/context",
+    "when": null,
+    "group": "4_find",
+    "title": "Find",
     "icon": null,
     "owner": "__builtin__",
     "alt": null

@@ -583,6 +583,7 @@ export default function EditorArea({
       // Handle context menu (right-click)
       editor.onContextMenu((e: any) => {
         e.event.preventDefault();
+        e.event.stopPropagation();
 
         // Get editor selection state
         const selection = editor.getSelection();
@@ -865,6 +866,7 @@ export default function EditorArea({
         className="editor-area"
         role="main"
         aria-label="Editor"
+        onContextMenuCapture={(event) => event.preventDefault()}
         onMouseDown={() => editorStore.setActiveGroup(groupId)}
       >
         <div className="editor-tabs-row">

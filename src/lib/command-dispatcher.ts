@@ -1,6 +1,7 @@
 import { get } from './store';
 import { invoke } from './tauri';
 import { getMonacoInstance } from './monaco-instance';
+import { getLoadedMonaco } from './monaco-loader';
 import { layoutStore } from '../stores/layout';
 import { saveAllTabs, saveTabFile } from './editor-save';
 import { formatEditorDocument } from './formatters';
@@ -109,7 +110,127 @@ function closeAllFiles() {
 }
 
 function runEditorAction(actionId: string) {
-  getMonacoInstance()?.getAction(actionId)?.run();
+  const editor = getMonacoInstance();
+  if (!editor) return;
+  editor.focus();
+  const action = editor.getAction(actionId);
+  if (action) {
+    return action.run();
+  }
+}
+
+async function writeClipboardText(text: string): Promise<void> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  textarea.style.pointerEvents = 'none';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  try {
+    document.execCommand('copy');
+  } finally {
+    textarea.remove();
+  }
+}
+
+async function readClipboardText(): Promise<string> {
+  if (navigator.clipboard?.readText) {
+    return navigator.clipboard.readText();
+  }
+  return '';
+}
+
+async function copyOrCutEditorSelection(cut: boolean): Promise<void> {
+  const editor = getMonacoInstance();
+  const monaco = getLoadedMonaco();
+  if (!editor || !monaco) return;
+  const model = editor.getModel();
+  if (!model) return;
+  editor.focus();
+  const selections = editor.getSelections() ?? [];
+  if (selections.length === 0) return;
+  const lineCount = model.getLineCount();
+  const lineRange = (lineNumber: number) => {
+    if (lineNumber < lineCount) {
+      return new monaco.Range(lineNumber, 1, lineNumber + 1, 1);
+    }
+    if (lineNumber > 1) {
+      return new monaco.Range(
+        lineNumber - 1,
+        model.getLineMaxColumn(lineNumber - 1),
+        lineNumber,
+        model.getLineMaxColumn(lineNumber)
+      );
+    }
+    return new monaco.Range(lineNumber, 1, lineNumber, model.getLineMaxColumn(lineNumber));
+  };
+  const parts: string[] = [];
+  const deleteRanges: any[] = [];
+  for (const selection of selections) {
+    if (selection.isEmpty()) {
+      const lineNumber = selection.positionLineNumber;
+      const content = model.getLineContent(lineNumber);
+      parts.push(lineNumber < lineCount ? `${content}\n` : content);
+      if (cut) deleteRanges.push(lineRange(lineNumber));
+    } else {
+      parts.push(model.getValueInRange(selection));
+      if (cut) deleteRanges.push(selection);
+    }
+  }
+  try {
+    await writeClipboardText(parts.join('\n'));
+  } catch (error) {
+    console.error('Failed to copy selection:', error);
+    return;
+  }
+  if (cut && deleteRanges.length > 0) {
+    editor.executeEdits('cut', deleteRanges.map((range) => ({ range, text: '' })));
+    editor.pushUndoStop();
+  }
+  editor.focus();
+}
+
+async function pasteIntoEditor(): Promise<void> {
+  const editor = getMonacoInstance();
+  if (!editor) return;
+  editor.focus();
+  let text = '';
+  try {
+    text = await readClipboardText();
+  } catch (error) {
+    console.error('Failed to read clipboard:', error);
+    toastStore.show({ type: 'error', message: 'Failed to read clipboard', duration: 3000 });
+    return;
+  }
+  if (!text) return;
+  const model = editor.getModel();
+  if (!model) return;
+  const selections = editor.getSelections() ?? [];
+  if (selections.length === 0) return;
+  editor.executeEdits(
+    'paste',
+    selections.map((selection) => ({ range: selection, text }))
+  );
+  editor.pushUndoStop();
+  editor.focus();
+}
+
+function selectAllInEditor(): void {
+  const editor = getMonacoInstance();
+  if (!editor) return;
+  const model = editor.getModel();
+  if (!model) return;
+  editor.focus();
+  editor.setSelection(model.getFullModelRange());
 }
 
 function focusActivity(activity: 'explorer' | 'search' | 'scm') {
@@ -537,6 +658,10 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
     await formatEditorDocument();
   },
   'editor.action.commentLine': () => runEditorAction('editor.action.commentLine'),
+  'editor.action.clipboardCutAction': () => copyOrCutEditorSelection(true),
+  'editor.action.clipboardCopyAction': () => copyOrCutEditorSelection(false),
+  'editor.action.clipboardPasteAction': () => pasteIntoEditor(),
+  'editor.action.selectAll': () => selectAllInEditor(),
   'editor.action.startFindReplaceAction': () =>
     runEditorAction('editor.action.startFindReplaceAction'),
   'actions.find': () => runEditorAction('actions.find'),
