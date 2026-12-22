@@ -97,11 +97,11 @@ copy_external_bin() {
     fi
 
     if [ -x "$src_dir/$binary_name" ]; then
-        cp "$src_dir/$binary_name" "$BIN_DIR/node-$triple$ext"
-        chmod +x "$BIN_DIR/node-$triple$ext"
-        echo "[download-node.sh] externalBin: node-$triple$ext"
+        cp "$src_dir/$binary_name" "$BIN_DIR/mrcode-node-$triple$ext"
+        chmod +x "$BIN_DIR/mrcode-node-$triple$ext"
+        echo "[download-node.sh] externalBin: mrcode-node-$triple$ext"
     else
-        echo "[download-node.sh] WARNING: $src_dir/$binary_name not found, skipping node-$triple$ext"
+        echo "[download-node.sh] WARNING: $src_dir/$binary_name not found, skipping mrcode-node-$triple$ext"
     fi
 }
 

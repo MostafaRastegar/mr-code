@@ -37,6 +37,7 @@ extensions/
 # Bundled Node.js binaries (but track the hash list for integrity checks)
 resources/node/
 bin/node-*
+bin/mrcode-node-*
 !bin/allowed-hashes.json
 
 # OS files

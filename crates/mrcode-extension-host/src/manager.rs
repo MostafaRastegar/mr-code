@@ -323,16 +323,12 @@ impl ExtensionHostManager {
 
         if let Ok(exe) = std::env::current_exe() {
             if let Some(exe_dir) = exe.parent() {
-                let bundled = exe_dir.join(&ext_bin_name);
-                if bundled.exists() {
-                    debug!(path = ?bundled, "Using bundled Node.js (externalBin)");
-                    return Ok(bundled.to_string_lossy().to_string());
-                }
-
-                let bundled = exe_dir.join(node_binary_name);
-                if bundled.exists() {
-                    debug!(path = ?bundled, "Using bundled Node.js");
-                    return Ok(bundled.to_string_lossy().to_string());
+                for name in [&ext_bin_name, &format!("mrcode-{}", ext_bin_name), &"mrcode-node".to_string(), &node_binary_name.to_string()] {
+                    let bundled = exe_dir.join(name);
+                    if bundled.exists() {
+                        debug!(path = ?bundled, "Using bundled Node.js");
+                        return Ok(bundled.to_string_lossy().to_string());
+                    }
                 }
             }
         }

@@ -38,6 +38,11 @@ pub fn configure_builder(
 }
 
 fn setup_app(app: &mut tauri::App<Wry>) -> SetupResult {
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        if resource_dir.exists() {
+            std::env::set_var("MRCODE_RESOURCE_PATH", &resource_dir);
+        }
+    }
     let app_dirs = register_app_directories(app)?;
     build_tray(app)?;
 

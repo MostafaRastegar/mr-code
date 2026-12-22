@@ -237,6 +237,10 @@ impl SessionManager {
             candidates.push(path);
         }
 
+        if let Ok(path) = resolver.resolve("_up_/extension-host/dist/main.js", BaseDirectory::Resource) {
+            candidates.push(path);
+        }
+
         if let Some(parent_dir) = self.app_dirs.extensions_dir.parent() {
             candidates.push(parent_dir.join("extension-host/dist/main.js"));
             candidates.push(parent_dir.join("extension-host/main.js"));

@@ -31,14 +31,32 @@ fn find_hashes_file(binary_path: &Path) -> Option<PathBuf> {
         }
     }
 
+    if let Ok(resource_dir) = std::env::var("MRCODE_RESOURCE_PATH") {
+        let resource_dir = Path::new(&resource_dir);
+        for candidate in [
+            resource_dir.join(HASHES_FILE),
+            resource_dir.join("bin").join(HASHES_FILE),
+            resource_dir.join("_up_").join("bin").join(HASHES_FILE),
+        ] {
+            if candidate.exists() {
+                return Some(candidate);
+            }
+        }
+    }
+
     // Fall back: look relative to the current executable
     if let Ok(exe_path) = std::env::current_exe() {
         let mut dir = exe_path.parent().map(Path::to_path_buf);
         for _ in 0..4 {
             if let Some(d) = &dir {
-                let candidate = d.join(HASHES_FILE);
-                if candidate.exists() {
-                    return Some(candidate);
+                for candidate in [
+                    d.join(HASHES_FILE),
+                    d.join("bin").join(HASHES_FILE),
+                    d.join("_up_").join("bin").join(HASHES_FILE),
+                ] {
+                    if candidate.exists() {
+                        return Some(candidate);
+                    }
                 }
                 dir = d.parent().map(Path::to_path_buf);
             }
