@@ -19,6 +19,18 @@ interface KeySequence {
   timestamp: number;
 }
 
+const INPUT_ALLOWED_COMMANDS = new Set([
+  'workbench.action.files.newUntitledFile',
+  'workbench.action.newWindow',
+  'file.save',
+  'file.saveAll',
+  'view.toggleSidebar',
+  'view.togglePanel',
+  'workbench.action.showCommands',
+  'workbench.action.quickOpen',
+  'workbench.action.openSettings',
+]);
+
 export class KeybindingManager {
   private keybindings: Map<string, Keybinding[]> = new Map();
   private currentSequence: KeySequence | null = null;
@@ -76,31 +88,20 @@ export class KeybindingManager {
   }
 
   private handleKeyDown(event: KeyboardEvent) {
-    // Don't handle keybindings in input fields (unless it's Escape or global Backquote shortcut)
-    if (
-      this.isInputElement(event.target) &&
-      event.key !== 'Escape' &&
-      !(event.code === 'Backquote' && (event.ctrlKey || event.metaKey))
-    ) {
-      return;
-    }
-
     const keyString = this.eventToKeyString(event);
     if (!keyString) {
       return;
     }
 
-    // Handle key sequences (like "Ctrl+K Ctrl+S")
+    const inputFocused = this.isInputElement(event.target);
     const now = Date.now();
 
     if (this.currentSequence) {
-      // Check if sequence timed out
       if (now - this.currentSequence.timestamp > this.sequenceTimeout) {
         this.currentSequence = null;
       }
     }
 
-    // Build current key combination
     let fullKey: string;
     if (this.currentSequence) {
       fullKey = [...this.currentSequence.keys, keyString].join('+');
@@ -109,12 +110,22 @@ export class KeybindingManager {
     }
 
     const normalizedKey = this.normalizeKey(fullKey);
-
-    // Try to find matching keybindings
     const bindings = this.keybindings.get(normalizedKey);
 
+    if (inputFocused) {
+      const escapeAllowed = event.key === 'Escape';
+      const backquoteAllowed =
+        event.code === 'Backquote' && (event.ctrlKey || event.metaKey);
+      const binding = bindings && bindings.length > 0 ? this.selectKeybinding(bindings) : null;
+      const commandAllowed = Boolean(
+        binding && INPUT_ALLOWED_COMMANDS.has(binding.command)
+      );
+      if (!escapeAllowed && !backquoteAllowed && !commandAllowed) {
+        return;
+      }
+    }
+
     if (bindings && bindings.length > 0) {
-      // Found a match - execute
       const binding = this.selectKeybinding(bindings);
       if (binding) {
         event.preventDefault();

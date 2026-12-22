@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { IconCopy, IconFolder, IconMinus, IconSquare, IconX } from '@tabler/icons-react';
+import { IconCopy, IconFilePlus, IconFolder, IconMinus, IconSquare, IconWindowMaximize, IconX } from '@tabler/icons-react';
 import { getCurrentWindow, isTauriRuntime } from '../lib/tauri';
 import { useStoreSelector } from '../lib/hooks';
 import { workspaceStore } from '../stores/workspace';
 import { layoutStore } from '../stores/layout';
+import { executeCommand } from '../lib/command-dispatcher';
 import './TitleBar.css';
 
 const RESIZE_DIRECTIONS: Array<[string, string]> = [
@@ -74,6 +75,22 @@ export default function TitleBar() {
             <IconFolder size={13} />
             <span>{projectName}</span>
           </span>
+        </div>
+        <div className="titlebar-actions">
+          <button
+            title="New Text File (Ctrl+N)"
+            aria-label="New Text File"
+            onClick={() => void executeCommand('workbench.action.files.newUntitledFile')}
+          >
+            <IconFilePlus size={14} />
+          </button>
+          <button
+            title="New Window (Ctrl+Shift+N)"
+            aria-label="New Window"
+            onClick={() => void executeCommand('workbench.action.newWindow')}
+          >
+            <IconWindowMaximize size={14} />
+          </button>
         </div>
         <div className="titlebar-layouts">
           <button title="Single column layout" onClick={() => layoutStore.applyPreset('single')}>

@@ -31,6 +31,7 @@
   white-space: nowrap;
 }
 
+.titlebar-actions,
 .titlebar-layouts {
   display: flex;
   align-items: center;
@@ -38,6 +39,7 @@
   padding: 0 6px;
 }
 
+.titlebar-actions button,
 .titlebar-layouts button,
 .titlebar-controls button {
   width: 30px;
@@ -52,6 +54,7 @@
   cursor: pointer;
 }
 
+.titlebar-actions button:hover,
 .titlebar-layouts button:hover,
 .titlebar-controls button:hover {
   background-color: var(--color-bg-tertiary);
