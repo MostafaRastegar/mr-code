@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -198,7 +198,7 @@ impl AgentManager {
     }
 
     pub async fn detect(&self, binary_path: Option<String>) -> AgentDetection {
-        let binary = match resolve_binary(binary_path.as_deref()) {
+        let binary = match resolve_binary(binary_path.as_deref()).await {
             Ok(Some(binary)) => binary,
             Ok(None) => {
                 return AgentDetection {
@@ -316,7 +316,7 @@ impl AgentManager {
             inner.generation
         };
 
-        let binary = match resolve_binary(binary_path.as_deref()) {
+        let binary = match resolve_binary(binary_path.as_deref()).await {
             Ok(Some(binary)) => binary,
             Ok(None) => {
                 let message = "OpenCode binary not found. Install opencode or set its path in Settings > Agent.".to_string();
@@ -1502,7 +1502,7 @@ fn normalize_configured_path(value: &str) -> PathBuf {
     PathBuf::from(trimmed)
 }
 
-fn resolve_binary(configured: Option<&str>) -> Result<Option<PathBuf>, String> {
+async fn resolve_binary(configured: Option<&str>) -> Result<Option<PathBuf>, String> {
     if let Some(value) = configured {
         let trimmed = value.trim();
         if !trimmed.is_empty() {
@@ -1513,7 +1513,34 @@ fn resolve_binary(configured: Option<&str>) -> Result<Option<PathBuf>, String> {
             return Err(format!("Configured OpenCode binary was not found at {trimmed}"));
         }
     }
-    Ok(find_binary())
+
+    let candidates = find_binary_candidates();
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+
+    let mut best: Option<(PathBuf, (u64, u64, u64))> = None;
+    for candidate in &candidates {
+        let version = match version_output(candidate).await {
+            Ok(version) => version,
+            Err(_) => continue,
+        };
+        if validate_version(&version).is_err() {
+            continue;
+        }
+        let Some(parsed) = parse_version(&version) else {
+            continue;
+        };
+        if best.as_ref().map_or(true, |(_, best_version)| parsed > *best_version) {
+            best = Some((candidate.clone(), parsed));
+        }
+    }
+
+    if let Some((best_path, _)) = best {
+        return Ok(Some(best_path));
+    }
+
+    Ok(Some(candidates[0].clone()))
 }
 
 fn parse_version(raw: &str) -> Option<(u64, u64, u64)> {
@@ -1577,13 +1604,28 @@ async fn probe_protocol(
     Ok(())
 }
 
-fn find_binary() -> Option<PathBuf> {
+fn collect_node_version_bin_dirs(home: &Path, directories: &mut Vec<PathBuf>) {
+    let versions_dir = home.join(".nvm").join("versions").join("node");
+    let Ok(entries) = std::fs::read_dir(versions_dir) else {
+        return;
+    };
+    let mut version_dirs: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path().join("bin"))
+        .filter(|path| path.is_dir())
+        .collect();
+    version_dirs.sort();
+    version_dirs.reverse();
+    directories.extend(version_dirs);
+}
+
+fn find_binary_candidates() -> Vec<PathBuf> {
     if let Ok(configured) = std::env::var("OPENCODE_BINARY") {
         let trimmed = configured.trim();
         if !trimmed.is_empty() {
             let path = normalize_configured_path(trimmed);
             if path.is_file() {
-                return Some(path);
+                return vec![path];
             }
         }
     }
@@ -1593,28 +1635,51 @@ fn find_binary() -> Option<PathBuf> {
         .unwrap_or_default();
 
     if let Ok(home) = std::env::var("HOME") {
-        directories.push(PathBuf::from(home).join(".opencode/bin"));
+        let home = PathBuf::from(home);
+        collect_node_version_bin_dirs(&home, &mut directories);
+        directories.push(home.join(".opencode").join("bin"));
+        directories.push(home.join(".local").join("bin"));
+        directories.push(home.join("bin"));
+        directories.push(home.join(".volta").join("bin"));
+        directories.push(home.join(".asdf").join("shims"));
+        directories.push(home.join(".bun").join("bin"));
+        directories.push(home.join(".local").join("share").join("pnpm"));
+        directories.push(
+            home.join(".local")
+                .join("share")
+                .join("fnm")
+                .join("aliases")
+                .join("default")
+                .join("bin"),
+        );
     }
     if let Some(home) = std::env::var_os("USERPROFILE") {
-        directories.push(PathBuf::from(home).join(".opencode").join("bin"));
+        let home = PathBuf::from(home);
+        collect_node_version_bin_dirs(&home, &mut directories);
+        directories.push(home.join(".opencode").join("bin"));
+        directories.push(home.join(".local").join("bin"));
+        directories.push(home.join("bin"));
     }
     directories.push(PathBuf::from("/usr/local/bin"));
     directories.push(PathBuf::from("/usr/bin"));
 
-    directories
-        .into_iter()
-        .flat_map(|directory| {
-            let names: &[&str] = if cfg!(windows) {
-                &["opencode.exe", "opencode.cmd", "opencode.bat", "opencode"]
-            } else {
-                &["opencode"]
-            };
-            names
-                .iter()
-                .map(move |name| directory.join(name))
-                .collect::<Vec<_>>()
-        })
-        .find(|candidate| candidate.is_file())
+    let names: &[&str] = if cfg!(windows) {
+        &["opencode.exe", "opencode.cmd", "opencode.bat", "opencode"]
+    } else {
+        &["opencode"]
+    };
+
+    let mut seen = HashSet::new();
+    let mut candidates = Vec::new();
+    for directory in directories {
+        for name in names {
+            let candidate = directory.join(name);
+            if candidate.is_file() && seen.insert(candidate.clone()) {
+                candidates.push(candidate);
+            }
+        }
+    }
+    candidates
 }
 
 fn restart_backoff(attempt: u32) -> Duration {
