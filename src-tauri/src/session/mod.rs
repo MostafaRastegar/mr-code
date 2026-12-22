@@ -153,6 +153,8 @@ impl SessionLifecycle {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionState {
     pub workspace_folders: Vec<PathBuf>,
+    #[serde(default)]
+    pub recent_projects: Vec<PathBuf>,
     pub active_extensions: Vec<ExtensionInfo>,
     pub installed_extensions: Vec<ExtensionInfo>,
     pub available_commands: Vec<String>,
@@ -490,6 +492,7 @@ impl SessionManager {
     ) -> Self {
         let state = Arc::new(RwLock::new(SessionState {
             workspace_folders: Vec::new(),
+            recent_projects: Vec::new(),
             active_extensions: Vec::new(),
             installed_extensions: Vec::new(),
             available_commands: Vec::new(),
@@ -596,6 +599,8 @@ impl SessionManager {
                 self.transition_lifecycle(SessionLifecycle::Initializing).await?;
 
                 info!("Initializing session...");
+
+                self.restore_workspace_state().await;
 
                 info!("Starting Extension Host...");
                 if let Err(e) = self.start_extension_host().await {

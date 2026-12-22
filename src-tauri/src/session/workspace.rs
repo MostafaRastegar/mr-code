@@ -7,12 +7,99 @@ use grep_matcher::Matcher;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::sinks::UTF8;
 use grep_searcher::Searcher;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::Emitter;
-use tracing::error;
+use tracing::{error, warn};
+
+const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
+const MAX_RECENT_PROJECTS: usize = 20;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct WorkspaceStateFile {
+    #[serde(default)]
+    workspace_folders: Vec<PathBuf>,
+    #[serde(default)]
+    recent_projects: Vec<PathBuf>,
+}
+
+fn load_workspace_state_file(path: &Path) -> WorkspaceStateFile {
+    match fs::read_to_string(path) {
+        Ok(contents) => serde_json::from_str(&contents).unwrap_or_else(|err| {
+            warn!("Failed to parse workspace state {:?}: {}", path, err);
+            WorkspaceStateFile::default()
+        }),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => WorkspaceStateFile::default(),
+        Err(err) => {
+            warn!("Failed to read workspace state {:?}: {}", path, err);
+            WorkspaceStateFile::default()
+        }
+    }
+}
+
+fn save_workspace_state_file(path: &Path, snapshot: &WorkspaceStateFile) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| {
+            format!("Failed to create workspace state directory {:?}: {}", parent, e)
+        })?;
+    }
+
+    let content = serde_json::to_string_pretty(snapshot)
+        .map_err(|e| format!("Failed to serialize workspace state: {}", e))?;
+
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let temp_path = parent.join(format!(".{}.tmp", WORKSPACE_STATE_FILE_NAME));
+
+    let write_result = (|| -> Result<(), String> {
+        fs::write(&temp_path, &content).map_err(|e| {
+            format!("Failed to write temporary workspace state file {:?}: {}", temp_path, e)
+        })?;
+        fs::rename(&temp_path, path).map_err(|e| {
+            format!("Failed to replace workspace state file {:?}: {}", path, e)
+        })
+    })();
+
+    if let Err(err) = write_result {
+        let _ = fs::remove_file(&temp_path);
+        return Err(err);
+    }
+
+    Ok(())
+}
+
+fn resolve_restored_state(mut data: WorkspaceStateFile) -> WorkspaceStateFile {
+    let mut folders = Vec::new();
+    for folder in data.workspace_folders.drain(..) {
+        if folder.is_dir() && !folders.contains(&folder) {
+            folders.push(folder);
+        }
+    }
+
+    let mut recent = Vec::new();
+    for project in data.recent_projects.drain(..) {
+        if project.is_dir() && !recent.contains(&project) {
+            recent.push(project);
+        }
+    }
+
+    for folder in &folders {
+        if !recent.contains(folder) {
+            recent.push(folder.clone());
+        }
+    }
+
+    recent.truncate(MAX_RECENT_PROJECTS);
+    WorkspaceStateFile { workspace_folders: folders, recent_projects: recent }
+}
+
+fn record_recent_project(recent: &mut Vec<PathBuf>, path: &Path) {
+    recent.retain(|project| project.as_path() != path);
+    recent.insert(0, path.to_path_buf());
+    recent.truncate(MAX_RECENT_PROJECTS);
+}
 
 impl SessionManager {
     pub async fn get_workspace_folders_detailed(&self) -> Vec<WorkspaceFolder> {
@@ -45,15 +132,23 @@ impl SessionManager {
     }
 
     pub async fn add_workspace_folder(&self, path: PathBuf) -> Result<(), String> {
-        {
-            let mut state = self.state.write().await;
-
-            if state.workspace_folders.contains(&path) {
-                return Ok(());
-            }
-
-            state.workspace_folders.push(path.clone());
+        let path = fs::canonicalize(&path).unwrap_or(path);
+        if !path.is_dir() {
+            return Err(format!(
+                "Workspace folder does not exist or is not a directory: {}",
+                path.display()
+            ));
         }
+
+        let added = {
+            let mut state = self.state.write().await;
+            let added = !state.workspace_folders.contains(&path);
+            if added {
+                state.workspace_folders.push(path.clone());
+            }
+            record_recent_project(&mut state.recent_projects, &path);
+            added
+        };
 
         // Register the workspace folder with the path validator
         {
@@ -61,7 +156,11 @@ impl SessionManager {
             validator.add_workspace_folder(path.clone());
         }
 
-        self.emit_event(SessionEvent::WorkspaceFolderAdded { path });
+        self.persist_workspace_state().await;
+
+        if added {
+            self.emit_event(SessionEvent::WorkspaceFolderAdded { path });
+        }
         let state = self.get_state().await;
         self.emit_event(SessionEvent::StateChanged { state });
 
@@ -88,11 +187,87 @@ impl SessionManager {
             validator.remove_workspace_folder(path);
         }
 
+        self.persist_workspace_state().await;
+
         self.emit_event(SessionEvent::WorkspaceFolderRemoved { path: path.clone() });
         let state = self.get_state().await;
         self.emit_event(SessionEvent::StateChanged { state });
 
         Ok(())
+    }
+
+    pub async fn remove_recent_project(&self, path: &Path) -> Result<(), String> {
+        let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let changed = {
+            let mut state = self.state.write().await;
+            let before = state.recent_projects.len();
+            state
+                .recent_projects
+                .retain(|project| project.as_path() != path && project != &canonical);
+            before != state.recent_projects.len()
+        };
+
+        if changed {
+            self.persist_workspace_state().await;
+            let state = self.get_state().await;
+            self.emit_event(SessionEvent::StateChanged { state });
+        }
+
+        Ok(())
+    }
+
+    pub async fn restore_workspace_state(&self) {
+        let path = self.workspace_state_path();
+        let loaded = match tokio::task::spawn_blocking(move || load_workspace_state_file(&path)).await
+        {
+            Ok(data) => data,
+            Err(err) => {
+                warn!("Workspace state load task failed: {}", err);
+                WorkspaceStateFile::default()
+            }
+        };
+
+        let restored = resolve_restored_state(loaded);
+
+        {
+            let mut state = self.state.write().await;
+            state.workspace_folders = restored.workspace_folders.clone();
+            state.recent_projects = restored.recent_projects;
+        }
+
+        {
+            let mut validator = self.path_validator.write().await;
+            for folder in &restored.workspace_folders {
+                validator.add_workspace_folder(folder.clone());
+            }
+        }
+
+        if !restored.workspace_folders.is_empty() {
+            self.persist_workspace_state().await;
+        }
+    }
+
+    fn workspace_state_path(&self) -> PathBuf {
+        self.app_dirs.storage_dir.join(WORKSPACE_STATE_FILE_NAME)
+    }
+
+    async fn persist_workspace_state(&self) {
+        let snapshot = {
+            let state = self.state.read().await;
+            WorkspaceStateFile {
+                workspace_folders: state.workspace_folders.clone(),
+                recent_projects: state.recent_projects.clone(),
+            }
+        };
+        let path = self.workspace_state_path();
+
+        match tokio::task::spawn_blocking(move || save_workspace_state_file(&path, &snapshot))
+            .await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => warn!("Failed to persist workspace state: {}", err),
+            Err(err) => warn!("Workspace state persistence task failed: {}", err),
+        }
     }
 
     pub async fn get_workspace_configuration(
@@ -327,5 +502,108 @@ impl SessionManager {
 
     fn workspace_uri_from_path(path: &Path) -> String {
         format!("file://{}", path.to_string_lossy())
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workspace_state_file_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("workspace.json");
+        let snapshot = WorkspaceStateFile {
+            workspace_folders: vec![PathBuf::from("/project/a"), PathBuf::from("/project/b")],
+            recent_projects: vec![PathBuf::from("/project/b"), PathBuf::from("/project/a")],
+        };
+
+        save_workspace_state_file(&path, &snapshot).unwrap();
+        let loaded = load_workspace_state_file(&path);
+        assert_eq!(loaded.workspace_folders, snapshot.workspace_folders);
+        assert_eq!(loaded.recent_projects, snapshot.recent_projects);
+
+        let leftovers: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .filter(|name| name.ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty());
+    }
+
+    #[test]
+    fn workspace_state_file_missing_or_corrupt_falls_back_to_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing.json");
+        let loaded = load_workspace_state_file(&missing);
+        assert!(loaded.workspace_folders.is_empty());
+        assert!(loaded.recent_projects.is_empty());
+
+        let corrupt = dir.path().join("corrupt.json");
+        fs::write(&corrupt, "{not json").unwrap();
+        let loaded = load_workspace_state_file(&corrupt);
+        assert!(loaded.workspace_folders.is_empty());
+        assert!(loaded.recent_projects.is_empty());
+    }
+
+    #[test]
+    fn resolve_restored_state_filters_missing_and_deduplicates() {
+        let dir = tempfile::tempdir().unwrap();
+        let existing_a = dir.path().join("a");
+        let existing_b = dir.path().join("b");
+        fs::create_dir_all(&existing_a).unwrap();
+        fs::create_dir_all(&existing_b).unwrap();
+        let missing = dir.path().join("missing");
+
+        let data = WorkspaceStateFile {
+            workspace_folders: vec![
+                existing_a.clone(),
+                missing.clone(),
+                existing_a.clone(),
+            ],
+            recent_projects: vec![
+                existing_b.clone(),
+                existing_b.clone(),
+                missing.clone(),
+                existing_a.clone(),
+            ],
+        };
+
+        let restored = resolve_restored_state(data);
+        assert_eq!(restored.workspace_folders, vec![existing_a.clone()]);
+        assert_eq!(restored.recent_projects, vec![existing_b.clone(), existing_a.clone()]);
+    }
+
+    #[test]
+    fn restored_workspace_folder_is_added_to_recent() {
+        let dir = tempfile::tempdir().unwrap();
+        let existing = dir.path().join("project");
+        fs::create_dir_all(&existing).unwrap();
+
+        let data = WorkspaceStateFile {
+            workspace_folders: vec![existing.clone()],
+            recent_projects: Vec::new(),
+        };
+        let restored = resolve_restored_state(data);
+        assert_eq!(restored.recent_projects, vec![existing]);
+    }
+
+    #[test]
+    fn record_recent_project_moves_to_front_and_caps_list() {
+        let mut recent: Vec<PathBuf> = (0..MAX_RECENT_PROJECTS)
+            .map(|i| PathBuf::from(format!("/project/{}", i)))
+            .collect();
+        let existing = recent[5].clone();
+        record_recent_project(&mut recent, &existing);
+        assert_eq!(recent[0], existing);
+        assert_eq!(recent.iter().filter(|p| p.as_path() == existing.as_path()).count(), 1);
+        assert_eq!(recent.len(), MAX_RECENT_PROJECTS);
+
+        let new_path = PathBuf::from("/project/new");
+        record_recent_project(&mut recent, &new_path);
+        assert_eq!(recent[0], new_path);
+        assert_eq!(recent.len(), MAX_RECENT_PROJECTS);
     }
 }

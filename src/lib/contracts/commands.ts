@@ -9,6 +9,7 @@ export const TauriCommandName = {
   sessionDeleteExtension: 'session_delete_extension',
   addWorkspaceFolder: 'add_workspace_folder',
   removeWorkspaceFolder: 'remove_workspace_folder',
+  removeRecentProject: 'remove_recent_project',
   getAllCommands: 'get_all_commands',
   getAllKeybindings: 'get_all_keybindings',
   getKeybindingsForCommand: 'get_keybindings_for_command',
@@ -63,6 +64,9 @@ export const sessionCommands = {
   },
   removeWorkspaceFolder(path: string) {
     return invoke<void>(TauriCommandName.removeWorkspaceFolder, { path });
+  },
+  removeRecentProject(path: string) {
+    return invoke<void>(TauriCommandName.removeRecentProject, { path });
   },
 } as const;
 

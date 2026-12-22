@@ -132,6 +132,7 @@ fn main() {
             session_delete_extension,
             add_workspace_folder,
             remove_workspace_folder,
+            remove_recent_project,
             editor_selection_changed,
             editor_visible_ranges_changed,
             reconnect_extension_host,

@@ -83,6 +83,14 @@ pub async fn remove_workspace_folder(
     session.remove_workspace_folder(&std::path::PathBuf::from(path)).await
 }
 
+/// Remove a project from the recent projects list
+#[tauri::command]
+pub async fn remove_recent_project(
+    path: String, session: State<'_, Arc<SessionManager>>,
+) -> Result<(), String> {
+    session.remove_recent_project(std::path::Path::new(&path)).await
+}
+
 /// Notify selection change from editor
 #[tauri::command]
 pub async fn editor_selection_changed(

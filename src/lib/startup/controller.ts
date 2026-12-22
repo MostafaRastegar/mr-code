@@ -99,22 +99,21 @@ export const startupController = {
 
       if (lifecycle === 'Ready') {
         startupPhase.transitionTo('SessionReady');
-        await this.loadExtensions();
-        return;
-      }
-
-      if (lifecycle === 'Initializing') {
+      } else if (lifecycle === 'Initializing') {
         startupPhase.transitionTo('SessionInitializing');
         await waitForSessionReadyEvent();
         startupPhase.transitionTo('SessionReady');
-        await this.loadExtensions();
-        return;
+      } else {
+        // Uninitialized, Error, or unknown — trigger initialization
+        startupPhase.transitionTo('SessionInitializing');
+        await sessionCommands.initialize();
+        startupPhase.transitionTo('SessionReady');
       }
 
-      // Uninitialized, Error, or unknown — trigger initialization
-      startupPhase.transitionTo('SessionInitializing');
-      await sessionCommands.initialize();
-      startupPhase.transitionTo('SessionReady');
+      const { initializeSession: initializeSessionStore } = await import(
+        '../../stores/session'
+      );
+      await initializeSessionStore();
       await this.loadExtensions();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

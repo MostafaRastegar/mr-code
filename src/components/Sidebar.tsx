@@ -7,7 +7,12 @@ import type { ReactNode } from 'react';
 
 import { workspaceStore } from '../stores/workspace';
 import { editorStore } from '../stores/editor';
-import { addWorkspaceFolder } from '../stores/session';
+import {
+  openWorkspaceFolder,
+  removeRecentProject,
+  recentProjects as recentProjectsStore,
+} from '../stores/session';
+import { toastStore } from '../lib/error-handler';
 import { get } from '../lib/store';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import VirtualList, { type VirtualListOptions } from './VirtualList';
@@ -26,6 +31,8 @@ import {
   IconChevronRight,
   IconChevronDown,
   IconLoader2,
+  IconClock,
+  IconX,
 } from '@tabler/icons-react';
 import { activeActivity } from '../lib/activity-store';
 import { WindowEventName } from '../lib/contracts/events';
@@ -102,8 +109,11 @@ export default function Sidebar() {
   const fileTree = useStoreSelector(workspaceStore, (s) => s.fileTree);
   const selectedFile = useStoreSelector(workspaceStore, (s) => s.selectedFile);
   const currentActivity = useStoreValue(activeActivity);
+  const recentProjects = useStoreValue(recentProjectsStore);
 
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set());
+  const [recentMenuVisible, setRecentMenuVisible] = useState(false);
+  const recentMenuRef = useRef<HTMLDivElement | null>(null);
   const expandedPathsRef = useRef(expandedPaths);
   expandedPathsRef.current = expandedPaths;
 
@@ -161,18 +171,100 @@ export default function Sidebar() {
     };
   }, []);
 
-  async function openFolder() {
-    const selected = await open({
-      directory: true,
-      multiple: false,
-      title: 'Open Folder',
-    });
+  useEffect(() => {
+    if (!recentMenuVisible) return;
 
-    if (selected && typeof selected === 'string') {
-      await addWorkspaceFolder(selected);
-      workspaceStore.setRootPath(selected);
-      await loadWorkspace(selected);
+    const handleClickOutside = (event: MouseEvent) => {
+      if (recentMenuRef.current && !recentMenuRef.current.contains(event.target as Node)) {
+        setRecentMenuVisible(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [recentMenuVisible]);
+
+  function getProjectName(path: string): string {
+    const trimmed = path.replace(/[\\/]+$/, '');
+    return trimmed.split(/[\\/]/).pop() || path;
+  }
+
+  function showOpenError(message: string, error: unknown) {
+    const detail = error instanceof Error ? error.message : String(error);
+    toastStore.show({
+      type: 'error',
+      message: `${message}: ${detail}`,
+      duration: 4000,
+    });
+  }
+
+  async function openFolder() {
+    try {
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: 'Open Folder',
+      });
+
+      if (selected && typeof selected === 'string') {
+        await openWorkspaceFolder(selected);
+      }
+    } catch (error) {
+      console.error('Failed to open folder:', error);
+      showOpenError('Failed to open folder', error);
     }
+  }
+
+  async function openRecentProject(path: string) {
+    try {
+      await openWorkspaceFolder(path);
+      setRecentMenuVisible(false);
+    } catch (error) {
+      console.error('Failed to open recent project:', error);
+      showOpenError('Failed to open project', error);
+    }
+  }
+
+  async function handleRemoveRecentProject(path: string) {
+    try {
+      await removeRecentProject(path);
+    } catch (error) {
+      console.error('Failed to remove recent project:', error);
+      showOpenError('Failed to remove recent project', error);
+    }
+  }
+
+  function renderRecentProjects(className: string) {
+    if (recentProjects.length === 0) return null;
+
+    return (
+      <div className={className}>
+        <div className="recent-projects-title">Recent Projects</div>
+        {recentProjects.map((project) => (
+          <div className="recent-project-item" key={project}>
+            <button
+              className="recent-project-open"
+              onClick={() => void openRecentProject(project)}
+              title={project}
+            >
+              <span className="recent-project-name">{getProjectName(project)}</span>
+              <span className="recent-project-path">{project}</span>
+            </button>
+            <button
+              className="recent-project-remove"
+              onClick={(event) => {
+                event.stopPropagation();
+                void handleRemoveRecentProject(project);
+              }}
+              title="Remove from recent projects"
+              aria-label={`Remove ${getProjectName(project)} from recent projects`}
+            >
+              <IconX size={14} />
+            </button>
+          </div>
+        ))}
+      </div>
+    );
   }
 
   async function loadWorkspace(path: string) {
@@ -306,9 +398,31 @@ export default function Sidebar() {
           <>
             <div className="sidebar-header">
               <h3>EXPLORER</h3>
-              <button className="open-folder-btn" onClick={openFolder} title="Open Folder">
-                <IconFolderOpen size={18} />
-              </button>
+              <div className="sidebar-header-actions">
+                <div className="recent-menu" ref={recentMenuRef}>
+                  <button
+                    className="open-folder-btn"
+                    onClick={() => setRecentMenuVisible((visible) => !visible)}
+                    title="Recent Projects"
+                    aria-label="Recent Projects"
+                    aria-expanded={recentMenuVisible}
+                  >
+                    <IconClock size={18} />
+                  </button>
+                  {recentMenuVisible && (
+                    <div className="recent-dropdown">
+                      {recentProjects.length > 0 ? (
+                        renderRecentProjects('recent-projects-list')
+                      ) : (
+                        <div className="recent-projects-empty">No recent projects</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <button className="open-folder-btn" onClick={openFolder} title="Open Folder">
+                  <IconFolderOpen size={18} />
+                </button>
+              </div>
             </div>
 
             <div className="sidebar-content">
@@ -316,6 +430,7 @@ export default function Sidebar() {
                 <div className="empty-state">
                   <p>No folder opened</p>
                   <button onClick={openFolder}>Open Folder</button>
+                  {renderRecentProjects('recent-projects recent-projects-empty-state')}
                 </div>
               ) : (
                 <div

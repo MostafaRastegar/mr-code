@@ -83,6 +83,7 @@ function mockInvoke(command: string, args?: any): unknown {
     case 'get_session_state':
       return {
         workspace_folders: [],
+        recent_projects: [],
         active_extensions: [],
         installed_extensions: [],
         available_commands: [],
@@ -104,6 +105,7 @@ function mockInvoke(command: string, args?: any): unknown {
     case 'start_watching_file':
     case 'stop_watching_file':
     case 'editor_selection_changed':
+    case 'remove_recent_project':
     case 'editor_visible_ranges_changed':
     case 'update_text_document':
     case 'minimize_to_tray':

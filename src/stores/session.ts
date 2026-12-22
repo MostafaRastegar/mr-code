@@ -1,5 +1,5 @@
 import { listen, type UnlistenFn, invoke, open } from '../lib/tauri';
-import { writable, derived } from '../lib/store';
+import { writable, derived, get } from '../lib/store';
 
 
 
@@ -45,6 +45,7 @@ export interface ExtensionInfo {
 
 export interface SessionState {
   workspace_folders: string[];
+  recent_projects: string[];
   active_extensions: ExtensionInfo[];
   installed_extensions: ExtensionInfo[];
   available_commands: string[];
@@ -57,6 +58,7 @@ export interface SessionState {
 // Session state store
 export const sessionState = writable<SessionState>({
   workspace_folders: [],
+  recent_projects: [],
   active_extensions: [],
   installed_extensions: [],
   available_commands: [],
@@ -72,6 +74,28 @@ export const sessionError = writable<string | null>(null);
 
 // Stored unlisten function for cleanup
 let sessionUnlisten: UnlistenFn | null = null;
+
+let workspaceRestoreAttempted = false;
+
+async function restoreWorkspaceFromState(state: SessionState): Promise<void> {
+  if (workspaceRestoreAttempted) return;
+  if (get(workspaceStore).rootPath) {
+    workspaceRestoreAttempted = true;
+    return;
+  }
+
+  const folders = state.workspace_folders || [];
+  if (folders.length === 0) return;
+  workspaceRestoreAttempted = true;
+
+  const recent = state.recent_projects || [];
+  const target = recent.find((project) => folders.includes(project)) ?? folders[0];
+  try {
+    await workspaceStore.loadRootTree(target);
+  } catch (error) {
+    console.error('[Session] Failed to restore workspace:', error);
+  }
+}
 
 // Initialize session and listen for events
 export async function initializeSession() {
@@ -92,6 +116,7 @@ export async function initializeSession() {
     const state = await sessionCommands.getState<SessionState>();
     sessionState.set(state);
     setStatusBarItems(state.status_bar_items || []);
+    void restoreWorkspaceFromState(state);
 
     console.log('[Session] Initial state loaded:', state);
 
@@ -150,6 +175,7 @@ export async function initializeSession() {
           // store is stale. No rollback mechanism exists. Consider wrapping in
           // try-catch to prevent partial state updates.
           setStatusBarItems(data.state.status_bar_items || []);
+          void restoreWorkspaceFromState(data.state);
           console.log('[Session] State updated:', data.state);
           break;
 
@@ -389,6 +415,8 @@ export const activeExtensions = derived(sessionState, ($state) => $state.active_
 
 export const workspaceFolders = derived(sessionState, ($state) => $state.workspace_folders);
 
+export const recentProjects = derived(sessionState, ($state) => $state.recent_projects || []);
+
 export const availableCommands = derived(sessionState, ($state) => $state.available_commands);
 
 // Extension operations
@@ -440,6 +468,21 @@ export async function removeWorkspaceFolder(path: string): Promise<void> {
     console.log('[Session] Workspace folder remove requested:', path);
   } catch (error) {
     console.error('[Session] Failed to remove workspace folder:', error);
+    throw error;
+  }
+}
+
+export async function openWorkspaceFolder(path: string): Promise<void> {
+  await addWorkspaceFolder(path);
+  await workspaceStore.loadRootTree(path);
+}
+
+export async function removeRecentProject(path: string): Promise<void> {
+  try {
+    await sessionCommands.removeRecentProject(path);
+    console.log('[Session] Recent project removed:', path);
+  } catch (error) {
+    console.error('[Session] Failed to remove recent project:', error);
     throw error;
   }
 }
@@ -635,15 +678,7 @@ async function handleOpenFolderDialog(): Promise<void> {
     });
 
     if (selected && typeof selected === 'string') {
-      await addWorkspaceFolder(selected);
-      workspaceStore.setRootPath(selected);
-      const tree = await invoke<any[]>('read_directory', { path: selected });
-      workspaceStore.setFileTree(
-        tree.map((node: any) => ({
-          ...node,
-          dirState: node.node_type === 'directory' ? 'Collapsed' : undefined,
-        }))
-      );
+      await openWorkspaceFolder(selected);
     }
   } catch (error) {
     console.error('[Session] Failed to open folder dialog:', error);
