@@ -384,6 +384,7 @@ impl SessionManager {
         info!("Loading extension: {}", extension_id);
 
         let payload = json!({ "extensionId": extension_id });
+        self.ensure_extension_host_running().await?;
         self.ipc_manager.request("main", "activate-extension", payload).await?;
 
         Ok(())
@@ -417,6 +418,7 @@ impl SessionManager {
         info!("Unloading extension: {}", extension_id);
 
         let payload = json!({ "extensionId": extension_id });
+        self.ensure_extension_host_started().await?;
         self.ipc_manager.request("main", "deactivate-extension", payload).await?;
 
         self.mark_extension_active(extension_id, false).await;
@@ -456,6 +458,7 @@ impl SessionManager {
         let _ = self.unload_extension(extension_id).await;
 
         let payload = json!({ "extensionId": extension_id });
+        self.ensure_extension_host_started().await?;
         let response = self.ipc_manager.request("main", "uninstall-extension", payload).await?;
 
         let success = response.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -646,6 +649,7 @@ impl SessionManager {
     pub async fn get_extension_tree_children(
         &self, view_id: String, element: Option<serde_json::Value>,
     ) -> Result<Vec<serde_json::Value>, String> {
+        self.ensure_extension_host_started().await?;
         let response = self
             .ipc_manager
             .request(
@@ -718,12 +722,14 @@ impl SessionManager {
     pub async fn get_extension_tree_item(
         &self, view_id: String, element: serde_json::Value,
     ) -> Result<serde_json::Value, String> {
+        self.ensure_extension_host_started().await?;
         tree_item_via_ipc(Arc::clone(&self.ipc_manager), view_id, element).await
     }
 
     pub async fn execute_extension_command(
         &self, command: String, args: Vec<serde_json::Value>,
     ) -> Result<serde_json::Value, String> {
+        self.ensure_extension_host_started().await?;
         self.ensure_command_ready(&command).await?;
         self.ipc_manager
             .request(
@@ -757,6 +763,7 @@ impl SessionManager {
             payload.insert("visible".to_string(), serde_json::Value::Bool(visible));
         }
 
+        self.ensure_extension_host_started().await?;
         let response = self
             .ipc_manager
             .request("main", "treeView:event", serde_json::Value::Object(payload))
@@ -772,6 +779,7 @@ impl SessionManager {
     }
 
     async fn reload_extensions_after_install(&self) -> Result<(), String> {
+        self.ensure_extension_host_started().await?;
         if let Err(err) = self.ipc_manager.request("main", "reload-extensions", json!({})).await {
             error!("[Extensions] Failed to request extension host reload: {}", err);
         }

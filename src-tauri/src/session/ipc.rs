@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tauri::path::BaseDirectory;
 use tauri::Manager;
@@ -184,6 +185,53 @@ impl SessionManager {
         Ok(())
     }
 
+    pub async fn is_extension_host_running(&self) -> bool {
+        let manager = self.extension_host.lock().await;
+        manager.state() == mrcode_extension_host::ExtensionHostState::Running
+    }
+
+    pub async fn ensure_extension_host_running(&self) -> Result<(), String> {
+        if !self.is_extension_host_running().await {
+            let _guard = self.extension_host_start_lock.lock().await;
+            if !self.is_extension_host_running().await {
+                info!("Starting Extension Host on demand...");
+                self.start_extension_host().await?;
+                match tokio::time::timeout(
+                    Duration::from_secs(30),
+                    self.extension_host_ready.notified(),
+                )
+                .await
+                {
+                    Ok(_) => info!("Extension host is ready"),
+                    Err(_) => {
+                        return Err("Extension host failed to start within timeout".to_string());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn ensure_extension_host_started(&self) -> Result<(), String> {
+        self.ensure_extension_host_running().await?;
+
+        if !self.auto_start_loaded.swap(true, Ordering::SeqCst) {
+            if let Err(e) = self.load_auto_start_extensions().await {
+                self.auto_start_loaded.store(false, Ordering::SeqCst);
+                return Err(e);
+            }
+        }
+
+        Ok(())
+    }
+
+    pub async fn request_extension_host(
+        &self, msg_type: &str, payload: Value,
+    ) -> Result<Value, String> {
+        self.ensure_extension_host_started().await?;
+        self.ipc_manager.request("main", msg_type, payload).await
+    }
+
     /// Clone for handler callback
     pub fn clone_for_handler(&self) -> Arc<Self> {
         Arc::new(Self {
@@ -222,6 +270,8 @@ impl SessionManager {
             outgoing_socket: Arc::clone(&self.outgoing_socket),
             incoming_socket: Arc::clone(&self.incoming_socket),
             extension_host_entry: Arc::clone(&self.extension_host_entry),
+            extension_host_start_lock: Arc::clone(&self.extension_host_start_lock),
+            auto_start_loaded: Arc::clone(&self.auto_start_loaded),
         })
     }
 
@@ -934,12 +984,14 @@ impl SessionManager {
                         "value": value,
                     });
 
-                    if let Err(err) = self
-                        .ipc_manager
-                        .request("main", "configuration-changed", notify_payload)
-                        .await
-                    {
-                        error!("[SessionManager] Failed to forward configuration change: {}", err);
+                    if self.ipc_manager.is_connected("main").await {
+                        if let Err(err) = self
+                            .ipc_manager
+                            .request("main", "configuration-changed", notify_payload)
+                            .await
+                        {
+                            error!("[SessionManager] Failed to forward configuration change: {}", err);
+                        }
                     }
                 }
 
@@ -1613,8 +1665,6 @@ impl SessionManager {
             return Ok(());
         }
 
-        info!("[SessionManager] IPC disconnected, attempting reconnection...");
-
         let outgoing_socket = self.outgoing_socket.read().await.clone();
         let incoming_socket = self.incoming_socket.read().await.clone();
         let extension_host_entry = self.extension_host_entry.read().await.clone();
@@ -1622,8 +1672,10 @@ impl SessionManager {
         let (outgoing, incoming, entry) =
             match (outgoing_socket, incoming_socket, extension_host_entry) {
                 (Some(o), Some(i), Some(e)) => (o, i, e),
-                _ => return Err("No previous connection info for reconnection".to_string()),
+                _ => return self.ensure_extension_host_started().await,
             };
+
+        info!("[SessionManager] IPC disconnected, attempting reconnection...");
 
         {
             let mut manager = self.extension_host.lock().await;

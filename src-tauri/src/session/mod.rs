@@ -29,6 +29,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, VecDeque};
 use std::env;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{oneshot, RwLock};
@@ -480,6 +481,8 @@ pub struct SessionManager {
     outgoing_socket: Arc<RwLock<Option<String>>>,
     incoming_socket: Arc<RwLock<Option<String>>>,
     extension_host_entry: Arc<RwLock<Option<String>>>,
+    extension_host_start_lock: Arc<tokio::sync::Mutex<()>>,
+    auto_start_loaded: Arc<AtomicBool>,
 }
 
 type PendingRequest<T> = (oneshot::Sender<T>, tokio::time::Instant);
@@ -554,6 +557,8 @@ impl SessionManager {
             outgoing_socket: Arc::new(RwLock::new(None)),
             incoming_socket: Arc::new(RwLock::new(None)),
             extension_host_entry: Arc::new(RwLock::new(None)),
+            extension_host_start_lock: Arc::new(tokio::sync::Mutex::new(())),
+            auto_start_loaded: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -583,7 +588,7 @@ impl SessionManager {
         }
     }
 
-    /// Initialize the session - start Extension Host and load extensions
+    /// Initialize the session and load extensions
     pub async fn initialize(&self) -> Result<(), String> {
         if self.initialized.get().is_some() {
             info!("Already initialized, skipping");
@@ -604,36 +609,43 @@ impl SessionManager {
 
                 self.restore_workspace_state().await;
 
-                info!("Starting Extension Host...");
-                if let Err(e) = self.start_extension_host().await {
-                    let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
-                    return Err(e);
-                }
-
-                info!("Waiting for extension host ready signal...");
-
-                match tokio::time::timeout(
-                    Duration::from_secs(30),
-                    self.extension_host_ready.notified(),
-                )
-                .await
-                {
-                    Ok(_) => info!("Extension host is ready"),
-                    Err(_) => {
-                        error!("Timeout waiting for extension host ready signal");
-                        let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
-                        return Err("Extension host failed to start within timeout".to_string());
-                    }
-                }
-
                 if let Err(e) = self.scan_extensions().await {
                     let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
                     return Err(e);
                 }
 
-                if let Err(e) = self.load_auto_start_extensions().await {
-                    let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
-                    return Err(e);
+                let has_extensions = !self.get_installed_extensions().await.is_empty();
+                if has_extensions {
+                    info!("Starting Extension Host...");
+                    if let Err(e) = self.start_extension_host().await {
+                        let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
+                        return Err(e);
+                    }
+
+                    info!("Waiting for extension host ready signal...");
+
+                    match tokio::time::timeout(
+                        Duration::from_secs(30),
+                        self.extension_host_ready.notified(),
+                    )
+                    .await
+                    {
+                        Ok(_) => info!("Extension host is ready"),
+                        Err(_) => {
+                            error!("Timeout waiting for extension host ready signal");
+                            let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
+                            return Err("Extension host failed to start within timeout".to_string());
+                        }
+                    }
+
+                    self.auto_start_loaded.store(true, AtomicOrdering::SeqCst);
+                    if let Err(e) = self.load_auto_start_extensions().await {
+                        self.auto_start_loaded.store(false, AtomicOrdering::SeqCst);
+                        let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
+                        return Err(e);
+                    }
+                } else {
+                    info!("No extensions installed; deferring Extension Host startup");
                 }
 
                 self.transition_lifecycle(SessionLifecycle::Ready).await?;
@@ -1055,6 +1067,9 @@ impl SessionManager {
             "path": path,
         });
 
+        if !self.is_extension_host_running().await {
+            return;
+        }
         if let Err(err) = self.ipc_manager.request("main", "fsWatcher:event", payload).await {
             warn!("Failed to forward fs watcher event: {}", err);
         }
@@ -1301,11 +1316,6 @@ impl SessionManager {
             })
             .await;
         Ok(())
-    }
-
-    /// Get reference to NNG manager
-    pub fn ipc_manager(&self) -> &Arc<IpcManager> {
-        &self.ipc_manager
     }
 
     /// Get reference to LSP pool

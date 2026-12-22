@@ -442,8 +442,6 @@ pub async fn clear_language_providers(
 // ==================== Provider Invocation Commands ====================
 // These commands invoke the extension host to get language feature results
 
-const EXTENSION_HOST_ID: &str = "main";
-
 fn document_payload(language_id: &str, uri: &str) -> serde_json::Value {
     json!({
         "uri": uri,
@@ -463,8 +461,7 @@ async fn request_language_feature(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     session
-        .ipc_manager()
-        .request(EXTENSION_HOST_ID, request_name, payload)
+        .request_extension_host(request_name, payload)
         .await
         .map_err(|e| format!("Failed to invoke {}: {}", operation_name, e))
 }

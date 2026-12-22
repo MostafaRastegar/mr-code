@@ -229,6 +229,16 @@ impl ExtensionHostManager {
 
         let mut cmd = Command::new(&node_binary);
         cmd.arg(extension_host_path);
+        #[cfg(target_os = "linux")]
+        unsafe {
+            use std::os::unix::process::CommandExt;
+            cmd.pre_exec(|| {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
 
         cmd.env("MRCODE_IPC_URL", outgoing_socket);
         info!(url = outgoing_socket, "Set MRCODE_IPC_URL");

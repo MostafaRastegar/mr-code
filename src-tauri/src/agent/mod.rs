@@ -390,6 +390,8 @@ impl AgentManager {
             }
         }
 
+        configure_process_isolation(&mut command);
+
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {
@@ -565,6 +567,12 @@ impl AgentManager {
             handle.abort();
         }
         if let Some(mut process) = process {
+            #[cfg(unix)]
+            if let Some(pid) = process.child.id() {
+                unsafe {
+                    libc::kill(-(pid as i32), libc::SIGKILL);
+                }
+            }
             if let Err(error) = process.child.kill().await {
                 debug!("OpenCode process already stopped: {error}");
             }
@@ -1399,6 +1407,25 @@ fn reserve_port() -> Result<u16, String> {
         .port();
     drop(listener);
     Ok(port)
+}
+
+fn configure_process_isolation(command: &mut Command) {
+    #[cfg(unix)]
+    {
+        command.process_group(0);
+        unsafe {
+            command.pre_exec(|| {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = command;
+    }
 }
 
 fn command_for(binary: &Path) -> Command {

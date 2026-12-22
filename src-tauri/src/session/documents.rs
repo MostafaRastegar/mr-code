@@ -369,6 +369,9 @@ impl SessionManager {
             "selection": selection,
             "selections": selections,
         });
+        if !self.is_extension_host_running().await {
+            return Ok(());
+        }
         self.ipc_manager.request("main", "selectionChanged", payload).await?;
         Ok(())
     }
@@ -380,6 +383,9 @@ impl SessionManager {
             "uri": uri,
             "ranges": ranges,
         });
+        if !self.is_extension_host_running().await {
+            return Ok(());
+        }
         self.ipc_manager.request("main", "visibleRangesChanged", payload).await?;
         Ok(())
     }
@@ -413,7 +419,9 @@ impl SessionManager {
             "contentChanges": content_changes,
         });
 
-        let _ = self.ipc_manager.request("main", "textDocumentChanged", payload).await;
+        if self.is_extension_host_running().await {
+            let _ = self.ipc_manager.request("main", "textDocumentChanged", payload).await;
+        }
 
         Ok(())
     }

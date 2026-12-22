@@ -7,12 +7,12 @@ use std::sync::Arc;
 use tauri::State;
 use tracing::info;
 
-// Note: Extension host is started by SessionManager during app initialization.
-// This command remains for compatibility with existing frontend calls.
 #[tauri::command]
-pub async fn start_extension_host() -> Result<(), String> {
-    info!("start_extension_host called - extension host is managed by SessionManager");
-    Ok(())
+pub async fn start_extension_host(
+    session: State<'_, Arc<SessionManager>>,
+) -> Result<(), String> {
+    info!("start_extension_host called");
+    session.ensure_extension_host_started().await
 }
 
 #[tauri::command]
