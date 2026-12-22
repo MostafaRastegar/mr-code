@@ -1,399 +1,247 @@
-# Remote Development Architecture (Design Document)
+---
+title: Browser Mode and Remote Backend
+description: Local browser editing with the File System Access API and remote terminal, Git, Agent, and workspace access through mrcode-server.
+---
 
-!!! danger "Not Yet Implemented"
-    Remote development is a **planned feature** that has not been implemented yet. The source code contains zero remote development functionality. This page describes the intended architecture and design goals for future development. Do not rely on any features described here being available in the current release.
+# Browser Mode and Remote Backend
 
-MRCode plans to support remote development scenarios where the UI runs locally while the workspace, file system, terminal, and language services run on a remote machine. This will enable development on remote servers, inside containers, and within WSL (Windows Subsystem for Linux).
+MRCode can run in the browser using the same Next.js/React frontend as the desktop application. Browser mode combines two independent capabilities:
+
+1. **Local browser editing** — open and edit real local files from the browser.
+2. **Remote backend** — connect to `mrcode-server` for a real PTY terminal, Git, the OpenCode Agent, remote workspaces, search, and file operations.
+
+The desktop application remains unchanged and continues to use Tauri IPC.
 
 ---
 
-## Architecture Overview
+## Architecture
 
-```mermaid
-graph TB
-    subgraph "Local Machine"
-        subgraph "MRCode Client"
-            UI[React UI + Monaco]
-            LocalTauri[Tauri Shell<br/>Window Management]
-            Connector[Remote Connector]
-        end
-    end
-
-    subgraph "Remote Machine / Container / WSL"
-        subgraph "MRCode Server"
-            RemoteBackend[Rust Backend<br/>File Ops, Git, Terminal]
-            ExtHost[Extension Host<br/>Node.js]
-            LSP[Language Servers]
-            FS[Remote File System]
-        end
-    end
-
-    UI <-->|"Tauri IPC"| LocalTauri
-    LocalTauri <-->|"SSH / WebSocket tunnel"| Connector
-    Connector <-->|"Encrypted tunnel"| RemoteBackend
-    RemoteBackend <-->|"NNG IPC"| ExtHost
-    RemoteBackend <-->|"JSON-RPC"| LSP
-    RemoteBackend <-->|"System calls"| FS
+```
+┌──────────────────────────────────────────────────────────────┐
+│                  Browser (Next.js static export)             │
+│  Monaco · xterm.js · React shell · Zustand stores            │
+│                                                              │
+│  src/lib/tauri.ts                                            │
+│    ├── Tauri runtime? ──► Tauri invoke/listen/open/save      │
+│    └── Browser runtime ──► src/lib/browser/backend.ts        │
+│                              ├── /browser/... paths          │
+│                              │     File System Access API    │
+│                              │     + OPFS fallback           │
+│                              │     + IndexedDB handle cache  │
+│                              └── other paths / remote cmds   │
+│                                    HTTP RPC + SSE            │
+└──────────────────────────────┬───────────────────────────────┘
+                               │ POST /rpc, GET /events
+┌──────────────────────────────▼───────────────────────────────┐
+│                      mrcode-server                            │
+│  crates/mrcode-remote                                         │
+│  ├── TerminalManager (portable-pty + PTY reader threads)      │
+│  ├── Git operations (git2)                                    │
+│  ├── AgentManager (mrcode-agent → OpenCode server + SSE)      │
+│  ├── File operations, search, replace, workspace helpers      │
+│  └── EventBus → SSE subscribers                               │
+└──────────────────────────────────────────────────────────────┘
 ```
 
-The remote development model follows a **thin client / rich server** pattern:
+The browser backend decides where a command runs:
 
-| Component | Runs Locally | Runs Remotely |
-|---|---|---|
-| UI (React, Monaco, xterm.js) | Yes | No |
-| Window management (Tauri) | Yes | No |
-| File operations | No | Yes |
-| Git operations | No | Yes |
-| Terminal (PTY) | No | Yes |
-| Extension Host | No | Yes |
-| Language Servers | No | Yes |
-| Search | No | Yes |
-| Debug Adapter | No | Yes |
+- Commands with a `/browser/...` path use the local browser filesystem.
+- Git, terminal, Agent, and remote-workspace commands use the configured `mrcode-server`.
+- Local-workspace terminal requests send `cwd: null` because the server cannot access files chosen through the browser's file picker.
+- Git commands on a local `/browser/...` workspace return a clear error asking you to connect to a server and open a remote folder.
 
 ---
 
-## SSH Remote Development
+## Local Browser Editing
 
-!!! danger "Not Yet Implemented"
-    SSH remote development is a design-phase feature with no current implementation.
+### Requirements
 
-### Connection Flow
+- A Chromium-based browser (Chrome, Chromium, Edge) for the File System Access API.
+- A secure context: `http://localhost` / `http://127.0.0.1` during development, or HTTPS in production.
+- Browsers without `showDirectoryPicker` fall back to an OPFS workspace under `/browser/BrowserWorkspace`.
 
-```mermaid
-sequenceDiagram
-    participant User as User
-    participant UI as Local UI
-    participant Connector as SSH Connector
-    participant SSH as SSH Transport
-    participant Server as Remote MRCode Server
+### How it works
 
-    User->>UI: "Remote-SSH: Connect to Host..."
-    UI->>Connector: Connect to user@hostname
-    Connector->>SSH: Establish SSH connection
-    SSH->>Server: Check if mrcode-server installed
-    alt Server not installed
-        SSH->>Server: Download and install mrcode-server
-        Server-->>SSH: Installation complete
-    end
-    SSH->>Server: Start mrcode-server process
-    Server-->>SSH: Server listening on port
-    SSH->>SSH: Create SSH tunnel (local port → remote port)
-    Connector->>Connector: Connect to tunneled port
-    Connector-->>UI: Connection established
-    UI->>UI: Reload with remote context
-    UI->>Connector: invoke("read_file", {path: "/remote/file"})
-    Connector->>Server: Tunnel: read_file request
-    Server-->>Connector: File contents
-    Connector-->>UI: Display file
-```
+`src/lib/browser/fs.ts` implements file operations over browser filesystem handles:
 
-### SSH Configuration
+- **Roots** are registered directory/file handles stored in IndexedDB (`mrcode-browser-db`).
+- Workspace paths use the prefix `/browser/<root-id>`, for example `/browser/my-project`.
+- The OPFS workspace uses the fixed path `/browser/BrowserWorkspace`.
+- Files can be opened, read, written, created, deleted, renamed, copied, searched, and replaced.
+- Root metadata and recent workspace state are stored in `localStorage`.
+- Handles can be compared with `isSameEntry` so re-picking the same folder reuses the existing root.
+- Read/write permission is checked with `queryPermission`; re-opening a stored folder may require picking it again so the browser can grant permission.
 
-MRCode reads SSH configuration from standard locations:
+### Supported local operations
 
-- `~/.ssh/config` -- SSH host definitions
-- `~/.ssh/known_hosts` -- Host key verification
-- SSH agent for key authentication
-
-```
-# ~/.ssh/config
-Host dev-server
-    HostName 192.168.1.100
-    User developer
-    Port 22
-    IdentityFile ~/.ssh/id_ed25519
-    ForwardAgent yes
-```
-
-!!! tip "SSH Key Authentication"
-    MRCode supports SSH key authentication (RSA, Ed25519, ECDSA), password authentication, and SSH agent forwarding. For the best experience, use key-based authentication with an SSH agent.
-
-### Remote Server Component
-
-The `mrcode-server` is a lightweight Rust binary that runs on the remote machine:
-
-```
-mrcode-server
-├── File operations (read, write, watch)
-├── Git operations (git2)
-├── Terminal management (portable-pty)
-├── Extension Host (Node.js)
-├── Language Servers
-├── Search (ripgrep-based)
-└── Debug Adapter Host
-```
-
-The server communicates with the local client through an encrypted SSH tunnel using the same IPC protocol (JSON messages over the tunnel instead of local Tauri IPC).
-
----
-
-## WSL Integration
-
-!!! danger "Not Yet Implemented"
-    WSL integration is a design-phase feature with no current implementation.
-
-### Architecture (Windows only)
-
-```mermaid
-graph TB
-    subgraph "Windows Host"
-        subgraph "MRCode (Native Windows)"
-            WinUI[React UI + Monaco]
-            WinTauri[Tauri Shell]
-            WSLConnector[WSL Connector]
-        end
-    end
-
-    subgraph "WSL Distribution (e.g., Ubuntu)"
-        WSLServer[MRCode Server]
-        WSLExt[Extension Host]
-        WSLLSP[Language Servers]
-        WSLTerm[Terminal / PTY]
-        WSLFs[Linux File System]
-    end
-
-    WinUI <-->|"Tauri IPC"| WinTauri
-    WinTauri <--> WSLConnector
-    WSLConnector <-->|"Unix socket / named pipe"| WSLServer
-    WSLServer <--> WSLExt
-    WSLServer <--> WSLLSP
-    WSLServer <--> WSLTerm
-    WSLServer <--> WSLFs
-```
-
-### WSL Connection
-
-Unlike SSH remoting, WSL connections use direct inter-process communication:
-
-1. MRCode detects installed WSL distributions via `wsl.exe --list`
-2. The `mrcode-server` binary is installed inside the WSL distribution
-3. Communication uses a Unix domain socket exposed through WSL interop
-4. No SSH tunnel is required, reducing latency
-
-```
-# Detect WSL distributions
-wsl.exe --list --verbose
-
-# Start MRCode server in WSL
-wsl.exe -d Ubuntu -- /home/user/.mrcode-server/bin/mrcode-server --socket /tmp/mrcode-wsl.sock
-```
-
-!!! info "File System Access"
-    When connected to WSL, file paths use the Linux format (`/home/user/project`) rather than the Windows UNC path (`\\wsl$\Ubuntu\home\user\project`). MRCode handles path translation automatically.
-
----
-
-## Container / Docker Development
-
-!!! danger "Not Yet Implemented"
-    Container development is a design-phase feature with no current implementation.
-
-### Dev Container Architecture
-
-```mermaid
-graph TB
-    subgraph "Host Machine"
-        subgraph "MRCode Client"
-            ContUI[React UI]
-            ContTauri[Tauri Shell]
-            DockerConn[Container Connector]
-        end
-        Docker[Docker Engine]
-    end
-
-    subgraph "Development Container"
-        ContServer[MRCode Server]
-        ContExt[Extension Host]
-        ContLSP[Language Servers]
-        ContFS[Container File System]
-        ContTerm[Container Terminal]
-    end
-
-    ContUI <--> ContTauri
-    ContTauri <--> DockerConn
-    DockerConn <-->|"docker exec / socket"| Docker
-    Docker <-->|"Container networking"| ContServer
-    ContServer <--> ContExt
-    ContServer <--> ContLSP
-    ContServer <--> ContFS
-    ContServer <--> ContTerm
-```
-
-### Dev Container Configuration
-
-MRCode reads `.devcontainer/devcontainer.json` for container configuration:
-
-```json
-{
-    "name": "Rust Development",
-    "image": "mcr.microsoft.com/devcontainers/rust:1",
-    "features": {
-        "ghcr.io/devcontainers/features/node:1": {}
-    },
-    "forwardPorts": [3000, 8080],
-    "postCreateCommand": "cargo build",
-    "customizations": {
-        "mrcode": {
-            "extensions": [
-                "rust-lang.rust-analyzer",
-                "vadimcn.vscode-lldb"
-            ],
-            "settings": {
-                "editor.fontSize": 14
-            }
-        }
-    }
-}
-```
-
-### Container Lifecycle
-
-| Phase | Action |
+| Operation | Implementation |
 |---|---|
-| **Build** | Build Docker image from Dockerfile or pull pre-built image |
-| **Create** | Create container with volume mounts and port forwards |
-| **Install Server** | Install `mrcode-server` in the container |
-| **Start Server** | Launch the MRCode server process |
-| **Connect** | Establish communication channel |
-| **Install Extensions** | Install workspace-recommended extensions in the container |
-| **Ready** | UI reconnects to the container backend |
+| Open folder | `showDirectoryPicker({ mode: 'readwrite' })` or OPFS fallback |
+| Open file | `showOpenFilePicker` or `<input type="file">` import fallback |
+| Save As | `showSaveFilePicker` or OPFS fallback |
+| Read/write file | FileSystemFileHandle `getFile()` / `createWritable()` |
+| Create file/folder | Directory handle `getFileHandle` / `getDirectoryHandle` |
+| Delete | `removeEntry` (recursive for folders) |
+| Rename/copy | Copy handles to target name then remove old entry where needed |
+| Search files | Recursive handle walk with ignored directories skipped |
+| Search/replace in files | Regex or literal search over readable text files |
+| Workspace restore | IndexedDB handles + `localStorage` session metadata |
+
+### Limits
+
+- Browser APIs cannot spy on arbitrary filesystem changes; file watching commands are no-ops in browser mode.
+- `Git` cannot run against files that exist only in the browser. Use a remote workspace for Git.
+- Very large folders and binary files are skipped or handled as text; search skips files containing NUL bytes.
+- File handles from a previous session may require a permission gesture after a full browser restart.
 
 ---
 
-## File Synchronization
+## Remote Backend
 
-### Strategy
+### Building and running
 
-MRCode uses a **remote-first** file system approach rather than file synchronization:
+From the repository root:
 
-| Approach | Description | Used When |
+```bash
+# Build and run the server binary
+cargo run -p mrcode-remote -- --host 127.0.0.1 --port 7331
+
+# Through the npm script
+npm run server
+
+# Bind to all interfaces with authentication
+cargo run -p mrcode-remote -- --host 0.0.0.0 --port 7331 --token YOUR_TOKEN
+
+# Token from the environment
+MRCODE_SERVER_TOKEN=YOUR_TOKEN npm run server -- --host 0.0.0.0 --port 7331
+```
+
+Binary location after building: `target/debug/mrcode-server` (or `target/release/mrcode-server`).
+
+### CLI options
+
+| Option | Default | Description |
 |---|---|---|
-| **Direct remote access** | All file operations are performed on the remote machine | SSH, WSL, Container |
-| **Watched sync** | File watcher on remote, changes streamed to local cache | Slow network connections |
-| **Volume mount** | Docker volume mounts bind host directories into container | Container development |
+| `--host <host>` | `127.0.0.1` | Interface to bind |
+| `--port <port>` | `7331` | TCP port |
+| `--token <token>` | unset | Require `Authorization: Bearer <token>` or `?token=<token>` for `/events` and `/rpc` |
+| `--help`, `-h` | — | Show usage |
 
-### File Watcher on Remote
+Environment variable `MRCODE_SERVER_TOKEN` provides the default token. An explicit `--token` overrides it.
 
-```mermaid
-sequenceDiagram
-    participant Remote as Remote File System
-    participant Watcher as notify (Remote)
-    participant Server as MRCode Server
-    participant Tunnel as SSH/Socket Tunnel
-    participant UI as Local UI
+### Protocol
 
-    Remote->>Watcher: File modified externally
-    Watcher->>Server: FileEvent::Modified(path)
-    Server->>Tunnel: Event: file-changed
-    Tunnel->>UI: WebSocket message
-    UI->>UI: Update file tree, reload editor if open
-```
+**`POST /rpc`**
 
----
-
-## Port Forwarding
-
-MRCode automatically detects and forwards ports from the remote environment:
-
-### Automatic Port Detection
-
-When a process on the remote machine starts listening on a port, MRCode detects it and offers to forward:
-
-```mermaid
-sequenceDiagram
-    participant App as Remote Application
-    participant Server as MRCode Server
-    participant Tunnel as SSH Tunnel
-    participant UI as Local UI
-    participant Browser as Local Browser
-
-    App->>App: Listen on port 3000
-    Server->>Server: Detect new listening port
-    Server->>Tunnel: Notification: port 3000 available
-    Tunnel->>UI: Show "Forward port 3000?" notification
-    UI->>Tunnel: User confirms
-    Tunnel->>Tunnel: Create SSH tunnel: localhost:3000 → remote:3000
-    Browser->>Tunnel: http://localhost:3000
-    Tunnel->>App: Forwarded request
-    App-->>Browser: Response
-```
-
-### Port Forwarding Configuration
+Request:
 
 ```json
-// .devcontainer/devcontainer.json or settings.json
 {
-    "forwardPorts": [3000, 8080, 5432],
-    "portsAttributes": {
-        "3000": {
-            "label": "Web App",
-            "onAutoForward": "openBrowser"
-        },
-        "5432": {
-            "label": "PostgreSQL",
-            "onAutoForward": "silent"
-        }
-    }
+  "command": "read_file",
+  "args": { "path": "/home/user/project/README.md" }
 }
 ```
 
----
+Success response:
 
-## Terminal Forwarding
-
-Remote terminals run on the remote machine with output streamed to the local xterm.js:
-
-```mermaid
-graph LR
-    subgraph "Local"
-        XTerm[xterm.js]
-    end
-
-    subgraph "Tunnel"
-        Encrypted[Encrypted Channel]
-    end
-
-    subgraph "Remote"
-        PTY[portable-pty]
-        Shell[bash / zsh]
-    end
-
-    XTerm <-->|"Keystrokes & output"| Encrypted
-    Encrypted <-->|"SSH / WebSocket"| PTY
-    PTY <--> Shell
+```json
+{
+  "ok": true,
+  "result": "..."
+}
 ```
 
-Terminal features preserved in remote mode:
+Error response (HTTP 200 with `ok: false`):
 
-- Full PTY emulation (colors, cursor movement, alternate screen)
-- Terminal resize propagation
-- Multiple concurrent terminals
-- Shell integration (command detection, working directory tracking)
-- Copy/paste support
+```json
+{
+  "ok": false,
+  "error": "File does not exist"
+}
+```
 
-!!! warning "Latency Considerations"
-    Remote terminal sessions are subject to network latency. For SSH connections, typical latency is 10-50ms per keystroke round-trip. MRCode implements local echo prediction to reduce perceived latency for typing.
+**`GET /events`**
+
+Server-Sent Events stream. Each event frame has:
+
+```
+data: {"event":"terminal-data:terminal-1","payload":{"id":"terminal-1","data":"..."}}
+```
+
+Event names match Tauri event names used by the frontend:
+
+- `terminal-data:<terminalId>` / `terminal-closed:<terminalId>`
+- `agent://status`, `agent://event`, `agent://log`, `agent://permission`, `agent://permission-resolved`, `agent://resync`
+
+**`GET /health`**
+
+Returns `{ "ok": true, "name": "mrcode-server", "version": "0.3.0" }`. Health is subject to token auth when a token is configured.
+
+CORS is enabled for browser clients (`Access-Control-Allow-Origin: *`, `OPTIONS` preflight support, `Authorization` and `Content-Type` headers).
+
+### Supported RPC commands
+
+#### Terminal
+
+`create_terminal`, `create_terminal_with_options`, `terminal_ready`, `write_to_terminal`, `resize_terminal`, `close_terminal`, `list_terminals`, `register_terminal_profile`, `unregister_terminal_profile`, `get_terminal_profile`, `list_terminal_profiles`.
+
+#### Git
+
+`git_status`, `git_get_diff`, `git_get_file_at_head`, `git_stage_file`, `git_stage_all`, `git_unstage_file`, `git_commit`, `git_push`, `git_pull`, `git_fetch`, `git_discard_file`, `git_discard_all`, `git_log`, `git_list_branches`, `git_checkout_branch`, `git_create_branch`, `git_delete_branch`, `git_stash_save`, `git_stash_list`, `git_stash_pop`, `git_stash_drop`.
+
+#### Agent
+
+All `agent_*` commands used by the frontend, including status/detection, start/stop, sessions, messages, prompts, commands, permissions, saved permissions, models/providers/agents/commands/skills, MCP/plugins, configuration, integrations, credentials, shells, inbox, forms, and file search. These are backed by `mrcode-agent::AgentManager` and require an installed OpenCode binary (`opencode`, minimum version 2.6.0) on the server machine. Set `OPENCODE_BINARY` to override discovery.
+
+#### Filesystem and workspace
+
+`read_file`, `write_file`, `read_directory`, `read_directory_tree`, `list_directory`, `create_file`, `create_folder`, `delete_file`, `delete_folder`, `rename_path`, `copy_path`, `get_file_language`, `search_files`, `search_in_files`, `replace_in_files`, `workspace_find_files`, `workspace_find_text`, plus `server_info` and `get_platform`.
+
+### Browser connection flow
+
+1. Open the browser app and click the **Remote Server** button (Explorer header or status bar).
+2. Enter the server URL and optional token, then click **Connect**.
+3. The client checks `/health`, fetches `server_info`, and opens the `/events` stream.
+4. Connection settings and token are stored in `localStorage` (`mrcode-remote-url`, `mrcode-remote-token`) and reconnect automatically on reload.
+5. Enter a server folder path (absolute path on the server; relative paths are resolved against the server's working directory) and click **Open Remote Folder**.
+6. Files, search, Git, terminal, and Agent operations now use the server path.
+
+### Security considerations
+
+- `mrcode-server` executes commands and opens PTYs on the machine where it runs.
+- Default bind is loopback only (`127.0.0.1`).
+- Token authentication is optional for localhost and strongly recommended for any non-loopback bind.
+- The server currently uses HTTP, not TLS. Use an SSH tunnel, VPN, or TLS reverse proxy when connecting across untrusted networks.
+- Remote file commands accept paths on the server machine; run the server under an account with only the filesystem access you intend to expose.
+- Do not expose the server port publicly without authentication.
+- Local browser files are never uploaded automatically. Only commands issued for remote paths or remote-only features are sent to the server.
 
 ---
 
-## Security
+## Remote Workspaces vs Local Browser Workspaces
 
-### SSH Transport Security
+| Feature | Local `/browser/...` workspace | Remote server workspace |
+|---|---|---|
+| Open folder | File System Access picker | Remote dialog with server path |
+| File edit/save | Browser File System Access API | Server RPC |
+| Search/replace | Browser handle traversal | Server `ignore` + regex |
+| Terminal | Remote server terminal (starts in server cwd) | Remote server terminal (starts in workspace) |
+| Git | Not available; use remote workspace | Full git2 operations |
+| Agent | Remote agent runs in its own server workspace | Remote agent runs in workspace path |
+| Persistence | IndexedDB handles + localStorage | Session localStorage + server filesystem |
 
-- All communication is encrypted via the SSH tunnel
-- Host key verification prevents MITM attacks
-- SSH agent forwarding is supported but optional
-- No credentials are stored on disk (delegated to SSH agent or OS keychain)
+---
 
-### Container Security
+## Adding a new remote command
 
-- The MRCode server runs as a non-root user inside containers when possible
-- Container network isolation limits exposure
-- Volume mounts are read-only by default unless explicitly configured
-- Extension Host sandboxing applies within the container
+1. Implement the operation in `crates/mrcode-remote/src/` (`fs_ops.rs`, `git_ops.rs`, `agent_ops.rs`, or `main.rs`).
+2. Add the command to `dispatch` in `crates/mrcode-remote/src/main.rs`.
+3. Route it from `src/lib/browser/backend.ts` (local vs remote path rules).
+4. If it emits events, send them through `EventBus` so `/events` subscribers receive `{ "event", "payload" }` frames matching the frontend `listen()` names.
+5. Add tests or verify with a `POST /rpc` request and an event stream check.
 
-### WSL Security
+---
 
-- WSL interop uses the host's security context
-- File permissions follow Linux semantics within WSL
-- Network access shares the host's network stack
+## Design history note
+
+Earlier revisions of this repository described planned SSH, WSL, and container integrations that were never implemented. Those design notes have been replaced by the browser + `mrcode-server` implementation above. SSH/container usage is now an operational choice: run `mrcode-server` on the remote machine/container and connect through an SSH tunnel or exposed port. Bundled remote-host orchestration is not part of the current release.

@@ -19,7 +19,7 @@ graph TB
     end
 
     subgraph "Main Process (Rust / Tauri)"
-        Commands[48 Command Modules]
+        Commands[Tauri Command Modules]
         Registries[Feature Registries]
         Session[Session Manager]
         LSP[LSP Manager]
@@ -62,6 +62,18 @@ graph TB
     LSP -->|"JSON-RPC / stdio"| LS3
     LSP -->|"JSON-RPC / stdio"| LS4
 ```
+
+---
+
+## Browser Mode and Remote Backend
+
+The frontend can also run outside Tauri. `src/lib/tauri.ts` detects the runtime and routes calls to the browser backend:
+
+- `/browser/...` paths use the File System Access API with OPFS fallback and IndexedDB handle storage.
+- Terminal, Git, Agent, and remote workspace commands use `mrcode-server` from `crates/mrcode-remote`.
+- `mrcode-server` exposes `POST /rpc`, `GET /events` (SSE), and `GET /health`, reusing `mrcode-terminal`, `mrcode-agent`, and `git2`.
+
+See [Browser Mode and Remote Backend](remote-development.md).
 
 ---
 
@@ -111,14 +123,14 @@ graph LR
 | **Terminal Emulator** | xterm.js + portable-pty | Integrated terminal with PTY support |
 | **IPC (Frontend)** | Tauri IPC (JSON) | Commands and events between WebView and Rust |
 | **IPC (Extension Host)** | NNG (nanomsg-next-gen) | High-performance messaging between Rust and Node.js |
-| **Serialization** | serde_json / rkyv | JSON for Tauri IPC, zero-copy for NNG (planned) |
+| **Serialization** | serde_json | JSON for Tauri IPC, NNG IPC, and remote RPC/SSE |
 | **LSP Client** | tower-lsp + lsp-types | Language Server Protocol integration |
 | **Git** | git2 (libgit2) | Native git operations without shelling out |
 | **Text Buffer** | ropey | Rope data structure for large file editing |
 | **Syntax Parsing** | tree-sitter | Incremental syntax tree parsing (scaffolded; `parse()` stub returns empty results pending integration) |
 | **File Watching** | notify | Cross-platform filesystem event monitoring |
 | **Search** | grep-searcher + ignore | Ripgrep-based search with .gitignore support |
-| **Memory Allocator** | jemalloc (default) / mimalloc | Configurable high-performance allocators |
+| **Memory Allocator** | mimalloc (default) / jemalloc / system | Configurable high-performance allocators |
 | **System Monitoring** | sysinfo | CPU, memory, and disk metrics |
 | **Security** | keyring, governor | Secret storage, rate limiting |
 
@@ -132,15 +144,15 @@ Every architectural decision prioritizes speed and resource efficiency:
 
 - **Target cold start time:** <100ms
 - **IPC latency:** <1ms round-trip between frontend and backend
-- **Memory allocator:** jemalloc by default, with mimalloc and system allocator as options
-- **Zero-copy deserialization** via rkyv for NNG messaging (planned)
+- **Memory allocator:** mimalloc by default, with jemalloc and system allocator as options
+- **Remote backend**: optional `mrcode-server` HTTP RPC + SSE for browser deployment
 - **Incremental parsing** with tree-sitter planned for syntax highlighting (currently uses LSP semantic tokens)
 
 !!! tip "Allocator Selection"
-    MRCode defaults to jemalloc but supports compile-time selection:
+    MRCode defaults to mimalloc but supports compile-time selection:
     ```toml
     [features]
-    default = ["jemalloc"]
+    default = ["mimalloc-allocator"]
     jemalloc = ["tikv-jemallocator"]
     mimalloc-allocator = ["mimalloc"]
     system-allocator = []
@@ -154,7 +166,7 @@ MRCode aims for maximum compatibility with the VS Code ecosystem:
 - **Extension format:** Compatible with `.vsix` packages
 - **Configuration files:** Reads `settings.json`, `keybindings.json`, `tasks.json`, `launch.json`
 - **Theme format:** Supports VS Code TextMate themes
-- **Marketplace:** Compatible with Open VSX Registry
+- **Marketplace:** VS Code Marketplace gallery API with local `.vsix` install support
 
 ### 3. Native Experience
 
@@ -212,7 +224,7 @@ mrcode/
 │   │   ├── main.rs               # Entry point, command handler registration
 │   │   ├── bootstrap.rs          # App setup, registry initialization
 │   │   ├── config.rs             # Application directories and configuration
-│   │   ├── commands/             # 48 command modules (registry + ops pairs)
+│   │   ├── commands/             # Tauri command modules (registry + ops pairs)
 │   │   │   ├── mod.rs            # Module declarations and re-exports
 │   │   │   ├── file_ops.rs       # File read/write/delete operations
 │   │   │   ├── git_ops.rs        # Git commands (status, commit, push, etc.)

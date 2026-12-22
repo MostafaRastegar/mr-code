@@ -1,13 +1,16 @@
 ---
 title: Tauri Commands Reference
-description: Complete reference for all 48 Rust command modules and frontend-exposed Tauri commands in MRCode.
+description: Complete reference for all Tauri command modules and frontend-exposed Tauri commands in MRCode.
 ---
 
 # Tauri Commands Reference
 
-MRCode's Rust backend is organized into **48 command modules**, each responsible for a specific domain of functionality. These modules expose Tauri commands that the Next.js frontend invokes via Tauri's IPC bridge using `@tauri-apps/api/core`'s `invoke()` function.
+MRCode's Rust backend is organized into **Tauri command modules**, each responsible for a specific domain of functionality. These modules expose Tauri commands that the Next.js frontend invokes via Tauri's IPC bridge using `@tauri-apps/api/core`'s `invoke()` function.
 
 This page catalogs every module and every frontend-exposed command.
+
+!!! note "Browser mode"
+    Browser mode routes commands through `src/lib/browser/backend.ts`. Local `/browser/...` files use File System Access API/OPFS; terminal, Git, Agent, and remote workspace commands are exposed by `mrcode-server` from `crates/mrcode-remote` (see [Browser Mode and Remote Backend](../architecture/remote-development.md)).
 
 ---
 
@@ -24,7 +27,7 @@ graph LR
     end
 
     subgraph Backend["Rust Backend"]
-        Modules["48 Command Modules"]
+        Modules["Tauri Command Modules"]
     end
 
     Commands -->|"JSON serialization"| Invoke

@@ -66,169 +66,158 @@ AppShell.tsx (root + error boundary)
 
 ### ActivityBar
 
+Activity bar items come from the command/activity registry. Clicking Explorer/Search/SCM changes `activeActivity`; Extensions opens the gallery overlay; Agent opens the agent pane.
+
 ```tsx
-<script lang="ts">
-  import { activityBarItems, activePanel } from '../stores/sidebar';
-  import { onDestroy } from 'react';
+'use client';
 
-  const unsubscribe = activityBarItems.subscribe(() => {});
-  onDestroy(() => unsubscribe());
-</script>
+import { useStoreValue } from '../lib/hooks';
+import { activeActivity } from '../lib/activity-store';
 
-<nav class="activity-bar" role="navigation" aria-label="Activity Bar">
-  {#each $activityBarItems as item}
+export function ActivityButton({ id, title }: { id: string; title: string }) {
+  const current = useStoreValue(activeActivity);
+  return (
     <button
-      className={item.id === activePanel ? 'active' : ''}
-      onClick={() => setActivePanel(item.id)}
-      aria-label={item.label}
-      title={item.label}
+      className={`activity-item${current === id ? ' active' : ''}`}
+      onClick={() => activeActivity.set(id)}
+      title={title}
+      aria-label={title}
+      aria-pressed={current === id}
     >
-      <item.icon size={24} />
+      {title}
     </button>
-  {/each}
-</nav>
+  );
+}
 ```
 
-### EditorArea (Monaco Integration)
+### EditorArea and Monaco
+
+Monaco is loaded dynamically and managed by refs inside `EditorArea`/`LayoutGrid`. File content is read and saved through `invoke` from `src/lib/tauri.ts`, so the same code works in desktop Tauri and browser mode.
 
 ```tsx
-<script lang="ts">
-  import { onMount, onDestroy } from 'react';
-  import * as monaco from 'monaco-editor';
-  import { invoke } from '@tauri-apps/api/core';
-  import { editorState } from '../stores/editor';
+'use client';
 
-  let container: HTMLDivElement;
-  let editor: monaco.editor.IStandaloneCodeEditor;
+import { useEffect, useRef } from 'react';
+import { invoke } from '../lib/tauri';
 
-  onMount(() => {
-    editor = monaco.editor.create(container, {
-      value: $editorState.content,
-      language: $editorState.language,
-      theme: 'vs-dark',
-      automaticLayout: true,
-    });
+export function EditorSurface({
+  path,
+  content,
+  language,
+}: {
+  path: string;
+  content: string;
+  language: string;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
-    editor.onDidChangeModelContent(async (e) => {
-      await invoke('text_document_changed', {
-        uri: $editorState.uri,
-        changes: e.changes,
+  useEffect(() => {
+    let disposed = false;
+    let editor: import('monaco-editor').editor.IStandaloneCodeEditor | null = null;
+
+    (async () => {
+      const monaco = await import('monaco-editor');
+      if (disposed || !containerRef.current) return;
+      editor = monaco.editor.create(containerRef.current, {
+        value: content,
+        language,
+        automaticLayout: true,
       });
-    });
-  });
+      editor.onDidChangeModelContent(async () => {
+        await invoke('update_text_document', {
+          path,
+          content: editor?.getValue() ?? '',
+        });
+      });
+    })();
 
-  onDestroy(() => {
-    editor?.dispose();
-  });
-</script>
+    return () => {
+      disposed = true;
+      editor?.dispose();
+    };
+  }, [path, content, language]);
 
-<div bind:this={container} class="editor-container" />
+  return <div ref={containerRef} className="editor-container" />;
+}
 ```
 
-### CommandPalette (Lazy-loaded Overlay)
+### CommandPalette
+
+The palette is lazy-loaded, loads commands from the registry, filters by label/category, and dispatches through `executeCommand` in `src/lib/command-dispatcher.ts`. Existing implementation in `src/components/CommandPalette.tsx` also listens for command registry updates through `listen()`.
 
 ```tsx
-<script lang="ts">
-  import { onMount, createEventDispatcher } from 'react';
+'use client';
 
-  export let visible = false;
-  let query = '';
-  let selectedIndex = 0;
-  let inputEl: HTMLInputElement;
+import { useEffect, useMemo, useState } from 'react';
+import { registryCommands } from '../lib/contracts/commands';
+import { executeCommand } from '../lib/command-dispatcher';
 
-  $: filtered = commands.filter((cmd) => cmd.label.toLowerCase().includes(query.toLowerCase()));
+interface CommandInfo {
+  id: string;
+  label: string;
+  category?: string;
+}
 
-  onMount(() => {
-    inputEl?.focus();
-  });
+export function CommandPalette({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const [commands, setCommands] = useState<CommandInfo[]>([]);
 
-  function handleKey(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown') {
-      selectedIndex = Math.min(selectedIndex + 1, filtered.length - 1);
-    }
-    if (e.key === 'ArrowUp') {
-      selectedIndex = Math.max(selectedIndex - 1, 0);
-    }
-    if (e.key === 'Enter' && filtered[selectedIndex]) {
-      dispatch('select', filtered[selectedIndex]);
-    }
-    if (e.key === 'Escape') {
-      visible = false;
-    }
-  }
+  useEffect(() => {
+    if (!visible) return;
+    void registryCommands.getAllCommands<CommandInfo>().then(setCommands);
+  }, [visible]);
 
-  const dispatch = createEventDispatcher();
-</script>
+  const filtered = useMemo(
+    () => commands.filter((cmd) => cmd.label.toLowerCase().includes(query.toLowerCase())),
+    [commands, query]
+  );
 
-{#if visible}
-  <div
-    class="overlay"
-    on:click={() => (visible = false)}
-    role="dialog"
-    aria-label="Command Palette"
-  >
-    <div class="palette" on:click|stopPropagation>
-      <input
-        bind:this={inputEl}
-        bind:value={query}
-        on:keydown={handleKey}
-        role="combobox"
-        aria-expanded="true"
-        aria-activedescendant="item-{selectedIndex}"
-      />
-      <ul role="listbox">
-        {#each filtered as cmd, i}
-          <li
-            class:active={i === selectedIndex}
-            on:click={() => dispatch('select', cmd)}
-            role="option"
-            id="item-{i}"
-            aria-selected={i === selectedIndex}
-          >
-            {cmd.label} <kbd>{cmd.keybinding || ''}</kbd>
-          </li>
-        {/each}
-      </ul>
+  if (!visible) return null;
+
+  return (
+    <div className="overlay" role="dialog" aria-label="Command Palette" onClick={onClose}>
+      <div className="palette" onClick={(event) => event.stopPropagation()}>
+        <input
+          autoFocus
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          role="combobox"
+          aria-expanded="true"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') onClose();
+            if (event.key === 'Enter' && filtered[0]) {
+              void executeCommand(filtered[0].id);
+              onClose();
+            }
+          }}
+        />
+        <ul role="listbox">
+          {filtered.map((cmd) => (
+            <li key={cmd.id} role="option" aria-selected="false">
+              <button
+                onClick={() => {
+                  void executeCommand(cmd.id);
+                  onClose();
+                }}
+              >
+                {cmd.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
-  </div>
-{/if}
+  );
+}
 ```
 
-### WindowPromptModal (Custom Confirm/Alert)
+### Modals and prompts
 
-```tsx
-<script lang="ts">
-  import { windowPromptStore } from '../stores/windowPrompt';
-  import { onMount, onDestroy } from 'react';
+`WindowPromptModal`, `QuickPickModal`, `InputBoxModal`, and `LocalInputBoxModal` are lazy-loaded and subscribe to stores in `src/stores/`. Use `showConfirmPrompt()` / `showAlertPrompt()` / `showLocalInputBox()` rather than browser `confirm()`/`alert()`/`prompt()`. Focus-trapped modals use `src/lib/focus-trap.ts`.
 
-  let previousFocus: HTMLElement | null = null;
+### RemoteDialog
 
-  $: prompt = $windowPromptStore;
-
-  onMount(() => {
-    previousFocus = document.activeElement as HTMLElement;
-    // Focus the modal for accessibility
-  });
-
-  onDestroy(() => {
-    previousFocus?.focus();
-  });
-</script>
-
-{#if prompt}
-  <div class="overlay" role="dialog" aria-modal="true" aria-label={prompt.level}>
-    <p>{prompt.message}</p>
-    <div class="actions">
-      {#each prompt.actions as action}
-        <button on:click={() => prompt.resolve?.(action)}>{action}</button>
-      {/each}
-      {#if prompt.showCancelButton}
-        <button on:click={() => prompt.resolve?.()}>{prompt.cancelLabel || 'Cancel'}</button>
-      {/if}
-    </div>
-  </div>
-{/if}
-```
+`src/components/RemoteDialog.tsx` is shown in browser mode. It edits the URL/token for `mrcode-server`, connects via `src/lib/browser/remote.ts`, displays server info, and opens a server folder through `openWorkspaceFolder()`.
 
 ## Theme System
 
@@ -276,35 +265,45 @@ Each component uses React's scoped `<style>` blocks, which automatically scope C
 
 ## State Management
 
-### Zustand Stores
+State is managed through Zustand-backed stores in `src/stores/` and `src/lib/store.ts`:
 
-State is managed via Zustand-backed stores in `src/stores/`:
+| Store / module | Purpose |
+|---|---|
+| `editor.ts` | Open files, tabs, active tab, cursor helpers |
+| `workspace.ts` | Root path, file tree, selected file, directory loading state |
+| `settings-store.ts` | Theme, editor, terminal, and agent preferences |
+| `agent.ts` | Agent status, sessions, messages, permissions, catalogs |
+| `session.ts` | Session state, workspace folders, recent projects, extensions |
+| `layout.ts` | Multi-column layout, panes, sidebar/panel sizes |
+| `panel.ts` | Active bottom panel |
+| `windowPrompt.ts` | Modal confirm/alert/input/quick-pick state |
+| `remoteDialog.ts` | Remote connection dialog visibility |
+| `lib/browser/remote.ts` | Remote URL/token, connection state, server info |
+| `appError.ts` | Global error boundary state |
+| `debug.ts` | Debug sessions and breakpoints |
 
-| Store             | Purpose                                 |
-| ----------------- | --------------------------------------- |
-| `editor.ts`       | Open files, active tab, cursor position |
-| `git.ts`          | Repository status, changes, branches    |
-| `sidebar.ts`      | Active panel, visibility                |
-| `windowPrompt.ts` | Modal confirm/alert state               |
-| `appError.ts`     | Global error boundary state             |
-| `terminal.ts`     | Terminal instances                      |
-| `debug.ts`        | Debug sessions, breakpoints             |
+### Store lifecycle
 
-### Store Lifecycle
-
-Components that subscribe to stores must unsubscribe on destroy to prevent memory leaks:
+Components subscribe through `useStoreValue(store)` or `useStoreSelector(store, selector)` from `src/lib/hooks.ts`. For manual subscriptions, always return the unsubscribe function from `useEffect`:
 
 ```tsx
-<script>
-  import { editorState } from '../stores/editor';
-  import { onDestroy } from 'react';
+'use client';
 
-  const unsubscribe = editorState.subscribe((state) => {
-    // handle state
-  });
+import { useEffect } from 'react';
+import { workspaceStore } from '../stores/workspace';
+import { useStoreSelector } from '../lib/hooks';
 
-  onDestroy(() => unsubscribe());
-</script>
+export function RootPathLabel() {
+  const rootPath = useStoreSelector(workspaceStore, (state) => state.rootPath);
+  return <span>{rootPath ?? 'No folder'}</span>;
+}
+
+export function WorkspaceLogger() {
+  useEffect(() => workspaceStore.subscribe((state) => {
+    console.log('workspace changed', state.rootPath);
+  }), []);
+  return null;
+}
 ```
 
 ## Lazy Loading
@@ -330,27 +329,20 @@ This ensures chart.js (in ResourceMetrics), language mode workers, and other hea
 
 ## Error Boundaries
 
-A global error boundary prevents unhandled errors from crashing the UI:
+`AppShell.tsx` installs `error` and `unhandledrejection` listeners that store the error in `appErrorStore` and render `ErrorOverlay`, which offers a reload/recovery action.
 
 ```tsx
-<!-- AppShell.tsx -->
-<script>
-  import ErrorOverlay from './components/ErrorOverlay.tsx';
-  import { appErrorStore } from './stores/appError';
+'use client';
 
-  onMount(() => {
-    window.onerror = (message, source, lineno, colno, error) => {
-      appErrorStore.set({ message: String(message), error });
-    };
-    window.addEventListener('unhandledrejection', (e) => {
-      appErrorStore.set({ message: String(e.reason) });
-    });
-  });
-</script>
+import { useStoreValue } from '../lib/hooks';
+import { appErrorStore } from '../stores/appError';
+import ErrorOverlay from './ErrorOverlay';
 
-{#if $appErrorStore}
-  <ErrorOverlay message={$appErrorStore.message} on:dismiss={() => appErrorStore.set(null)} />
-{/if}
+export function GlobalErrorOverlay() {
+  const error = useStoreValue(appErrorStore);
+  if (!error) return null;
+  return <ErrorOverlay error={error} />;
+}
 ```
 
 ## Extension UI Contributions

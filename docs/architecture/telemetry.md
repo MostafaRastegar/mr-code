@@ -1,175 +1,33 @@
-# Telemetry & Analytics
+# Telemetry and Network Behavior
 
-## Overview
+MRCode does **not** include a telemetry, analytics, crash-reporting, or usage-tracking pipeline. No such code exists in the desktop app, browser client, crates, or extension host.
 
-MRCode includes a comprehensive, **privacy-first** telemetry system for performance monitoring, usage analytics, and crash reporting.
+There is no `telemetry.telemetryLevel` setting and no crash-report endpoint. The application does not contact any analytics or update service.
 
-## Architecture
+## Outbound connections
 
-```
-┌──────────────────────────────────────────┐
-│  All Processes (Main, Extension, LSP)    │
-│  emit_telemetry_event()                  │
-└────────────┬─────────────────────────────┘
-             │ nng pipeline
-┌────────────▼─────────────────────────────┐
-│  Telemetry Service (separate process)    │
-│  ┌────────────────────────────────────┐  │
-│  │ Event Collection                   │  │
-│  │ ┌────────┐  ┌──────────────────┐  │  │
-│  │ │ Filter │→│ SQLite Storage    │  │  │
-│  │ └────────┘  └──────────────────┘  │  │
-│  │                                    │  │
-│  │ ┌─────────────────────────────┐   │  │
-│  │ │ Analytics Engine            │   │  │
-│  │ │ (aggregation, insights)     │   │  │
-│  │ └─────────────────────────────┘   │  │
-│  │                                    │  │
-│  │ ┌─────────────────────────────┐   │  │
-│  │ │ Upload Service (opt-in)     │   │  │
-│  │ │ (batched, encrypted)        │   │  │
-│  │ └─────────────────────────────┘   │  │
-│  └────────────────────────────────────┘  │
-└──────────────────────────────────────────┘
-```
+The only network activity initiated by MRCode itself is:
 
-## Event Types
+1. **Extension marketplace** — when the user searches the Extensions gallery or installs an extension from it, the Rust backend contacts the VS Code Marketplace gallery API (`marketplace.visualstudio.com`) and downloads the `.vsix` from the returned `*.gallerycdn.vsassets.io` URL.
+2. **Remote backend** — in browser mode, if the user starts `mrcode-server` and connects from the Remote dialog, the browser sends HTTP requests and opens an SSE stream to the configured server URL. No remote connection is attempted until configured.
 
-```rust
-#[derive(Serialize, Deserialize)]
-pub enum TelemetryEvent {
-    Startup {
-        duration_ms: u64,
-        cold_start: bool,
-    },
+Additional traffic may come from:
 
-    CommandExecuted {
-        command_id: String,
-        source: CommandSource,
-    },
+- Installed extensions in the Node.js extension host
+- Language servers and debug adapters started by MRCode
+- Git operations against user-configured remotes
+- OpenCode Agent (`opencode` process and its configured model providers) when Agent is started
+- `mrcode-server` itself (the same git/agent/extension-related traffic as above)
 
-    ExtensionActivated {
-        extension_id: String,
-        duration_ms: u64,
-    },
+The desktop Tauri updater is configured inactive with no endpoint. MRCode sends no telemetry at startup or during normal editing.
 
-    ExtensionError {
-        extension_id: String,
-        error_type: String,
-    },
+## Privacy and data handling
 
-    LSPRequest {
-        server: String,
-        method: String,
-        latency_ms: u64,
-        success: bool,
-    },
+- Local browser workspaces stay in the browser (File System Access handles in IndexedDB, metadata in `localStorage`) and are never uploaded automatically.
+- Remote workspace operations send only the command arguments (paths, content being saved, search queries, terminal input) to the configured `mrcode-server`.
+- The remote server URL and token are stored in browser `localStorage` only to support reconnecting.
+- The remote server defaults to binding `127.0.0.1` and supports optional bearer-token authentication (`--token` / `MRCODE_SERVER_TOKEN`).
 
-    FileOpened {
-        language: String,
-        size_bytes: u64,
-        extension: String,
-    },
+For the authoritative, source-checked inventory of marketplace requests, proxy behavior, TLS handling, extension sandbox network restrictions, and Git/remote traffic, see [Network and Data Handling](../../documentation/docs/reference/network-and-data.md).
 
-    ErrorOccurred {
-        error_type: String,
-        stack_trace: String,
-        context: HashMap<String, String>,
-    },
-
-    PerformanceMetric {
-        metric: String,
-        value: f64,
-        unit: String,
-    },
-}
-```
-
-## Privacy Controls
-
-```rust
-pub struct TelemetryConfig {
-    /// Master switch
-    pub enabled: bool,
-
-    /// What to collect
-    pub collect_usage: bool,
-    pub collect_errors: bool,
-    pub collect_performance: bool,
-
-    /// Upload to servers (separate from collection)
-    pub upload_enabled: bool,
-    pub upload_interval: Duration,
-
-    /// Anonymization level
-    pub anonymize_paths: bool,
-    pub anonymize_identifiers: bool,
-}
-```
-
-## Local Analytics Dashboard
-
-Built-in UI showing:
-
-- Startup time trends
-- Extension performance impact
-- LSP latency per language
-- Memory usage over time
-- Command usage frequency
-- Error rates
-
-```tsx
-<!-- src/components/ResourceMetrics.tsx -->
-<script lang="ts">
-  import { onMount, onDestroy } from 'react';
-  import { invoke } from '@tauri-apps/api/core';
-  import { Chart, registerables } from 'chart.js';
-
-  Chart.register(...registerables);
-
-  export let visible = false;
-</script>
-
-{#if visible}
-  <div class="analytics-dashboard" role="dialog" aria-label="Performance Insights">
-    <h2>Performance Insights</h2>
-    <!-- Startup time chart, extension impact, LSP performance -->
-  </div>
-{/if}
-```
-
-## Crash Reporting
-
-```rust
-pub fn install_panic_handler() {
-    std::panic::set_hook(Box::new(|panic_info| {
-        let backtrace = backtrace::Backtrace::new();
-
-        let event = TelemetryEvent::ErrorOccurred {
-            error_type: "panic".to_string(),
-            stack_trace: format!("{:?}", backtrace),
-            context: HashMap::from([
-                ("location", panic_info.location().to_string()),
-                ("message", panic_info.to_string()),
-            ]),
-        };
-
-        // Auto-save all open files before crashing
-        emergency_save_all();
-
-        // Send crash report
-        telemetry::send_event(event);
-
-        // Show crash dialog
-        show_crash_dialog(panic_info, backtrace);
-    }));
-}
-```
-
-## GDPR Compliance
-
-- All telemetry opt-in
-- Data export available
-- Data deletion on request
-- Transparent about what's collected
-- Local-first (upload is optional)
+Earlier versions of this page described a planned telemetry pipeline and analytics dashboard that were never implemented; that content has been removed.

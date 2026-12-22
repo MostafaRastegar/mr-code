@@ -1,313 +1,295 @@
 # Getting Started with MRCode Development
 
-Welcome to MRCode! This guide will help you set up the development environment and start contributing.
+This guide covers setting up the MRCode development environment and understanding the project structure.
 
 ## Prerequisites
 
-Before you begin, ensure you have the following installed:
+- **Rust** 1.78+ via [rustup](https://rustup.rs/)
+- **Node.js** 20+ and **npm**
+- **Git**
+- Tauri 2 platform dependencies:
+  - **Linux (Ubuntu/Debian):**
 
-### Required
+    ```bash
+    sudo apt update
+    sudo apt install -y \
+      libwebkit2gtk-4.1-dev \
+      libjavascriptcoregtk-4.1-dev \
+      libsoup-3.0-dev \
+      build-essential \
+      curl \
+      wget \
+      file \
+      libssl-dev \
+      libgtk-3-dev \
+      libayatana-appindicator3-dev \
+      librsvg2-dev \
+      pkg-config
+    ```
 
-- **Node.js** (v18+) and **npm** or **pnpm**
-- **Rust** (latest stable) - Install from [rustup.rs](https://rustup.rs/)
-- **Tauri CLI**
+  - **macOS:** `xcode-select --install`
+  - **Windows:** Microsoft Visual C++ Build Tools and WebView2
 
-### Platform-Specific Dependencies
-
-#### Linux (Ubuntu/Debian)
-
-```bash
-sudo apt update
-sudo apt install libwebkit2gtk-4.0-dev \
-    build-essential \
-    curl \
-    wget \
-    file \
-    libssl-dev \
-    libgtk-3-dev \
-    libayatana-appindicator3-dev \
-    librsvg2-dev
-```
-
-#### macOS
-
-```bash
-# Install Xcode Command Line Tools
-xcode-select --install
-```
-
-#### Windows
-
-- Install [Microsoft Visual C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-- Install [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)
-
-## Installation
-
-### 1. Clone the Repository
+## Clone and Install
 
 ```bash
-git clone https://github.com/yourusername/mrcode.git
+git clone https://github.com/dmware-net/mrcode.git
 cd mrcode
-```
-
-### 2. Install Dependencies
-
-```bash
-# Install Node.js dependencies
 npm install
-
-# Install Tauri CLI globally (optional but recommended)
-npm install -g @tauri-apps/cli
 ```
 
-### 3. Build Rust Backend
+Optionally download bundled Node.js binaries for the extension host:
 
 ```bash
-cd src-tauri
-cargo build
-cd ..
+npm run download-node:all
 ```
 
-## Development
+## Running the Project
 
-### Run Development Server
+### Desktop development
 
 ```bash
-# Start both Next.js dev server and Tauri
 npm run tauri:dev
 ```
 
-This will:
+This starts the Next.js dev server on `http://localhost:1420`, compiles the Rust backend, and opens the Tauri window.
 
-1. Start Next.js dev server on `http://localhost:1420`
-2. Launch Tauri app with hot-reload enabled
-3. Watch for changes in both frontend and backend
+### Browser development
 
-### Project Structure
+```bash
+npm run dev
+# http://localhost:1420
+```
+
+The browser frontend uses the same React/Monaco/xterm code. Without Tauri, `src/lib/tauri.ts` routes calls to `src/lib/browser/backend.ts`:
+
+- `/browser/...` paths use File System Access API / OPFS / IndexedDB
+- Terminal, Git, Agent, and remote workspace commands use `mrcode-server`
+
+### Remote server development
+
+```bash
+npm run server
+# or
+cargo run -p mrcode-remote -- --host 127.0.0.1 --port 7331
+```
+
+### Production builds
+
+```bash
+npm run build          # Next.js static export to out/
+npm run tauri:build    # Tauri desktop bundles
+cargo build -p mrcode-remote --release  # mrcode-server binary
+```
+
+## Project Structure
 
 ```
 mrcode/
-├── src/                        # Frontend (Next.js + React + TypeScript)
-│   ├── app/                    # Next.js App Router (layout, page, globals.css)
-│   ├── components/             # React components
-│   │   ├── AppShell.tsx        # Root component
-│   │   ├── ActivityBar.tsx
-│   │   ├── Sidebar.tsx
-│   │   ├── EditorArea.tsx      # Monaco editor integration
-│   │   ├── PanelArea.tsx
-│   │   └── StatusBar.tsx
-│   ├── lib/                    # Shared utilities
-│   └── stores/                 # Zustand-backed stores (state management)
+├── src/                          # Next.js 16 + React 19 frontend
+│   ├── app/                      # App Router entry (layout, page, globals.css)
+│   ├── components/               # React components + CSS
+│   ├── lib/
+│   │   ├── tauri.ts              # Desktop/browser IPC switch
+│   │   ├── browser/              # Browser FS, remote client, built-ins, events
+│   │   ├── agent/                # Frontend Agent API/controller/streaming
+│   │   ├── contracts/            # Command contracts and event names
+│   │   └── command-dispatcher.ts # Built-in UI command handlers
+│   └── stores/                   # Zustand-backed stores
 │
-├── src-tauri/                  # Rust backend
+├── src-tauri/                    # Tauri 2 desktop shell
 │   ├── src/
-│   │   ├── main.rs             # Tauri app entry
-│   │   ├── commands/           # Tauri commands (IPC handlers)
-│   │   │   ├── file_ops.rs     # File operations
-│   │   │   ├── git_ops.rs      # Git operations
-│   │   │   └── app.rs          # App utilities
-│   │   └── core/               # Core functionality
-│   │       ├── text_buffer.rs  # Rope-based text buffer
-│   │       └── syntax.rs       # Tree-sitter integration
-│   ├── Cargo.toml              # Rust dependencies
-│   └── tauri.conf.json         # Tauri configuration
+│   │   ├── main.rs               # Entry point and command registration
+│   │   ├── bootstrap.rs          # App setup and state registration
+│   │   ├── commands/             # Tauri command handlers and registries
+│   │   └── session/              # SessionManager and extension IPC
+│   └── tauri.conf.json
 │
-├── docs/                       # Documentation
-├── package.json                # Node.js dependencies
-└── next.config.ts              # Next.js configuration + static export
+├── crates/
+│   ├── mrcode-core/              # TextBuffer, AppDirectories, core errors
+│   ├── mrcode-lsp/               # LSP client/manager/pool
+│   ├── mrcode-dap/               # Debug Adapter Protocol
+│   ├── mrcode-extension-host/    # Extension host process, IPC, sandbox
+│   ├── mrcode-terminal/          # PTY terminal manager
+│   ├── mrcode-session/           # Session crate
+│   ├── mrcode-agent/             # OpenCode server manager + event emitter
+│   └── mrcode-remote/            # mrcode-server remote backend binary
+│
+├── extension-host/               # Node.js extension host runtime
+├── monaco-wasm/                  # WASM tokenizer for Monaco
+├── packages/                     # npm and PyPI wrapper packages
+├── docs/                         # Detailed documentation
+└── documentation/                # MkDocs site
 ```
 
 ## Key Technologies
 
 ### Frontend
 
-- **React 19** - Reactive UI framework
-- **Monaco Editor** - VS Code's editor (same one!)
-- **TypeScript** - Type safety
-- **CSS Custom Properties** - VS Code theme-compatible styling
-- **Next.js 16** - App Router and static export build
+- **Next.js 16** App Router with static export (`output: 'export'`)
+- **React 19** and TypeScript
+- **Zustand** vanilla stores exposed through `useStoreValue`/`useStoreSelector`
+- **Monaco Editor** and **xterm.js**
+- **CSS custom properties** for VS Code-compatible theming (no Tailwind)
 
-### Backend (Rust)
+### Desktop backend
 
-- **Tauri** - Desktop app framework
-- **ropey** - Text buffer (rope data structure)
-- **tree-sitter** - Syntax parsing
-- **tower-lsp** - Language Server Protocol
-- **git2** - Git integration
-- **nng** - IPC for backend services
-- **serde_json** - Serialization for NNG IPC
+- **Tauri 2** with async Tauri commands
+- **NNG** JSON IPC to extension host/LSP
+- **git2**, **portable-pty**, **ropey**, **tracing**, **thiserror**
+- **OS keyring-backed** secret storage
+
+### Browser backend
+
+- **File System Access API** for local folders/files
+- **OPFS** fallback and **IndexedDB** handle persistence
+- **HTTP JSON RPC + SSE** client for `mrcode-server`
+
+### Remote backend
+
+- `crates/mrcode-remote` binary (`mrcode-server`)
+- Reuses `mrcode-terminal` and `mrcode-agent`
+- Implements Git via `git2` and filesystem/search RPC methods
 
 ## Making Changes
 
-### Adding a New Tauri Command
+### Adding a Tauri command
 
-1. Create command in `src-tauri/src/commands/`:
+1. Add the handler in `src-tauri/src/commands/`.
+2. Register it in `src-tauri/src/main.rs` inside `tauri::generate_handler![...]`.
+3. Add a wrapper/contract in `src/lib/contracts/commands.ts` or call `invoke` from `src/lib/tauri.ts`.
+4. If browser mode also needs the command, route it in `src/lib/browser/backend.ts` and, for remote operations, add it to `crates/mrcode-remote/src/main.rs`.
 
 ```rust
-// src-tauri/src/commands/my_feature.rs
 #[tauri::command]
 pub async fn my_command(arg: String) -> Result<String, String> {
-    Ok(format!("Hello, {}!", arg))
+    Ok(format!("Hello, {arg}!"))
 }
 ```
 
-2. Register in `src-tauri/src/main.rs`:
-
-```rust
-.invoke_handler(tauri::generate_handler![
-    // ... existing commands
-    my_command,
-])
-```
-
-3. Call from frontend:
-
 ```typescript
-import { invoke } from '@tauri-apps/api/tauri';
+import { invoke } from '../lib/tauri';
 
-const result = await invoke('my_command', { arg: 'World' });
+const result = await invoke<string>('my_command', { arg: 'World' });
 ```
 
-### Adding a New Component
+### Adding a frontend component
 
-1. Create component in `src/components/`:
+Create a React component and co-located CSS in `src/components/`:
 
 ```tsx
-<!-- src/components/MyComponent.tsx -->
-<script lang="ts">
-  export let prop: string;
-</script>
+'use client';
 
-<div class="my-component">
-  {prop}
-</div>
-
-<style>
-  .my-component {
-    /* styles */
-  }
-</style>
+export default function MyComponent({ label }: { label: string }) {
+  return <div className="my-component">{label}</div>;
+}
 ```
 
-2. Import and use in parent component:
+Subscribe to stores with `useStoreValue` or `useStoreSelector` from `src/lib/hooks.ts`, and clean up listeners/timers in `useEffect` cleanup.
 
-```tsx
-<script>
-  import MyComponent from './components/MyComponent.tsx';
-</script>
+### Adding a remote command
 
-<MyComponent prop="value" />
-```
+1. Implement logic in `crates/mrcode-remote/src/` (`fs_ops.rs`, `git_ops.rs`, `agent_ops.rs`, or `main.rs`).
+2. Add a match arm in `dispatch` in `crates/mrcode-remote/src/main.rs`.
+3. Route it from `src/lib/browser/backend.ts`.
+4. If it produces events, emit them through `EventBus` using the same event name the frontend `listen()` expects.
 
 ## Testing
 
 ```bash
-# Run frontend tests
+# Frontend
+npx tsc --noEmit
 npm test
-
-# Run Rust tests
-cd src-tauri
-cargo test
-
-# Check TypeScript types
-npm run check
-
-# Lint code
 npm run lint
+npm run build
+
+# Rust
+cd src-tauri && cargo check
+cargo test -p mrcode
+cargo test -p mrcode-agent
+cargo test -p mrcode-terminal
+cargo check -p mrcode-remote
 ```
 
-## Building for Production
+Manual remote smoke test:
 
 ```bash
-# Build for current platform
-npm run tauri:build
-
-# Output will be in src-tauri/target/release/bundle/
+npm run server &
+curl http://127.0.0.1:7331/health
+curl -X POST http://127.0.0.1:7331/rpc \
+  -H 'Content-Type: application/json' \
+  -d '{"command":"server_info","args":{}}'
 ```
 
 ## Debugging
 
-### Frontend Debugging
+### Frontend
 
-- Use browser DevTools (F12 in dev mode)
-- Console logs will appear in terminal and DevTools
+- Browser/WebView DevTools console; run `npm run dev` and inspect `http://localhost:1420`
+- Check the **Remote Server** connection state and browser console for CORS/SSE errors
 
-### Backend Debugging
+### Backend
 
-- Use `println!()` or `dbg!()` macros
-- Logs appear in terminal
-- Use `RUST_LOG=debug npm run tauri:dev` for detailed logs
+- Use `RUST_LOG=debug npm run tauri:dev` or `RUST_LOG=debug npm run server`
+- Use `tracing` logs in Rust code
+- For browser mode, verify network requests to `/rpc`, `/events`, and `/health` in DevTools
 
 ## Common Tasks
 
-### Open File in Editor
+### Open a file through the backend abstraction
 
 ```typescript
-import { invoke } from '@tauri-apps/api/tauri';
+import { invoke } from '../lib/tauri';
 
 async function openFile(path: string) {
-  const content = await invoke('read_file', { path });
-  // Update Monaco editor with content
+  const content = await invoke<string>('read_file', { path });
+  const language = await invoke<string>('get_file_language', { path });
+  return { content, language };
 }
 ```
 
-### Listen for File Changes
-
-```rust
-// Backend (Tauri command)
-use notify::{Watcher, RecursiveMode};
-
-#[tauri::command]
-async fn watch_file(path: String, window: tauri::Window) {
-    let mut watcher = notify::recommended_watcher(move |res| {
-        window.emit("file-changed", &path).ok();
-    }).unwrap();
-
-    watcher.watch(Path::new(&path), RecursiveMode::NonRecursive).ok();
-}
-```
+### Listen for events in desktop or browser mode
 
 ```typescript
-// Frontend
-import { listen } from '@tauri-apps/api/event';
+import { listen } from '../lib/tauri';
 
-listen('file-changed', (event) => {
-  console.log('File changed:', event.payload);
+const unlisten = await listen('terminal-data:terminal-1', (event: any) => {
+  console.log(event.payload.data);
 });
 ```
 
+In browser mode, `listen` receives local events and events forwarded from `mrcode-server` SSE.
+
 ## Next Steps
 
-1. **Read Architecture Docs**: See `docs/ARCHITECTURE.md`
-2. **Check Implementation Roadmap**: See `docs/IMPLEMENTATION_ROADMAP.md`
-3. **Join Discord**: [Link to Discord server]
-4. **Pick an Issue**: Check GitHub Issues with "good first issue" label
+- [Features](../getting-started/features.md)
+- [Architecture Overview](../architecture/overview.md)
+- [Browser and Remote Backend](../architecture/remote-development.md)
+- [Library Guide](../library-guide.md)
+- [Documentation Index](../README.md)
 
 ## Troubleshooting
 
-### Monaco Editor Not Loading
+### Monaco editor not loading
 
-- Check console for errors
-- Ensure `monaco-editor` is in dependencies
-- Verify Next.js config includes Monaco optimization
+- Check DevTools console for asset/MIME errors
+- Clear `.next/` and `out/`, reinstall dependencies, and rebuild
 
-### Tauri Commands Not Working
+### Tauri commands not working
 
-- Check command is registered in `main.rs`
-- Verify function signature matches invocation
-- Check for Rust compilation errors
+- Confirm the command is registered in `src-tauri/src/main.rs`
+- Check argument names match camelCase/serde expectations
+- Check Rust compilation errors and Tauri capability permissions in `src-tauri/tauri.conf.json`
 
-### Build Failures
+### Build failures
 
-- Clear caches: `rm -rf node_modules dist src-tauri/target`
-- Reinstall: `npm install && cd src-tauri && cargo build`
-- Check platform-specific dependencies are installed
+- `rm -rf node_modules .next out && npm install`
+- `cd src-tauri && cargo clean && cargo check`
+- Ensure platform dependencies match version requirements (WebKitGTK 4.1 on Linux)
 
 ## Resources
 
-- [Tauri Documentation](https://tauri.app/v1/guides/)
+- [Tauri 2 Documentation](https://tauri.app/guides/)
 - [Next.js Documentation](https://nextjs.org/docs)
 - [Monaco Editor API](https://microsoft.github.io/monaco-editor/api/index.html)
 - [MRCode Architecture](../architecture/overview.md)
-
-Happy coding! 🚀

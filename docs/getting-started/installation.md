@@ -1,44 +1,28 @@
-# Installation Guide for MRCode
+# Installation Guide
+
+This guide covers building and running MRCode as a desktop application, running the browser frontend, and starting the `mrcode-server` remote backend.
+
+---
 
 ## Prerequisites
 
-### 1. Install Rust
+| Dependency | Minimum Version | Purpose |
+|---|---|---|
+| **Rust** | 1.78+ | Tauri backend, Rust crates, remote server |
+| **Node.js** | 20+ | Next.js frontend tooling |
+| **npm** | 9+ | Package management |
+| **Git** | 2.30+ | Cloning the repository, source control testing |
 
-```bash
-# Install Rust via rustup
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-
-# Restart your terminal or run:
-source $HOME/.cargo/env
-
-# Verify installation
-rustc --version
-cargo --version
-```
-
-### 2. Install Node.js
-
-```bash
-# Install Node.js 18+ (if not already installed)
-# Using nvm (recommended):
-curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash
-nvm install 18
-nvm use 18
-
-# Or download from: https://nodejs.org/
-
-# Verify
-node --version  # Should be v18 or higher
-npm --version
-```
-
-### 3. Install System Dependencies
+### Platform-specific dependencies
 
 #### Linux (Ubuntu/Debian)
+
 ```bash
 sudo apt update
 sudo apt install -y \
-  libwebkit2gtk-4.0-dev \
+  libwebkit2gtk-4.1-dev \
+  libjavascriptcoregtk-4.1-dev \
+  libsoup-3.0-dev \
   build-essential \
   curl \
   wget \
@@ -46,244 +30,243 @@ sudo apt install -y \
   libssl-dev \
   libgtk-3-dev \
   libayatana-appindicator3-dev \
-  librsvg2-dev
+  librsvg2-dev \
+  pkg-config
 ```
 
+Tauri 2 requires WebKitGTK 4.1. If your distribution only provides 4.0, upgrade the distribution or add a newer package repository.
+
 #### macOS
+
 ```bash
-# Install Xcode Command Line Tools
 xcode-select --install
+brew install cmake pkg-config openssl@3
 ```
 
 #### Windows
-1. Install [Microsoft Visual C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-2. Install [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (usually pre-installed on Windows 11)
 
-### 4. Install Tauri CLI
+1. Install [Microsoft Visual C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the **Desktop development with C++** workload.
+2. Install the [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) if it is not already present.
 
-```bash
-# Install Tauri CLI via cargo (this is what we use)
-cargo install tauri-cli
+---
 
-# Verify
-cargo tauri --version
-```
-
-## Installation Steps
-
-### 1. Clone the Repository (if not already done)
+## Clone the Repository
 
 ```bash
-git clone https://github.com/yourusername/mrcode.git
+git clone https://github.com/dmware-net/mrcode.git
 cd mrcode
-```
-
-### 2. Install Node Dependencies
-
-```bash
 npm install
 ```
 
-This will install:
-- Next.js & TypeScript tooling
-- Monaco Editor
-- Tauri API bindings
-- Next.js build tool
-- All dev dependencies
+This installs Next.js, React, Monaco, xterm.js, Tauri API/CLI packages, and test tooling.
 
-### 3. Install Rust Dependencies
+---
 
-```bash
-cd src-tauri
-cargo build
-cd ..
-```
+## Desktop Application
 
-This compiles the Rust backend with all dependencies.
-
-## Running MRCode
-
-### Development Mode (with hot reload)
+### Development
 
 ```bash
 npm run tauri:dev
 ```
 
-This will:
-1. Start Next.js dev server on http://localhost:1420
-2. Launch Tauri window with the app
-3. Watch for changes (hot reload enabled)
+This starts the Next.js dev server on `http://localhost:1420`, compiles the Rust backend, and launches the Tauri window with hot reload.
 
-### Production Build
+The first Rust build can take several minutes; later builds are incremental. Optional:
+
+```bash
+npm run download-node:all   # vendor Node.js binaries for the extension host
+```
+
+### Production bundle
 
 ```bash
 npm run tauri:build
 ```
 
-Output will be in:
-- **Linux**: `src-tauri/target/release/bundle/deb/` or `appimage/`
-- **macOS**: `src-tauri/target/release/bundle/dmg/` or `macos/`
-- **Windows**: `src-tauri/target/release/bundle/msi/` or `nsis/`
+Outputs are written under:
+
+- **Linux:** `src-tauri/target/release/bundle/deb/`, `appimage/`
+- **macOS:** `src-tauri/target/release/bundle/dmg/`, `macos/`
+- **Windows:** `src-tauri/target/release/bundle/msi/`, `nsis/`
+
+---
+
+## Browser Mode
+
+Run the Next.js frontend directly:
+
+```bash
+npm run dev
+# http://localhost:1420
+```
+
+Or test a static production export:
+
+```bash
+npm run build
+npm run preview
+```
+
+### Browser requirements
+
+- Chromium-based browser (Chrome, Chromium, Edge) for File System Access API folder/file pickers
+- Secure context: `http://localhost` / `http://127.0.0.1` for development, or HTTPS in production
+- Browsers without directory picker support fall back to an OPFS workspace under `/browser/BrowserWorkspace`
+
+In the browser:
+
+- **Open Folder** opens local files through File System Access (or OPFS fallback)
+- **Remote Server** opens the remote connection dialog for terminal, Git, Agent, and remote workspaces
+
+---
+
+## Remote Backend (`mrcode-server`)
+
+`mrcode-server` is built from `crates/mrcode-remote`. It can run on the same machine or on a remote machine/container.
+
+### Run from the workspace
+
+```bash
+npm run server
+# or
+cargo run -p mrcode-remote -- --host 127.0.0.1 --port 7331
+```
+
+### Build a reusable binary
+
+```bash
+cargo build -p mrcode-remote --release
+./target/release/mrcode-server --host 127.0.0.1 --port 7331
+```
+
+### Options
+
+```bash
+mrcode-server [--host 127.0.0.1] [--port 7331] [--token TOKEN]
+```
+
+- `--host` defaults to `127.0.0.1`
+- `--port` defaults to `7331`
+- `--token` enables bearer-token authentication; `MRCODE_SERVER_TOKEN` supplies the same value via environment
+- `--help` prints usage
+
+### Remote server requirements
+
+- Node.js/OpenCode is only needed on the server for Agent features (`opencode` binary, minimum version 2.6.0; override path with `OPENCODE_BINARY`)
+- Git operations use the native `git2` library and need a valid repository on the server filesystem
+- Terminal sessions use the server account's `$SHELL` or `/bin/bash`
+
+For remote access, prefer an SSH tunnel or a TLS reverse proxy. See [Browser and Remote Backend](../architecture/remote-development.md).
+
+---
+
+## Verify the Installation
+
+### Desktop
+
+1. The MRCode window opens with Activity Bar, Explorer, editor area, panels, and status bar.
+2. **Open Folder** in Explorer selects a folder and shows the file tree.
+3. Open a file, edit it, and press `Ctrl/Cmd+S` to save.
+4. Toggle the terminal and run a command.
+
+### Browser
+
+1. Open `http://localhost:1420`.
+2. **Open Folder** creates or opens a workspace; create a file from the Explorer toolbar.
+3. Edit and save (`Ctrl/Cmd+S`); search should find the saved content.
+4. Open **Remote Server**, connect to `http://127.0.0.1:7331`, and open a server folder path.
+5. Toggle the terminal and run `echo hello`; Source Control should show changes for a Git repository.
+
+### Remote server health
+
+```bash
+curl http://127.0.0.1:7331/health
+# {"ok":true,"name":"mrcode-server","version":"0.3.0"}
+```
+
+---
 
 ## Troubleshooting
 
-### Error: "tauri not found"
+### `tauri: not found`
 
-**Solution 1: Use cargo tauri (already fixed in package.json)**
-```bash
-npm run tauri:dev  # This now uses 'cargo tauri dev'
-```
+Use the repository scripts (`npm run tauri:dev` / `npm run tauri:build`) which invoke the local `@tauri-apps/cli`, or install the CLI:
 
-**Solution 2: Install Tauri CLI globally**
 ```bash
 cargo install tauri-cli
 ```
 
-### Error: "cargo not found"
+### Rust compilation is slow on first build
 
-**Solution: Install Rust**
+The initial build compiles the Tauri and workspace dependency tree. Use `sccache` to cache compilation artifacts:
+
 ```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source $HOME/.cargo/env
-```
-
-### Error: "node not found" or version too old
-
-**Solution: Install/upgrade Node.js**
-```bash
-# Using nvm
-nvm install 18
-nvm use 18
-```
-
-### Error: "libwebkit2gtk-4.0-dev not found" (Linux)
-
-**Solution: Install system dependencies**
-```bash
-sudo apt update
-sudo apt install libwebkit2gtk-4.0-dev build-essential
-```
-
-### Error: "failed to compile" (Rust)
-
-**Solution 1: Clean and rebuild**
-```bash
-cd src-tauri
-cargo clean
-cargo build
-cd ..
+cargo install sccache
+export RUSTC_WRAPPER=sccache
 npm run tauri:dev
 ```
 
-**Solution 2: Update Rust**
-```bash
-rustup update stable
-```
+### `webkit2gtk-4.1` not found on Linux
 
-### Error: Monaco editor not loading
+Install the 4.1 development package. Ensure `pkg-config --modversion webkit2gtk-4.1` succeeds; Tauri 2 does not use 4.0.
 
-**Solution: Clear cache and reinstall**
+### Port 1420 is already in use
+
+Stop the existing dev server or change the port in `package.json` and update `build.devUrl` in `src-tauri/tauri.conf.json` to match.
+
+### Browser folder picker unavailable
+
+Use a Chromium-based browser on `localhost` or HTTPS. Without `showDirectoryPicker`, MRCode falls back to OPFS so editing still works, but real local folders require the File System Access API.
+
+### Browser terminal/Git/Agent says remote server is not connected
+
+Start `mrcode-server`, then click the **Remote Server** button in Explorer or the status bar, enter its URL and token, and connect. For Git, open a remote workspace folder rather than a `/browser/...` local folder.
+
+### Remote browser connection fails
+
+- Verify server is running and listening on the expected host/port.
+- Check `curl http://<host>:<port>/health`.
+- If a token is configured, enter the same token in the Remote dialog.
+- Confirm CORS/preflight is not blocked by an intermediate proxy.
+- If the app is served over HTTPS, the browser may block plain HTTP requests to the remote server; use HTTPS for the server endpoint via a reverse proxy.
+
+### `cargo` or `node` not found
+
+Install Rust via [rustup](https://rustup.rs/) and Node.js 20+ (for example with `nvm install 20`), then restart the terminal.
+
+---
+
+## Quick Command Reference
+
 ```bash
-rm -rf node_modules package-lock.json
-npm install
+# Desktop
 npm run tauri:dev
+npm run tauri:build
+
+# Browser
+npm run dev
+npm run build
+npm run preview
+
+# Remote backend
+npm run server
+cargo build -p mrcode-remote --release
+
+# Checks
+npx tsc --noEmit
+npm test
+npm run lint
+cd src-tauri && cargo check
+cargo test -p mrcode
+cargo test -p mrcode-agent
+cargo test -p mrcode-terminal
 ```
 
-### Port 1420 already in use
-
-**Solution: Kill process or change port**
-```bash
-# Kill process on port 1420
-lsof -ti:1420 | xargs kill -9
-
-# Or change the dev script in package.json
-# "dev": "next dev -p 1421"
-# and update build.devUrl in src-tauri/tauri.conf.json
-```
-
-## Verify Installation
-
-After successful installation, you should see:
-
-1. **Terminal output:**
-```
-   Compiling tauri v1.x.x
-   Compiling mrcode v0.1.0
-   Finished dev [unoptimized + debuginfo] target(s) in X.XXs
-```
-
-2. **MRCode window opens** with:
-   - Activity bar (left)
-   - Empty file explorer
-   - Monaco editor ready
-   - Status bar (bottom)
-
-3. **Test functionality:**
-   - Click "Open Folder" button
-   - Select a folder
-   - See file tree appear
-   - Click a file to open
-   - Edit and save (Ctrl+S)
-
-## Quick Commands Reference
-
-```bash
-# Development
-npm run tauri:dev        # Run with hot reload
-npm run dev              # Run Next.js only (for frontend dev)
-
-# Building
-npm run tauri:build      # Production build
-npm run build            # Build frontend only
-
-# Testing
-npm run check            # TypeScript check
-npm run lint             # ESLint
-npm run format           # Prettier format
-
-# Rust
-cd src-tauri
-cargo test               # Run Rust tests
-cargo build --release    # Release build
-cargo clippy             # Rust linting
-```
-
-## Platform-Specific Notes
-
-### Linux
-- AppImage is portable, no installation needed
-- .deb package for Ubuntu/Debian
-- May need to mark AppImage as executable: `chmod +x mrcode.AppImage`
-
-### macOS
-- First run may show "unverified developer" warning
-- Right-click → Open to bypass (first time only)
-- .dmg file for easy installation
-
-### Windows
-- .msi installer (recommended)
-- NSIS installer (alternative)
-- May need to allow in Windows Defender
+---
 
 ## Next Steps
 
-Once installed and running:
-
-1. **Open a folder** - Click 📁 in Explorer
-2. **Browse files** - Expand/collapse directories
-3. **Edit files** - Click to open, Monaco loads automatically
-4. **Save changes** - Ctrl+S (watch dirty indicator)
-5. **Multiple tabs** - Open multiple files, switch between them
-
-See [features.md](features.md) for full feature list!
-
-## Getting Help
-
-If you encounter issues:
-
-1. Check this troubleshooting guide
-2. See [getting-started.md](getting-started.md) for development setup
-3. Check GitHub Issues: https://github.com/yourusername/mrcode/issues
-4. Join Discord: [link]
-
-Happy coding! 🚀
+- [Quick Start](quick-start.md) — desktop, browser, and remote workflows
+- [Features](features.md) — current capabilities and limits
+- [Browser and Remote Backend](../architecture/remote-development.md) — protocol and architecture

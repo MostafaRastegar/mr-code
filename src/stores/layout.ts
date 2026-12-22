@@ -6,6 +6,7 @@ export type LayoutPaneType = 'editor' | 'agent' | 'panel';
 export interface LayoutPane {
   id: string;
   type: LayoutPaneType;
+  height?: number;
 }
 
 export interface LayoutColumn {
@@ -21,8 +22,14 @@ export interface WorkspaceLayout {
 export type LayoutPreset = 'single' | 'two' | 'three' | 'reset';
 export type DropPosition = 'left' | 'right' | 'center';
 
-const STORAGE_KEY = 'mrcode-workspace-layout-v1';
+const STORAGE_KEY = 'mrcode-workspace-layout-v2';
+const LEGACY_STORAGE_KEY = 'mrcode-workspace-layout-v1';
+const DEFAULT_PANE_HEIGHT = 220;
+const MIN_PANE_HEIGHT = 100;
+const MAX_PANE_HEIGHT = 800;
 let counter = 0;
+
+export const maximizedPaneStore = writable<string | null>(null);
 
 function nextId(prefix: string): string {
   counter += 1;
@@ -57,11 +64,15 @@ function sanitizeLayout(input: unknown): WorkspaceLayout {
     const panes: LayoutPane[] = [];
     for (const rawPane of column.panes) {
       if (!rawPane || typeof rawPane !== 'object') continue;
-      const pane = rawPane as { id?: unknown; type?: unknown };
+      const pane = rawPane as { id?: unknown; type?: unknown; height?: unknown };
       if (typeof pane.id !== 'string' || seen.has(pane.id)) continue;
       if (pane.type !== 'editor' && pane.type !== 'agent' && pane.type !== 'panel') continue;
       seen.add(pane.id);
-      panes.push({ id: pane.id, type: pane.type });
+      const normalized: LayoutPane = { id: pane.id, type: pane.type };
+      if (typeof pane.height === 'number' && Number.isFinite(pane.height)) {
+        normalized.height = Math.min(MAX_PANE_HEIGHT, Math.max(MIN_PANE_HEIGHT, pane.height));
+      }
+      panes.push(normalized);
     }
     if (panes.length === 0) continue;
     const id = typeof column.id === 'string' ? column.id : nextId('col');
@@ -79,9 +90,30 @@ function sanitizeLayout(input: unknown): WorkspaceLayout {
 function loadLayout(): WorkspaceLayout {
   if (typeof localStorage === 'undefined') return defaultLayout();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    let raw = localStorage.getItem(STORAGE_KEY);
+    let legacy = false;
+    if (!raw) {
+      raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      legacy = true;
+    }
     if (!raw) return defaultLayout();
-    return sanitizeLayout(JSON.parse(raw));
+    const parsed = JSON.parse(raw);
+    if (legacy && parsed && typeof parsed === 'object' && Array.isArray(parsed.columns)) {
+      parsed.columns = parsed.columns
+        .map((column: any) => ({
+          ...column,
+          panes: Array.isArray(column?.panes)
+            ? column.panes.filter((pane: any) => pane?.type !== 'agent')
+            : column?.panes,
+        }))
+        .filter((column: any) => Array.isArray(column.panes) && column.panes.length > 0);
+    }
+    const layout = sanitizeLayout(parsed);
+    if (legacy) {
+      saveLayout(layout);
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    }
+    return layout;
   } catch {
     return defaultLayout();
   }
@@ -131,6 +163,10 @@ function createLayoutStore() {
       const next = sanitizeLayout(updater(layout));
       saveLayout(next);
       reconcileEditorGroups(next);
+      const maximizedId = get(maximizedPaneStore);
+      if (maximizedId && !findPane(next, maximizedId)) {
+        maximizedPaneStore.set(null);
+      }
       return next;
     });
   };
@@ -202,6 +238,7 @@ function createLayoutStore() {
     subscribe,
     getState,
     applyPreset: (preset: LayoutPreset) => {
+      maximizedPaneStore.set(null);
       if (preset === 'reset') {
         const current = getState();
         const groups = current.columns.flatMap((column) =>
@@ -397,6 +434,39 @@ function createLayoutStore() {
           panes: [pane],
         });
         editorStore.moveTab(tabId, pane.id);
+        return layout;
+      });
+    },
+
+    resizePaneHeight: (columnId: string, paneId: string, delta: number) => {
+      mutate((layout) => {
+        const column = layout.columns.find((item) => item.id === columnId);
+        if (!column) return layout;
+        const index = column.panes.findIndex((pane) => pane.id === paneId);
+        if (index <= 0) return layout;
+        const lower = column.panes[index];
+        const upper = column.panes[index - 1];
+        const lowerFixed = lower.type !== 'editor';
+        const upperFixed = upper.type !== 'editor';
+        if (!lowerFixed && !upperFixed) return layout;
+        if (lowerFixed && upperFixed) {
+          const upperHeight = upper.height ?? DEFAULT_PANE_HEIGHT;
+          const lowerHeight = lower.height ?? DEFAULT_PANE_HEIGHT;
+          const total = upperHeight + lowerHeight;
+          const nextUpper = Math.min(total - MIN_PANE_HEIGHT, Math.max(MIN_PANE_HEIGHT, upperHeight + delta));
+          const nextLower = total - nextUpper;
+          if (nextLower < MIN_PANE_HEIGHT || nextLower > MAX_PANE_HEIGHT) return layout;
+          upper.height = nextUpper;
+          lower.height = nextLower;
+          return layout;
+        }
+        if (lowerFixed) {
+          const current = lower.height ?? DEFAULT_PANE_HEIGHT;
+          lower.height = Math.min(MAX_PANE_HEIGHT, Math.max(MIN_PANE_HEIGHT, current - delta));
+          return layout;
+        }
+        const current = upper.height ?? DEFAULT_PANE_HEIGHT;
+        upper.height = Math.min(MAX_PANE_HEIGHT, Math.max(MIN_PANE_HEIGHT, current + delta));
         return layout;
       });
     },

@@ -30,7 +30,7 @@ graph LR
 | Layer | Transport | Serialization | Direction | Latency |
 |---|---|---|---|---|
 | **Layer 1: Tauri IPC** | WebView bridge (platform-native) | JSON (serde_json) | Frontend <-> Rust | <1ms |
-| **Layer 2: NNG IPC** | Unix domain sockets / IPC pipes | JSON (serde_json), rkyv planned | Rust <-> Extension Host | <1ms |
+| **Layer 2: NNG IPC** | Unix domain sockets / IPC pipes | JSON (serde_json) | Rust <-> Extension Host | <1ms |
 
 ---
 
@@ -58,9 +58,9 @@ sequenceDiagram
 **Frontend (TypeScript):**
 
 ```typescript
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../lib/tauri';
 
-// Invoke a Tauri command from the frontend
+// Invoke a command through the desktop/browser runtime wrapper
 const content = await invoke<string>('read_file', { path: '/home/user/project/main.rs' });
 ```
 
@@ -253,30 +253,13 @@ Both IPC layers currently use JSON serialization via `serde_json`:
 - **Tauri IPC:** JSON is the native serialization format for the WebView bridge
 - **NNG IPC:** JSON provides human-readable messages and easy debugging
 
-### Planned: rkyv (Zero-Copy Deserialization)
+### Serialization decision
 
-For the NNG layer, MRCode plans to adopt **rkyv** for zero-copy deserialization on performance-critical paths:
+All current IPC paths use `serde_json` JSON messages. Older design notes mentioned `rkyv` zero-copy serialization as a possible future optimization for NNG hot paths; it is **not implemented** and is not part of the current wire protocol.
 
-```rust
-// Future: rkyv zero-copy deserialization
-use rkyv::{Archive, Deserialize, Serialize};
-
-#[derive(Archive, Deserialize, Serialize)]
-pub struct FastIPCMessage {
-    pub id: u64,
-    pub msg_type: u16,
-    pub payload: Vec<u8>,
-}
-
-// Zero-copy access -- no deserialization needed
-let archived = rkyv::check_archived_root::<FastIPCMessage>(&bytes).unwrap();
-println!("Message type: {}", archived.msg_type);
-```
-
-| Serialization | Throughput | Latency | Zero-Copy | Use Case |
-|---|---|---|---|---|
-| **serde_json** | ~500 MB/s | ~50us per message | No | Debugging, Tauri IPC |
-| **rkyv** | ~4 GB/s | ~5us per message | Yes | NNG hot paths (planned) |
+Browser mode adds two more transport paths that also use JSON:
+- local browser filesystem operations (File System Access API / OPFS, no socket)
+- `mrcode-server` remote RPC over `POST /rpc` and Server-Sent Events over `GET /events` (`crates/mrcode-remote`)
 
 ---
 

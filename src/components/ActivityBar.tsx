@@ -9,7 +9,6 @@ import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { useStoreValue } from '../lib/hooks';
 import { IconSettings } from '@tabler/icons-react';
 import { resolveAppIcon } from '../lib/app-icons';
-import { layoutStore } from '../stores/layout';
 import './ActivityBar.css';
 
 export interface ActivityBarProps {
@@ -82,17 +81,6 @@ export default function ActivityBar({
     // Extensions opens as modal/overlay
     if (id === 'extensions') {
       dispatchWindowEvent(WindowEventName.openExtensions);
-      return;
-    }
-
-    if (id === 'agent') {
-      activeActivity.set(id as ActivityId);
-      if (currentActivity === id) {
-        layoutStore.toggleAgentPane();
-      } else {
-        layoutStore.openAgentPane();
-        onSidebarVisibleChange?.(false);
-      }
       return;
     }
 

@@ -1,101 +1,89 @@
 # MRCode Documentation
 
-Welcome to the MRCode documentation! This guide will help you navigate through all available documentation resources.
+Welcome to the MRCode documentation. This index covers user guides, architecture notes, and contributor references.
 
 ## Quick Links
 
 - [Main Project README](../README.md)
-- [Project Roadmap](roadmap.md)
+- [MkDocs Documentation Site](../documentation/docs/index.md)
+- [Browser and Remote Backend](architecture/remote-development.md)
+- [Changelog](../CHANGELOG.md)
 
 ## Getting Started
 
-New to MRCode? Start here:
-
-- **[Installation Guide](getting-started/installation.md)** - System requirements and installation instructions
-- **[Quick Start](getting-started/quick-start.md)** - Get up and running in 5 minutes
-- **[Getting Started Guide](getting-started/getting-started.md)** - Comprehensive introduction
-- **[Features Overview](getting-started/features.md)** - Key features and capabilities
+- **[Installation Guide](getting-started/installation.md)** — desktop and browser prerequisites, build, and remote server setup
+- **[Quick Start](getting-started/quick-start.md)** — desktop, browser, and remote backend workflows
+- **[Getting Started Guide](getting-started/getting-started.md)** — development setup and project structure
+- **[Features Overview](getting-started/features.md)** — current desktop, browser, and remote capabilities
 
 ## Architecture Documentation
 
-Deep dive into MRCode's technical architecture:
-
-- **[Architecture Overview](architecture/overview.md)** - High-level system design and Tauri + Rust backend
-- **[IPC Design](architecture/ipc-design.md)** - Tauri IPC and nng communication patterns
-- **[Extension System](architecture/extension-system.md)** - Node.js runtime and VS Code API compatibility
-- **[UI System](architecture/ui-system.md)** - Monaco editor and component architecture
-- **[LSP Integration](architecture/lsp-integration.md)** - Language Server Protocol implementation
-- **[Remote Development](architecture/remote-development.md)** - SSH, WSL, and container support
-- **[Native API](architecture/native-api.md)** - Rust plugin API for native extensions
-- **[Telemetry](architecture/telemetry.md)** - Privacy-first analytics and monitoring
-- **[VS Code Compatibility](architecture/vscode-compat.md)** - Extension compatibility and API parity
+- **[Architecture Overview](architecture/overview.md)** — desktop, browser, and remote backend design
+- **[Browser and Remote Backend](architecture/remote-development.md)** — local browser filesystem, `mrcode-server` RPC/SSE protocol, workspaces, and security
+- **[IPC Design](architecture/ipc-design.md)** — Tauri IPC and NNG communication patterns
+- **[Extension System](architecture/extension-system.md)** — Node.js runtime and VS Code API compatibility
+- **[UI System](architecture/ui-system.md)** — Monaco editor and React component architecture
+- **[LSP Integration](architecture/lsp-integration.md)** — Language Server Protocol implementation
+- **[Native API](architecture/native-api.md)** — Rust plugin API for native extensions
+- **[Telemetry](architecture/telemetry.md)** — design notes and current network/data behavior
+- **[VS Code Compatibility](architecture/vscode-compat.md)** — extension compatibility and API parity
 
 ## Development Guides
 
-For contributors and developers:
+- **[Extension Compatibility Plan](development/extension-compatibility-plan.md)** — long-term plan for VS Code extension compatibility
+- **[Implementation Timeline](development/implementation-timeline.md)** — historical planning timeline
+- **[Testing Guide](development/testing.md)** — testing strategies and commands
+- **[Session Manager Architecture](development/session-manager.md)** — session management implementation
+- **[Performance Optimization](development/performance.md)** — performance notes
+- **[WASM Optimization](development/wasm-optimization.md)** — WebAssembly optimization techniques
 
-- **[Extension Compatibility Plan](development/extension-compatibility-plan.md)** - 🎯 **NEW: Detailed 6-month plan to achieve 100% VS Code extension compatibility**
-- **[Implementation Timeline](development/implementation-timeline.md)** - Detailed month-by-month development plan
-- **[Testing Guide](development/testing.md)** - Testing strategies and how to run tests
-- **[Session Manager Architecture](development/session-manager.md)** - Session management implementation
-- **[Performance Optimization](development/performance.md)** - Performance best practices and benchmarks
-- **[WASM Optimization](development/wasm-optimization.md)** - WebAssembly optimization techniques
+The `docs/development/PHASE*` files are historical milestone records from earlier development phases. They are kept for reference and may describe intermediate states that have since changed.
 
 ## Project Planning
 
-- **[Roadmap](roadmap.md)** - Current development status and future plans
-- **[Implementation Timeline](development/implementation-timeline.md)** - Detailed month-by-month breakdown
+- **[Roadmap](roadmap.md)** — current status and future plans
+- **[Library Guide](library-guide.md)** — using MRCode crates independently
+- **[Full Feature Notes](full-feature.md)** — original agent integration planning notes, partially historical
 
 ## Documentation Structure
 
 ```
 docs/
-├── README.md                           # This file - documentation index
-├── roadmap.md                          # Project roadmap and current status
-│
-├── getting-started/                    # User-facing documentation
-│   ├── installation.md                 # Installation guide
-│   ├── quick-start.md                  # Quick start tutorial
-│   ├── getting-started.md              # Comprehensive getting started guide
-│   └── features.md                     # Features overview
-│
-├── architecture/                       # Technical architecture docs
-│   ├── overview.md                     # Architecture overview
-│   ├── ipc-design.md                   # IPC system design
-│   ├── extension-system.md             # Extension architecture
-│   ├── ui-system.md                    # UI architecture
-│   ├── lsp-integration.md              # LSP implementation
-│   ├── remote-development.md           # Remote dev architecture
-│   ├── native-api.md                   # Native plugin API
-│   ├── telemetry.md                    # Telemetry system
-│   └── vscode-compat.md                # VS Code compatibility
-│
-└── development/                        # Developer guides
-    ├── implementation-timeline.md      # Development timeline
-    ├── testing.md                      # Testing guide
-    ├── session-manager.md              # Session manager docs
-    ├── performance.md                  # Performance guide
-    └── wasm-optimization.md            # WASM optimization
+├── README.md
+├── roadmap.md
+├── library-guide.md
+├── getting-started/
+│   ├── installation.md
+│   ├── quick-start.md
+│   ├── getting-started.md
+│   └── features.md
+├── architecture/
+│   ├── overview.md
+│   ├── remote-development.md
+│   ├── ipc-design.md
+│   ├── extension-system.md
+│   ├── ui-system.md
+│   ├── lsp-integration.md
+│   ├── native-api.md
+│   ├── telemetry.md
+│   └── vscode-compat.md
+└── development/
+    ├── extension-compatibility-plan.md
+    ├── implementation-timeline.md
+    ├── testing.md
+    ├── session-manager.md
+    ├── performance.md
+    └── wasm-optimization.md
 ```
-
-## Contributing
-
-Want to contribute to MRCode? Check out:
-
-1. [Main README](../README.md) - Project overview and setup
-2. [Architecture Overview](architecture/overview.md) - Understand the codebase
-3. [Testing Guide](development/testing.md) - How to test your changes
-4. CONTRIBUTING.md (coming soon) - Contribution guidelines
 
 ## Additional Resources
 
-- **GitHub Repository**: [MRCode on GitHub](https://github.com/yourusername/mrcode)
-- **Issue Tracker**: Report bugs and request features
-- **Discussions**: Ask questions and share ideas
-- **Discord**: Join our community (coming soon)
+- **GitHub Repository:** [github.com/dmware-net/mrcode](https://github.com/dmware-net/mrcode)
+- **Issue Tracker:** [github.com/dmware-net/mrcode/issues](https://github.com/dmware-net/mrcode/issues)
+- **Documentation Site Source:** [documentation/](../documentation/docs/index.md)
 
 ## Documentation Updates
 
-This documentation is actively maintained. Last major update: November 2025
+This documentation is actively maintained. Last major update: December 2026 (browser mode, `mrcode-server`, `mrcode-agent`, and `0.3.0` architecture).
 
-Found an issue or want to improve the docs? Contributions are welcome!
+Found an issue or want to improve the docs? Contributions are welcome.

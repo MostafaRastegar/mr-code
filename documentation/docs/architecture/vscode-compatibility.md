@@ -13,7 +13,7 @@ pie title API Namespace Coverage Target
     "Planned" : 10
 ```
 
-MRCode targets compatibility with the **top 200 most-installed VS Code extensions** on Open VSX. The goal is not to replicate every internal VS Code API, but to support the public extension API surface that the vast majority of extensions depend on.
+MRCode targets compatibility with the **most commonly installed VS Code extensions** distributed through the VS Code Marketplace or `.vsix` files. The goal is not to replicate every internal VS Code API, but to support the public extension API surface that the vast majority of extensions depend on.
 
 ---
 
@@ -99,28 +99,27 @@ MRCode targets compatibility with the **top 200 most-installed VS Code extension
 
 ## Extension Marketplace
 
-### Open VSX Registry
+### Extension Marketplace
 
-MRCode uses the **Open VSX Registry** as its primary extension marketplace:
+MRCode queries the VS Code Marketplace gallery API (`marketplace.visualstudio.com`) and downloads `.vsix` packages from the returned CDN hosts:
 
 ```mermaid
 graph LR
-    MRCode[MRCode Client] <-->|"REST API"| OpenVSX[Open VSX Registry<br/>open-vsx.org]
-    OpenVSX <--> VSIX[.vsix Packages]
+    MRCode[MRCode Client] <-->|"Gallery API"| Gallery[marketplace.visualstudio.com]
+    Gallery --> VSIX[.vsix Packages]
+    MRCode --> LocalVSIX[Local .vsix install]
 ```
 
 | Feature | Support |
 |---|---|
 | Search extensions | Supported |
 | Install from marketplace | Supported |
-| Extension ratings and reviews | Supported |
-| Extension categories | Supported |
-| Extension recommendations | Supported |
-| Auto-update extensions | Supported |
+| Install from local `.vsix` | Supported |
+| Direct marketplace review UI | Not implemented |
 | Private registries | Planned |
 
-!!! info "Why Open VSX?"
-    The VS Code Marketplace (marketplace.visualstudio.com) restricts access to VS Code and its derivatives. MRCode uses the Open VSX Registry, an open-source alternative that hosts many popular extensions. Most well-known extensions are available on both marketplaces.
+!!! info "Marketplace behavior"
+    Only marketplace search/install triggers network access. No account or telemetry data is sent. Some extensions may restrict third-party clients or depend on unimplemented APIs; install compatible `.vsix` files manually when needed. See [Network and Data Handling](../reference/network-and-data.md).
 
 ### VSIX Package Compatibility
 
@@ -417,15 +416,15 @@ MRCode can automatically import your VS Code settings:
 
 ### Step 3: Install Extensions
 
-MRCode will show a list of your VS Code extensions and their availability on Open VSX:
+MRCode can reinstall extensions from the Extensions gallery or from `.vsix` files:
 
 ```
 Importing Extensions:
-  ✓ rust-lang.rust-analyzer     Available on Open VSX
-  ✓ ms-python.python            Available on Open VSX
-  ✓ esbenp.prettier-vscode      Available on Open VSX
-  ✓ dbaeumer.vscode-eslint      Available on Open VSX
-  ⚠ ms-vscode.cpptools         Not on Open VSX (alternative: llvm-vs-code-extensions.vscode-clangd)
+  ✓ rust-lang.rust-analyzer     Available through marketplace / .vsix
+  ✓ ms-python.python            Available through marketplace / .vsix
+  ✓ esbenp.prettier-vscode      Available through marketplace / .vsix
+  ✓ dbaeumer.vscode-eslint      Available through marketplace / .vsix
+  ⚠ ms-vscode.cpptools         May require manual .vsix or alternative (clangd)
   ✗ github.copilot              Not compatible (VS Code-specific)
 ```
 

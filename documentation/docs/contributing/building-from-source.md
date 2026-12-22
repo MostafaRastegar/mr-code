@@ -12,15 +12,15 @@ Before building MRCode, ensure the following tools are installed on your system.
 
 | Tool | Minimum Version | Purpose |
 |------|----------------|---------|
-| **Rust** | 1.70+ | Backend compilation (Tauri v2, core engine) |
-| **Node.js** | 18+ | Frontend build tooling (Next.js, React) |
+| **Rust** | 1.78+ | Backend compilation (Tauri v2, core engine, remote server) |
+| **Node.js** | 20+ | Frontend build tooling (Next.js, React) |
 | **npm** | 9+ | Package management (ships with Node.js) |
 | **Git** | 2.30+ | Source control |
 
 !!! tip "Checking installed versions"
     ```bash
-    rustc --version    # Should print 1.70.0 or higher
-    node --version     # Should print v18.0.0 or higher
+    rustc --version    # Should print 1.78.0 or higher
+    node --version     # Should print v20.0.0 or higher
     npm --version      # Should print 9.0.0 or higher
     cargo --version    # Should match your Rust version
     ```
@@ -209,7 +209,7 @@ This produces a production-ready binary with:
     +-- macos/
     |   +-- MRCode.app           # Application bundle
     +-- dmg/
-        +-- MRCode_0.1.0_aarch64.dmg  # Disk image installer
+        +-- MRCode_0.3.0_aarch64.dmg  # Disk image installer
     ```
 
 === "Linux"
@@ -217,11 +217,11 @@ This produces a production-ready binary with:
     ```
     src-tauri/target/release/bundle/
     +-- deb/
-    |   +-- mrcode_0.1.0_amd64.deb    # Debian package
+    |   +-- mrcode_0.3.0_amd64.deb    # Debian package
     +-- appimage/
-    |   +-- mrcode_0.1.0_amd64.AppImage
+    |   +-- mrcode_0.3.0_amd64.AppImage
     +-- rpm/
-        +-- mrcode-0.1.0-1.x86_64.rpm
+        +-- mrcode-0.3.0-1.x86_64.rpm
     ```
 
 === "Windows"
@@ -229,9 +229,9 @@ This produces a production-ready binary with:
     ```
     src-tauri\target\release\bundle\
     +-- msi\
-    |   +-- MRCode_0.1.0_x64_en-US.msi   # MSI installer
+    |   +-- MRCode_0.3.0_x64_en-US.msi   # MSI installer
     +-- nsis\
-        +-- MRCode_0.1.0_x64-setup.exe    # NSIS installer
+        +-- MRCode_0.3.0_x64-setup.exe    # NSIS installer
     ```
 
 ---

@@ -21,9 +21,13 @@ import {
   IconMinus,
   IconPlus,
   IconTerminal2,
+  IconPlugConnected,
 } from '@tabler/icons-react';
 import { zoomStore, zoomIn, zoomOut, resetZoom } from '../lib/zoom';
 import { toggleTerminalPanel } from '../lib/panel-actions';
+import { isTauriRuntime } from '../lib/tauri';
+import { remoteStore } from '../lib/browser/remote';
+import { showRemoteDialog } from '../stores/remoteDialog';
 import './StatusBar.css';
 
 export default function StatusBar() {
@@ -33,6 +37,12 @@ export default function StatusBar() {
   const dynamicRight = useStoreValue(rightStatusBarStore);
   const transientMessage = useStoreValue(statusBarMessageStore);
   const zoom = useStoreValue(zoomStore);
+  const remote = useStoreValue(remoteStore);
+  const [browserMode, setBrowserMode] = useState(false);
+
+  useEffect(() => {
+    setBrowserMode(!isTauriRuntime());
+  }, []);
 
   const [branch, setBranch] = useState('main');
   const [line, setLine] = useState(1);
@@ -244,6 +254,17 @@ export default function StatusBar() {
       </div>
 
       <div className="status-right">
+        {browserMode && (
+          <button
+            className="status-item"
+            title={remote.connected ? `Remote: ${remote.url}` : 'Connect to remote server'}
+            aria-label="Remote Server"
+            onClick={showRemoteDialog}
+          >
+            <IconPlugConnected size={14} stroke={1.75} />
+            {remote.connected ? 'Remote' : 'Offline'}
+          </button>
+        )}
         <button
           className="status-item"
           title="Toggle Terminal (Ctrl+`)"

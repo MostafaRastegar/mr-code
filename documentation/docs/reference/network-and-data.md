@@ -7,7 +7,7 @@ description: Every outbound connection MRCode makes, what each one sends, and th
 
 This page is written for security reviewers: it lists every outbound connection the MRCode application makes on its own, what triggers it, what leaves the machine, and the switch that disables or redirects it. Every row was checked against the source in this repository, not against an earlier document; the file and line references are given so the claims can be re-checked. Anything that could not be confirmed from the code is called out as unverified at the end rather than stated as fact.
 
-MRCode is a Tauri application: a Rust backend plus a system webview. The backend is the only part of MRCode that opens sockets by design, and it has exactly one hardcoded remote endpoint. The frontend is sandboxed by the app's Content Security Policy and cannot reach the network directly.
+In desktop mode MRCode is a Tauri application: a Rust backend plus a system webview. The desktop backend has one hardcoded remote endpoint (the extension marketplace gallery API). In browser mode the frontend runs as a static site and can open a connection only to the `mrcode-server` URL the user explicitly configures in the Remote Server dialog. Local browser workspaces use File System Access API/OPFS and make no network requests.
 
 ## At a glance
 
@@ -20,6 +20,8 @@ MRCode is a Tauri application: a Rust backend plus a system webview. The backend
 | 5 | Any host an **extension** chooses | The extension's own code, running in the Node.js extension host | Whatever the extension sends. MRCode does not proxy, inspect or restrict it on macOS or Windows. | Not possible from inside MRCode on macOS/Windows; block the process at the OS level. See [Extension traffic](#extension-traffic). |
 | 6 | Any host a **language server** or **debug adapter** chooses | A server process started by the user's configuration | Whatever that process sends. | Not possible from inside MRCode; configure the server or block it at the OS level. |
 | 7 | Git remotes (`github.com`, internal Git servers, …) | An explicit fetch, pull, push or clone in the Git view | Whatever the Git client sends for that operation. | Do not run the operation. No background Git traffic exists. |
+| 8 | User-configured `mrcode-server` URL | Browser mode: connecting in the Remote dialog, opening a remote workspace, terminal/Git/Agent/remote file commands | RPC command arguments and SSE subscription; URL/token are stored in browser `localStorage` | Do not configure a remote server, or disconnect in the Remote dialog; `mrcode-server` binds `127.0.0.1` by default |
+| 9 | OpenCode/model provider endpoints | Starting the Agent/OpenCode server and running Agent sessions | Requests made by the `opencode` child process and configured providers | Do not start Agent, or configure/disable providers in OpenCode |
 
 Rows 1–2 are the only connections that originate in MRCode's own code. Rows 5–7 originate in code MRCode starts but does not control.
 
@@ -65,6 +67,20 @@ If a reviewer needs MRCode to make no marketplace connections at all, the suppor
 ### Extension icons
 
 Gallery results carry an icon URL from the same CDN, and the gallery renders it as `<img src={ext.icon_url}>` (`src/components/ExtensionGallery.tsx:201`). The webview CSP (`src-tauri/tauri.conf.json:61`) restricts `img-src` to `'self' asset: data: https://asset.localhost`, which does not include remote HTTPS origins, so the webview cannot load these images and no request is made. If that CSP is ever widened, icons become a third outbound connection to `*.gallerycdn.vsassets.io` and this page must be updated with it.
+
+## Browser remote backend
+
+Browser mode (`npm run dev` / static export) uses the local browser filesystem for `/browser/...` paths and never uploads those files automatically. When the user connects to `mrcode-server` from the Remote Server dialog, the browser:
+
+- calls `GET /health` and `POST /rpc` on the configured URL (with `Authorization: Bearer <token>` if a token is set);
+- opens a long-lived `GET /events` SSE stream for terminal and Agent events;
+- persists the server URL and token in `localStorage` (`mrcode-remote-url`, `mrcode-remote-token`) for auto-reconnect.
+
+`mrcode-server` itself is a separate process started by the user. It binds `127.0.0.1` by default, supports optional token authentication (`--token` / `MRCODE_SERVER_TOKEN`), and performs filesystem, Git, terminal, and Agent operations on the machine where it runs. Its outgoing connections are determined by those operations (Git remotes, OpenCode/model providers, extensions, etc.).
+
+Desktop Tauri mode does not use `mrcode-server` and never contacts it.
+
+---
 
 ## Updates
 
@@ -115,7 +131,7 @@ Git operations use the `git2` library against the remotes you configured. They r
 
 ## Proxies
 
-MRCode's own code reads no proxy environment variables. `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` appear in this repository only in the environment-variable table at `documentation/docs/reference/cli-commands.md:218-220`; there is no `env::var("HTTP_PROXY")` or equivalent in any crate.
+MRCode's own code reads no proxy environment variables directly. Rust HTTP clients (`reqwest`) use their default system/environment proxy behavior, and browser mode `fetch()` follows the browser's proxy configuration. `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` are documented for that behavior; there is no `env::var("HTTP_PROXY")` in any crate.
 
 Proxy behaviour nevertheless exists, because the marketplace client is a default `reqwest` client, and `reqwest` enables system proxies by default. The pinned version is `reqwest 0.11.27` (`Cargo.lock:4496-4497`, declared at `src-tauri/Cargo.toml:76` and `crates/mrcode-session/Cargo.toml:33`), whose documentation states that system proxies are enabled by default and whose proxy module reads:
 

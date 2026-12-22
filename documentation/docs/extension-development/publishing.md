@@ -1,11 +1,11 @@
 ---
 title: Publishing Extensions
-description: Package, version, and publish your MRCode extension to the Open VSX registry. Includes CI/CD setup for automated releases.
+description: Package, version, and distribute your MRCode extension as a VSIX package or publish it to a registry.
 ---
 
 # Publishing Extensions
 
-Once your extension is ready for the world, you can package it as a `.vsix` file and publish it to the **Open VSX** registry -- the open-source extension marketplace that MRCode uses.
+Once your extension is ready, package it as a `.vsix` file. MRCode can install local `.vsix` packages and searches the VS Code Marketplace gallery API; publishing to Open VSX or the VS Code Marketplace is optional for distribution.
 
 ---
 
@@ -87,9 +87,9 @@ Make sure all required manifest fields are properly set in `package.json`:
 }
 ```
 
-1. Your Open VSX publisher ID. Create one at [open-vsx.org](https://open-vsx.org).
+1. A publisher ID matching the `publisher` field in `package.json` (for VS Code Marketplace or Open VSX, depending on where you publish).
 2. Path to a 128x128 PNG icon relative to the project root.
-3. Minimum VS Code API version. MRCode 0.1.0 supports `^1.85.0`.
+3. Minimum VS Code API version target `^1.85.0` for MRCode 0.3.0 compatibility.
 4. Categories determine where the extension appears in the marketplace. Valid categories: `Programming Languages`, `Snippets`, `Linters`, `Themes`, `Debuggers`, `Formatters`, `Keymaps`, `SCM Providers`, `Other`, `Extension Packs`, `Language Packs`, `Data Science`, `Machine Learning`, `Visualization`, `Notebooks`, `Education`, `Testing`.
 5. Keywords improve discoverability in search. Maximum 5 keywords.
 
@@ -179,9 +179,9 @@ Verify that:
 
 ---
 
-## Publishing to Open VSX
+## Publishing
 
-MRCode uses the [Open VSX Registry](https://open-vsx.org) as its extension marketplace.
+MRCode search/install uses the VS Code Marketplace gallery API and also supports local `.vsix` installation. Publishing to Open VSX is optional and useful for open-source distribution; the steps below use the `ovsx` CLI as one example. You can also publish a `.vsix` to the VS Code Marketplace via `vsce`, or simply distribute the `.vsix` file directly to MRCode users.
 
 ### Step 1: Create a Publisher Account
 
@@ -379,7 +379,7 @@ jobs:
 ### Setting Up Secrets
 
 1. Go to your GitHub repository **Settings > Secrets and variables > Actions**
-2. Add a new secret named `OVSX_PAT` with your Open VSX access token
+2. Add a new secret named `OVSX_PAT` with your Open VSX access token (if publishing there)
 
 ### Release Process
 
@@ -497,7 +497,7 @@ Use this checklist before every release:
 !!! question "Common packaging errors"
 
     **`ERROR: Missing publisher name`**
-    :   Set the `publisher` field in `package.json`. It must match your Open VSX publisher namespace.
+    :   Set the `publisher` field in `package.json`. It must match your Open VSX publisher namespace when publishing to that registry.
 
     **`ERROR: Make sure to edit the README.md`**
     :   `vsce` rejects the default Yeoman-generated README. Add real content describing your extension.

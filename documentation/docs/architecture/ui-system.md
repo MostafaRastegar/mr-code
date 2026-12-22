@@ -405,107 +405,55 @@ sequenceDiagram
 
 ## Theme System
 
-MRCode implements theming through **CSS custom properties** that are applied to the root element:
-
-### Theme Application
+Themes are applied with CSS custom properties. `AppShell` reads the active theme from `settingsStore` and sets `className="app theme-{theme}"`; startup code in `src/app/layout.tsx` applies basic theme colors before render to avoid flashing.
 
 ```tsx
-<!-- AppShell.tsx -->
-<script lang="ts">
-    import { settingsStore } from './lib/settings-store';
-    $: theme = $settingsStore.theme.colorTheme;
-</script>
+'use client';
 
-<main class="app theme-{theme}">
-    <!-- Application layout -->
-</main>
+import { useStoreSelector } from '../lib/hooks';
+import { settingsStore } from '../lib/settings-store';
+
+export default function AppRoot({ children }: { children: React.ReactNode }) {
+  const theme = useStoreSelector(settingsStore, (state) => state.theme.colorTheme);
+  return <main className={`app theme-${theme}`}>{children}</main>;
+}
 ```
 
-### CSS Custom Properties
-
 ```css
-/* Theme variables */
 .theme-dark {
-    --bg-primary: #1e1e1e;
-    --bg-secondary: #252526;
-    --bg-sidebar: #252526;
-    --bg-editor: #1e1e1e;
-    --bg-panel: #1e1e1e;
-    --bg-statusbar: #007acc;
-    --bg-activitybar: #333333;
-    --text-primary: #cccccc;
-    --text-secondary: #969696;
-    --border-color: #404040;
-    --accent-color: #007acc;
-    --error-color: #f44747;
-    --warning-color: #cca700;
-    --info-color: #3794ff;
+  --bg-primary: #1e1e1e;
+  --bg-sidebar: #252526;
+  --bg-editor: #1e1e1e;
+  --text-primary: #cccccc;
+  --accent-color: #007acc;
 }
 
 .theme-light {
-    --bg-primary: #ffffff;
-    --bg-secondary: #f3f3f3;
-    --bg-sidebar: #f3f3f3;
-    --bg-editor: #ffffff;
-    --bg-panel: #ffffff;
-    --bg-statusbar: #007acc;
-    --bg-activitybar: #2c2c2c;
-    --text-primary: #333333;
-    --text-secondary: #717171;
-    --border-color: #e5e5e5;
-    --accent-color: #007acc;
-    --error-color: #e51400;
-    --warning-color: #bf8803;
-    --info-color: #1a85ff;
+  --bg-primary: #ffffff;
+  --bg-sidebar: #f3f3f3;
+  --bg-editor: #ffffff;
+  --text-primary: #333333;
+  --accent-color: #007acc;
 }
 ```
 
-### Theme Registry Integration
-
-Extension-contributed themes are managed by the `ThemeRegistry` in the Rust backend and applied via Tauri events:
-
-```mermaid
-sequenceDiagram
-    participant User as User
-    participant UI as Settings UI
-    participant Tauri as Tauri IPC
-    participant ThemeReg as ThemeRegistry (Rust)
-    participant App as AppShell.tsx
-
-    User->>UI: Select theme "Monokai"
-    UI->>Tauri: invoke("set_active_color_theme", {id: "monokai"})
-    Tauri->>ThemeReg: set_active_color_theme("monokai")
-    ThemeReg->>ThemeReg: Update active theme
-    ThemeReg->>Tauri: Emit "theme-changed" event
-    Tauri->>App: Event: theme-changed
-    App->>App: Update CSS custom properties
-```
+Extension-contributed themes are managed by the Rust `ThemeRegistry` on desktop and applied through theme API calls/events. Browser mode uses the built-in theme state.
 
 ---
 
-## Reactive Updates via Tauri Events
+## Reactive Updates via Events
 
-The frontend subscribes to Tauri events for real-time updates from the backend:
+The frontend uses the runtime-aware `listen()` wrapper from `src/lib/tauri.ts`. In desktop mode it subscribes to Tauri events; in browser mode it subscribes to local events and `mrcode-server` SSE events.
 
 ```typescript
-import { listen } from '@tauri-apps/api/event';
+import { listen } from '../lib/tauri';
 
-// Listen for file system changes
-await listen('file-changed', (event) => {
-    const { path, kind } = event.payload;
-    // Update file tree store reactively
-    fileTree.update(tree => refreshNode(tree, path));
+const unlisten = await listen<{ path: string }>('file-changed', (event) => {
+  console.log('changed', event.payload.path);
 });
 
-// Listen for git status changes
-await listen('git-status-changed', (event) => {
-    gitStatus.set(event.payload);
-});
-
-// Listen for extension contributions
-await listen('commands-changed', (event) => {
-    // Refresh command palette data
-    commandsStore.set(event.payload.commands);
+const unlistenTerminal = await listen<{ data: string }>('terminal-data:terminal-1', (event) => {
+  console.log(event.payload.data);
 });
 ```
 
@@ -513,119 +461,119 @@ await listen('commands-changed', (event) => {
 
 ## Component Communication Patterns
 
-### Pattern 1: Store-Based (Global State)
+### Pattern 1: Store-based state
 
-Components communicate through shared Zustand-backed stores:
+Components share Zustand-backed stores and subscribe through hooks:
 
 ```tsx
-<!-- ActivityBar.tsx -->
-<script lang="ts">
-    import { activeView } from '../lib/stores';
-    function selectView(view: string) {
-        $activeView = view;
-    }
-</script>
+import { useStoreValue } from '../lib/hooks';
+import { activeActivity } from '../lib/activity-store';
 
-<!-- Sidebar.tsx -->
-<script lang="ts">
-    import { activeView } from '../lib/stores';
-    // Reactively updates when activeView changes
-    $: currentView = $activeView;
-</script>
+export function ActivityLabel() {
+  const activity = useStoreValue(activeActivity);
+  return <span>{activity}</span>;
+}
 ```
 
-### Pattern 2: Event Dispatching (Parent-Child)
+### Pattern 2: Event dispatching between components
 
-Child components dispatch events to parents:
+Window-level custom events are defined in `src/lib/contracts/events.ts`:
 
-```tsx
-<!-- ResizeHandle.tsx -->
-<script lang="ts">
-    import { createEventDispatcher } from 'react';
-    const dispatch = createEventDispatcher();
+```typescript
+import { dispatchWindowEvent, WindowEventName } from '../lib/contracts/events';
 
-    function onMouseMove(event: MouseEvent) {
-        dispatch('resize', { delta: event.movementX });
-    }
-</script>
-
-<!-- AppShell.tsx -->
-<ResizeHandle direction="horizontal" on:resize={handleSidebarResize} />
+dispatchWindowEvent(WindowEventName.refreshWorkspace);
 ```
 
-### Pattern 3: Tauri Command Invocation (UI to Backend)
+Components subscribe with `window.addEventListener(WindowEventName.refreshWorkspace, handler)` and clean up in `useEffect` cleanup.
 
-Components invoke Tauri commands for backend operations:
+### Pattern 3: Command invocation from UI to backend
+
+Use `executeCommand` for built-in/UI commands and `invoke` from `src/lib/tauri.ts` for backend commands:
 
 ```tsx
-<!-- GitView.tsx -->
-<script lang="ts">
-    import { invoke } from '@tauri-apps/api/core';
+import { executeCommand } from '../lib/command-dispatcher';
+import { invoke } from '../lib/tauri';
 
-    async function commitChanges(message: string) {
-        await invoke('git_commit', { message });
-        // Refresh git status after commit
-        const status = await invoke('git_status');
-        gitStatus.set(status);
-    }
-</script>
+async function commitChanges(repoPath: string, message: string) {
+  await invoke('git_commit', { repoPath, message });
+  const status = await invoke('git_status', { repoPath });
+  return status;
+}
+
+function handleRefresh() {
+  void executeCommand('explorer.refresh');
+}
 ```
 
-### Pattern 4: Tauri Event Subscription (Backend to UI)
+### Pattern 4: Event subscription in components
 
-Components subscribe to backend events for real-time updates:
+Use `useEffect` cleanup for all listeners:
 
 ```tsx
-<!-- Terminal.tsx -->
-<script lang="ts">
-    import { listen } from '@tauri-apps/api/event';
-    import { onMount, onDestroy } from 'react';
+'use client';
 
-    let unlisten: Function;
+import { useEffect, useRef } from 'react';
+import { listen } from '../lib/tauri';
 
-    onMount(async () => {
-        unlisten = await listen(`terminal-data:${terminalId}`, (event) => {
-            xterm.write(event.payload.data);
-        });
+export function TerminalBridge({ terminalId }: { terminalId: string }) {
+  const bufferRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+
+    void listen<{ data: string }>(`terminal-data:${terminalId}`, (event) => {
+      bufferRef.current.push(event.payload.data);
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
     });
 
-    onDestroy(() => {
-        if (unlisten) unlisten();
-    });
-</script>
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [terminalId]);
+
+  return null;
+}
 ```
 
 ---
 
 ## Error Handling
 
-### Global Error Boundary
+### Global error handling
 
-The `ErrorOverlay` component catches unhandled errors and promise rejections:
+`AppShell.tsx` listens for `error` and `unhandledrejection`, ignores known ResizeObserver noise, stores errors in `appErrorStore`, and renders `ErrorOverlay` with a reload/recovery action.
 
 ```tsx
-<!-- AppShell.tsx -->
-<script lang="ts">
-    import { setAppError } from './stores/appError';
+'use client';
 
-    onMount(() => {
-        const handleWindowError = (event: ErrorEvent) => {
-            setAppError(event.error ?? new Error(event.message));
-        };
+import { useEffect } from 'react';
+import { useStoreValue } from '../lib/hooks';
+import { appErrorStore, setAppError } from '../stores/appError';
+import ErrorOverlay from './ErrorOverlay';
 
-        const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-            setAppError(event.reason);
-        };
+export function ErrorShell() {
+  const error = useStoreValue(appErrorStore);
 
-        window.addEventListener('error', handleWindowError);
-        window.addEventListener('unhandledrejection', handleUnhandledRejection);
-    });
-</script>
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => setAppError(event.error ?? new Error(event.message));
+    const onRejection = (event: PromiseRejectionEvent) => setAppError(event.reason);
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, []);
 
-{#if $appErrorStore}
-    <ErrorOverlay error={$appErrorStore} />
-{/if}
+  if (!error) return null;
+  return <ErrorOverlay error={error} />;
+}
 ```
 
-!!! note "Error Recovery"
-    The `ErrorOverlay` provides a "Reload Window" button that allows users to recover from UI errors without restarting the entire application. The Rust backend process continues running during a window reload.
+!!! note "Error recovery"
+    Reloading the window reinitializes the UI. In desktop mode the Rust backend process continues running; in browser mode the page reconnects to the saved remote server configuration if present.

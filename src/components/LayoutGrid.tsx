@@ -5,6 +5,7 @@ import { IconGripVertical, IconX } from '@tabler/icons-react';
 import {
   LAYOUT_DRAG_EVENT,
   layoutStore,
+  maximizedPaneStore,
   notifyLayoutDragEnd,
   type DropPosition,
   type LayoutColumn,
@@ -22,6 +23,7 @@ const AgentView = lazy(() => import('./AgentView'));
 
 export default function LayoutGrid() {
   const layout = useStoreValue(layoutStore);
+  const maximizedPaneId = useStoreValue(maximizedPaneStore);
   const activeGroupId = useStoreSelector(editorStore, (state) => state.activeGroupId);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<LayoutDragInfo | null>(null);
@@ -91,11 +93,17 @@ export default function LayoutGrid() {
   };
 
   return (
-    <div className="layout-grid" ref={gridRef}>
+    <div className={`layout-grid${maximizedPaneId ? ' has-maximized-pane' : ''}`} ref={gridRef}>
       {layout.columns.map((column, columnIndex) => (
         <Fragment key={column.id}>
         <div
-          className="layout-column"
+          className={`layout-column${
+            maximizedPaneId
+              ? column.panes.some((pane) => pane.id === maximizedPaneId)
+                ? ' maximized-target'
+                : ' maximized-hidden'
+              : ''
+          }`}
           style={{ flexGrow: column.width, flexBasis: 0, minWidth: 0 }}
           onDragOver={(event) => {
             if (drag) event.preventDefault();
@@ -130,7 +138,7 @@ export default function LayoutGrid() {
             </>
           )}
 
-          {layout.columns.length > 1 && (
+          {layout.columns.length > 1 && !maximizedPaneId && (
             <div className="column-header">
               <button
                 className="column-close-btn"
@@ -142,69 +150,94 @@ export default function LayoutGrid() {
             </div>
           )}
 
-          {column.panes.map((pane) => {
+          {column.panes.map((pane, paneIndex) => {
             const active = pane.type === 'editor' && pane.id === activeGroupId;
             const editorPaneCount = layout.columns.reduce(
               (count, item) =>
                 count + item.panes.filter((entry) => entry.type === 'editor').length,
               0
             );
+            const previousPane = paneIndex > 0 ? column.panes[paneIndex - 1] : null;
+            const canResizeVertical = Boolean(
+              previousPane && (pane.type !== 'editor' || previousPane.type !== 'editor')
+            );
+            const fixedHeight = pane.type === 'editor' ? null : pane.height ?? 220;
+            const paneStyle = fixedHeight
+              ? { flex: `0 0 ${fixedHeight}px`, minHeight: 100 }
+              : { flex: '1 1 0', minHeight: 0 };
             return (
-              <div
-                key={pane.id}
-                className={`layout-pane pane-${pane.type}${active ? ' active' : ''}${
-                  hoverPaneId === pane.id ? ' drop-target' : ''
-                }`}
-                onDragOver={(event) => {
-                  if (!drag) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setHoverPaneId(pane.id);
-                }}
-                onDragLeave={() => setHoverPaneId(null)}
-                onDrop={(event) => handlePaneDrop(event, pane, column)}
-              >
-                {pane.type === 'editor' ? (
-                  <EditorArea
-                    groupId={pane.id}
-                    onClosePane={editorPaneCount > 1 ? () => layoutStore.closePane(pane.id) : undefined}
+              <Fragment key={pane.id}>
+                {canResizeVertical && !maximizedPaneId && (
+                  <ResizeHandle
+                    direction="vertical"
+                    onResize={(delta) => layoutStore.resizePaneHeight(column.id, pane.id, delta)}
                   />
-                ) : (
-                  <>
-                    <div
-                      className="layout-pane-header"
-                      draggable
-                      onDragStart={(event) => startPaneDrag(event, pane.id)}
-                      onDragEnd={() => notifyLayoutDragEnd()}
-                    >
-                      <span className="pane-drag-handle">
-                        <IconGripVertical size={13} />
-                      </span>
-                      <span className="pane-title">{pane.type === 'agent' ? 'Agent' : 'Panel'}</span>
-                      <button
-                        className="pane-close-btn"
-                        title="Close pane"
-                        onClick={() => layoutStore.closePane(pane.id)}
-                      >
-                        <IconX size={12} />
-                      </button>
-                    </div>
-                    <div className="layout-pane-body">
-                      {pane.type === 'agent' ? (
-                        <Suspense fallback={<div className="pane-loader">Loading...</div>}>
-                          <AgentView />
-                        </Suspense>
-                      ) : (
-                        <PanelArea />
-                      )}
-                    </div>
-                  </>
                 )}
-              </div>
+                <div
+                  className={`layout-pane pane-${pane.type}${active ? ' active' : ''}${
+                    hoverPaneId === pane.id ? ' drop-target' : ''
+                  }${
+                    maximizedPaneId
+                      ? pane.id === maximizedPaneId
+                        ? ' maximized-pane'
+                        : ' maximized-hidden'
+                      : ''
+                  }`}
+                  style={paneStyle}
+                  onDragOver={(event) => {
+                    if (!drag) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setHoverPaneId(pane.id);
+                  }}
+                  onDragLeave={() => setHoverPaneId(null)}
+                  onDrop={(event) => handlePaneDrop(event, pane, column)}
+                >
+                  {pane.type === 'editor' ? (
+                    <EditorArea
+                      groupId={pane.id}
+                      onClosePane={editorPaneCount > 1 ? () => layoutStore.closePane(pane.id) : undefined}
+                    />
+                  ) : (
+                    <>
+                      <div
+                        className="layout-pane-header"
+                        draggable
+                        onDragStart={(event) => startPaneDrag(event, pane.id)}
+                        onDragEnd={() => notifyLayoutDragEnd()}
+                      >
+                        <span className="pane-drag-handle">
+                          <IconGripVertical size={13} />
+                        </span>
+                        <span className="pane-title">{pane.type === 'agent' ? 'Agent' : 'Panel'}</span>
+                        <button
+                          className="pane-close-btn"
+                          title="Close pane"
+                          onClick={() => layoutStore.closePane(pane.id)}
+                        >
+                          <IconX size={12} />
+                        </button>
+                      </div>
+                      <div
+                        className="layout-pane-body"
+                        data-command-focus={pane.type === 'panel' ? 'panel' : undefined}
+                      >
+                        {pane.type === 'agent' ? (
+                          <Suspense fallback={<div className="pane-loader">Loading...</div>}>
+                            <AgentView />
+                          </Suspense>
+                        ) : (
+                          <PanelArea paneId={pane.id} />
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </Fragment>
             );
           })}
         </div>
-        {columnIndex < layout.columns.length - 1 && (
+        {columnIndex < layout.columns.length - 1 && !maximizedPaneId && (
           <ResizeHandle
             direction="horizontal"
             onResize={(delta) => handleResize(columnIndex, delta)}

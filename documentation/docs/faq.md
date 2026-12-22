@@ -26,7 +26,7 @@ Find answers to the most common questions about MRCode below. Each question expa
     | **Runtime** | Electron (Chromium + Node.js) | Tauri v2 (native webview + Rust) |
     | **Backend** | Node.js | Rust (48 command modules) |
     | **Memory usage** | ~300--500 MB | ~50 MB |
-    | **Cold start** | 1--3 seconds | < 100 ms |
+    | **Cold start** | 1--3 seconds | Sub-second target; depends on platform and workspace |
     | **Install size** | ~350 MB | < 30 MB |
     | **Extension host** | Built-in Node.js | Separate Node.js process (NNG IPC) |
 
@@ -34,7 +34,7 @@ Find answers to the most common questions about MRCode below. Each question expa
 
 ??? question "Is MRCode free and open source?"
 
-    Yes. MRCode is fully open source and free to use. The project is dual-licensed under the **MIT License** and **Apache License 2.0**, giving you flexibility to use, modify, and distribute it in both personal and commercial contexts.
+    Yes. MRCode is fully open source and free to use under the **MIT License**, so you can use, modify, and distribute it in personal and commercial contexts.
 
     The source code is available on [GitHub](https://github.com/dmware-net/mrcode).
 
@@ -66,7 +66,7 @@ Find answers to the most common questions about MRCode below. Each question expa
 
 ??? question "Can I use VS Code extensions in MRCode?"
 
-    Yes. MRCode includes a **Node.js extension host** that provides approximately **75% compatibility** with the VS Code extension API. Extensions are sourced from the [Open VSX Registry](https://open-vsx.org/), an open marketplace for VS Code-compatible extensions.
+    Yes. MRCode includes a **Node.js extension host** that provides approximately **75% compatibility** with the VS Code extension API. Extension search and installation use the VS Code Marketplace gallery API (`marketplace.visualstudio.com`); local `.vsix` installation is also supported.
 
     Most extensions that rely on standard APIs -- language servers, snippets, themes, linters, formatters -- work out of the box. Extensions that depend on VS Code-proprietary APIs or deeply integrated UI components may require adaptation.
 
@@ -112,7 +112,7 @@ Find answers to the most common questions about MRCode below. Each question expa
 
 ??? question "Does MRCode support Vim or Emacs keybindings?"
 
-    Yes, through extensions. Vim emulation is available via the **VSCodeVim** extension (or compatible alternatives from Open VSX), and Emacs keybindings can be installed similarly. Since MRCode supports the VS Code keybinding system, any keybinding extension that works with the standard API will function in MRCode.
+    Yes, through extensions. Vim emulation is available via the **VSCodeVim** extension (or compatible alternatives from the VS Code Marketplace or `.vsix` packages), and Emacs keybindings can be installed similarly. Since MRCode supports the VS Code keybinding system, any keybinding extension that works with the standard API will function in MRCode.
 
 ---
 
@@ -132,13 +132,16 @@ Find answers to the most common questions about MRCode below. Each question expa
 
 ??? question "Does MRCode support remote development (SSH, WSL, containers)?"
 
-    Remote development is **planned** but not yet available in the current alpha release. The roadmap includes:
+    Yes. MRCode supports a browser mode plus a remote backend server, `mrcode-server`, built from `crates/mrcode-remote`.
 
-    - **SSH remote targets** -- Edit files on remote machines with a local UI
-    - **WSL integration** -- Seamless development inside Windows Subsystem for Linux
-    - **Container targets** -- Develop inside Docker or Podman containers
+    - **Local browser workspaces** use the File System Access API (with OPFS fallback) and stay local to the browser.
+    - **Remote workspaces** connect to `mrcode-server` over HTTP JSON RPC (`POST /rpc`) and Server-Sent Events (`GET /events`).
+    - The server provides real PTY terminals, Git via `git2`, the OpenCode Agent via `mrcode-agent`, remote filesystem operations, search, and replace.
+    - Start it with `npm run server` or `cargo run -p mrcode-remote -- --host 127.0.0.1 --port 7331`.
+    - For remote machines, run `mrcode-server` there and connect through a port, SSH tunnel, or TLS reverse proxy. The server defaults to loopback and supports optional bearer-token authentication via `--token` or `MRCODE_SERVER_TOKEN`.
+    - Bundled SSH/WSL/container orchestration is not included; those are deployment choices around `mrcode-server`.
 
-    These features are targeted for a future release. Follow the [Roadmap](roadmap.md) for progress updates.
+    See [Browser and Remote Backend](architecture/remote-development.md).
 
 ??? question "Can I import my VS Code settings?"
 
@@ -146,7 +149,7 @@ Find answers to the most common questions about MRCode below. Each question expa
 
     1. Copy `settings.json` from your VS Code config directory to `~/.config/mrcode/`
     2. Copy `keybindings.json` and your `snippets/` folder
-    3. Reinstall your extensions via the Open VSX marketplace or `.vsix` files
+    3. Reinstall your extensions via the Extensions gallery or `.vsix` files
 
     !!! note
         Not all VS Code settings keys are recognized yet. Unrecognized settings are silently ignored and will not cause errors.
@@ -161,13 +164,13 @@ Find answers to the most common questions about MRCode below. Each question expa
 
     | Metric | VS Code | MRCode |
     |---|---|---|
-    | **Cold start** | 1--3 seconds | < 100 ms |
-    | **Memory (idle)** | 300--500 MB | ~50 MB |
+    | **Cold start** | 1--3 seconds | Sub-second target; depends on platform and workspace |
+    | **Memory (idle)** | 300--500 MB | Significantly lower by using the system webview; varies by platform |
     | **Keystroke latency** | 5--15 ms | < 5 ms |
     | **File open (1 MB)** | 50--100 ms | < 50 ms |
     | **Install size** | ~350 MB | < 30 MB |
 
-    These improvements come from replacing Electron with Tauri's native webview, implementing core operations in Rust, and using zero-copy serialization (rkyv) for IPC between the frontend and extension host.
+    These improvements come from using Tauri's native webview instead of bundling Chromium/Node, implementing core operations in Rust, and using a lightweight JSON IPC layer. Exact numbers depend on workload, extensions, and language servers.
 
 ---
 
@@ -182,7 +185,9 @@ Find answers to the most common questions about MRCode below. Each question expa
     - **Monaco Editor** -- The same editor component that powers VS Code
     - **Rust** -- Backend logic including 48 command modules for file ops, git, terminal, search, LSP, etc.
     - **Node.js** -- Extension host process running VS Code-compatible extensions
-    - **NNG + rkyv** -- High-performance IPC between Rust backend and Node.js extension host
+    - **NNG + serde_json** -- JSON IPC between Rust backend and Node.js extension host
+    - **Next.js 16 static export** -- Frontend also runs in the browser with local filesystem APIs
+    - **mrcode-remote (`mrcode-server`)** -- HTTP RPC + SSE backend for browser terminal, Git, Agent, and remote workspaces
     - **git2** -- Native git operations without requiring an external git binary
     - **Tree-sitter** -- Incremental parsing for syntax analysis (scaffolded; stub pending full integration)
     - **tower-lsp** -- LSP client implementation
@@ -212,7 +217,7 @@ Find answers to the most common questions about MRCode below. Each question expa
 
 ??? question "When will MRCode v1.0 be released?"
 
-    MRCode is currently at **v0.1.0-alpha**. The path to v1.0 involves completing several milestones including full search and replace, customization UI, performance optimization, accessibility improvements, and comprehensive documentation.
+    MRCode is currently at **0.3.0**. The path to 1.0 involves completing extension API gaps, debugging polish, customization improvements, and documentation cleanup.
 
     There is no fixed date for v1.0. Development is driven by community feedback and contribution velocity. See the [Roadmap](roadmap.md) for the current plan and phase status.
 

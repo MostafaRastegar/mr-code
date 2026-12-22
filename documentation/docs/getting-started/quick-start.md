@@ -1,273 +1,224 @@
+---
+title: Quick Start
+description: Get started with MRCode on desktop, in the browser with local files, or with the remote backend server.
+---
+
 # Quick Start
 
-Get productive with MRCode in under five minutes. This guide walks you through
-the core workflows you will use every day.
+Get productive with MRCode on the desktop, in the browser, or connected to `mrcode-server`.
 
 ---
 
-## Launching MRCode
+## Desktop App
 
-After [installing MRCode](installation.md), launch it from your terminal:
+### Launch from source
 
 ```bash
-mrcode .
+git clone https://github.com/dmware-net/mrcode.git
+cd mrcode
+npm install
+npm run tauri:dev
 ```
 
-Or open the application directly from your system launcher (Applications on
-macOS, application menu on Linux, Start Menu on Windows). If you are building
-from source, use `cargo tauri dev` to launch the development build.
+### Open a folder
 
-When MRCode opens for the first time, you will see the **Welcome** tab with
-links to documentation, recent projects, and configuration options.
+MRCode is project-oriented. Use one of these methods:
 
-![Welcome Screen](../assets/screenshots/welcome-screen.png){ .screenshot }
+- Click the **Open Folder** icon in the Explorer header.
+- Use **Open Folder** in the Explorer empty state or recent projects menu.
+- Use the command palette command if you have a folder-dialog command/keybinding configured.
 
----
+Once open, the Explorer sidebar shows the file tree. Expand folders and click a file to open it in Monaco.
 
-## Opening a Folder
+### Create and edit files
 
-MRCode is project-oriented -- most features work best when you have a folder
-open.
+- Use the Explorer toolbar for **New File**, **New Folder**, **Refresh**, **Collapse All**, copy, paste, rename, and delete.
+- `Ctrl/Cmd+S` saves the current file.
+- Untitled files use Save As; choose a target path and MRCode writes the content.
+- Monaco provides multi-cursor, find/replace, folding, minimap, and syntax highlighting.
 
-=== "Menu"
+### Command palette and quick open
 
-    Go to **File > Open Folder...** and select your project directory.
+- `Ctrl/Cmd+Shift+P` opens the Command Palette.
+- `Ctrl/Cmd+P` opens Quick Open for searching files by name.
+- `Ctrl/Cmd+Shift+O` opens symbol search.
+- Try commands such as `File: Save`, `View: Toggle Sidebar`, `View: Toggle Terminal`, `View: Toggle Panel`, `Preferences: Open Settings`, `Layout: Two Columns`, `Agent: Open Agent`.
 
-=== "Keyboard"
+### Integrated terminal
 
-    Press ++ctrl+o++ (or ++cmd+o++ on macOS) to open the folder picker.
+Open the terminal with the backquote shortcut (``Ctrl+` `` / ``Cmd+` ``) or the terminal icon in the status bar.
 
-=== "Terminal"
+- Multiple terminal tabs via the **+** button.
+- Real PTY sessions rendered by xterm.js.
+- Closing a terminal cleans up its PTY and child process.
 
-    Launch MRCode with a folder argument:
+### Git
 
-    ```bash
-    mrcode /path/to/your/project
-    ```
+1. Open a Git repository folder.
+2. Click the Source Control icon (or `Ctrl/Cmd+Shift+G`).
+3. Stage/unstage files or stage all changes.
+4. Enter a commit message and commit.
+5. Use the branch switcher to list/create/switch/delete branches.
+6. Push/pull against `origin` (pull supports fast-forward merges).
+7. Open **Git History** panel for commit log and file diffs.
 
-Once a folder is open, the **Explorer** sidebar displays the file tree on the
-left.
+Git uses `git2`; no external `git` binary is required for these operations.
 
-![Explorer Sidebar](../assets/screenshots/explorer-sidebar.png){ .screenshot }
+### Agent (OpenCode)
 
----
-
-## Creating and Editing Files
-
-### Create a New File
-
-1. Hover over the Explorer sidebar and click the **New File** icon, or
-2. Press ++ctrl+n++ (++cmd+n++ on macOS) to create an untitled file.
-
-### Basic Editing
-
-MRCode uses the **Monaco Editor** -- the same editing engine behind VS Code.
-Everything you already know works here:
-
-- **Undo / Redo** -- ++ctrl+z++ / ++ctrl+shift+z++ (++cmd+z++ / ++cmd+shift+z++
-  on macOS)
-- **Save** -- ++ctrl+s++ (++cmd+s++ on macOS)
-- **Find** -- ++ctrl+f++ (++cmd+f++ on macOS)
-- **Find and Replace** -- ++ctrl+h++ (++cmd+h++ on macOS)
-
-!!! tip "For VS Code users"
-    If you are coming from VS Code, your muscle memory transfers directly.
-    MRCode mirrors the default VS Code keybindings, so shortcuts like
-    ++ctrl+d++ (select next occurrence) and ++ctrl+shift+l++ (select all
-    occurrences) work the same way.
+- MRCode detects and manages the `opencode` CLI (minimum version 2.6.0).
+- Set `OPENCODE_BINARY` or configure the binary path in Agent settings if not on `PATH`.
+- Open Agent from the Activity Bar for sessions, prompts, permissions, models, commands, shells, and configuration.
 
 ---
 
-## The Command Palette
+## Browser Mode
 
-The **Command Palette** is the fastest way to access any command in MRCode.
+```bash
+npm install
+npm run dev
+# http://localhost:1420
+```
 
-Open it with ++ctrl+shift+p++ (or ++cmd+shift+p++ on macOS), then start
-typing to filter the list:
+Or test a production static export:
 
-![Command Palette](../assets/screenshots/command-palette.png){ .screenshot }
+```bash
+npm run build
+npm run preview
+```
 
-Try these commands to get started:
+### Local browser editing
 
-| Type this...             | What it does                      |
-|--------------------------|-----------------------------------|
-| `theme`                  | Change the color theme            |
-| `settings`               | Open user settings                |
-| `terminal`               | Toggle the integrated terminal    |
-| `format document`        | Auto-format the current file      |
-| `toggle word wrap`       | Turn line wrapping on or off      |
+1. Click **Open Folder** in Explorer.
+2. Pick a real local folder in Chromium's directory picker (requires `localhost` or HTTPS).
+3. If `showDirectoryPicker` is unavailable, MRCode uses the OPFS workspace `/browser/BrowserWorkspace`.
+4. Create/edit/save files, rename, delete, copy, search, and replace in the browser.
 
-!!! tip "Quick Open vs. Command Palette"
-    Press ++ctrl+p++ (++cmd+p++ on macOS) to open **Quick Open**, which
-    searches for files by name instead of commands. Use this when you know
-    the filename you want to jump to.
+Local files stay local to the browser page:
 
----
+- Handles are stored in IndexedDB (`mrcode-browser-db`).
+- Session/workspace metadata is stored in `localStorage`.
+- Real folder handles may need permission confirmation after a full browser restart.
 
-## The Integrated Terminal
+### Local browser limits
 
-Open the built-in terminal with ++ctrl+grave++ (++cmd+grave++ on macOS), or
-through the Command Palette by typing `Toggle Terminal`.
-
-![Integrated Terminal](../assets/screenshots/integrated-terminal.png){ .screenshot }
-
-The terminal opens at the root of your current workspace and supports:
-
-- Multiple terminal instances (click the **+** icon)
-- Split terminals (click the split icon or press ++ctrl+shift+5++)
-- Shell selection (bash, zsh, PowerShell, etc.)
-
-!!! tip "Running build commands"
-    The integrated terminal is perfect for running build tools, test suites,
-    and dev servers without leaving the editor. Try `npm run dev`, `cargo
-    build`, or `python app.py` right inside MRCode.
+- File system watching is unavailable through browser APIs.
+- Git and Agent cannot access local browser files; use a remote workspace.
+- Directory/file pickers require Chromium on `localhost` or HTTPS.
 
 ---
 
-## Installing an Extension
+## Remote Backend
 
-Extensions add language support, themes, debuggers, and more.
+Start the server:
 
-1. Open the **Extensions** sidebar by clicking the extensions icon in the
-   activity bar, or press ++ctrl+shift+x++ (++cmd+shift+x++ on macOS).
-2. Search for an extension (for example, `Python` or `Rust Analyzer`).
-3. Click **Install**.
+```bash
+npm run server
+# or
+cargo run -p mrcode-remote -- --host 127.0.0.1 --port 7331
+```
 
-![Extensions Sidebar](../assets/screenshots/extensions-sidebar.png){ .screenshot }
+With token authentication:
 
-MRCode supports a wide range of VS Code-compatible extensions. See
-[Installing Extensions](../extensions/installing-extensions.md) for more
-details.
+```bash
+cargo run -p mrcode-remote -- --host 0.0.0.0 --port 7331 --token YOUR_TOKEN
+# or
+MRCODE_SERVER_TOKEN=YOUR_TOKEN npm run server -- --host 0.0.0.0 --port 7331
+```
+
+In the browser:
+
+1. Click the **Remote Server** button in Explorer or the **Offline** item in the status bar.
+2. Enter the server URL, optional token, and click **Connect**.
+3. Enter a folder path on the server (or choose **Server CWD** / **Home**).
+4. Click **Open Remote Folder**.
+
+Remote workspaces support:
+
+- File read/write/create/delete/rename/copy
+- Search and replace
+- Real PTY terminal sessions starting in the workspace
+- Full Git operations via `git2`
+- OpenCode Agent running on the server
+- Server-Sent Events for terminal output and Agent activity
+
+Server endpoints:
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /rpc` | `{ "command": "...", "args": {...} }` |
+| `GET /events` | SSE stream of `{ "event", "payload" }` frames |
+| `GET /health` | Health check |
+
+Security defaults: loopback bind (`127.0.0.1`), optional bearer token, HTTP/SSE transport (use SSH tunnel or TLS reverse proxy for remote access). The server can access files and spawn shells on the server machine.
+
+See [Browser Mode and Remote Backend](../architecture/remote-development.md) for details.
 
 ---
 
 ## Essential Keyboard Shortcuts
 
-These shortcuts will cover most of your daily editing needs:
-
 ### General
 
-| Action                  | Windows / Linux           | macOS                     |
-|-------------------------|---------------------------|---------------------------|
-| Command Palette         | ++ctrl+shift+p++          | ++cmd+shift+p++           |
-| Quick Open (file)       | ++ctrl+p++                | ++cmd+p++                 |
-| User Settings           | ++ctrl+comma++            | ++cmd+comma++             |
-| Toggle Sidebar          | ++ctrl+b++                | ++cmd+b++                 |
-| Toggle Terminal          | ++ctrl+grave++            | ++cmd+grave++             |
-| New Window              | ++ctrl+shift+n++          | ++cmd+shift+n++           |
+| Action | Windows / Linux | macOS |
+|---|---|---|
+| Command Palette | `Ctrl+Shift+P` | `Cmd+Shift+P` |
+| Quick Open | `Ctrl+P` | `Cmd+P` |
+| New Untitled File | `Ctrl+N` | `Cmd+N` |
+| New Window | `Ctrl+Shift+N` | `Cmd+Shift+N` |
+| Save | `Ctrl+S` | `Cmd+S` |
+| Toggle Sidebar | `Ctrl+B` | `Cmd+B` |
+| Toggle Panel | `Ctrl+J` | `Cmd+J` |
+| Toggle Terminal | ``Ctrl+` `` | ``Cmd+` `` |
+| Open Settings | `Ctrl+,` | `Cmd+,` |
+| Zoom In / Out / Reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | `Cmd+=` / `Cmd+-` / `Cmd+0` |
+| Explorer / Search / SCM / Extensions | `Ctrl+Shift+E` / `F` / `G` / `X` | `Cmd+Shift+E` / `F` / `G` / `X` |
 
 ### Editing
 
-| Action                  | Windows / Linux           | macOS                     |
-|-------------------------|---------------------------|---------------------------|
-| Cut line                | ++ctrl+x++                | ++cmd+x++                 |
-| Copy line               | ++ctrl+c++                | ++cmd+c++                 |
-| Move line up/down       | ++alt+up++ / ++alt+down++ | ++option+up++ / ++option+down++ |
-| Duplicate line          | ++shift+alt+down++        | ++shift+option+down++     |
-| Delete line             | ++ctrl+shift+k++          | ++cmd+shift+k++           |
-| Toggle comment          | ++ctrl+slash++            | ++cmd+slash++             |
-| Multi-cursor            | ++alt+click++             | ++option+click++          |
-| Select next occurrence  | ++ctrl+d++                | ++cmd+d++                 |
-
-### Navigation
-
-| Action                  | Windows / Linux           | macOS                     |
-|-------------------------|---------------------------|---------------------------|
-| Go to line              | ++ctrl+g++                | ++cmd+g++                 |
-| Go to symbol            | ++ctrl+shift+o++          | ++cmd+shift+o++           |
-| Go to definition        | ++f12++                   | ++f12++                   |
-| Peek definition         | ++alt+f12++               | ++option+f12++            |
-| Navigate back           | ++alt+left++              | ++ctrl+minus++            |
-| Navigate forward        | ++alt+right++             | ++ctrl+shift+minus++      |
-
-!!! tip "Printable shortcut reference"
-    For a comprehensive list, see the
-    [Keyboard Shortcuts Reference](../reference/keyboard-shortcuts-reference.md)
-    or press ++ctrl+k++ then ++ctrl+s++ (++cmd+k++ then ++cmd+s++ on macOS)
-    to open the interactive shortcut editor.
+| Action | Windows / Linux | macOS |
+|---|---|---|
+| Toggle line comment | `Ctrl+/` | `Cmd+/` |
+| Format document | `Shift+Alt+F` | `Shift+Option+F` |
+| Find / Replace | `Ctrl+F` / `Ctrl+H` | `Cmd+F` / `Cmd+H` |
+| Multi-cursor | `Alt+Click` | `Option+Click` |
+| Navigate back / forward | `Ctrl+Alt+Left` / `Ctrl+Alt+Right` | `Ctrl+Alt+Left` / `Ctrl+Alt+Right` |
 
 ---
 
----
+## Verify Your Setup
 
-## Source Control Quick Start
+```bash
+# Frontend
+npx tsc --noEmit
+npm test
+npm run build
 
-MRCode has built-in Git support. Here is how to stage, commit, and diff in
-three steps:
+# Remote server
+curl http://127.0.0.1:7331/health
+curl -X POST http://127.0.0.1:7331/rpc \
+  -H 'Content-Type: application/json' \
+  -d '{"command":"server_info","args":{}}'
 
-1. **Open the Source Control view** -- Press ++ctrl+shift+g++ (++cmd+shift+g++
-   on macOS) or click the branch icon in the Activity Bar.
-2. **Stage changes** -- Click the `+` icon next to changed files, or click
-   `+` on the section header to stage all changes.
-3. **Commit** -- Type a commit message in the input box at the top of the
-   SCM view and press ++ctrl+enter++ (++cmd+enter++ on macOS).
-
-Click any changed file in the SCM view to open a side-by-side diff showing
-exactly what has changed.
-
-!!! tip
-    MRCode's Git is powered by the `git2` Rust crate -- no external `git`
-    binary is required. See the full
-    [Git Integration](../user-guide/git-integration.md) guide for details.
-
----
-
-## Language Intelligence Quick Start
-
-When you open a file in a supported language, MRCode automatically starts
-the appropriate language server and provides intelligent features:
-
-- **Hover** -- Hold your cursor over a symbol to see its type, documentation,
-  and function signature.
-- **Auto-completion** -- Start typing to see context-aware suggestions.
-  Press ++ctrl+space++ (++cmd+space++ on macOS) to trigger completions
-  manually.
-- **Go to Definition** -- Press ++f12++ on a symbol to jump to its
-  definition. Press ++alt+f12++ (++option+f12++ on macOS) to peek at the
-  definition inline.
-
-MRCode ships with 4 built-in language servers (Python, Rust, Go, JSON).
-Install additional language extensions from the marketplace for other
-languages.
+# Rust
+cd src-tauri && cargo check
+cargo test -p mrcode
+cargo test -p mrcode-agent
+cargo test -p mrcode-terminal
+```
 
 ---
 
-## Customization Quick Start
+## Troubleshooting
 
-Make MRCode yours in under a minute:
+**Monaco not loading** — Clear `.next/`, `out/`, and `node_modules`, reinstall, and rebuild.
 
-- **Change theme** -- Open the Command Palette (++ctrl+shift+p++) and type
-  `Color Theme`, then select from the list. Dark and light themes are
-  available out of the box, and you can install more from the marketplace.
-- **Adjust font size** -- Open Settings (++ctrl+comma++) and search for
-  `editor.fontSize`. Set it to your preferred size.
-- **Customize keybindings** -- Open the Command Palette and type
-  `Keyboard Shortcuts` to browse and modify keybindings, or edit
-  `keybindings.json` directly.
+**Tauri fails to start** — Install platform dependencies: WebKitGTK 4.1 packages on Linux, Xcode CLI tools on macOS, MSVC Build Tools + WebView2 on Windows.
 
-!!! note "For VS Code users"
-    MRCode reads the same `settings.json` and `keybindings.json` formats as
-    VS Code. You can copy your existing configuration files to
-    `~/.config/mrcode/` (Linux), `~/Library/Application Support/mrcode/`
-    (macOS), or `%APPDATA%\mrcode\` (Windows) to get started immediately.
+**Browser terminal/Git/Agent not working** — Connect to `mrcode-server` in the Remote Server dialog. For Git, open a remote workspace folder rather than `/browser/...`.
 
-    Key differences from VS Code:
+**Remote connection fails** — Check `curl <server>/health`, verify the URL/token, and ensure the browser is allowed to reach the server (CORS, HTTPS mixed-content, firewall).
 
-    - MRCode uses the **Open VSX** marketplace instead of the Microsoft
-      marketplace. Most popular extensions are available on both.
-    - Remote development (SSH, WSL, containers) is **not yet available**.
-    - Some VS Code-proprietary APIs are not implemented (~75% API coverage).
-    - MRCode uses significantly less memory (~50 MB vs. 300-500 MB) and
-      starts faster (<100ms vs. 1-3 seconds).
+**Rust compilation errors** — Run `cd src-tauri && cargo clean && cargo check` and confirm Rust 1.78+.
 
-    See [Migrating from VS Code](migrating-from-vscode.md) for a complete
-    migration walkthrough.
-
----
-
-## Next Steps
-
-Now that you know the basics, try building something! Head to
-[Your First Project](first-project.md) for a hands-on tutorial, or explore
-the [User Guide](../user-guide/editor-features.md) for a deeper look at
-MRCode's features.
+See [Troubleshooting](../troubleshooting.md) and [Browser Mode and Remote Backend](../architecture/remote-development.md).

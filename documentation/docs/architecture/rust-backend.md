@@ -1,6 +1,9 @@
 # Rust Backend Architecture
 
-The MRCode Rust backend is the core of the application, built on **Tauri v2** and organized into 48 command modules following a consistent **registry + ops** pattern. This document catalogs every module, explains the architectural patterns, and lists key dependencies.
+The MRCode Rust backend is the core of the desktop application, built on **Tauri v2** and organized into Tauri command modules following a consistent **registry + ops** pattern. This document catalogs every module, explains the architectural patterns, and lists key dependencies.
+
+!!! note "Browser mode and remote backend"
+    In browser mode, the frontend uses `src/lib/browser/backend.ts` with File System Access API/OPFS for local files and `mrcode-server` from `crates/mrcode-remote` for terminal, Git, Agent, and remote workspaces. See [Browser Mode and Remote Backend](remote-development.md).
 
 ---
 

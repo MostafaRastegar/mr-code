@@ -11,6 +11,8 @@ This crate provides a portable PTY-backed terminal manager that can be used
 independently of any UI framework. Event forwarding is abstracted behind the
 `TerminalEventSender` trait, so you can integrate with any event system.
 
+The MRCode desktop app uses `TauriEventSender`; `mrcode-server` (`crates/mrcode-remote`) implements `TerminalEventSender` to stream PTY output over Server-Sent Events to browser clients.
+
 ## Install
 
 ```bash
@@ -148,7 +150,7 @@ Enable the `tauri` feature and use `TauriEventSender`:
 
 ```toml
 [dependencies]
-mrcode-terminal = { version = "0.1.0", features = ["tauri"] }
+mrcode-terminal = { version = "0.3", features = ["tauri"] }
 ```
 
 ```rust

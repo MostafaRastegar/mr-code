@@ -1,3 +1,5 @@
+> **Historical migration document:** The Svelte → Next.js migration described here is complete. This file is kept for historical context; current conventions are in [AGENTS.md](../../AGENTS.md) and `src/README.md`.
+
 # Next.js Migration Plan
 
 Port the MRCode frontend from Svelte 4 + Vite to Next.js (App Router, static export)

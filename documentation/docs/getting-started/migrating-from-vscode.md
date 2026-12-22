@@ -74,7 +74,7 @@ MRCode uses the same `settings.json` format as VS Code. Copy your configuration 
 
 ## Step 3: Install Extensions
 
-MRCode uses the **Open VSX Registry** instead of the Microsoft Visual Studio Marketplace. Most popular extensions are available on both, but some Microsoft-exclusive extensions may not be present.
+MRCode searches and installs through the Visual Studio Marketplace gallery API and can also install local `.vsix` packages. Some extensions restrict third-party clients or depend on APIs not yet implemented in MRCode.
 
 ### Check Extension Availability
 
@@ -84,7 +84,7 @@ List your VS Code extensions and check availability:
 # Export your VS Code extension list
 code --list-extensions > my-extensions.txt
 
-# Review the list and search for each on Open VSX
+# Review the list and search for each in the Extensions view
 cat my-extensions.txt
 ```
 
@@ -101,7 +101,7 @@ mrcode --install-extension dbaeumer.vscode-eslint
 
 ### Common Extension Mapping
 
-| VS Code Extension | Open VSX Availability | Notes |
+| VS Code Extension | Install Availability | Notes |
 |---|---|---|
 | Python (ms-python) | Available | Full functionality |
 | Rust Analyzer | Available | Full functionality |
@@ -111,7 +111,7 @@ mrcode --install-extension dbaeumer.vscode-eslint
 | C/C++ (ms-vscode) | **Not available** | Use `clangd` instead |
 | Live Share | **Not available** | VS Code-exclusive |
 | GitHub Copilot | **Not compatible** | VS Code-specific API |
-| Remote SSH | **Not available** | MRCode remote development is planned |
+| Remote development | **Available via browser + `mrcode-server`** | Remote terminal, Git, Agent, files, and search; use SSH tunnel/TLS proxy for remote hosts |
 | Jupyter | Available | Extension host API works; frontend rendering incomplete |
 
 ---
@@ -157,7 +157,7 @@ Understanding the differences helps set expectations:
 | **Memory usage** | 300-500 MB | ~50 MB |
 | **Cold start** | 1-3 seconds | <100 ms |
 | **Install size** | ~350 MB | <30 MB |
-| **Extension marketplace** | Microsoft Marketplace | Open VSX Registry |
+| **Extension marketplace** | Microsoft Marketplace | Marketplace gallery API + local `.vsix` |
 | **Extension API coverage** | 100% | ~75% (targeting 95%+ for v1.0) |
 | **Git backend** | Shells out to `git` CLI | Native `git2` Rust crate (no external binary) |
 | **Terminal** | Built-in Node.js PTY | `portable-pty` (Rust) + xterm.js |
@@ -187,7 +187,7 @@ Understanding the differences helps set expectations:
 
 ??? failure "Extension requires Electron APIs"
     - Extensions using `require('electron')` will not work. MRCode provides equivalent functionality through the `vscode.env` namespace.
-    - Check if the extension has an Open VSX version that may have been adapted for non-Electron editors.
+    - Check whether the extension provides a VSIX that works outside Electron or depends on unimplemented VS Code APIs.
 
 ---
 

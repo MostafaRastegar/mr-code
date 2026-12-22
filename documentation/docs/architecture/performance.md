@@ -119,7 +119,7 @@ Communication between the Next.js frontend and Rust backend uses Tauri's built-i
 Communication between the Rust backend and the Node.js extension host uses NNG (nanomsg-next-gen) sockets:
 
 - **Pattern:** Request/Reply
-- **Serialization:** JSON (rkyv zero-copy serialization planned)
+- **Serialization:** JSON (serde_json) across IPC and remote RPC/SSE
 - **Latency:** Sub-millisecond for typical API calls
 - **Benefits:** No TCP overhead, kernel-optimized, supports async operations
 

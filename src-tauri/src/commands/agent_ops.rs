@@ -1,4 +1,4 @@
-use crate::agent::{AgentDetection, AgentManager, AgentStatus};
+use mrcode_agent::{AgentDetection, AgentManager, AgentStatus};
 use serde_json::Value;
 use tauri::State;
 

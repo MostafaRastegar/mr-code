@@ -8,8 +8,8 @@ MRCode includes a fully featured integrated terminal so you can run shell comman
 
 The integrated terminal stack consists of two layers:
 
-- **Frontend** -- `Terminal.tsx` wraps an xterm.js instance with add-ons for fit, search, and Unicode support. User keystrokes are sent to the backend via Tauri IPC (`write_to_terminal`), and output from the PTY is streamed back as events.
-- **Backend** -- The Rust `TerminalManager` creates and manages PTY processes using the `portable-pty` crate. Each terminal instance runs a real shell process (bash, zsh, PowerShell, etc.) with full TTY semantics, including signal handling and job control.
+- **Frontend** -- `Terminal.tsx` wraps an xterm.js instance with fit and web-links add-ons. User keystrokes are sent through `invoke("write_to_terminal", ...)` and output arrives via `listen("terminal-data:<id>")`; the same code works in desktop mode (Tauri IPC) and browser mode (`mrcode-server` SSE).
+- **Backend** -- `mrcode-terminal` (`TerminalManager`) creates and manages PTY processes using `portable-pty`. In desktop mode it runs inside Tauri; in browser mode it runs inside `mrcode-server`. Each terminal runs a real shell with full TTY semantics, including signal handling and job control.
 
 ---
 
@@ -18,13 +18,15 @@ The integrated terminal stack consists of two layers:
 | Action | Shortcut |
 |---|---|
 | Toggle terminal panel | ++ctrl+grave++ |
-| Create new terminal | ++ctrl+shift+grave++ |
+| Create new terminal | Click `+` in the terminal tabs |
 
 You can also open a terminal from:
 
-- The **Command Palette** (++ctrl+shift+p++) -- type `Terminal: Create New Terminal`
-- The **Terminal** menu in the menu bar
+- The status bar terminal icon or Command Palette `View: Toggle Terminal`
 - The **Panel Area** tab bar -- click the `+` button
+
+!!! note "Browser mode"
+    In browser mode, terminal sessions run on the connected `mrcode-server` machine. Open the Remote Server dialog and connect first. Local `/browser/...` workspaces start the remote shell in the server working directory because the server cannot access files chosen through the browser file picker.
 
 !!! note
     The ++ctrl+grave++ shortcut uses the backtick key, also known as the grave accent key, located below ++escape++ on most keyboards.

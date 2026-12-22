@@ -1,5 +1,6 @@
 'use client';
-import { invoke, open } from '../lib/tauri';
+import { invoke, open, isTauriRuntime } from '../lib/tauri';
+import { showRemoteDialog } from '../stores/remoteDialog';
 
 import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -41,6 +42,7 @@ import {
   IconClipboard,
   IconRefresh,
   IconFoldDown,
+  IconPlugConnected,
 } from '@tabler/icons-react';
 import { activeActivity } from '../lib/activity-store';
 import { WindowEventName } from '../lib/contracts/events';
@@ -53,6 +55,7 @@ const DebugView = lazy(() => import('./DebugView'));
 const GitView = lazy(() => import('./GitView'));
 const SearchView = lazy(() => import('./SearchView'));
 const ExtensionView = lazy(() => import('./ExtensionView'));
+const AgentView = lazy(() => import('./AgentView'));
 
 interface ExtensionViewInfo {
   id: string;
@@ -117,6 +120,7 @@ function getIconComponent(node: FileNode, expandedPaths: Set<string>) {
 export default function Sidebar() {
   const fileTree = useStoreSelector(workspaceStore, (s) => s.fileTree);
   const selectedFile = useStoreSelector(workspaceStore, (s) => s.selectedFile);
+  const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const currentActivity = useStoreValue(activeActivity);
   const recentProjects = useStoreValue(recentProjectsStore);
 
@@ -127,6 +131,11 @@ export default function Sidebar() {
   expandedPathsRef.current = expandedPaths;
 
   const [extensionViews, setExtensionViews] = useState<ExtensionViewInfo[]>([]);
+  const [browserMode, setBrowserMode] = useState(false);
+
+  useEffect(() => {
+    setBrowserMode(!isTauriRuntime());
+  }, []);
 
   const flatRows = useMemo(() => flattenTree(fileTree, expandedPaths), [fileTree, expandedPaths]);
 
@@ -627,6 +636,16 @@ export default function Sidebar() {
                 <button className="open-folder-btn" onClick={openFolder} title="Open Folder">
                   <IconFolderOpen size={18} />
                 </button>
+                {browserMode && (
+                  <button
+                    className="open-folder-btn"
+                    onClick={showRemoteDialog}
+                    title="Remote Server"
+                    aria-label="Remote Server"
+                  >
+                    <IconPlugConnected size={18} />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -702,8 +721,11 @@ export default function Sidebar() {
             <div className="sidebar-content">
               {fileTree.length === 0 ? (
                 <div className="empty-state">
-                  <p>No folder opened</p>
+                  <p>{rootPath ? 'This folder is empty' : 'No folder opened'}</p>
                   <button onClick={openFolder}>Open Folder</button>
+                  {browserMode && (
+                    <button onClick={showRemoteDialog}>Connect to Remote Server</button>
+                  )}
                   {renderRecentProjects('recent-projects recent-projects-empty-state')}
                 </div>
               ) : (
@@ -865,7 +887,9 @@ export default function Sidebar() {
         ) : (
           <PanelErrorBoundary key={currentActivity}>
             <Suspense fallback={<div className="panel-loader">Loading...</div>}>
-              {currentActivity === 'debug' ? (
+              {currentActivity === 'agent' ? (
+                <AgentView />
+              ) : currentActivity === 'debug' ? (
                 <DebugView />
               ) : currentActivity === 'scm' ? (
                 <GitView />

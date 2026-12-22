@@ -1,4 +1,4 @@
-use crate::agent::AgentManager;
+use mrcode_agent::{AgentManager, EventEmitter};
 use crate::commands::{
     ActivityBarRegistry, CommandRegistry, ConfigurationRegistry, DebugConfigurationRegistry,
     FileSystemRegistry, KeybindingRegistry, LanguageFeaturesRegistry, MarketplaceUIRegistry,
@@ -46,7 +46,11 @@ fn setup_app(app: &mut tauri::App<Wry>) -> SetupResult {
     let app_dirs = register_app_directories(app)?;
     build_tray(app)?;
 
-    let agent_manager = AgentManager::new(app.handle().clone());
+    let app_handle = app.handle().clone();
+    let agent_manager = AgentManager::new(EventEmitter::new(move |event, payload| {
+        use tauri::Emitter;
+        let _ = app_handle.emit(event, payload);
+    }));
     app.manage(agent_manager.clone());
 
     let path_validator = create_path_validator(&app_dirs);

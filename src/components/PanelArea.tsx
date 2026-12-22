@@ -3,13 +3,15 @@ import { invoke } from '../lib/tauri';
 
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 
-import { IconAlertTriangle, IconBug, IconFileText, IconHistory, IconMaximize, IconPlus, IconTerminal2, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBug, IconFileText, IconHistory, IconMaximize, IconMinimize, IconPlus, IconTerminal2, IconX } from '@tabler/icons-react';
 import { workspaceStore } from '../stores/workspace';
 import { outputChannelReveal } from '../stores/outputChannels';
 import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { problemCountsStore } from '../stores/problems';
 import { panelStore } from '../stores/panel';
+import { maximizedPaneStore } from '../stores/layout';
 import { useMonacoInstance, useStoreSelector, useStoreValue } from '../lib/hooks';
+import { toastStore } from '../lib/error-handler';
 import './PanelArea.css';
 
 const ProblemsPanel = lazy(() => import('./ProblemsPanel'));
@@ -31,8 +33,10 @@ interface TerminalTab {
   name: string;
 }
 
-export default function PanelArea() {
+export default function PanelArea({ paneId }: { paneId?: string }) {
   const activePanel = useStoreValue(panelStore);
+  const maximizedPaneId = useStoreValue(maximizedPaneStore);
+  const isMaximized = Boolean(paneId && maximizedPaneId === paneId);
   const setActivePanel = (panel: string) => panelStore.set(panel as any);
   const [mountedPanels, setMountedPanels] = useState<Set<string>>(() => new Set(['problems']));
   const problemCounts = useStoreValue(problemCountsStore);
@@ -61,6 +65,11 @@ export default function PanelArea() {
       setActivePanel('terminal');
     } catch (error) {
       console.error('Failed to create terminal:', error);
+      toastStore.show({
+        type: 'error',
+        message: `Failed to create terminal: ${error instanceof Error ? error.message : String(error)}`,
+        duration: 5000,
+      });
     } finally {
       creatingTerminalRef.current = false;
     }
@@ -76,7 +85,8 @@ export default function PanelArea() {
   }
 
   function maximizePanel() {
-    dispatchWindowEvent(WindowEventName.togglePanel);
+    if (!paneId) return;
+    maximizedPaneStore.set(maximizedPaneId === paneId ? null : paneId);
   }
 
   function closePanel() {
@@ -132,8 +142,13 @@ export default function PanelArea() {
         ))}
 
         <div className="panel-actions">
-          <button className="panel-action" title="Maximize Panel" onClick={maximizePanel}>
-            <IconMaximize size={14} />
+          <button
+            className="panel-action"
+            title={isMaximized ? 'Restore Panel' : 'Maximize Panel'}
+            aria-label={isMaximized ? 'Restore Panel' : 'Maximize Panel'}
+            onClick={maximizePanel}
+          >
+            {isMaximized ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
           </button>
           <button className="panel-action" title="Close Panel" onClick={closePanel}>
             <IconX size={14} />

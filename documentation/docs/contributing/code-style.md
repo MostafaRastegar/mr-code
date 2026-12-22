@@ -294,61 +294,69 @@ const defaultTheme = 'dark';
 
 ### React Component Structure
 
-React components should follow this ordering:
+React components are function components with TypeScript, hooks, and co-located CSS. Use `'use client'` for components that use state/effects or browser APIs.
 
 ```tsx
-<!-- 1. Script block with TypeScript -->
-<script lang="ts">
-  // Imports (external libraries first, then internal modules)
-  import { onMount, onDestroy } from 'react';
-  import { invoke } from '@tauri-apps/api/core';
-  import { editorStore } from '../stores/editor';
+'use client';
 
-  // Props (exported variables)
-  export let filePath: string;
-  export let readOnly = false;
+import { useEffect, useState } from 'react';
+import { invoke } from '../lib/tauri';
+import './EditorSurface.css';
 
-  // Local state
-  let isLoading = true;
-  let content = '';
+interface EditorSurfaceProps {
+  filePath: string;
+  readOnly?: boolean;
+}
 
-  // Reactive declarations
-  $: fileName = filePath.split('/').pop() ?? 'untitled';
-  $: isModified = content !== savedContent;
+export default function EditorSurface({ filePath, readOnly = false }: EditorSurfaceProps) {
+  const [isLoading, setIsLoading] = useState(true);
+  const [content, setContent] = useState('');
+  const fileName = filePath.split('/').pop() ?? 'untitled';
 
-  // Lifecycle
-  onMount(async () => {
-    content = await invoke('read_file', { path: filePath });
-    isLoading = false;
-  });
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoading(true);
+    void invoke<string>('read_file', { path: filePath }).then((text) => {
+      if (cancelled) return;
+      setContent(text);
+      setIsLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [filePath]);
 
-  // Event handlers
-  function handleSave(): void {
-    invoke('write_file', { path: filePath, content });
-  }
-</script>
-
-<!-- 2. Markup -->
-<div class="editor-container" class:loading={isLoading}>
-  {#if isLoading}
-    <span>Loading...</span>
-  {:else}
-    <textarea bind:value={content} {readOnly} />
-  {/if}
-</div>
-
-<!-- 3. Styles (scoped by default) -->
-<style>
-  .editor-container {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
+  async function handleSave() {
+    await invoke('write_file', { path: filePath, content });
   }
 
-  .loading {
-    opacity: 0.5;
-  }
-</style>
+  if (isLoading) return <div className="editor-container loading">Loading...</div>;
+
+  return (
+    <div className="editor-container">
+      <header>{fileName}</header>
+      <textarea
+        value={content}
+        readOnly={readOnly}
+        onChange={(event) => setContent(event.target.value)}
+      />
+      <button onClick={() => void handleSave()}>Save</button>
+    </div>
+  );
+}
+```
+
+```css
+/* EditorSurface.css */
+.editor-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.editor-container.loading {
+  opacity: 0.5;
+}
 ```
 
 ### React Store Patterns
@@ -358,7 +366,7 @@ interfaces:
 
 ```typescript
 // src/stores/editor.ts
-import { writable, derived } from 'zustand/vanilla';
+import { writable, derived } from '../lib/store';
 
 interface Tab {
   id: string;
@@ -380,8 +388,8 @@ const defaultState: EditorState = {
 export const editorStore = writable<EditorState>(defaultState);
 
 // Derived store for the active tab
-export const activeTab = derived(editorStore, ($store) =>
-  $store.openTabs.find((tab) => tab.id === $store.activeTabId) ?? null,
+export const activeTab = derived(editorStore, (state) =>
+  state.openTabs.find((tab) => tab.id === state.activeTabId) ?? null,
 );
 
 // Store update helpers (exported functions, not methods)

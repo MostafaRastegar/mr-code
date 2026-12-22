@@ -205,7 +205,7 @@ MRCode versions map to VS Code API levels as follows:
 
 | MRCode Version | VS Code API Level | Key Additions |
 |---|---|---|
-| 0.1.0 (current) | ~1.85.0 | Core editor, commands, languages, window, workspace |
+| 0.3.0 (current) | ~1.85.0 | Core editor, commands, languages, window, workspace, agent/browser/remote |
 | 0.2.0 (planned) | ~1.88.0 | Authentication, URI handlers, custom editors |
 | 0.3.0 (planned) | ~1.90.0 | Notebooks, comments, l10n |
 

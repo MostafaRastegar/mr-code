@@ -314,44 +314,55 @@ fn activate(&mut self, ctx: &PluginContext) -> PluginResult<()> {
 ### Frontend (React) Side
 
 ```tsx
-<script lang="ts">
-    import { invoke } from '@tauri-apps/api/core';
-    import { listen, emit } from '@tauri-apps/api/event';
-    import { onMount, onDestroy } from 'react';
+'use client';
 
-    let progress = { files_indexed: 0, total_files: 0, current_file: '' };
-    let unlisten: (() => void) | undefined;
+import { useEffect, useState } from 'react';
+import { invoke, listen } from '../../../src/lib/tauri';
 
-    onMount(async () => {
-        // Listen for events from the Rust plugin
-        unlisten = await listen<typeof progress>('index-progress', (event) => {
-            progress = event.payload;
-        });
+interface Progress {
+  files_indexed: number;
+  total_files: number;
+  current_file: string;
+}
+
+export function FileWatcherPanel() {
+  const [progress, setProgress] = useState<Progress>({
+    files_indexed: 0,
+    total_files: 0,
+    current_file: '',
+  });
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listen<Progress>('index-progress', (event) => {
+      setProgress(event.payload);
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
     });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
 
-    onDestroy(() => {
-        unlisten?.();
-    });
+  async function startIndexing() {
+    const result = await invoke('plugin:file-watcher|index_workspace');
+    console.log(result);
+  }
 
-    async function startIndexing() {
-        // Invoke a command registered by the Rust plugin
-        const result = await invoke('plugin:file-watcher|index_workspace');
-        console.log(result);
-    }
-
-    // Send events to the Rust plugin
-    function sendAction(action: string) {
-        emit('user-action', { action, timestamp: Date.now() });
-    }
-</script>
-
-<div>
-    <button on:click={startIndexing}>Start Indexing</button>
-    {#if progress.total_files > 0}
-        <progress value={progress.files_indexed} max={progress.total_files} />
-        <p>{progress.current_file}</p>
-    {/if}
-</div>
+  return (
+    <div>
+      <button onClick={() => void startIndexing()}>Start Indexing</button>
+      {progress.total_files > 0 && (
+        <span>
+          {progress.files_indexed}/{progress.total_files} ({progress.current_file})
+        </span>
+      )}
+    </div>
+  );
+}
 ```
 
 ---

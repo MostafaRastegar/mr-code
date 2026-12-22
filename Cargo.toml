@@ -8,6 +8,8 @@ members = [
     "crates/mrcode-extension-host",
     "crates/mrcode-session",
     "crates/mrcode-terminal",
+    "crates/mrcode-agent",
+    "crates/mrcode-remote",
     "src-tauri",
     "monaco-wasm",
 ]

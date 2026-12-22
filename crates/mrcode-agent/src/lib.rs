@@ -1,11 +1,10 @@
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::Arc;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
@@ -21,6 +20,27 @@ const SSE_MAX_BACKOFF: Duration = Duration::from_secs(30);
 const SSE_MAX_BUFFER_BYTES: usize = 4 * 1024 * 1024;
 const SUPPORTED_MAJOR_VERSION: u64 = 2;
 const MIN_OPENCODE_VERSION: (u64, u64, u64) = (2, 6, 0);
+
+
+#[derive(Clone)]
+pub struct EventEmitter {
+    inner: Arc<dyn Fn(&str, Value) + Send + Sync>,
+}
+
+impl EventEmitter {
+    pub fn new<F>(f: F) -> Self
+    where
+        F: Fn(&str, Value) + Send + Sync + 'static,
+    {
+        Self { inner: Arc::new(f) }
+    }
+
+    pub fn emit(&self, event: &str, payload: impl Serialize) {
+        if let Ok(value) = serde_json::to_value(payload) {
+            (self.inner)(event, value);
+        }
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -147,7 +167,7 @@ struct AgentInner {
 
 #[derive(Clone)]
 pub struct AgentManager {
-    app: AppHandle,
+    events: EventEmitter,
     inner: Arc<Mutex<AgentInner>>,
     permissions: Arc<Mutex<HashMap<String, AgentPermission>>>,
     version_cache: Arc<Mutex<HashMap<PathBuf, String>>>,
@@ -156,9 +176,9 @@ pub struct AgentManager {
 }
 
 impl AgentManager {
-    pub fn new(app: AppHandle) -> Self {
+    pub fn new(events: EventEmitter) -> Self {
         Self {
-            app,
+            events,
             inner: Arc::new(Mutex::new(AgentInner {
                 process: None,
                 status: AgentStatus::default(),
@@ -258,7 +278,7 @@ impl AgentManager {
             }
             inner.status = status.clone();
         }
-        let _ = self.app.emit("agent://status", &status);
+        let _ = self.events.emit("agent://status", &status);
         true
     }
 
@@ -406,12 +426,12 @@ impl AgentManager {
         };
 
         if let Some(stdout) = child.stdout.take() {
-            let app = self.app.clone();
+            let events = self.events.clone();
             tokio::spawn(async move {
                 let mut lines = BufReader::new(stdout).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     info!("[opencode stdout] {line}");
-                    let _ = app.emit(
+                    let _ = events.emit(
                         "agent://log",
                         json!({ "stream": "stdout", "line": line }),
                     );
@@ -419,12 +439,12 @@ impl AgentManager {
             });
         }
         if let Some(stderr) = child.stderr.take() {
-            let app = self.app.clone();
+            let events = self.events.clone();
             tokio::spawn(async move {
                 let mut lines = BufReader::new(stderr).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     warn!("[opencode stderr] {line}");
-                    let _ = app.emit(
+                    let _ = events.emit(
                         "agent://log",
                         json!({ "stream": "stderr", "line": line }),
                     );
@@ -507,7 +527,7 @@ impl AgentManager {
         }
 
         let sse_handle = tokio::spawn(run_sse_loop(
-            self.app.clone(),
+            self.events.clone(),
             self.client.clone(),
             port,
             password.clone(),
@@ -548,7 +568,7 @@ impl AgentManager {
         }
 
         self.permissions.lock().await.clear();
-        let _ = self.app.emit("agent://status", &status);
+        let _ = self.events.emit("agent://status", &status);
         info!("OpenCode server ready on 127.0.0.1:{port}");
         Ok((status, Some(generation)))
     }
@@ -580,7 +600,7 @@ impl AgentManager {
         }
         let status = AgentStatus::default();
         self.permissions.lock().await.clear();
-        let _ = self.app.emit("agent://status", &status);
+        let _ = self.events.emit("agent://status", &status);
         Ok(status)
     }
 
@@ -954,7 +974,7 @@ impl AgentManager {
 
         let removed = self.permissions.lock().await.remove(request_id).is_some();
         if removed {
-            let _ = self.app.emit(
+            let _ = self.events.emit(
                 "agent://permission-resolved",
                 json!({ "requestId": request_id }),
             );
@@ -1699,7 +1719,7 @@ async fn record_agent_crash(
         let status = inner.status.clone();
         drop(inner);
         manager.permissions.lock().await.clear();
-        let _ = manager.app.emit("agent://status", &status);
+        let _ = manager.events.emit("agent://status", &status);
         attempts
     };
 
@@ -1743,7 +1763,7 @@ fn drain_sse_events(buffer: &mut Vec<u8>) -> Vec<Value> {
 }
 
 async fn run_sse_loop(
-    app: AppHandle, client: reqwest::Client, port: u16, password: String,
+    events: EventEmitter, client: reqwest::Client, port: u16, password: String,
     permissions: Arc<Mutex<HashMap<String, AgentPermission>>>,
 ) {
     let url = format!("http://127.0.0.1:{port}/api/event");
@@ -1761,14 +1781,14 @@ async fn run_sse_loop(
             Ok(mut response) if response.status().is_success() => {
                 backoff = Duration::from_secs(1);
                 if connected_once {
-                    let _ = app.emit("agent://resync", json!({}));
+                    let _ = events.emit("agent://resync", json!({}));
                 }
                 connected_once = true;
                 let mut buffer: Vec<u8> = Vec::new();
                 while let Ok(Some(chunk)) = response.chunk().await {
                     buffer.extend_from_slice(&chunk);
                     for payload in drain_sse_events(&mut buffer) {
-                        handle_agent_event(&app, &permissions, &payload).await;
+                        handle_agent_event(&events, &permissions, &payload).await;
                     }
                     if buffer.len() > SSE_MAX_BUFFER_BYTES {
                         warn!("OpenCode event stream buffer exceeded limit, reconnecting");
@@ -1790,7 +1810,7 @@ async fn run_sse_loop(
 }
 
 async fn handle_agent_event(
-    app: &AppHandle, permissions: &Arc<Mutex<HashMap<String, AgentPermission>>>, payload: &Value,
+    events: &EventEmitter, permissions: &Arc<Mutex<HashMap<String, AgentPermission>>>, payload: &Value,
 ) {
     let event_type = payload
         .get("type")
@@ -1804,7 +1824,7 @@ async fn handle_agent_event(
                 .lock()
                 .await
                 .insert(permission.id.clone(), permission.clone());
-            let _ = app.emit("agent://permission", &permission);
+            let _ = events.emit("agent://permission", &permission);
         }
     } else if event_type.starts_with("permission.") {
         let data = payload.get("data").unwrap_or(payload);
@@ -1816,7 +1836,7 @@ async fn handle_agent_event(
         {
             let removed = permissions.lock().await.remove(request_id).is_some();
             if removed {
-                let _ = app.emit(
+                let _ = events.emit(
                     "agent://permission-resolved",
                     json!({ "requestId": request_id }),
                 );
@@ -1824,7 +1844,7 @@ async fn handle_agent_event(
         }
     }
 
-    let _ = app.emit("agent://event", payload);
+    let _ = events.emit("agent://event", payload);
 }
 
 #[cfg(test)]

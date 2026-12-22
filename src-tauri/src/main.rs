@@ -12,7 +12,6 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 // system-allocator uses the default Rust allocator, no configuration needed
 
-mod agent;
 mod bootstrap;
 mod commands;
 mod logging;
@@ -450,7 +449,7 @@ fn main() {
             api.prevent_exit();
             let app_handle = app_handle.clone();
             tauri::async_runtime::spawn(async move {
-                if let Some(manager) = app_handle.try_state::<crate::agent::AgentManager>() {
+                if let Some(manager) = app_handle.try_state::<mrcode_agent::AgentManager>() {
                     manager.shutdown().await;
                 }
                 if let Some(session) =

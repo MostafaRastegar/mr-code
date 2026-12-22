@@ -15,14 +15,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Work in progress for the next release. See the [Roadmap](roadmap.md) for planned features.
 
-### In Progress
-
-- Replace in files (single and bulk operations)
-- Search filters (include/exclude patterns, file type filters)
-- Visual keybinding editor with conflict detection
-- Settings UI (searchable settings editor beyond JSON)
-
 ---
+
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- **Browser mode** with local filesystem editing via File System Access API, OPFS fallback, and IndexedDB handle persistence
+- **`mrcode-server`** (`crates/mrcode-remote`) HTTP JSON RPC + SSE backend for terminal, Git, Agent, remote workspace files, search, and replace
+- **`mrcode-agent`** crate: Tauri-independent OpenCode Agent manager with `EventEmitter`, used by desktop and remote server
+- **Remote Server dialog** with URL/token connection, server info, remote folder opening, and auto-reconnect
+- **Agent Center** and full Agent API surface (sessions, prompts, permissions, models, commands, shells, forms, integrations, plugins, MCP, credentials)
+- **Desktop UX**: custom compact titlebar, multi-column draggable layouts, layout presets, MRCode icons
+- **Browser built-ins**: local command, keybinding, menu, and activity bar registries; session/workspace persistence
+- **`npm run server`** convenience script
+
+### Changed
+
+- `src/lib/tauri.ts` now routes to a real browser backend instead of mock responses
+- Remote Git and Agent operations execute on the server for browser workspaces
+- Documentation refreshed for browser mode, remote backend, current crate layout, and new package scripts
+- Telemetry and CLI documentation corrected to match the implementation (no telemetry pipeline; `mrcode-server` options documented instead of non-existent desktop flags)
+
+### Fixed
+
+- Terminal shutdown/close crash fixes and poisoned lock recovery
+- Browser filesystem create/rename edge cases
+- Browser search column offsets
+- Git diff path handling
+- Browser mode titlebar window controls no longer call unavailable Tauri window methods
 
 ## [0.1.0-alpha] - 2025-11-01
 
@@ -55,7 +76,7 @@ Initial alpha release of MRCode. This release establishes the core editing exper
 
 #### Extension System
 
-- **Node.js extension host** running in a separate process, communicating via NNG (nanomsg) IPC with rkyv zero-copy serialization for sub-millisecond latency
+- **Node.js extension host** running in a separate process, communicating via NNG (nanomsg) IPC with `serde_json` JSON messages
 - **VS Code API compatibility** at approximately 75% coverage, including core namespaces:
     - `vscode.languages` -- language feature providers, diagnostics, completions
     - `vscode.workspace` -- file system access, configuration, workspace folders
@@ -64,7 +85,7 @@ Initial alpha release of MRCode. This release establishes the core editing exper
     - `vscode.extensions` -- extension metadata and inter-extension communication
     - `vscode.env` -- environment information, clipboard, URI handling
     - `vscode.debug` -- debug session management
-- **Open VSX marketplace integration** -- search, browse, install, and update extensions from the [Open VSX Registry](https://open-vsx.org/)
+- **Extension marketplace integration** -- search and install extensions through the VS Code Marketplace gallery API, plus local `.vsix` installation
 - **VSIX package installation** -- install extensions from local `.vsix` files
 - **Activation events** -- onLanguage, onCommand, onView, workspaceContains, onStartupFinished, and `*`
 - **Extension contributions** -- commands, keybindings, menus, configuration, themes, snippets, grammars, and views
@@ -123,9 +144,8 @@ Initial alpha release of MRCode. This release establishes the core editing exper
 ### Known Issues
 
 - Some VS Code extensions may not activate due to incomplete API coverage (~75%). Extensions relying on unimplemented APIs will fail gracefully with an error in the extension host log.
-- Remote development features (SSH, WSL, containers) are not yet available. These are planned for a future release.
+- Remote development is available in 0.3.0 through browser mode + `mrcode-server`; bundled SSH/WSL/container orchestration is not included.
 - Notebook / Jupyter support: the extension host API (`vscode.notebooks`) is implemented, but frontend rendering is incomplete.
-- Replace in files is partially implemented -- single-file replace works, but bulk replace across files is in progress.
 - The Settings UI is JSON-only; a visual settings editor is in development.
 - The keybinding editor does not yet support visual editing; keybindings must be configured via `keybindings.json`.
 - Some debugger adapters may not auto-discover correctly; manual `launch.json` configuration may be required.
@@ -164,5 +184,6 @@ MRCode is built by a growing community of contributors. Thank you to everyone wh
 ---
 
 <!-- Link definitions -->
-[Unreleased]: https://github.com/dmware-net/mrcode/compare/v0.1.0-alpha...HEAD
+[Unreleased]: https://github.com/dmware-net/mrcode/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/dmware-net/mrcode/compare/v0.1.0-alpha...v0.3.0
 [0.1.0-alpha]: https://github.com/dmware-net/mrcode/releases/tag/v0.1.0-alpha

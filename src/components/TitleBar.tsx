@@ -22,9 +22,11 @@ const RESIZE_DIRECTIONS: Array<[string, string]> = [
 export default function TitleBar() {
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const [maximized, setMaximized] = useState(false);
+  const [tauriRuntime, setTauriRuntime] = useState(false);
   const projectName = rootPath ? rootPath.split(/[\\/]/).filter(Boolean).pop() || rootPath : 'No Project';
 
   useEffect(() => {
+    setTauriRuntime(isTauriRuntime());
     if (!isTauriRuntime()) return;
     const win = getCurrentWindow();
     let disposed = false;
@@ -87,6 +89,7 @@ export default function TitleBar() {
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1.5" y="2" width="11" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.1" /><line x1="7" y1="2" x2="7" y2="12" stroke="currentColor" strokeWidth="1.1" strokeDasharray="1.6 1.4" /></svg>
           </button>
         </div>
+        {tauriRuntime && (
         <div className="titlebar-controls">
           <button title="Minimize" onClick={() => void getCurrentWindow().minimize()}>
             <IconMinus size={14} />
@@ -98,8 +101,9 @@ export default function TitleBar() {
             <IconX size={14} />
           </button>
         </div>
+        )}
       </div>
-      {RESIZE_DIRECTIONS.map(([suffix, direction]) => (
+      {tauriRuntime && RESIZE_DIRECTIONS.map(([suffix, direction]) => (
         <div
           key={suffix}
           className={`window-resize-handle resize-${suffix}`}

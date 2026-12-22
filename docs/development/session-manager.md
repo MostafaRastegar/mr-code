@@ -1,3 +1,5 @@
+> **Historical / implementation reference:** This document describes the session manager architecture from an earlier phase. For current setup and browser/remote behavior see [Getting Started](../getting-started/getting-started.md) and [Browser and Remote Backend](../architecture/remote-development.md).
+
 # Session Manager Architecture
 
 ## Problem Statement
@@ -173,7 +175,7 @@ Add to invoke_handler:
 ```typescript
 import { writable, derived } from 'zustand/vanilla';
 import { listen } from '@tauri-apps/api/event';
-import { invoke } from '@tauri-apps/api/tauri';
+import { invoke } from '../lib/tauri';
 
 export interface ExtensionInfo {
     id: string;
@@ -256,37 +258,44 @@ export async function deleteExtension(id: string) {
 }
 ```
 
-#### Update Main App Component:
+#### Update Main App Component
 
 ```tsx
-<script lang="ts">
-import { onMount } from 'react';
+'use client';
+
+import { useEffect } from 'react';
 import { initializeSession } from './stores/session';
 
-onMount(async () => {
-    await initializeSession();
-});
-</script>
+export function SessionBootstrap() {
+    useEffect(() => {
+        void initializeSession();
+    }, []);
+    return null;
+}
 ```
 
-#### Update Extension Components:
+#### Update Extension Components
 
 ```tsx
-<script lang="ts">
-import { installedExtensions, deleteExtension } from './stores/session';
+'use client';
 
-async function handleDelete(extensionId: string) {
-    await deleteExtension(extensionId);
-    // No manual UI update needed - store will update automatically
+import { useStoreValue } from '../lib/hooks';
+import { installedExtensions, deleteExtension } from '../stores/session';
+
+export function ExtensionList() {
+    const extensions = useStoreValue(installedExtensions);
+
+    return (
+        <div>
+            {extensions.map((ext) => (
+                <div className="extension" key={ext.id}>
+                    <h3>{ext.name}</h3>
+                    <button onClick={() => void deleteExtension(ext.id)}>Delete</button>
+                </div>
+            ))}
+        </div>
+    );
 }
-</script>
-
-{#each $installedExtensions as ext}
-    <div class="extension">
-        <h3>{ext.name}</h3>
-        <button on:click={() => handleDelete(ext.id)}>Delete</button>
-    </div>
-{/each}
 ```
 
 ## Benefits

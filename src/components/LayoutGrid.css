@@ -15,6 +15,10 @@
   min-height: 0;
 }
 
+.layout-column > .resize-handle.vertical {
+  flex-shrink: 0;
+}
+
 .layout-pane {
   display: flex;
   flex-direction: column;
@@ -26,9 +30,24 @@
   border: 1px solid transparent;
 }
 
-.layout-pane.pane-panel {
+.layout-pane.pane-panel,
+.layout-pane.pane-agent {
   flex: 0 0 220px;
-  min-height: 120px;
+  min-height: 100px;
+}
+
+.layout-grid.has-maximized-pane .layout-column.maximized-hidden,
+.layout-grid.has-maximized-pane .layout-pane.maximized-hidden {
+  display: none;
+}
+
+.layout-grid.has-maximized-pane .layout-column.maximized-target {
+  flex: 1 1 0 !important;
+}
+
+.layout-grid.has-maximized-pane .layout-pane.maximized-pane {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
 }
 
 .layout-pane.active {

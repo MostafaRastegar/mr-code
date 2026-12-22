@@ -1,4 +1,4 @@
-# MRCode Architecture (Tauri-Based)
+# MRCode Architecture
 
 ## Table of Contents
 
@@ -11,7 +11,7 @@
 
 ## Overview
 
-MRCode uses a **hybrid architecture**: **Tauri frontend** (web-based UI with Monaco) + **Rust backend** (file ops, Git, LSP management).
+MRCode uses a **hybrid architecture**: a Next.js/React frontend (Monaco editor, xterm.js terminal, VS Code-style shell) and a Rust backend. The frontend runs either inside the Tauri 2 desktop shell with Tauri IPC, or in a browser with local filesystem APIs and an optional HTTP RPC/SSE connection to `mrcode-server`.
 
 ### Key Decision: Tauri over Pure Rust (egui)
 
@@ -57,7 +57,7 @@ The project initially considered egui (pure Rust UI) but chose Tauri because:
 │  │   ┌──────────────────────────────────────────────┐ │    │
 │  │   │  Core Services                               │ │    │
 │  │   │  - rope (text buffer)                        │ │    │
-│  │   │  - tree-sitter (syntax)                      │ │    │
+│  │   │  - tree-sitter (partial/planned)             │ │    │
 │  │   │  - git2 (git integration)                    │ │    │
 │  │   └──────────────────────────────────────────────┘ │    │
 │  └────────────────┬───────────────────────────────────┘    │
@@ -85,6 +85,23 @@ The project initially considered egui (pure Rust UI) but chose Tauri because:
 └──────────────┘
 ```
 
+### Browser Mode and Remote Backend
+
+The same frontend is statically exported (`output: 'export'`) and can be served from any static host. At runtime:
+
+1. `isTauriRuntime()` in `src/lib/tauri.ts` checks for `__TAURI_INTERNALS__`.
+2. In browsers, `/browser/...` paths use `src/lib/browser/fs.ts` with File System Access API handles persisted in IndexedDB, or OPFS as a fallback.
+3. Commands for Git, terminal, Agent, and remote workspaces go to `mrcode-server` (`crates/mrcode-remote`) over `POST /rpc`.
+4. Live events (terminal output, Agent events, status updates) arrive over `GET /events` as Server-Sent Events and are delivered through the same `listen()` API used by Tauri events.
+
+```
+Tauri desktop:   React UI ──Tauri IPC──► src-tauri Rust backend ──► crates/*
+Browser local:   React UI ──browser backend──► File System Access API / OPFS
+Browser remote:  React UI ──HTTP RPC + SSE──► mrcode-server ──► terminal / git2 / mrcode-agent / fs
+```
+
+See [Browser and Remote Backend](remote-development.md) for details.
+
 ## Why Tauri?
 
 ### Tauri vs Electron vs Pure Rust (egui)
@@ -109,7 +126,7 @@ The project initially considered egui (pure Rust UI) but chose Tauri because:
 **1. Tauri IPC (Frontend ↔ Rust Backend)**
 
 ```rust
-// Rust side: Define commands
+// Rust side: define commands
 #[tauri::command]
 async fn read_file(path: String) -> Result<String, String> {
     tokio::fs::read_to_string(path)
@@ -124,12 +141,14 @@ async fn git_status(repo_path: String) -> Result<Vec<GitChange>, String> {
     Ok(changes)
 }
 
-// Frontend side: Invoke commands
-import { invoke } from '@tauri-apps/api/tauri';
+// Frontend side: use the runtime-aware wrapper
+import { invoke } from '../lib/tauri';
 
-const content = await invoke('read_file', { path: '/path/to/file' });
+const content = await invoke<string>('read_file', { path: '/path/to/file' });
 const changes = await invoke('git_status', { repoPath: '/path/to/repo' });
 ```
+
+`src/lib/tauri.ts` forwards to Tauri's `@tauri-apps/api/core` in desktop mode and to `src/lib/browser/backend.ts` in browser mode.
 
 **2. nng IPC (Rust Backend ↔ Extension Host/LSP/Remote)**
 
@@ -220,42 +239,58 @@ export const ipcRenderer = {
 
 ## Monaco Editor Integration
 
-### Using Monaco Directly
+The editor is loaded lazily and created from a React component with `useEffect`:
 
 ```tsx
-<!-- src/components/EditorArea.tsx -->
-<script lang="ts">
-  import { onMount, onDestroy } from 'react';
-  import * as monaco from 'monaco-editor';
-  import { invoke } from '@tauri-apps/api/core';
+'use client';
 
-  let container: HTMLDivElement;
-  let editor: monaco.editor.IStandaloneCodeEditor;
+import { useEffect, useRef } from 'react';
+import type * as Monaco from 'monaco-editor';
+import { invoke } from '../lib/tauri';
 
-  onMount(() => {
-    editor = monaco.editor.create(container, {
-      value: initialContent,
-      language: 'typescript',
-      theme: 'vs-dark',
-      minimap: { enabled: true },
-      lineNumbers: 'on',
-      glyphMargin: true,
-    });
+export function EditorSurface({
+  path,
+  content,
+  language,
+}: {
+  path: string;
+  content: string;
+  language: string;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
 
-    editor.onDidChangeModelContent(async (e) => {
-      await invoke('text_document_changed', {
-        uri: currentFile,
-        changes: e.changes,
+  useEffect(() => {
+    let disposed = false;
+    let subscription: Monaco.IDisposable | null = null;
+
+    (async () => {
+      const monaco = await import('monaco-editor');
+      if (disposed || !containerRef.current) return;
+      const editor = monaco.editor.create(containerRef.current, {
+        value: content,
+        language,
+        automaticLayout: true,
       });
-    });
-  });
+      editorRef.current = editor;
+      subscription = editor.onDidChangeModelContent(async () => {
+        await invoke('update_text_document', {
+          path,
+          content: editor.getValue(),
+        });
+      });
+    })();
 
-  onDestroy(() => {
-    editor?.dispose();
-  });
-</script>
+    return () => {
+      disposed = true;
+      subscription?.dispose();
+      editorRef.current?.dispose();
+      editorRef.current = null;
+    };
+  }, [path, content, language]);
 
-<div bind:this={container} class="editor-container" />
+  return <div ref={containerRef} className="editor-container" />;
+}
 ```
 
 ### Monaco Extensions Work!
@@ -330,17 +365,16 @@ async fn watch_files(path: String) -> Result<(), String> {
 }
 ```
 
-## Success Criteria (Updated)
+## Design Goals
 
-### v1.0 Goals (All Achievable with Tauri!)
+### Target goals
 
-- ✅ **UI Parity**: 99% (Monaco + web UI)
-- ✅ **Extension Compat**: 95%+ (Node.js + Electron shims)
-- ✅ **Startup Time**: <0.6s (Tauri performance)
-- ✅ **Memory**: <150MB (60% less than Electron)
-- ✅ **Bundle Size**: <60MB (vs 200MB for Electron)
-- ✅ **Cross-platform**: Linux, macOS, Windows (Tauri built-in)
-- ✅ **Theme Compat**: 100% (Monaco theming)
+- **UI parity**: VS Code-style shell with Monaco and xterm.js
+- **Extension compatibility**: broad Node.js `vscode.*` API coverage with Electron shims (not 100%)
+- **Performance**: native Rust backend and Tauri webview instead of Chromium/Node Electron
+- **Cross-platform**: Linux, macOS, and Windows through Tauri
+- **Theme compatibility**: CSS custom properties + VS Code theme compatibility
+- **Browser mode**: local browser filesystem editing and optional remote backend
 
 ### Risk Assessment
 
@@ -354,10 +388,9 @@ async fn watch_files(path: String) -> Result<(), String> {
 
 ## Conclusion
 
-**Tauri architecture = Low risk, high reward!**
+**Tauri + Rust architecture**
 
-- Get Monaco editor (same as VS Code) ✅
-- Get 95%+ extension compatibility ✅
-- Get better performance than Electron ✅
-- Get smaller bundle size ✅
-- Keep Rust backend benefits ✅
+- Monaco editor (same as VS Code)
+- Node.js extension host with VS Code API compatibility
+- Native Rust backend plus reusable library crates
+- Browser deployment with local files and `mrcode-server` remote backend

@@ -2,37 +2,25 @@
 
 > A drop-in replacement for VS Code built with Tauri + Rust + React
 
-## Current Status (v0.1.0-alpha)
+## Current Status (0.3.0)
 
 ### ✅ Completed
-- **Core Architecture**
-  - Tauri + Rust backend
-  - Next.js frontend
-  - Component-based UI (ActivityBar, Sidebar, Editor, Panel, StatusBar)
-
-- **Extension System Foundation**
-  - Extension host process (Node.js)
-  - stdio IPC bridge (Rust ↔ Node.js)
-  - VS Code API stubs (window, commands, workspace)
-  - Module injection (`require('vscode')`)
-  - Extension manager with activation
-
-- **UI Components**
-  - File explorer with tree view
-  - Command palette (Ctrl+Shift+P)
-  - Quick open (Ctrl+P)
-  - Resizable panels
-  - Resource metrics modal (partial)
-
-- **File System**
-  - Directory tree reading
-  - File watching (notify crate)
-  - Basic file operations
+- **Desktop app**: Tauri 2 + Rust backend, Next.js 16/React 19 frontend, custom titlebar, multi-column layouts
+- **Editor**: Monaco, tabs, file explorer, file operations, file watching, search/replace
+- **Terminal**: xterm.js + portable-pty, multiple terminals, graceful shutdown
+- **Git**: git2 status/diff/stage/commit/branch/history/push/pull/discard/stash
+- **Agent**: OpenCode server lifecycle, sessions, streaming events, permissions, catalogs (`mrcode-agent`)
+- **Extensions**: Node.js extension host, NNG JSON IPC, VS Code API surface, sandbox/permissions, marketplace/VSIX
+- **Browser mode**: local File System Access API / OPFS / IndexedDB workspaces, built-in commands and session state
+- **Remote backend**: `mrcode-server` HTTP RPC + SSE for terminal, Git, Agent, remote files, search (`mrcode-remote`)
+- **UI Components**: Activity Bar, Sidebar, Command Palette, Quick Open, panels, status bar, remote dialog, Agent Center
 
 ### 🚧 In Progress
-- Monaco editor integration
-- Resource monitoring
-- Git integration (stubs)
+- Full DAP stepping and auto-discovery
+- Extension API coverage gaps
+- Additional browser/remote parity polish
+
+> Historical notes below describe earlier phase planning. Delivered features are listed above; browser mode and the remote backend have moved ahead of the old "beyond v1.0" SSH/container note.
 
 ---
 
@@ -622,7 +610,7 @@
 ## Beyond v1.0 (Future Roadmap)
 
 ### v1.1 - Advanced Features
-- [ ] Remote development (SSH, containers)
+- [x] Remote backend for browser clients (`mrcode-server`, RPC + SSE); SSH/container deployment via tunnel/proxy
 - [ ] Live Share
 - [ ] Notebook support (.ipynb)
 - [ ] Multi-root workspaces

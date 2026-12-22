@@ -107,7 +107,7 @@ src-tauri/target/release/bundle/deb/
 Install with:
 
 ```bash
-sudo dpkg -i mrcode_0.1.0_amd64.deb
+sudo dpkg -i mrcode_0.3.0_amd64.deb
 ```
 
 #### AppImage
@@ -123,8 +123,8 @@ Output: `src-tauri/target/release/bundle/appimage/`
 AppImages are portable and require no installation:
 
 ```bash
-chmod +x MRCode_0.1.0_amd64.AppImage
-./MRCode_0.1.0_amd64.AppImage
+chmod +x MRCode_0.3.0_amd64.AppImage
+./MRCode_0.3.0_amd64.AppImage
 ```
 
 ## Auto-Updates Configuration

@@ -9,6 +9,7 @@ import ResizeHandle from './ResizeHandle';
 import TitleBar from './TitleBar';
 import LayoutGrid from './LayoutGrid';
 import ToastContainer from './ToastContainer';
+import RemoteDialog from './RemoteDialog';
 import { settingsStore } from '../lib/settings-store';
 import '../lib/keybinding-manager';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
@@ -194,6 +195,7 @@ export default function AppShell() {
       <StatusBar />
 
       <ToastContainer />
+      <RemoteDialog />
 
       <Suspense fallback={null}>
         {windowPrompt && <WindowPromptModal prompt={windowPrompt} />}

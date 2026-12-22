@@ -1,6 +1,9 @@
 # Git Integration
 
-MRCode includes built-in Git support powered by the [`git2`](https://docs.rs/git2/) Rust crate. All Git operations run natively in the Rust backend through the `git_ops` module -- no external `git` binary is required. The frontend presents Git state through the `GitView.tsx`, `DiffViewer.tsx`, `GitHistoryPanel.tsx`, and `BranchSwitcher.tsx` components.
+MRCode includes built-in Git support powered by the [`git2`](https://docs.rs/git2/) Rust crate. All Git operations run natively in the Rust backend through the `git_ops` module on desktop, or through `mrcode-server` in browser mode -- no external `git` binary is required.
+
+!!! note "Browser mode"
+    Git requires a remote workspace. Connect to `mrcode-server` from the Remote Server dialog and open a folder on the server. Local browser workspaces (`/browser/...`) are not accessible to the server and report a clear message when Git is opened. The frontend presents Git state through the `GitView.tsx`, `DiffViewer.tsx`, `GitHistoryPanel.tsx`, and `BranchSwitcher.tsx` components.
 
 ---
 

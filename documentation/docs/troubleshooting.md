@@ -288,6 +288,65 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 
 ---
 
+## Browser and Remote Backend Issues
+
+### Browser mode cannot open a real folder
+
+**Symptom:** The folder picker is missing, or **Open Folder** opens the OPFS workspace instead of a local folder.
+
+**Reason:** Real local folders require the File System Access API (`showDirectoryPicker`), available in Chromium-based browsers (Chrome, Chromium, Edge) in a secure context (`http://localhost`, `http://127.0.0.1`, or HTTPS).
+
+**Solutions:**
+
+- Use a Chromium-based browser.
+- Serve the app from `localhost` or HTTPS instead of a plain HTTP LAN IP.
+- Without the API, MRCode falls back to OPFS at `/browser/BrowserWorkspace`; files there are browser-managed rather than real OS files.
+
+### Terminal, Git, or Agent says the remote server is not connected
+
+**Symptom:** Browser terminal creation fails or the status bar shows **Offline**.
+
+**Solutions:**
+
+1. Start the server:
+
+    ```bash
+    npm run server
+    # or
+    cargo run -p mrcode-remote -- --host 127.0.0.1 --port 7331
+    ```
+
+2. Verify health:
+
+    ```bash
+    curl http://127.0.0.1:7331/health
+    ```
+
+3. In MRCode click **Remote Server** (Explorer plug button or status bar), enter the URL and token, and click **Connect**.
+4. Open a **remote workspace folder** for Git/Agent: Git cannot operate on a `/browser/...` local browser folder.
+
+### Remote connection fails or returns 401
+
+- Confirm the URL includes the scheme and port (`http://host:7331`).
+- If the server was started with `--token` or `MRCODE_SERVER_TOKEN`, enter the same token. The `/events` stream uses `Authorization: Bearer` or `?token=`.
+- Check CORS is not stripped by a proxy; `mrcode-server` replies to `OPTIONS` with CORS headers.
+- If the frontend is served over HTTPS, browsers may block `http://` requests; put `mrcode-server` behind HTTPS/TLS reverse proxy or use localhost HTTP for development.
+
+### Local browser files are not visible to terminal/Git/Agent
+
+This is expected: browser filesystem handles are only accessible to the browser page. Connect to `mrcode-server` and open a server path to use terminal, Git, and Agent against real files.
+
+### Agent is unavailable on the remote server
+
+- Install `opencode` >= 2.6.0 on the **server** machine, or set `OPENCODE_BINARY` before starting `mrcode-server`.
+- Check the server console / `RUST_LOG=debug` output and the Agent status error in the UI.
+
+### Files are not refreshing automatically in a remote workspace
+
+Remote file watching is not implemented. Use Explorer refresh or workspace actions, and note that Agent `filesystem.changed` events trigger a workspace refresh.
+
+---
+
 ## Extension Issues
 
 ### Extension Fails to Activate
@@ -313,11 +372,16 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 **Solutions:**
 
 !!! tip "Check network connectivity"
-    MRCode uses the [Open VSX Registry](https://open-vsx.org/) for extension search. Verify you can reach it:
+    MRCode uses the VS Code Marketplace gallery API for extension search. Verify you can reach `marketplace.visualstudio.com`:
 
     ```bash
-    curl -s https://open-vsx.org/api/-/search?query=python | head -c 200
+    curl -s -X POST https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery \
+      -H 'Content-Type: application/json' \
+      -H 'Accept: application/json;api-version=3.0-preview.1' \
+      -d '{"filters":[{"criteria":[{"filterType":10,"value":"python"}],"pageNumber":1,"pageSize":1}],"flags":0}' | head -c 200
     ```
+
+    The `.vsix` package itself is downloaded from a `*.gallerycdn.vsassets.io` host returned by the API.
 
 !!! tip "Proxy or firewall"
     If you are behind a corporate proxy, configure MRCode's proxy settings:
@@ -329,8 +393,8 @@ Build failures are most commonly caused by missing system libraries. Solutions v
     }
     ```
 
-!!! warning "Open VSX vs. VS Code Marketplace"
-    MRCode uses the Open VSX Registry, **not** the official VS Code Marketplace. Some extensions available on the VS Code Marketplace may not be published to Open VSX. You can install these manually via `.vsix` file if the extension author provides one.
+!!! warning "Marketplace availability"
+    MRCode queries the VS Code Marketplace gallery API (`marketplace.visualstudio.com`). Some extensions restrict or block third-party clients, and packages may be unavailable or incompatible. You can install a compatible extension manually from a `.vsix` file.
 
 ### VSIX Install Fails
 
@@ -339,12 +403,7 @@ Build failures are most commonly caused by missing system libraries. Solutions v
 **Solutions:**
 
 1. Verify the `.vsix` file is not corrupted by checking its size and re-downloading if necessary
-2. Install from the command line:
-
-    ```bash
-    mrcode --install-extension path/to/extension.vsix
-    ```
-
+2. Install the `.vsix` through the Extensions view / extension command in MRCode
 3. Check that the extension's `engines.vscode` version is compatible with MRCode's current API level
 4. Look for errors in the extension host log
 

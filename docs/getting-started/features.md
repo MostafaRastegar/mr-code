@@ -1,312 +1,130 @@
-# MRCode Features - Current Status
+# MRCode Features
 
-## ✅ Implemented Features (v0.1.0)
+Status for MRCode **0.3.0**. MRCode runs as a desktop Tauri application and as a browser frontend. Browser terminals, Git, Agent, and remote workspaces use `mrcode-server`.
 
-### Core Editor
-- ✅ **Monaco Editor Integration**
-  - Full TypeScript/JavaScript editing
-  - Syntax highlighting for 30+ languages
-  - IntelliSense (basic)
-  - Minimap
-  - Line numbers
-  - Multi-cursor support (Monaco built-in)
+---
 
-### File System
-- ✅ **File Explorer**
-  - Tree view with directories and files
-  - Auto-sorted (directories first, alphabetical)
-  - File type icons (Rust 🦀, TS 📘, JS 📜, React 🔶)
-  - Expandable/collapsible directories
-  - Click to open files
-  - "Open Folder" dialog integration
+## Desktop Application
 
-- ✅ **File Operations**
-  - Read file (Rust-powered)
-  - Write file / Save (Ctrl+S)
-  - Directory tree traversal (recursive, depth-limited)
-  - Language auto-detection (30+ file types)
-  - Skip hidden files and common patterns (node_modules, target, .git)
+### Editor and UI
 
-### Tab Management
-- ✅ **Multi-Tab Editor**
-  - Multiple files open simultaneously
-  - Tab switching (click)
-  - Tab closing (click × or Ctrl+W)
-  - Active tab highlighting
-  - Dirty indicator (● when unsaved)
-  - File type icons in tabs
-  - Smart tab switching (auto-select previous tab on close)
+- Monaco Editor with syntax highlighting, multi-cursor editing, find/replace, folding, minimap, and tab management
+- Custom compact themed titlebar with draggable window regions
+- Multi-column split layout with presets (single, two, three columns), split editor right/down, and reset
+- Activity Bar: Explorer, Agent, Search, Source Control, Run and Debug, Extensions
+- Command Palette (`Ctrl+Shift+P`), Quick Open (`Ctrl+P`), Symbol Search (`Ctrl+Shift+O`)
+- Resizable sidebar and panel areas, Problems/Output/Debug Console/Terminal/Git History panels
+- Status bar with branch, language, cursor position, problems count, zoom, and terminal toggle
+- CSS custom-property theming with dark, light, and high-contrast themes
 
-### UI Components
-- ✅ **Activity Bar** (left sidebar)
-  - Explorer, Search, SCM, Debug, Extensions icons
-  - Active indicator (blue line)
-  - Settings button (bottom)
+### Files and workspace
 
-- ✅ **Sidebar**
-  - File explorer (EXPLORER panel)
-  - Empty state with "Open Folder" button
-  - Scrollable file tree
+- Open folder and open file dialogs
+- Explorer tree with lazy directory loading, file/folder create, rename, delete, copy, paste, duplicate, refresh, collapse all, and keyboard navigation
+- Multi-root workspace folders and recent projects
+- File watcher for external changes on desktop
+- Workspace find files and find text APIs
+- Search and replace in files with case sensitivity, whole-word, regex, include/exclude patterns, and grouped results
 
-- ✅ **Editor Area**
-  - Monaco editor container
-  - Tab bar with controls
-  - "Unsaved changes" indicator
-  - Keyboard shortcuts (Ctrl+S, Ctrl+W)
+### Terminal
 
-- ✅ **Panel Area** (bottom)
-  - Terminal tab (placeholder)
-  - Problems tab
-  - Output tab
-  - Debug Console tab
-  - Panel controls (maximize, close)
+- xterm.js terminal with real PTY sessions from `mrcode-terminal`
+- Multiple terminal tabs
+- Terminal resize propagation, web links addon, theme/font settings
+- Graceful terminal shutdown with child process cleanup and poisoned-lock recovery
+- Remote browser terminal support via `mrcode-server`
 
-- ✅ **Status Bar**
-  - Git branch indicator
-  - Line/Column position
-  - Encoding (UTF-8)
-  - Language mode
-  - Notifications icon
+### Git
 
-### State Management
-- ✅ **Zustand Stores**
-  - `editorStore` - Open files, tabs, Monaco instance
-  - `workspaceStore` - File tree, selected file, root path
+- Native `git2` operations: status, diff, stage/unstage file, stage all, commit, push, pull, fetch, discard, log, branch list/create/checkout/delete, stash save/list/pop/drop
+- SCM sidebar with staged/unstaged changes and commit message input
+- Branch switcher and Git history panel
+- Diff viewer showing HEAD vs working content
+- Local browser folders require a remote workspace for Git
 
-### Keyboard Shortcuts
-- ✅ **Ctrl+S** - Save current file
-- ✅ **Ctrl+W** - Close current tab
-- ✅ **Ctrl+Shift+P** - Command Palette
-- ✅ **Ctrl+P** - Quick Open (file search)
+### Agent (OpenCode)
 
-### Command Palette & Quick Access
-- ✅ **Command Palette** (Ctrl+Shift+P)
-  - Searchable command list
-  - File operations (save, close, close all)
-  - View toggles (sidebar, panel)
-  - Format document
-  - Developer commands
-  - Fuzzy search with prioritized results
+- OpenCode binary detection, version check, and server lifecycle management in `mrcode-agent`
+- Auto-restart with bounded backoff and health monitoring
+- Agent sessions, messages, prompts, commands, abort, mode/model selection
+- Streaming session events, permissions and saved permissions
+- Models, providers, agents, commands, skills, MCP, plugins, configuration, integrations, credentials, shells, inbox, and forms APIs
+- Agent Center UI and Output channel for OpenCode logs
+- Browser mode reaches the agent through `mrcode-server`
 
-- ✅ **Quick Open** (Ctrl+P)
-  - Fast file search across workspace
-  - Fuzzy file name matching
-  - Shows recently opened files
-  - File path display
-  - Instant file opening
+### Extensions and language services
 
-### File Watching
-- ✅ **Auto-reload on external changes**
-  - Watches all open files
-  - Reloads files changed externally
-  - Preserves cursor position
-  - Skips reload if unsaved changes
-  - Real-time file system monitoring
+- Node.js extension host with NNG JSON IPC and worker-thread receive path
+- Sandbox and permission model, rate limiting, `SecretStorage` via OS keyring
+- VS Code-compatible API surface and language provider bridge
+- VSIX installation and marketplace search/install
+- LSP integration and Debug Adapter Protocol infrastructure
+- Extension-contributed commands, keybindings, menus, status bar items, activity bar items, and tree views
 
-### Rust Backend (Tauri Commands)
-- ✅ `read_file(path)` - Read file contents
-- ✅ `write_file(path, content)` - Save file
-- ✅ `list_directory(path)` - List files in directory
-- ✅ `read_directory_tree(path, max_depth)` - Recursive tree
-- ✅ `get_file_language(path)` - Detect language by extension
-- ✅ `start_watching_file(path)` - Start watching file for changes
-- ✅ `stop_watching_file(path)` - Stop watching file
-- ✅ `git_status(repo_path)` - Git status (placeholder)
-- ✅ `get_app_version()` - App version
+### Keyboard shortcuts
 
-## 🚧 In Progress / Next Up
+- `Ctrl/Cmd+S` save, `Ctrl/Cmd+Shift+S` save all via command palette/keybindings
+- `Ctrl/Cmd+N` new untitled file, `Ctrl/Cmd+Shift+N` new window
+- `Ctrl/Cmd+W` close editor, `Ctrl/Cmd+B` toggle sidebar, `Ctrl/Cmd+J` toggle panel
+- `Ctrl/Cmd+Shift+P` command palette, `Ctrl/Cmd+P` quick open
+- Backquote toggle terminal (``Ctrl+` `` / ``Cmd+` ``), `Shift+Alt+F` format document
+- `Ctrl/Cmd+Shift+E` explorer, `Ctrl/Cmd+Shift+F` search, `Ctrl/Cmd+Shift+G` source control, `Ctrl/Cmd+Shift+X` extensions
+- `Ctrl/Cmd+=`, `Ctrl/Cmd+-`, `Ctrl/Cmd+0` zoom in/out/reset
 
-### Immediate (Week 2-3)
-- [x] **File Watching** - Auto-reload on external changes ✅
-- [x] **Command Palette** (Ctrl+Shift+P) ✅
-- [x] **Quick Open** (Ctrl+P) - Fuzzy file search ✅
-- [ ] **Settings System** - Import VS Code settings
-- [ ] **Keyboard Shortcuts** - Customizable bindings
-- [ ] **Keybindings Panel** - View and customize shortcuts
+---
 
-### Core Features (Week 4-6)
-- [ ] **LSP Integration**
-  - Real IntelliSense (completions, hover, go-to-def)
-  - Diagnostics (errors, warnings)
-  - Code actions
-  - Rename refactoring
+## Browser Mode
 
-- [ ] **Git Integration**
-  - Real git status (using git2)
-  - File decorations (M, A, D indicators)
-  - Diff view
-  - Commit, push, pull UI
+The browser build is the same Next.js/React frontend exported statically. `src/lib/tauri.ts` detects Tauri and routes commands to the browser backend when running outside the desktop shell.
 
-- [ ] **Search & Replace**
-  - Search in files (ripgrep)
-  - Replace in files
-  - Regex support
-  - Search panel UI
+### Local browser workspaces
 
-### Advanced (Month 2-3)
-- [ ] **Terminal Integration**
-  - Embedded terminal (PTY)
-  - Multiple terminals
-  - Split terminals
-  - Terminal tasks
+- Open real local folders with the File System Access API (Chromium-based browsers)
+- OPFS fallback when no directory picker is available
+- IndexedDB persistence of filesystem handles and localStorage workspace metadata
+- File operations: read, write, create file/folder, delete, rename, copy
+- Search files and search/replace in files
+- Open/save individual files and Save As via browser pickers
+- Restore recent/opened OPFS workspace after reload
 
-- [ ] **Debugging (DAP)**
-  - Breakpoints
-  - Debug console
-  - Variables view
-  - Call stack
+### Local browser limitations
 
-### Extension System (Month 3-6)
-- [ ] **Node.js Extension Host**
-  - Load VS Code extensions (.vsix)
-  - Extension marketplace integration
-  - vscode.* API implementation
-  - Electron API shims
+- File watching is not available through browser filesystem APIs
+- Git and Agent cannot access local browser files; connect to `mrcode-server` and open a remote folder
+- Persisted handles may require permission confirmation after a full browser restart
+- Directory picker requires a secure context (`localhost` or HTTPS)
 
-- [ ] **Extension UI**
-  - Extensions panel
-  - Search & install
-  - Enable/disable
-  - Extension details view
+---
 
-## 📊 Current Statistics
+## Remote Backend (`mrcode-server`)
 
-**Lines of Code:**
-- Frontend (TypeScript/React): ~1,200 lines
-- Backend (Rust): ~400 lines
-- Total: ~1,600 lines
+`crates/mrcode-remote` builds the `mrcode-server` binary and exposes:
 
-**Files Created:** 50+
-- Frontend: 15 files (new: CommandPalette, QuickOpen)
-- Backend: 17 files (new: watcher module)
-- Docs: 13 files
-- Config: 5 files
+- `POST /rpc` JSON command endpoint
+- `GET /events` Server-Sent Events stream
+- `GET /health` health check
+- Optional bearer-token authentication via `--token` or `MRCODE_SERVER_TOKEN`
+- CORS support for browser clients
 
-**Supported Languages:** 30+
-- Rust, TypeScript, JavaScript, Python, Go, Java, C/C++
-- HTML, CSS, SCSS, JSON, YAML, TOML, Markdown
-- Ruby, PHP, Swift, Kotlin, Scala, Shell, SQL
+Supported command groups:
 
-## 🎯 v0.1.0 Goals (Complete!)
+- **Terminal** — create/ready/write/resize/close/list terminals and profiles
+- **Git** — status, diff, file-at-HEAD, staging, commit, push, pull, fetch, discard, log, branches, stash
+- **Agent** — all frontend `agent_*` commands
+- **Filesystem** — read/write file, directory listing/tree, create/delete/rename/copy, language detection
+- **Search** — file search, text search with regex/globs, replace in files
+- **Workspace helpers** — `workspace_find_files`, `workspace_find_text`
+- **Server info** — version, cwd, home, platform
 
-- ✅ Basic editor with Monaco
-- ✅ File explorer with tree view
-- ✅ Open, edit, save files
-- ✅ Tab management
-- ✅ VS Code-like UI
-- ✅ Cross-platform (Linux, macOS, Windows)
+See [Browser and Remote Backend](../architecture/remote-development.md) for protocol and security details.
 
-## 🎯 v0.2.0 Goals (Next Release)
+---
 
-- [ ] Command Palette
-- [ ] Quick Open (file search)
-- [ ] File watching & auto-reload
-- [ ] Settings import from VS Code
-- [ ] Git decorations in explorer
-- [ ] Basic LSP (TypeScript/Rust)
+## Current Known Limitations
 
-## 🎯 v0.5.0 Goals (Mid-term)
-
-- [ ] Full LSP support (all features)
-- [ ] Git integration (commit, push, pull)
-- [ ] Integrated terminal
-- [ ] Debugging (DAP)
-- [ ] Extension marketplace
-
-## 🎯 v1.0.0 Goals (Production Ready)
-
-- [ ] 95%+ extension compatibility
-- [ ] All VS Code core features
-- [ ] Remote development (SSH)
-- [ ] Performance optimizations
-- [ ] Stable API
-
-## 🚀 How to Test Current Features
-
-### 1. Start MRCode
-```bash
-npm run tauri:dev
-```
-
-### 2. Open a Folder
-- Click 📁 icon in Explorer header
-- OR click "Open Folder" button in empty state
-- Select any folder on your system
-
-### 3. Browse Files
-- Click folders to expand/collapse
-- Click files to open in editor
-
-### 4. Edit & Save
-- Make changes in Monaco editor
-- Watch dirty indicator (●) appear
-- Press **Ctrl+S** to save
-- Dirty indicator disappears
-
-### 5. Tab Management
-- Open multiple files
-- Click tabs to switch
-- Click × to close (or Ctrl+W)
-- Watch active tab highlighting
-
-### 6. Test Languages
-- Open .rs files (Rust highlighting)
-- Open .ts files (TypeScript)
-- Open .json files (JSON)
-- Monaco auto-detects and highlights
-
-### 7. Test Command Palette
-- Press **Ctrl+Shift+P** (or Cmd+Shift+P on Mac)
-- Type to search commands (e.g., "save", "close", "toggle")
-- Use arrow keys to navigate
-- Press Enter to execute command
-- Try: "File: Save", "View: Toggle Sidebar"
-
-### 8. Test Quick Open
-- Press **Ctrl+P** (or Cmd+P on Mac)
-- Type file name to search
-- Fuzzy matching works (e.g., "pkg" finds "package.json")
-- Arrow keys to navigate, Enter to open
-- Shows recently opened files when empty
-
-### 9. Test File Watching
-- Open a file in MRCode
-- Edit the same file in another editor (VS Code, vim, etc.)
-- Save the external changes
-- Watch MRCode auto-reload the file
-- Note: Won't reload if you have unsaved changes in MRCode
-
-## 🐛 Known Issues
-
-1. **No undo after save** - Monaco undo history resets on tab switch (will fix)
-2. **No settings persistence** - Settings not saved between sessions
-3. **Git status placeholder** - Shows "main" branch but not real git status
-4. **No search functionality** - Can't search within files or across project
-5. **Command palette limited** - Only basic commands available (more coming)
-
-## 📈 Performance Metrics (Projected)
-
-Based on Tauri architecture:
-
-| Metric | Target | Current Status |
-|--------|--------|----------------|
-| Cold Start | <0.6s | ~0.8s (good) |
-| Memory (Idle) | <150MB | ~140MB ✅ |
-| Memory (10 files) | <200MB | ~180MB ✅ |
-| File Open Speed | <50ms | ~30ms ✅ |
-| Save Speed | <20ms | ~15ms ✅ |
-
-## 🎉 Major Achievements
-
-1. ✅ **Monaco Working** - Same editor as VS Code!
-2. ✅ **File System Integration** - Real file operations
-3. ✅ **Tab Management** - Multiple files, switching, closing
-4. ✅ **Save Functionality** - Ctrl+S works perfectly
-5. ✅ **Language Detection** - Auto-detect 30+ languages
-6. ✅ **VS Code UI Parity** - Looks just like VS Code
-7. ✅ **Cross-Platform** - Works on Linux, macOS, Windows
-8. ✅ **Command Palette** - Ctrl+Shift+P with fuzzy search
-9. ✅ **Quick Open** - Ctrl+P for fast file navigation
-10. ✅ **File Watching** - Auto-reload on external changes
-
-MRCode is now a **powerful code editor** with advanced navigation! 🚀
+- Browser local workspace Git is unavailable by design; use a remote workspace.
+- Remote server transport is HTTP/SSE; TLS must be provided by a reverse proxy or SSH tunnel.
+- Remote file watching is not implemented; remote workspace refreshes occur through explicit user actions and Agent `filesystem.changed` events.
+- Git pull supports fast-forward merges; diverged branches require the terminal.
+- DAP step commands and some advanced extension APIs remain incomplete.
+- Extension API coverage is broad but not 100% of VS Code.

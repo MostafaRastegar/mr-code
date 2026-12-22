@@ -7,8 +7,8 @@ description: The development roadmap for MRCode, from the current alpha to v1.0 
 
 MRCode is under active development. This roadmap outlines the major phases of work, what has been completed, what is in progress, and what is planned for future releases.
 
-!!! info "Current Version: v0.1.0-alpha"
-    MRCode is in its initial alpha release. Core editing, terminal, git, and extension hosting are functional. Expect rough edges and breaking changes as development continues.
+!!! info "Current Version: 0.3.0"
+    Core editing, terminal, Git, Agent integration, extension hosting, browser local editing, and the `mrcode-server` remote backend are implemented. Expect breaking changes before 1.0.
 
 ---
 
@@ -17,13 +17,14 @@ MRCode is under active development. This roadmap outlines the major phases of wo
 | Phase | Name | Status | Target |
 |:---:|---|:---:|---|
 | 1 | [Core Editor](#phase-1-core-editor) | :material-check-circle:{ .status-full } **Done** | Foundation |
-| 2 | [Language Intelligence](#phase-2-language-intelligence) | :material-check-circle:{ .status-full } **Done** | v0.1.0-alpha |
-| 3 | [Extension System](#phase-3-extension-system) | :material-check-circle:{ .status-full } **Done** | v0.1.0-alpha |
-| 4 | [Git Integration](#phase-4-git-integration) | :material-check-circle:{ .status-full } **Done** | v0.1.0-alpha |
-| 5 | [Terminal](#phase-5-terminal) | :material-check-circle:{ .status-full } **Done** | v0.1.0-alpha |
-| 6 | [Search](#phase-6-search) | :material-circle-half-full:{ .status-partial } **In Progress** | v0.2.0-alpha |
-| 7 | [Customization](#phase-7-customization) | :material-circle-half-full:{ .status-partial } **In Progress** | v0.2.0-alpha |
+| 2 | [Language Intelligence](#phase-2-language-intelligence) | :material-check-circle:{ .status-full } **Done** | 0.3.0 |
+| 3 | [Extension System](#phase-3-extension-system) | :material-check-circle:{ .status-full } **Done** | 0.3.0 |
+| 4 | [Git Integration](#phase-4-git-integration) | :material-check-circle:{ .status-full } **Done** | 0.3.0 |
+| 5 | [Terminal](#phase-5-terminal) | :material-check-circle:{ .status-full } **Done** | 0.3.0 |
+| 6 | [Search](#phase-6-search) | :material-check-circle:{ .status-full } **Done** | 0.3.0 |
+| 7 | [Customization](#phase-7-customization) | :material-circle-half-full:{ .status-partial } **In Progress** | Next |
 | 8 | [Polish & Release](#phase-8-polish--release) | :material-circle-outline:{ .status-planned } **Planned** | v1.0.0 |
+| 9 | [Browser & Remote Backend](#phase-9-browser--remote-backend) | :material-check-circle:{ .status-full } **Done** | 0.3.0 |
 | -- | [Future](#future) | :material-circle-outline:{ .status-planned } **Planned** | Post v1.0 |
 
 ---
@@ -75,9 +76,9 @@ A VS Code-compatible extension host enabling the use of existing extensions with
 
 | Feature | Status | Details |
 |---|:---:|---|
-| Node.js extension host | :material-check-circle:{ .status-full } | Separate process, NNG IPC with rkyv serialization |
+| Node.js extension host | :material-check-circle:{ .status-full } | Separate process, NNG IPC with serde_json messages |
 | VS Code API compatibility (~75%) | :material-check-circle:{ .status-full } | Core namespaces: languages, workspace, window, commands |
-| Open VSX marketplace integration | :material-check-circle:{ .status-full } | Search, install, update from the registry |
+| VS Code Marketplace gallery integration | :material-check-circle:{ .status-full } | Search/install via gallery API plus local `.vsix` install |
 | VSIX package installation | :material-check-circle:{ .status-full } | Install extensions from local `.vsix` files |
 | Activation events | :material-check-circle:{ .status-full } | onLanguage, onCommand, workspaceContains, etc. |
 | Extension contributions | :material-check-circle:{ .status-full } | Commands, keybindings, menus, themes, snippets |
@@ -173,8 +174,27 @@ Final refinements, performance optimization, and quality improvements for the v1
 | Comprehensive documentation | :material-circle-outline:{ .status-planned } | User guide, API reference, extension development guide |
 | Automated testing | :material-circle-outline:{ .status-planned } | E2E tests, integration tests, CI/CD pipeline |
 | Auto-update mechanism | :material-circle-outline:{ .status-planned } | In-app update notifications and installation |
-| Telemetry (opt-in) | :material-circle-outline:{ .status-planned } | Anonymous usage statistics for improving MRCode |
 | Extension API expansion (~95%) | :material-circle-outline:{ .status-planned } | Closing API gaps based on extension compatibility reports |
+
+---
+
+## Phase 9: Browser & Remote Backend
+
+:material-check-circle:{ .status-full } **Done** (0.3.0)
+
+Browser deployment and remote access to heavy features.
+
+| Feature | Status | Details |
+|---|:---:|---|
+| Local browser filesystem | :material-check-circle:{ .status-full } | File System Access API handles in IndexedDB, OPFS fallback |
+| Browser built-in commands | :material-check-circle:{ .status-full } | Local command/keybinding/menu registries, session/workspace persistence |
+| Remote backend server | :material-check-circle:{ .status-full } | `mrcode-server` (`crates/mrcode-remote`) HTTP RPC + SSE |
+| Remote terminal | :material-check-circle:{ .status-full } | `mrcode-terminal` PTY sessions streamed over SSE |
+| Remote Git | :material-check-circle:{ .status-full } | `git2` operations via RPC |
+| Remote Agent | :material-check-circle:{ .status-full } | `mrcode-agent` events forwarded over SSE |
+| Remote filesystem/search | :material-check-circle:{ .status-full } | File operations, search, replace, workspace helpers |
+| Remote dialog and reconnect | :material-check-circle:{ .status-full } | URL/token UI, health check, auto-reconnect, token auth |
+| SSH/WSL/container orchestration | :material-circle-outline:{ .status-planned } | Deploy `mrcode-server` remotely/tunnel manually for now |
 
 ---
 
@@ -186,11 +206,8 @@ Long-term features planned for releases beyond v1.0.
 
 | Feature | Details |
 |---|---|
-| **Remote development (SSH)** | Connect to remote machines and edit files with a local UI |
-| **WSL integration** | Seamless development inside Windows Subsystem for Linux |
-| **Container targets** | Develop inside Docker / Podman containers |
+| **Bundled remote host orchestration** | One-click SSH/WSL/container provisioning around `mrcode-server` |
 | **Notebook support** | Jupyter-style interactive notebooks |
-| **AI integration** | Code completion, chat, and refactoring powered by LLMs |
 | **Plugin marketplace** | Community-driven marketplace with publishing tools |
 | **Collaborative editing** | Real-time multi-user editing sessions |
 | **Custom layout system** | Drag-and-drop panel arrangement and saved layouts |

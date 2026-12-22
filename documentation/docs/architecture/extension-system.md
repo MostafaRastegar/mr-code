@@ -436,14 +436,14 @@ sequenceDiagram
     participant User as User
     participant UI as Marketplace UI
     participant Rust as Rust Backend
-    participant Marketplace as Open VSX Registry
+    participant Marketplace as VS Code Marketplace Gallery
     participant FS as File System
 
     User->>UI: Click "Install" on extension
     UI->>Rust: invoke("install_from_marketplace", {id})
-    Rust->>Marketplace: GET /api/extensions/{publisher}/{name}
-    Marketplace-->>Rust: Extension metadata + download URL
-    Rust->>Marketplace: Download .vsix package
+    Rust->>Marketplace: POST /_apis/public/gallery/extensionquery
+    Marketplace-->>Rust: Extension metadata + .vsix download URL
+    Rust->>Marketplace: GET .vsix package from CDN
     Marketplace-->>Rust: .vsix binary
     Rust->>FS: Extract to extensions directory
     Rust->>Rust: Parse package.json contributions

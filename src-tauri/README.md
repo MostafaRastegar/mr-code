@@ -1,13 +1,19 @@
-# mrcode
+# mrcode (Tauri Desktop Shell)
 
 [![CI](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml/badge.svg)](https://github.com/dmware-net/mrcode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-MRCode — A fully hackable Visual Studio Code alternative. Built in Rust. Every subsystem is a library you can replace.
+MRCode — a fully hackable Visual Studio Code alternative built in Rust. Every subsystem is a library you can replace.
 
 ## Overview
 
-This crate is the Tauri-based desktop application entry point for MRCode. It combines a Rust backend (Tauri 2.1) with a Next.js 16 (React 19) frontend to deliver a high-performance code editor that runs existing VS Code extensions.
+This crate is the Tauri 2 desktop application entry point for MRCode. It combines:
+
+- Rust backend (`src-tauri`): Tauri 2 commands, session manager, registries, file watcher, resource monitor
+- Next.js 16 / React 19 frontend (`src/`): Monaco editor, xterm.js terminal, VS Code-style shell
+- Cargo library crates (`crates/`): text buffer, LSP, DAP, terminal, extension host, session, agent manager, remote server
+
+The same frontend also runs in a browser. In browser mode it uses local browser filesystem APIs and can connect to `mrcode-server` from `crates/mrcode-remote` for terminal, Git, Agent, and remote workspaces.
 
 ## Build from Source
 
@@ -15,10 +21,10 @@ This crate is the Tauri-based desktop application entry point for MRCode. It com
 
 - [Rust](https://rust-lang.org/) 1.78+
 - [Node.js](https://nodejs.org/) 20+
-- System dependencies for Tauri:
-  - **Ubuntu/Debian**: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`
-  - **macOS**: Xcode Command Line Tools
-  - **Windows**: Microsoft Visual C++ Build Tools
+- System dependencies for Tauri 2:
+  - **Ubuntu/Debian:** `libwebkit2gtk-4.1-dev`, `libjavascriptcoregtk-4.1-dev`, `libsoup-3.0-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libssl-dev`
+  - **macOS:** Xcode Command Line Tools
+  - **Windows:** Microsoft Visual C++ Build Tools, WebView2 runtime
 
 ### Steps
 
@@ -28,9 +34,9 @@ git clone https://github.com/dmware-net/mrcode.git
 cd mrcode
 
 # Install Node dependencies
-npm ci
+npm install
 
-# Download Node.js binaries for the extension host
+# Optional: download Node.js binaries for the extension host
 npm run download-node:all
 
 # Run in development mode
@@ -38,6 +44,12 @@ npm run tauri:dev
 
 # Build for production
 npm run tauri:build
+
+# Browser frontend only
+npm run dev
+
+# Remote server for browser mode
+npm run server
 ```
 
 ## Development Setup
@@ -45,8 +57,15 @@ npm run tauri:build
 The project is organized as a Cargo workspace:
 
 - `src-tauri/` — This crate: Tauri backend and desktop shell
+- `crates/mrcode-core/` — `TextBuffer`, `AppDirectories`, core types
+- `crates/mrcode-lsp/` — LSP client/manager/pool
+- `crates/mrcode-dap/` — Debug Adapter Protocol
+- `crates/mrcode-extension-host/` — Extension host lifecycle, IPC, sandbox, permissions
+- `crates/mrcode-terminal/` — PTY terminal manager
+- `crates/mrcode-session/` — Session, workspace, configuration
+- `crates/mrcode-agent/` — OpenCode server manager and event bridge
+- `crates/mrcode-remote/` — `mrcode-server` HTTP RPC + SSE backend
 - `src/` — Next.js 16 (React 19) frontend
-- `crates/*/` — Reusable Rust library crates
 - `extension-host/` — Node.js extension host runtime
 - `monaco-wasm/` — WASM tokenizer for Monaco Editor
 
@@ -55,17 +74,24 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for development guidelines.
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────┐
-│  Frontend (Next.js 16 (React 19) + Monaco + xterm.js)   │
-├─────────────────────────────────────────────┤
-│  Tauri IPC Layer                            │
-├─────────────────────────────────────────────┤
-│  mrcode-session  │  mrcode-lsp  │  mrcode-dap │
-├─────────────────────────────────────────────┤
-│  mrcode-extension-host  │  mrcode-terminal   │
-├─────────────────────────────────────────────┤
-│  mrcode-core (TextBuffer, AppDirectories)   │
-└─────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│  Frontend (Next.js 16 + React 19 + Monaco + xterm.js)       │
+│  Desktop: Tauri IPC          Browser: local FS + RPC/SSE    │
+├─────────────────────────────────────────────────────────────┤
+│  Tauri Command Layer (src-tauri)                            │
+├─────────────────────────────────────────────────────────────┤
+│  mrcode-session  │  mrcode-lsp  │  mrcode-dap               │
+├─────────────────────────────────────────────────────────────┤
+│  mrcode-extension-host  │  mrcode-terminal  │  mrcode-agent │
+├─────────────────────────────────────────────────────────────┤
+│  mrcode-core (TextBuffer, AppDirectories)                   │
+└─────────────────────────────────────────────────────────────┘
+
+Browser client ──HTTP RPC / SSE──► mrcode-server (mrcode-remote)
+                                  ├── mrcode-terminal
+                                  ├── mrcode-agent
+                                  ├── git2
+                                  └── filesystem/search
 ```
 
 ## License

@@ -1,3 +1,5 @@
+> **Historical migration guide:** This conversion guide was used during the Svelte → React/Next.js port and is complete. It is kept for reference only.
+
 # Next.js Port — Component Conversion Conventions
 
 This document is for agents converting `src/components/*.svelte` files to React/Next.js.

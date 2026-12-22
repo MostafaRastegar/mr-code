@@ -336,26 +336,18 @@ export default function GitView() {
       let modifiedContent = '';
 
       try {
-        modifiedContent = await invoke<string>('read_file', { path: filePath });
+        modifiedContent = await invoke<string>('read_file', { path: `${repoPath}/${filePath}` });
       } catch {
         modifiedContent = '';
       }
 
-      if (staged) {
-        try {
-          originalContent = await invoke<string>('git_get_file_at_head', {
-            repoPath,
-            filePath,
-          });
-        } catch {
-          originalContent = '';
-        }
-      } else {
-        try {
-          originalContent = await invoke<string>('read_file', { path: `${repoPath}/${filePath}` });
-        } catch {
-          originalContent = '';
-        }
+      try {
+        originalContent = await invoke<string>('git_get_file_at_head', {
+          repoPath,
+          filePath,
+        });
+      } catch {
+        originalContent = '';
       }
 
       const ext = filePath.split('.').pop() || '';

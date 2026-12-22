@@ -1,6 +1,6 @@
 ---
 title: MRCode — A Fast, Lightweight Code Editor
-description: A modern, fast VS Code alternative built with Tauri (Rust), React, and Monaco Editor. Sub-100ms cold starts, VS Code extension compatibility, and native performance.
+description: A hackable VS Code alternative built with Tauri (Rust), Next.js/React, and Monaco Editor, with local browser editing and a remote backend server.
 hide:
   - navigation
   - toc
@@ -12,8 +12,8 @@ hide:
 # MRCode
 
 <p class="hero-subtitle">
-A fast, lightweight code editor built with Tauri, React, and Monaco Editor.<br>
-Native performance. Familiar workflow. Open source.
+A hackable Visual Studio Code alternative built with Rust, Tauri, React, and Monaco Editor.<br>
+Desktop native performance. Local browser editing. Remote terminal, Git, and Agent backend.
 </p>
 
 <div class="hero-buttons">
@@ -23,22 +23,22 @@ Native performance. Familiar workflow. Open source.
 
 </div>
 
-<!-- Performance Badges -->
+<!-- Feature Badges -->
 <div class="badge-row" markdown>
-<span class="badge"><span class="badge-icon">:material-rocket-launch:</span> Cold Start &lt;100ms</span>
-<span class="badge"><span class="badge-icon">:material-memory:</span> Memory ~50MB</span>
-<span class="badge"><span class="badge-icon">:material-keyboard:</span> Keystroke &lt;5ms</span>
-<span class="badge"><span class="badge-icon">:material-file-document-outline:</span> File Open &lt;50ms</span>
+<span class="badge"><span class="badge-icon">:material-monitor:</span> Tauri 2 Desktop</span>
+<span class="badge"><span class="badge-icon">:material-web:</span> Browser Mode</span>
+<span class="badge"><span class="badge-icon">:material-server:</span> mrcode-server</span>
+<span class="badge"><span class="badge-icon">:material-puzzle:</span> VS Code Extensions</span>
 </div>
 
 ---
 
 ## Why MRCode?
 
-MRCode is a ground-up rewrite of the code editor experience. It pairs a **Rust backend** powered by Tauri v2 with a **Next.js frontend** and the same **Monaco Editor** that powers VS Code -- giving you the editor you already know at a fraction of the resource cost.
+MRCode pairs a **Rust backend** with a **Next.js 16 / React 19 frontend** and the same **Monaco Editor** that powers VS Code. It ships as a desktop app, as a static browser frontend, and as a reusable set of Rust crates (`mrcode-core`, `mrcode-lsp`, `mrcode-dap`, `mrcode-extension-host`, `mrcode-terminal`, `mrcode-session`, `mrcode-agent`, `mrcode-remote`).
 
-!!! info "v0.1.0-alpha -- Early Access"
-    MRCode is in active development. Core editing, terminal, git, and extension hosting are functional. Expect rough edges and breaking changes. We welcome contributors and early adopters.
+!!! info "Current version: 0.3.0"
+    MRCode is in active development. Core editing, terminal, Git, Agent integration, extension hosting, browser local editing, and the remote backend are implemented. Expect breaking changes before 1.0.
 
 ---
 
@@ -48,32 +48,42 @@ MRCode is a ground-up rewrite of the code editor experience. It pairs a **Rust b
 
 <div class="feature-card" markdown>
 ### :material-code-braces: Monaco Editor
-The same editor engine behind VS Code. Full support for IntelliSense, multi-cursor editing, minimap, bracket matching, code folding, and hundreds of built-in language grammars.
+The same editor engine behind VS Code: multi-cursor editing, find/replace, folding, minimap, tabs, multi-column layouts, and syntax highlighting for 200+ languages.
 </div>
 
 <div class="feature-card" markdown>
-### :material-puzzle: Extension Ecosystem
-A Node.js extension host provides ~75% VS Code API compatibility. Install extensions from `.vsix` packages, use familiar activation events, and access language providers, webviews, and tree views.
+### :material-web: Local Browser Editing
+Open real local folders from a Chromium browser with the File System Access API. Handles persist in IndexedDB; OPFS is the fallback workspace. Files stay local to the browser.
+</div>
+
+<div class="feature-card" markdown>
+### :material-server: Remote Backend
+`mrcode-server` exposes HTTP RPC + Server-Sent Events for PTY terminals, Git (`git2`), OpenCode Agent, remote filesystem operations, search, and replace.
 </div>
 
 <div class="feature-card" markdown>
 ### :material-console: Integrated Terminal
-A fully featured terminal powered by xterm.js and `portable-pty`. Multiple terminal instances, shell integration, and cross-platform support for bash, zsh, PowerShell, and cmd.
+xterm.js rendering with `portable-pty` sessions on desktop or through `mrcode-server` in browser mode. Multiple tabs, resize propagation, themes, and graceful shutdown.
 </div>
 
 <div class="feature-card" markdown>
 ### :material-git: Git Integration
-Built-in Git support via the `git2` crate -- no external `git` binary needed. Stage, commit, diff, branch, and manage remotes directly from the sidebar with fast, native performance.
+Native Git support via `git2`: status, diff, stage/unstage, commit, branch management, history, discard, push/pull/fetch, and stash operations.
 </div>
 
 <div class="feature-card" markdown>
-### :material-translate: Language Intelligence
-LSP support via `tower-lsp` with syntax analysis via LSP semantic tokens (Tree-sitter integration planned). Get completions, diagnostics, go-to-definition, hover info, and semantic highlighting for your language of choice.
+### :material-robot: OpenCode Agent
+Managed OpenCode server lifecycle with streaming events, sessions, prompts, permissions, models, commands, shells, and configuration.
+</div>
+
+<div class="feature-card" markdown>
+### :material-puzzle: Extension Ecosystem
+A separate Node.js extension host provides VS Code API compatibility, activation events, contributions, marketplace/VSIX installation, language providers, tree views, and sandboxing.
 </div>
 
 <div class="feature-card" markdown>
 ### :material-laptop: Cross-Platform
-Native builds for **macOS**, **Linux**, and **Windows** via Tauri v2. Single codebase, platform-native windowing, and a lightweight install footprint under 30MB.
+Desktop builds for **macOS**, **Linux**, and **Windows** via Tauri 2; the same frontend can be served from any static web host for browser mode.
 </div>
 
 </div>
@@ -82,128 +92,115 @@ Native builds for **macOS**, **Linux**, and **Windows** via Tauri v2. Single cod
 
 ## Quick Start
 
-=== "macOS"
+=== "Desktop (from source)"
 
     ```bash
-    # Download the latest .dmg from GitHub Releases
-    curl -LO https://github.com/dmware-net/mrcode/releases/latest/download/MRCode_0.1.0_aarch64.dmg
-
-    # Mount and install
-    hdiutil attach MRCode_0.1.0_aarch64.dmg
-    cp -R /Volumes/MRCode/MRCode.app /Applications/
-    hdiutil detach /Volumes/MRCode
-
-    # Launch from terminal (after adding to PATH)
-    mrcode .
-    ```
-
-=== "Linux"
-
-    ```bash
-    # Debian / Ubuntu (.deb)
-    curl -LO https://github.com/dmware-net/mrcode/releases/latest/download/mrcode_0.1.0_amd64.deb
-    sudo dpkg -i mrcode_0.1.0_amd64.deb
-
-    # Fedora / RHEL (.rpm)
-    curl -LO https://github.com/dmware-net/mrcode/releases/latest/download/mrcode-0.1.0-1.x86_64.rpm
-    sudo rpm -i mrcode-0.1.0-1.x86_64.rpm
-
-    # Launch
-    mrcode .
-    ```
-
-=== "Windows"
-
-    ```powershell
-    # Download the installer from GitHub Releases
-    Invoke-WebRequest -Uri "https://github.com/dmware-net/mrcode/releases/latest/download/MRCode_0.1.0_x64-setup.exe" -OutFile "MRCode_setup.exe"
-
-    # Run the installer
-    .\MRCode_setup.exe
-
-    # Launch from terminal (added to PATH automatically)
-    mrcode .
-    ```
-
-=== "Build from Source"
-
-    ```bash
-    # Prerequisites: Rust 1.75+, Node.js 20+, pnpm
+    # Prerequisites: Rust 1.78+, Node.js 20+, platform Tauri dependencies
     git clone https://github.com/dmware-net/mrcode.git
     cd mrcode
-    pnpm install
-    cargo tauri dev
+    npm install
+    npm run tauri:dev
     ```
 
+=== "Browser mode"
+
+    ```bash
+    npm install
+    npm run dev
+    # open http://localhost:1420
+    ```
+
+=== "Remote backend"
+
+    ```bash
+    npm run server
+    # mrcode-server on http://127.0.0.1:7331
+
+    # optional authentication
+    cargo run -p mrcode-remote -- --host 127.0.0.1 --port 7331 --token YOUR_TOKEN
+    ```
+
+    In the browser, click **Remote Server** in Explorer or the status bar, connect to the server URL, and open a server folder path.
+
 !!! tip "Detailed instructions"
-    See the full [Installation Guide](getting-started/installation.md) for prerequisites, platform-specific notes, and troubleshooting.
+    See the [Installation Guide](getting-started/installation.md) and [Browser and Remote Backend](architecture/remote-development.md).
 
 ---
 
 ## Architecture Overview
 
-MRCode uses a multi-process architecture that separates the UI, backend logic, and extension execution into isolated layers connected by high-performance IPC.
+MRCode runs in three compositions over the same frontend and Rust libraries:
 
 ```mermaid
 graph TB
-    subgraph Frontend["Next.js Frontend"]
-        UI["Monaco Editor + React UI"]
+    subgraph Frontend["Next.js 16 / React 19 Frontend"]
+        UI["Monaco Editor + xterm.js + Shell"]
     end
 
-    subgraph Backend["Rust Backend (Tauri v2)"]
-        IPC["Tauri IPC Bridge"]
+    subgraph Desktop["Desktop (Tauri 2)"]
+        IPC["Tauri IPC"]
         FileOps["File Operations"]
-        GitOps["Git Operations (git2)"]
+        GitOps["Git (git2)"]
         TermOps["Terminal (portable-pty)"]
-        LSP["LSP Client (tower-lsp)"]
-        Search["Search (ripgrep)"]
-        Debug["Debug Adapter"]
-        TreeSitter["Tree-sitter Analysis"]
+        Agent["Agent (mrcode-agent)"]
+        LSP["LSP / DAP"]
+        ExtHost["Node.js Extension Host"]
     end
 
-    subgraph ExtHost["Extension Host (Node.js)"]
-        VSCodeAPI["VS Code API Shim (~75%)"]
-        Extensions["Installed Extensions"]
+    subgraph Browser["Browser Backend"]
+        LocalFS["Local FS<br/>File System Access / OPFS / IndexedDB"]
+        RemoteClient["Remote Client<br/>HTTP RPC + SSE"]
     end
 
-    UI <-->|"Tauri Commands / Events"| IPC
+    subgraph Server["mrcode-server (mrcode-remote)"]
+        RPC["POST /rpc · GET /events · GET /health"]
+        STerm["Terminal (mrcode-terminal)"]
+        SGit["Git (git2)"]
+        SAgent["Agent (mrcode-agent)"]
+        SFs["Filesystem / Search"]
+    end
+
+    UI <-->|"Tauri invoke/listen"| IPC
+    UI <-->|"invoke/listen wrapper"| LocalFS
+    UI <-->|"invoke/listen wrapper"| RemoteClient
     IPC --> FileOps
     IPC --> GitOps
     IPC --> TermOps
+    IPC --> Agent
     IPC --> LSP
-    IPC --> Search
-    IPC --> Debug
-    IPC --> TreeSitter
-    IPC <-->|"NNG IPC + rkyv\n< 1ms latency"| ExtHost
-    VSCodeAPI --> Extensions
+    IPC --> ExtHost
+
+    RemoteClient -->|"HTTP + SSE"| RPC
+    RPC --> STerm
+    RPC --> SGit
+    RPC --> SAgent
+    RPC --> SFs
 ```
 
-The Rust backend exposes **48 command modules** covering file operations, git, terminal, debugging, search, extensions, theming, keybindings, and more. The extension host runs in a separate Node.js process, communicating over NNG (nanomsg next generation) with rkyv zero-copy serialization for sub-millisecond message latency.
+The desktop Rust backend exposes command modules for file operations, Git, terminal, debugging, search, extensions, commands/keybindings, themes, the Agent, and more. Browser mode routes `/browser/...` paths to local browser filesystem APIs and remote commands to `mrcode-server`.
 
 !!! note "Deep dive"
-    Read the full [Architecture Overview](architecture/overview.md) for details on the IPC protocol, command registry, and extension lifecycle.
+    Read [Architecture Overview](architecture/overview.md) and [Browser and Remote Backend](architecture/remote-development.md).
 
 ---
 
 ## Coming from VS Code?
 
-MRCode is designed to feel familiar. Here is what carries over and what is different.
-
 | Area | Status | Notes |
 |---|---|---|
-| **Keyboard shortcuts** | :material-check-circle:{ .status-full } Full | Default keybindings match VS Code |
-| **Settings (JSON)** | :material-check-circle:{ .status-full } Full | Same `settings.json` format |
-| **Themes** | :material-check-circle:{ .status-full } Full | VS Code color themes work directly |
-| **Extensions (core APIs)** | :material-circle-half-full:{ .status-partial } ~75% | Most language extensions work; some UI APIs are pending |
-| **Snippets** | :material-check-circle:{ .status-full } Full | VS Code snippet format supported |
-| **Tasks** | :material-circle-half-full:{ .status-partial } Partial | `tasks.json` support with core task types |
-| **Debugging** | :material-circle-half-full:{ .status-partial } Partial | DAP support; adapter auto-discovery in progress |
-| **Remote Development** | :material-circle-outline:{ .status-planned } Planned | SSH and container targets on the roadmap |
-| **Notebook / Jupyter** | :material-circle-half-full:{ .status-partial } Partial | Extension host API implemented; frontend rendering incomplete |
+| **Keyboard shortcuts** | Full for common commands | Default keybindings cover editing, navigation, panels, terminal, and layout commands |
+| **Settings (JSON)** | Partial | MRCode stores settings as JSON; not every VS Code key is recognized |
+| **Themes** | Compatible | CSS custom properties and VS Code color theme support |
+| **Extensions (core APIs)** | Partial | Node.js host with broad but not complete VS Code API coverage |
+| **Snippets** | Supported | VS Code snippet format through language features/extensions |
+| **Tasks** | Partial | Extension/task infrastructure; not all task providers implemented |
+| **Debugging** | Partial | DAP infrastructure; some stepping and auto-discovery remain incomplete |
+| **Remote Development** | Available | Browser + `mrcode-server` for remote terminal, Git, Agent, files, and search; SSH tunneling is a deployment detail |
+| **Notebook / Jupyter** | Partial | Extension API exists; frontend rendering is incomplete |
 
 !!! tip "Migration checklist"
-    1. Copy your `settings.json`, `keybindings.json`, and `snippets/` folder into `~/.config/mrcode/`
-    2. Install your essential extensions via `.vsix` or the built-in marketplace
+    1. Copy your `settings.json` and keybindings/snippets into the MRCode config location
+    2. Install `.vsix` extensions or use the Extensions gallery
     3. Check the [VS Code Compatibility Matrix](reference/vscode-compatibility-matrix.md) for API coverage details
 
 ---
@@ -214,27 +211,27 @@ MRCode is designed to feel familiar. Here is what carries over and what is diffe
 
 <div class="feature-card" markdown>
 ### :material-download: [Getting Started](getting-started/installation.md)
-Installation, first project setup, and editor orientation.
+Installation, desktop/browser/remote setup, and first project.
 </div>
 
 <div class="feature-card" markdown>
 ### :material-book-open-variant: [User Guide](user-guide/editor-features.md)
-Editor features, navigation, search, terminal, git, debugging, and configuration.
+Editor features, navigation, search, terminal, Git, debugging, and configuration.
 </div>
 
 <div class="feature-card" markdown>
-### :material-puzzle-outline: [Extensions](extensions/installing-extensions.md)
-Finding, installing, and managing extensions.
+### :material-puzzle-outline: [Extensions](extension-development/getting-started.md)
+Finding, installing, building, and managing extensions.
 </div>
 
 <div class="feature-card" markdown>
 ### :material-code-tags: [Extension Development](extension-development/getting-started.md)
-Build your own extensions with the VS Code-compatible API.
+Build extensions with the VS Code-compatible API.
 </div>
 
 <div class="feature-card" markdown>
 ### :material-sitemap: [Architecture](architecture/overview.md)
-IPC design, Rust backend internals, extension system, and LSP integration.
+IPC design, Rust backend internals, extension system, browser backend, and remote server.
 </div>
 
 <div class="feature-card" markdown>

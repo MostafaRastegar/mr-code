@@ -5,6 +5,37 @@ All notable changes to MRCode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- **Browser mode**: the Next.js frontend now runs outside Tauri with a browser backend in `src/lib/browser/`
+- **Local browser workspaces**: File System Access API with OPFS fallback and IndexedDB handle persistence; full local file CRUD, search, and replace
+- **Remote backend**: new `crates/mrcode-remote` crate building `mrcode-server` with `POST /rpc`, `GET /events` (SSE), `GET /health`, CORS, and optional bearer-token authentication
+- **Remote terminal, Git, Agent, filesystem, and search** commands over the remote backend
+- **`crates/mrcode-agent`**: OpenCode Agent manager extracted into a Tauri-independent crate with an `EventEmitter` abstraction, used by both the desktop app and `mrcode-server`
+- **Remote Server dialog** and status bar/Explorer remote connection controls with auto-reconnect
+- **Agent Center**, streaming Agent events, permissions, catalogs, shells, forms, and OpenCode log output channel
+- **Custom desktop titlebar**, multi-column drag-resizable layouts, layout presets, and MRCode icons
+- **Command/keybinding/menu/activity-bar registries** for browser mode with built-in commands and keybindings
+- **`npm run server`** script for running `mrcode-server`
+
+### Changed
+
+- `src/lib/tauri.ts` is now a runtime-aware wrapper: Tauri IPC in desktop, browser backend outside Tauri (replacing the old mock browser backend)
+- Git diff view now reads original content from HEAD and modified content from the workspace path for both staged and unstaged views
+- Browser Git on local `/browser/...` workspaces reports a clear message to use a remote workspace
+- Remote Git pull/push/fetch/status/branch/stash and Agent APIs exposed through RPC
+- Documentation updated for 0.3.0, browser mode, remote backend, current crate/package layout, and network/telemetry behavior
+
+### Fixed
+
+- Terminal close/shutdown lifecycle and poisoned lock recovery in `mrcode-terminal`
+- Browser filesystem create-file existence check and rename logic
+- Browser search result columns now match 1-based editor positions
+- Desktop titlebar window controls and resize handles are hidden/guarded in browser mode
+- Remote Agent child process keeps running across RPC requests by dispatching Agent futures on the Tokio runtime
+
 ## [0.1.0] - 2025-04-16
 
 ### Added

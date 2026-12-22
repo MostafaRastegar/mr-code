@@ -1,6 +1,6 @@
 ---
 title: Configuration Options
-description: Complete reference for all MRCode settings -- editor, workbench, terminal, files, search, git, extensions, and telemetry.
+description: Reference for MRCode settings -- editor, workbench, terminal, files, search, git, and extensions.
 ---
 
 # Configuration Options
@@ -200,14 +200,14 @@ Settings for the extension system and marketplace.
 
 ---
 
-## Telemetry Settings
+## Telemetry and Network
 
-| Setting | Type | Default | Description |
-|---|---|---|---|
-| `telemetry.telemetryLevel` | `string` | `"all"` | Controls what telemetry data is collected. Values: `"off"`, `"crash"`, `"error"`, `"all"` |
 
-!!! info "Privacy by default"
-    MRCode collects minimal, anonymous usage telemetry to improve the editor. No code, file contents, or file names are ever transmitted. Set `telemetry.telemetryLevel` to `"off"` to disable all data collection.
+- Marketplace extension search/install (`marketplace.visualstudio.com` and CDN `.vsix` downloads)
+- Browser mode connecting to a user-configured `mrcode-server` from the Remote Server dialog
+- Git remotes, extensions, language servers, and OpenCode/model providers when the user invokes them
+
+See [Network and Data Handling](network-and-data.md) and [Browser Mode and Remote Backend](../architecture/remote-development.md).
 
 ---
 
@@ -276,10 +276,7 @@ A complete example `settings.json` that demonstrates many common customizations:
     "git.enableSmartCommit": true,
 
     // Extensions
-    "extensions.autoUpdate": true,
-
-    // Telemetry
-    "telemetry.telemetryLevel": "error"
+    "extensions.autoUpdate": true
 }
 ```
 

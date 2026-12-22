@@ -442,12 +442,17 @@ async function duplicateExplorerItems(args: any[] = []) {
   refreshWorkspace();
 }
 
-function openAgent() {
+function showAgentSidebar() {
   activeActivity.set('agent');
+  dispatchWindowEvent(WindowEventName.focusAgent);
+}
+
+function openAgent() {
+  showAgentSidebar();
 }
 
 async function createAgentSession() {
-  activeActivity.set('agent');
+  showAgentSidebar();
   await ensureAgent();
   if (get(agentStore).status.state === 'ready') {
     await createSession();
@@ -460,12 +465,12 @@ async function toggleAgentMode() {
 }
 
 async function startAgentFromCommand() {
-  activeActivity.set('agent');
+  showAgentSidebar();
   await ensureAgent();
 }
 
 async function refreshAgent() {
-  activeActivity.set('agent');
+  showAgentSidebar();
   await ensureAgent();
   if (get(agentStore).status.state === 'ready') {
     await refreshSessions();
@@ -566,7 +571,7 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'mrcode.agent.config': () => openAgentCenter('config'),
   'mrcode.agent.compact': () => compactSession(),
   'mrcode.agent.fork': async () => {
-    activeActivity.set('agent');
+    showAgentSidebar();
     await ensureAgent();
     await forkSession();
   },

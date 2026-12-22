@@ -3060,6 +3060,7 @@ dependencies = [
  "keyring",
  "libc",
  "mimalloc",
+ "mrcode-agent",
  "mrcode-core",
  "mrcode-dap",
  "mrcode-extension-host",
@@ -3088,6 +3089,19 @@ dependencies = [
  "uuid",
  "walkdir",
  "zip",
+]
+
+[[package]]
+name = "mrcode-agent"
+version = "0.3.0"
+dependencies = [
+ "libc",
+ "reqwest 0.11.27",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -3156,6 +3170,25 @@ dependencies = [
  "thiserror 1.0.69",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "mrcode-remote"
+version = "0.3.0"
+dependencies = [
+ "git2",
+ "globset",
+ "ignore",
+ "libc",
+ "mrcode-agent",
+ "mrcode-terminal",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "walkdir",
 ]
 
 [[package]]

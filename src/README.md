@@ -1,113 +1,135 @@
 # MRCode Frontend (`src/`)
 
-This directory contains the Next.js (React) frontend for MRCode, statically exported and integrated with the Tauri desktop framework.
+This directory contains the Next.js 16 / React 19 frontend for MRCode. It is statically exported (`output: 'export'`) and works in two runtime modes:
+
+- **Desktop:** hosted inside Tauri, communicating via Tauri IPC
+- **Browser:** served as a static site, using the browser backend and optional `mrcode-server`
 
 ## Architecture
 
-The frontend is organized into several layers:
-
 ```
 src/
-├── app/              # Next.js App Router (layout.tsx, page.tsx, globals.css)
-├── components/       # React UI components (AppShell.tsx root)
+├── app/              # Next.js App Router (layout.tsx, page.tsx, globals, fonts)
+├── components/       # React components + co-located CSS (AppShell.tsx root)
 ├── stores/           # Zustand-backed global stores
-├── lib/              # Utilities, helpers, and API clients
-└── app.css           # Global theme CSS custom properties
+├── lib/
+│   ├── tauri.ts      # Runtime switch: Tauri IPC or browser backend
+│   ├── browser/      # Browser FS, remote client, built-ins, local event bus
+│   ├── agent/        # Agent API/controller/streaming helpers
+│   ├── contracts/    # Command contracts and event names
+│   ├── app-shell/    # Shell state controller
+│   └── ...           # Command dispatcher, keybindings, settings, Monaco helpers
+├── app.css           # Global CSS custom properties and layout styles
 ```
 
-### State Management
+### Runtime IPC selection
 
-Global state is managed through **Zustand-backed stores** in `src/stores/`:
+`src/lib/tauri.ts` exports the same `invoke`, `listen`, `getCurrentWindow`, `open`, and `saveFileDialog` API used across the frontend:
 
-| Store | Purpose |
-|-------|---------|
-| `editorStore` | Open documents, active editor, cursor positions |
-| `workspaceStore` | File tree, workspace roots, expanded folders |
-| `settingsStore` | User preferences, theme, font size, keybindings |
-| `terminalStore` | Terminal sessions, active terminal, PTY state |
-| `extensionStore` | Loaded extensions, contributed commands, views |
+- In Tauri (`isTauriRuntime()` is true): re-exports Tauri invoke/listen/dialog/window APIs.
+- In a browser: routes to `src/lib/browser/backend.ts` and `src/lib/browser/events.ts`.
 
-### Component Structure
+Browser routing rules:
+
+- `/browser/...` paths are handled locally by `src/lib/browser/fs.ts` (File System Access API, OPFS, IndexedDB).
+- Git, terminal, Agent, and remote workspace commands are sent to `mrcode-server` via `src/lib/browser/remote.ts` using `POST /rpc` + `GET /events`.
+- Local UI/session commands (`get_session_state`, command/keybinding registries, workspace folder persistence, etc.) are implemented in `src/lib/browser/backend.ts`.
+
+### State management
+
+Global state uses Zustand-backed stores in `src/stores/`, with React hooks in `src/lib/hooks.ts`:
+
+| Store / module | Purpose |
+|---|---|
+| `editorStore` | Open documents, active editor, tabs, cursor positions |
+| `workspaceStore` | File tree, workspace root, selected file, lazy directory state |
+| `settingsStore` | Theme, editor/terminal settings, agent settings |
+| `agentStore` | Agent status, sessions, messages, permissions, catalogs |
+| `sessionState` | Session state, workspace folders, recent projects, extensions |
+| `remoteStore` | Browser remote server config, connection state, server info |
+| `remoteDialogVisible` | Remote connection dialog visibility |
+| `panelStore` | Active bottom panel (problems, output, debug, terminal, git history) |
+
+`remoteStore` is a plain writable store from `src/lib/browser/remote.ts`; it persists URL/token in `localStorage` and manages the SSE event stream with reconnection.
+
+### Component structure
 
 ```
-┌─────────────────────────────────────────┐
-│              App Shell                   │
-│  ┌─────────────────────────────────────┐│
-│  │  Title Bar / Menu Bar               ││
-│  ├─────────────────────────────────────┤│
-│  │  ┌─────────┐ ┌───────────────────┐  ││
-│  │  │ Sidebar │ │   Editor Area     │  ││
-│  │  │ (file   │ │  (Monaco Editor   │  ││
-│  │  │ tree,   │ │   + tabs)         │  ││
-│  │  │ search) │ │                   │  ││
-│  │  └─────────┘ └───────────────────┘  ││
-│  ├─────────────────────────────────────┤│
-│  │  Panel Area (terminal, problems)    ││
-│  ├─────────────────────────────────────┤│
-│  │  Status Bar                         ││
-│  └─────────────────────────────────────┘│
-└─────────────────────────────────────────┘
+AppShell.tsx
+├── TitleBar.tsx            (Tauri window controls only in desktop mode)
+├── ActivityBar.tsx
+├── Sidebar.tsx             (Explorer, Search, Git, Debug, Extensions, Agent)
+├── LayoutGrid.tsx          (multi-column editor/panel layout)
+│   ├── EditorArea / tabs / Monaco
+│   ├── AgentPane / AgentCenter
+│   └── PanelArea (Problems, Output, Debug Console, Terminal, Git History)
+├── StatusBar.tsx           (branch, problems, terminal toggle, remote, zoom, cursor)
+├── ToastContainer.tsx
+├── RemoteDialog.tsx        (browser remote server connection + remote folder)
+└── Lazy overlays:
+    ├── CommandPalette.tsx
+    ├── QuickOpen.tsx
+    ├── SymbolSearch.tsx
+    ├── SettingsModal.tsx
+    ├── ExtensionGallery.tsx
+    ├── WindowPromptModal.tsx
+    ├── QuickPickModal.tsx
+    ├── InputBoxModal.tsx
+    ├── LocalInputBoxModal.tsx
+    ├── DiffViewerOverlay.tsx
+    ├── ResourceMetrics.tsx
+    ├── AgentCenter.tsx
+    └── ErrorOverlay.tsx
 ```
 
-### Theming System
+### Theming
 
-MRCode supports three built-in themes:
+Themes are implemented with CSS custom properties defined in `src/app.css` (and startup theme selection in `src/app/layout.tsx`). Built-in themes include dark, light, and high-contrast; the active theme is stored in `localStorage` through the settings store.
 
-- **Dark** (default) -- VS Code Dark+ inspired
-- **Light** -- VS Code Light+ inspired
-- **High Contrast** -- Accessibility-focused high contrast
+### Build system
 
-Themes are implemented via CSS custom properties defined in `src/themes/`. The theme is applied at runtime by setting CSS variables on the document root. A theme detection script runs in `index.html` before any CSS renders to prevent flash-of-unstyled-content.
+- **Next.js 16** with App Router and static export
+- **React 19** + TypeScript
+- **Zustand**
+- **Monaco Editor** and **xterm.js** (lazy loaded)
+- **@tabler/icons-react** named imports
+- **Vitest** for unit tests
+- **ESLint** and **Prettier**
 
-### IPC Communication
+### Code splitting
 
-The frontend communicates with the Rust backend via Tauri's IPC system:
+Heavy modules are loaded on demand:
 
-```typescript
-import { invoke } from '@tauri-apps/api/core';
-
-// Call a Rust command
-const result = await invoke('open_file', { path: '/path/to/file.rs' });
-```
-
-Events flow bidirectionally:
-- **Frontend -> Rust**: `invoke()` for commands
-- **Rust -> Frontend**: `emit()` / `listen()` for events
-
-### Build System
-
-- **Next.js 16** -- App Router with static export (`output: 'export'`)
-- **React 19** -- Component framework
-- **Zustand** -- Global state management
-- **@tabler/icons-react** -- Icons
-- **TypeScript** -- Type safety
-- **Next.jsst** -- Unit testing
-
-### Code Splitting
-
-Heavy modules are split into separate chunks and loaded on demand:
-- Monaco Editor and xterm.js via dynamic imports
-- Off-screen overlays via React.lazy + dynamic imports
-- Icons are tree-shaken named imports from `@tabler/icons-react`
+- Monaco and xterm.js via dynamic imports
+- Overlays via `React.lazy` + dynamic imports in `AppShell`
+- Lazy sidebar views (`SearchView`, `GitView`, `DebugView`, `ExtensionView`)
 
 ## Getting Started
 
 ```bash
 # Install dependencies
-npm ci
+npm install
 
-# Start development server (requires Tauri dev backend)
+# Desktop development (starts Next.js + Tauri)
 npm run tauri:dev
+
+# Browser development only
+npm run dev
+
+# Remote backend for browser mode
+npm run server
 
 # Type-check
 npm run check
 
-# Run unit tests
-npm run test
+# Unit tests
+npm test
 
-# Build for production
+# Production static build
 npm run build
 ```
+
+See [Getting Started](../docs/getting-started/getting-started.md) and [Browser and Remote Backend](../docs/architecture/remote-development.md) for more details.
 
 ## License
 

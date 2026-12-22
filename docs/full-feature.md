@@ -1,3 +1,5 @@
+> **Historical planning notes:** This Persian planning document predates the implemented Agent and browser remote backend. Current implementation docs: [`crates/mrcode-agent/README.md`](../crates/mrcode-agent/README.md), [`crates/mrcode-remote/README.md`](../crates/mrcode-remote/README.md), and [Browser and Remote Backend](architecture/remote-development.md).
+
 بر اساس استک فعلی شما (Monaco + Tauri + Next.js) و هدف «محیط Agent مشابه Cursor»، نتیجه‌گیری اصلی این است: **OpenCode SDK یک کیت توسعه نرم‌افزار Rust آماده به نام `opencode-sdk` دارد که می‌تواند مستقیماً در لایه Tauri استفاده شود، اما در حال حاضر فقط از Linux/macOS پشتیبانی می‌کند و Windows را پشتیبانی نمی‌کند.** اگر نیاز به پشتیبانی از Windows دارید، باید از SDK سمت JS در فرانت‌اند Next.js استفاده کنید یا خودتان یک لایه نازک HTTP encapsulation در Rust بنویسید.
 
 در زیر یک برنامه اجرایی کامل بر اساس بخش‌بندی ماژول‌های Rust آمده است.

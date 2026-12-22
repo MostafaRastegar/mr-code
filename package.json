@@ -1,6 +1,6 @@
 {
   "name": "mrcode",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A fully hackable Visual Studio Code alternative. Built in Rust.",
   "keywords": [
     "vscode-alternative",
@@ -17,6 +17,7 @@
     "dev": "next dev -p 1420",
     "build": "next build",
     "preview": "npx serve out",
+    "server": "cargo run -p mrcode-remote --",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",

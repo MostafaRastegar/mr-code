@@ -41,8 +41,18 @@ export default function Terminal({
   useEffect(() => {
     if (visible && fitAddonRef.current && terminalRef.current) {
       const timeout = setTimeout(() => {
-        fitAddonRef.current?.fit();
-        terminalRef.current?.focus();
+        const container = terminalContainerRef.current;
+        if (!container || container.clientWidth <= 0 || container.clientHeight <= 0) return;
+        try {
+          fitAddonRef.current?.fit();
+        } catch {
+          return;
+        }
+        const terminal = terminalRef.current;
+        if (terminal) {
+          terminal.refresh(0, Math.max(0, terminal.rows - 1));
+          terminal.focus();
+        }
       }, 0);
       return () => clearTimeout(timeout);
     }
@@ -61,6 +71,40 @@ export default function Terminal({
     let settingsUnsubscribe: (() => void) | null = null;
     let fitTimeout: ReturnType<typeof setTimeout> | null = null;
     let resizeRaf: number | null = null;
+    let ready = false;
+    let lastCols = 0;
+    let lastRows = 0;
+
+    const fitAndResize = (notifyBackend: boolean) => {
+      const container = terminalContainerRef.current;
+      if (!terminal || !fitAddon || !container) return;
+      if (container.clientWidth <= 0 || container.clientHeight <= 0) return;
+      try {
+        fitAddon.fit();
+      } catch {
+        return;
+      }
+      if (terminal.cols <= 0 || terminal.rows <= 0) return;
+      if (notifyBackend && ready && (terminal.cols !== lastCols || terminal.rows !== lastRows)) {
+        lastCols = terminal.cols;
+        lastRows = terminal.rows;
+        invoke('resize_terminal', {
+          terminalId: terminalId,
+          cols: terminal.cols,
+          rows: terminal.rows,
+        }).catch((err) => {
+          console.error('Failed to resize terminal:', err);
+        });
+      }
+      if (notifyBackend) {
+        terminal.refresh(0, Math.max(0, terminal.rows - 1));
+      }
+    };
+
+    const handleWindowResize = () => fitAndResize(true);
+    const handleFullscreenChange = () => {
+      window.setTimeout(() => fitAndResize(true), 60);
+    };
 
     (async () => {
       const [{ Terminal: XTermCtor }, { FitAddon: FitAddonCtor }, { WebLinksAddon }] =
@@ -113,8 +157,10 @@ export default function Terminal({
 
       // Fit terminal to container with a small delay to ensure layout is complete
       fitTimeout = setTimeout(() => {
-        fitAddon?.fit();
-        // Signal backend that we're ready to receive data
+        fitAndResize(false);
+        lastCols = terminal?.cols ?? 0;
+        lastRows = terminal?.rows ?? 0;
+        ready = true;
         invoke('terminal_ready', { terminalId }).catch((err) => {
           console.error('Failed to signal terminal ready:', err);
         });
@@ -140,27 +186,17 @@ export default function Terminal({
         });
       });
 
-      // Handle terminal resize
       resizeObserver = new ResizeObserver(() => {
         if (resizeRaf !== null) return;
         resizeRaf = requestAnimationFrame(() => {
           resizeRaf = null;
-          if (fitAddon && terminal) {
-            fitAddon.fit();
-
-            // Notify backend of resize
-            invoke('resize_terminal', {
-              terminalId: terminalId,
-              cols: terminal.cols,
-              rows: terminal.rows,
-            }).catch((err) => {
-              console.error('Failed to resize terminal:', err);
-            });
-          }
+          fitAndResize(true);
         });
       });
 
       resizeObserver.observe(containerEl);
+      window.addEventListener('resize', handleWindowResize);
+      document.addEventListener('fullscreenchange', handleFullscreenChange);
 
       // Focus terminal
       terminal.focus();
@@ -177,6 +213,8 @@ export default function Terminal({
       if (settingsUnsubscribe) {
         settingsUnsubscribe();
       }
+      window.removeEventListener('resize', handleWindowResize);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
       if (resizeObserver) {
         resizeObserver.disconnect();
       }

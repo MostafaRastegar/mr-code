@@ -245,6 +245,7 @@ export function createAppShellController({
     window.addEventListener(WindowEventName.focusExplorer, revealSidebar);
     window.addEventListener(WindowEventName.focusSearch, revealSidebar);
     window.addEventListener(WindowEventName.focusGit, revealSidebar);
+    window.addEventListener(WindowEventName.focusAgent, revealSidebar);
 
     enableWindowPersistence().catch((error) => {
       console.error('Failed to enable window persistence:', error);
@@ -269,6 +270,7 @@ export function createAppShellController({
     window.removeEventListener(WindowEventName.focusExplorer, revealSidebar);
     window.removeEventListener(WindowEventName.focusSearch, revealSidebar);
     window.removeEventListener(WindowEventName.focusGit, revealSidebar);
+    window.removeEventListener(WindowEventName.focusAgent, revealSidebar);
 
     if (cacheInterval) {
       window.clearInterval(cacheInterval);

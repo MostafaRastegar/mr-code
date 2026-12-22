@@ -254,3 +254,16 @@ async fn read_file(path: String) -> Result<String, String> {
     .map_err(|e| e.to_string())
 }
 ```
+
+## Browser Mode IPC
+
+In browser mode, the frontend does not use Tauri IPC. `src/lib/tauri.ts` routes commands to the browser backend:
+
+- **Local browser filesystem**: `/browser/...` paths use File System Access API handles persisted in IndexedDB, with OPFS as a fallback workspace. No IPC socket is involved.
+- **Remote backend**: browser commands and events use `mrcode-server` from `crates/mrcode-remote`:
+  - `POST /rpc` — JSON request `{ "command", "args" }` and response `{ "ok", "result" | "error" }`
+  - `GET /events` — Server-Sent Events with `data: {"event","payload"}` frames using the same event names as Tauri events
+  - `GET /health` — health check
+  - Optional bearer-token auth via `--token` / `MRCODE_SERVER_TOKEN`
+
+Local browser `listen()` handlers receive both local events (`file-changed`, session state updates) and events forwarded from the remote SSE stream. See [Browser and Remote Backend](remote-development.md) for details.

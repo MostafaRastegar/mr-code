@@ -6,6 +6,7 @@ export const WindowEventName = {
   focusExplorer: 'focusExplorer',
   focusSearch: 'focusSearch',
   focusGit: 'focusGit',
+  focusAgent: 'focusAgent',
   closeAllEditors: 'closeAllEditors',
   toggleSidebar: 'toggleSidebar',
   togglePanel: 'togglePanel',

@@ -1,24 +1,22 @@
+---
+title: Installation
+description: Build and run MRCode desktop, browser mode, and mrcode-server remote backend on macOS, Linux, and Windows.
+---
+
 # Installation
 
-This guide covers everything you need to build and run MRCode from source on macOS, Linux, or Windows.
+This guide covers building and running MRCode from source: desktop app, browser frontend, and `mrcode-server` remote backend.
 
 ---
 
 ## Prerequisites
 
-Before you begin, make sure you have the following installed:
-
-| Dependency   | Minimum Version | Purpose                          |
-|--------------|-----------------|----------------------------------|
-| **Rust**     | 1.70+           | Tauri backend and native modules |
-| **Node.js**  | 18+             | Frontend build tooling           |
-| **npm**      | 9+              | Package management               |
-| **Git**      | 2.30+           | Cloning the repository           |
-
-!!! info "Why build from source?"
-    MRCode is in active development. Pre-built binaries will be available once
-    the project reaches a stable release. For now, building from source is the
-    recommended way to run MRCode.
+| Dependency | Minimum Version | Purpose |
+|---|---|---|
+| **Rust** | 1.78+ | Tauri backend, Rust crates, remote server |
+| **Node.js** | 20+ | Next.js frontend tooling |
+| **npm** | 9+ | Package management |
+| **Git** | 2.30+ | Cloning and source control |
 
 ---
 
@@ -26,30 +24,23 @@ Before you begin, make sure you have the following installed:
 
 === "macOS"
 
-    ### Xcode Command Line Tools
-
-    Install the Xcode CLI tools, which provide `clang`, `make`, and other
-    essential build utilities:
+    Install Xcode Command Line Tools:
 
     ```bash
     xcode-select --install
     ```
 
-    ### System Libraries
-
-    Install the required system libraries with [Homebrew](https://brew.sh/):
+    Optional build tools:
 
     ```bash
     brew install cmake pkg-config openssl@3
     ```
 
-    !!! note "Apple Silicon"
-        MRCode supports both Intel and Apple Silicon Macs natively. The build
-        system will automatically detect your architecture.
+    MRCode supports Intel and Apple Silicon Macs.
 
 === "Linux"
 
-    ### Debian / Ubuntu
+    Debian / Ubuntu:
 
     ```bash
     sudo apt update
@@ -68,7 +59,7 @@ Before you begin, make sure you have the following installed:
         pkg-config
     ```
 
-    ### Fedora / RHEL
+    Fedora / RHEL:
 
     ```bash
     sudo dnf install -y \
@@ -83,7 +74,7 @@ Before you begin, make sure you have the following installed:
         pkg-config
     ```
 
-    ### Arch Linux
+    Arch Linux:
 
     ```bash
     sudo pacman -S --needed \
@@ -97,232 +88,175 @@ Before you begin, make sure you have the following installed:
         pkg-config
     ```
 
-    !!! warning "Wayland Support"
-        MRCode runs on both X11 and Wayland. If you are on a Wayland-only
-        session, make sure `webkit2gtk` was compiled with Wayland support.
-        Most distribution packages include it by default.
+    !!! warning "WebKitGTK version"
+        Tauri 2 requires `webkit2gtk-4.1`, not 4.0.
 
 === "Windows"
 
-    ### Visual Studio Build Tools
+    1. Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the **Desktop development with C++** workload.
+    2. Install the [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) if missing (usually preinstalled on Windows 11).
 
-    Download and install the
-    [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/).
-    During installation, select the **"Desktop development with C++"**
-    workload. This provides `MSVC`, `CMake`, and the Windows SDK.
-
-    ### WebView2 Runtime
-
-    MRCode uses Microsoft Edge WebView2 for its webview layer. Windows 10
-    (version 1803+) and Windows 11 typically have it pre-installed. If not,
-    download it from the
-    [WebView2 download page](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
-
-    You can verify it is installed by running:
-
-    ```powershell
-    Get-ItemProperty -Path "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BEB-E15811B4C70D}" -Name pv
-    ```
-
-    ### Rust on Windows
-
-    Install Rust through [rustup](https://rustup.rs/). During setup, choose
-    the **MSVC** toolchain (default on Windows):
-
-    ```powershell
-    winget install Rustlang.Rustup
-    ```
-
-    !!! tip "Windows Subsystem for Linux"
-        You can also build MRCode inside WSL 2. Follow the **Linux** tab
-        instructions inside your WSL distribution and install an X server or
-        use WSLg for GUI output.
+    !!! tip "WSL"
+        You can run the browser frontend and `mrcode-server` inside WSL 2. The desktop GUI requires a Windows build or WSLg/X server.
 
 ---
 
-## Install Rust (All Platforms)
-
-If you do not already have Rust installed, use [rustup](https://rustup.rs/):
+## Install Rust
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-```
-
-After installation, verify your version:
-
-```bash
-rustc --version   # should be 1.70 or higher
+source "$HOME/.cargo/env"
+rustc --version
 cargo --version
 ```
 
----
-
-## Install the Tauri CLI
-
-The Tauri CLI drives the build and development workflow:
+The repository includes `@tauri-apps/cli` as a dev dependency; a global Tauri CLI is optional:
 
 ```bash
 cargo install tauri-cli
+# or use the npm scripts
 ```
-
-Verify the installation:
-
-```bash
-cargo tauri --version
-```
-
-!!! tip "Alternative: npx"
-    You can also run the Tauri CLI through npx without a global install:
-
-    ```bash
-    npx @tauri-apps/cli dev
-    ```
 
 ---
 
-## Clone and Build
-
-### 1. Clone the Repository
+## Clone and Install
 
 ```bash
 git clone https://github.com/dmware-net/mrcode.git
 cd mrcode
-```
-
-### 2. Install Node Dependencies
-
-```bash
 npm install
 ```
 
-### 3. Run in Development Mode
+### Optional: vendor Node.js binaries
+
+The extension host can use bundled Node.js binaries:
 
 ```bash
-npm run tauri dev
+npm run download-node       # current host platform
+npm run download-node:all   # all supported platforms
 ```
 
-This will:
+---
 
-1. Start the React dev server with hot-reload.
-2. Compile the Rust backend.
-3. Launch the MRCode window.
-
-The first build takes several minutes while Cargo downloads and compiles
-dependencies. Subsequent builds are significantly faster thanks to incremental
-compilation.
-
-### 4. Build a Release Binary
-
-To create an optimized, distributable binary:
+## Run the Desktop App
 
 ```bash
-npm run tauri build
+npm run tauri:dev
 ```
 
-=== "macOS"
+This starts the Next.js dev server on `http://localhost:1420`, compiles the Rust backend, and launches the Tauri window.
 
-    The output is a `.app` bundle and a `.dmg` installer located in:
+Build production bundles:
 
-    ```
-    src-tauri/target/release/bundle/dmg/
-    ```
+```bash
+npm run tauri:build
+```
 
-=== "Linux"
+Outputs under `src-tauri/target/release/bundle/`: `.deb`/`.AppImage` on Linux, `.dmg`/`.app` on macOS, `.msi`/`.exe` on Windows.
 
-    The output includes `.deb` and `.AppImage` packages in:
+---
 
-    ```
-    src-tauri/target/release/bundle/deb/
-    src-tauri/target/release/bundle/appimage/
-    ```
+## Run Browser Mode
 
-=== "Windows"
+```bash
+npm run dev
+# http://localhost:1420
+```
 
-    The output is an `.msi` installer and a portable `.exe` in:
+Or build and preview the static export:
 
-    ```
-    src-tauri\target\release\bundle\msi\
-    src-tauri\target\release\bundle\nsis\
-    ```
+```bash
+npm run build
+npm run preview
+```
+
+Browser mode requirements:
+
+- Chromium-based browser (Chrome, Chromium, Edge) for File System Access API folder/file pickers
+- `localhost` or HTTPS secure context
+- OPFS fallback is used when directory picker APIs are unavailable
+
+---
+
+## Run `mrcode-server`
+
+```bash
+npm run server
+# or
+cargo run -p mrcode-remote -- --host 127.0.0.1 --port 7331
+```
+
+With authentication:
+
+```bash
+cargo run -p mrcode-remote -- --host 0.0.0.0 --port 7331 --token YOUR_TOKEN
+MRCODE_SERVER_TOKEN=YOUR_TOKEN npm run server -- --host 0.0.0.0 --port 7331
+```
+
+Release binary:
+
+```bash
+cargo build -p mrcode-remote --release
+./target/release/mrcode-server --host 127.0.0.1 --port 7331
+```
+
+Options:
+
+| Option | Default | Description |
+|---|---|---|
+| `--host` | `127.0.0.1` | Bind interface |
+| `--port` | `7331` | TCP port |
+| `--token` | unset | Bearer token for `/rpc` and `/events` (overrides env) |
+| `--help` / `-h` | — | Show usage |
+
+Requirements on the server machine:
+
+- `opencode` >= 2.6.0 for Agent features, or set `OPENCODE_BINARY`
+- A valid Git repository for Git operations
+- A shell (`$SHELL` or `/bin/bash`) for terminal sessions
+
+Security: bind to loopback unless needed, use `--token` for non-loopback access, and place behind an SSH tunnel or TLS reverse proxy for untrusted networks. The server can access files and spawn shells with the server account's privileges.
 
 ---
 
 ## Verification
 
-After launching MRCode, verify everything is working:
-
-1. **Window appears** -- The MRCode editor window opens without errors.
-2. **Open a folder** -- Use ++ctrl+o++ (or ++cmd+o++ on macOS) to open any
-   project folder.
-3. **Edit a file** -- Open a file and confirm syntax highlighting and
-   IntelliSense are active.
-4. **Open the terminal** -- Press ++ctrl+grave++ to open the integrated
-   terminal and run a command.
-5. **Check the command palette** -- Press ++ctrl+shift+p++ (or
-   ++cmd+shift+p++ on macOS) and type `About` to view version information.
+1. **Desktop** — MRCode opens, Explorer **Open Folder** loads a folder, a file opens in Monaco, `Ctrl/Cmd+S` saves, and the terminal runs commands.
+2. **Browser** — `http://localhost:1420` loads, **Open Folder** opens a workspace (File System Access or OPFS), and editing/search works.
+3. **Remote** — `curl http://127.0.0.1:7331/health` returns JSON; connecting from the Remote Server dialog lets you open a server folder and use terminal/Git/Agent.
 
 ---
 
 ## Troubleshooting
 
-??? tip "Rust compilation is very slow on the first build"
-    The initial build compiles the entire Rust dependency tree. This is
-    expected and can take 5--10 minutes depending on your hardware. Use
-    `cargo install sccache` and set `RUSTC_WRAPPER=sccache` to cache
-    compilation artifacts across builds:
+??? tip "Rust compilation is slow on first build"
+    Use `sccache` to cache build artifacts:
 
     ```bash
     cargo install sccache
-    export RUSTC_WRAPPER="sccache"
-    npm run tauri dev
+    export RUSTC_WRAPPER=sccache
+    npm run tauri:dev
     ```
 
-??? tip "`npm install` fails with permission errors"
-    Avoid running npm with `sudo`. Instead, configure npm to use a
-    user-level directory:
+??? tip "Port 1420 already in use"
+    Stop the existing dev server or change the `dev` script port in `package.json` and update `build.devUrl` in `src-tauri/tauri.conf.json` to match.
 
-    ```bash
-    mkdir -p ~/.npm-global
-    npm config set prefix '~/.npm-global'
-    export PATH="$HOME/.npm-global/bin:$PATH"
-    ```
+!!! warning "Linux WebKit2GTK mismatch"
+    Tauri 2 requires `webkit2gtk-4.1`. If only 4.0 is available, upgrade the distribution or add a repository providing 4.1.
 
-    Add the `export` line to your shell profile (`~/.bashrc`, `~/.zshrc`,
-    etc.) to make it permanent.
+!!! warning "Windows linker error"
+    Install MSVC Build Tools with the Desktop C++ workload and restart the terminal.
 
-!!! warning "WebKit2GTK version mismatch on Linux"
-    If you see errors like `Package webkit2gtk-4.1 was not found`, your
-    distribution may ship an older WebKit2GTK version. Check which package
-    is available:
+??? tip "Browser folder picker unavailable"
+    Use Chrome/Chromium/Edge on localhost or HTTPS. Otherwise MRCode falls back to the OPFS workspace.
 
-    ```bash
-    apt-cache search webkit2gtk
-    ```
-
-    Tauri 2.x requires `webkit2gtk-4.1`. If only `webkit2gtk-4.0` is
-    available, you may need to upgrade your distribution or compile
-    WebKit2GTK from source.
-
-!!! warning "Windows: `error: linker link.exe not found`"
-    This means the MSVC build tools are not installed or not on your
-    `PATH`. Re-run the Visual Studio Build Tools installer and ensure
-    the **"Desktop development with C++"** workload is selected. Then
-    restart your terminal.
-
-??? tip "Port conflicts when running `npm run tauri dev`"
-    The Next.js dev server defaults to port `1420`. If that port is in use,
-    change the `dev` script in `package.json`:
-
-    ```json
-    "dev": "next dev -p 3000"
-    ```
-
-    Make sure the Tauri configuration (`src-tauri/tauri.conf.json`) also
-    references the same port under `build.devUrl`.
+??? tip "Remote server unreachable"
+    Check the URL/port, firewall, CORS proxy behavior, and token. If the frontend is HTTPS, use HTTPS for the server or run locally over HTTP.
 
 ---
 
 ## Next Steps
 
-With MRCode installed and running, head to the
-[Quick Start](quick-start.md) guide to learn the basics in under five minutes.
+- [Quick Start](quick-start.md)
+- [Browser Mode and Remote Backend](../architecture/remote-development.md)
+- [Configuration Options](../reference/configuration-options.md)
