@@ -20,6 +20,7 @@ export class MonacoFormattingRegistrar {
           );
         },
       }),
+      `formatting:${providerId}`
     );
   }
 
@@ -37,6 +38,7 @@ export class MonacoFormattingRegistrar {
           );
         },
       }),
+      `rangeFormatting:${providerId}`
     );
   }
 
@@ -60,6 +62,7 @@ export class MonacoFormattingRegistrar {
           );
         },
       }),
+      `onTypeFormatting:${providerId}`
     );
   }
 }

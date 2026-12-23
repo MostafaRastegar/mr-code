@@ -72,6 +72,8 @@ fn setup_app(app: &mut tauri::App<Wry>) -> SetupResult {
     // This prevents state leaks where the backend keeps running with
     // pending UI requests after the webview is gone.
     if let Some(window) = app.get_webview_window("main") {
+        crate::webkit_memory::configure_and_attach_window(&window);
+
         let sm = session_manager;
         let am = agent_manager;
         window.on_window_event(move |event| {

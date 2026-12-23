@@ -5,12 +5,23 @@ export interface ExplorerClipboardItem {
   resourceType: 'file' | 'directory';
 }
 
-export const explorerClipboardStore = writable<ExplorerClipboardItem[]>([]);
+export type ExplorerClipboardMode = 'copy' | 'cut';
 
-export function setExplorerClipboard(items: ExplorerClipboardItem[]): void {
+export const explorerClipboardStore = writable<ExplorerClipboardItem[]>([]);
+export const explorerClipboardModeStore = writable<ExplorerClipboardMode>('copy');
+
+export function setExplorerClipboard(
+  items: ExplorerClipboardItem[],
+  mode: ExplorerClipboardMode = 'copy'
+): void {
   explorerClipboardStore.set(items.map((item) => ({ ...item })));
+  explorerClipboardModeStore.set(mode);
 }
 
 export function getExplorerClipboard(): ExplorerClipboardItem[] {
   return get(explorerClipboardStore);
+}
+
+export function getExplorerClipboardMode(): ExplorerClipboardMode {
+  return get(explorerClipboardModeStore);
 }

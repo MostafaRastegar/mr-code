@@ -25,6 +25,7 @@ export class MonacoEditingRegistrar {
           );
         },
       }),
+      `completion:${providerId}`
     );
   }
 
@@ -48,6 +49,7 @@ export class MonacoEditingRegistrar {
           );
         },
       }),
+      `signatureHelp:${providerId}`
     );
   }
 
@@ -82,6 +84,7 @@ export class MonacoEditingRegistrar {
             }) as any
           : undefined,
       }),
+      `rename:${providerId}`
     );
   }
 }

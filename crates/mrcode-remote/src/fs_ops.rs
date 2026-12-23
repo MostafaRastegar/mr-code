@@ -66,7 +66,7 @@ pub fn read_directory(args: &Value) -> Result<Value, String> {
     let mut nodes = Vec::new();
     for entry in fs::read_dir(&path).map_err(|e| e.to_string())?.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') || name == "node_modules" || name == "target" {
+        if name == "node_modules" || name == "target" {
             continue;
         }
         let is_dir = entry.path().is_dir();
@@ -96,7 +96,7 @@ fn read_tree(path: &Path, depth: u32, max_depth: u32) -> Result<Vec<Value>, Stri
     let mut nodes = Vec::new();
     for entry in fs::read_dir(path).map_err(|e| e.to_string())?.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') || name == "node_modules" || name == "target" {
+        if name == "node_modules" || name == "target" {
             continue;
         }
         let is_dir = entry.path().is_dir();
@@ -305,6 +305,55 @@ pub fn copy_path(args: &Value) -> Result<Value, String> {
         copy_dir_recursive(source_path, &destination).map_err(|e| e.to_string())?;
     } else {
         fs::copy(source_path, &destination).map_err(|e| e.to_string())?;
+    }
+    Ok(Value::String(destination.to_string_lossy().to_string()))
+}
+
+pub fn move_path(args: &Value) -> Result<Value, String> {
+    let source = arg_str(args, "source")?;
+    let dest_dir = arg_str(args, "destinationDirectory")?;
+    let overwrite = opt_bool(args, "overwrite").unwrap_or(false);
+    let source_path = Path::new(&source);
+    if !source_path.exists() {
+        return Err("Source path does not exist".to_string());
+    }
+    let destination_dir = Path::new(&dest_dir);
+    if !destination_dir.is_dir() {
+        return Err("Destination is not a directory".to_string());
+    }
+    let file_name = source_path
+        .file_name()
+        .ok_or_else(|| "Invalid source path".to_string())?;
+    if source_path.is_dir() && destination_dir.starts_with(source_path) {
+        return Err("Cannot move a folder into itself".to_string());
+    }
+    let destination = destination_dir.join(file_name);
+    if source_path == destination {
+        return Ok(Value::String(destination.to_string_lossy().to_string()));
+    }
+    if destination.exists() {
+        if overwrite {
+            if destination.is_dir() {
+                fs::remove_dir_all(&destination).map_err(|e| e.to_string())?;
+            } else {
+                fs::remove_file(&destination).map_err(|e| e.to_string())?;
+            }
+        } else {
+            return Err("Destination path already exists".to_string());
+        }
+    }
+    match fs::rename(source_path, &destination) {
+        Ok(()) => {}
+        Err(error) if error.raw_os_error() == Some(libc::EXDEV) => {
+            if source_path.is_dir() {
+                copy_dir_recursive(source_path, &destination).map_err(|e| e.to_string())?;
+                fs::remove_dir_all(source_path).map_err(|e| e.to_string())?;
+            } else {
+                fs::copy(source_path, &destination).map_err(|e| e.to_string())?;
+                fs::remove_file(source_path).map_err(|e| e.to_string())?;
+            }
+        }
+        Err(error) => return Err(error.to_string()),
     }
     Ok(Value::String(destination.to_string_lossy().to_string()))
 }

@@ -414,7 +414,10 @@ impl SessionManager {
             let current = *self.lifecycle.read().await;
             let is_bootstrap_message = matches!(
                 msg_type,
-                "extension-host-ready" | "get-extensions-dir" | "get-extension-storage"
+                "extension-host-ready"
+                    | "get-extensions-dir"
+                    | "get-enabled-extensions"
+                    | "get-extension-storage"
             );
             if !is_bootstrap_message
                 && !matches!(
@@ -443,6 +446,16 @@ impl SessionManager {
                     .unwrap_or_else(|_| self.app_dirs.extensions_dir.clone());
                 debug!("[SessionManager] Extensions directory: {:?}", extensions_dir);
                 Ok(json!(extensions_dir.to_string_lossy().to_string()))
+            }
+            "get-enabled-extensions" => {
+                let state = self.state.read().await;
+                let ids: Vec<String> = state
+                    .installed_extensions
+                    .iter()
+                    .filter(|ext| ext.enabled)
+                    .map(|ext| ext.id.clone())
+                    .collect();
+                Ok(json!(ids))
             }
             "get-extension-storage" => {
                 let extension_id = payload

@@ -3,7 +3,7 @@ import { saveFileDialog } from './tauri';
 import { systemCommands } from './contracts/commands';
 import { getMonacoInstance } from './monaco-instance';
 import { getLoadedMonaco } from './monaco-loader';
-import { editorStore, editorPathToUri } from '../stores/editor';
+import { editorStore, editorPathToUri, isDocumentDirty } from '../stores/editor';
 import { settingsStore } from './settings-store';
 import { toastStore } from './error-handler';
 import { canFormatLanguage, formatDocumentText } from './formatters';
@@ -86,16 +86,38 @@ export async function saveTabFile(tabId?: string, contentOverride?: string): Pro
     }
   }
 
+  const wasDirty = file ? isDocumentDirty(file.state) : false;
+  editorStore.markSaving(tab.path);
+
   if (tab.path.startsWith('untitled:')) {
-    const target = await saveFileDialog({ defaultPath: tab.label });
-    if (!target) return false;
-    await systemCommands.writeFile(target, content);
+    let target: string | null = null;
+    try {
+      target = await saveFileDialog({ defaultPath: tab.label });
+    } catch (error) {
+      if (wasDirty) editorStore.markDirty(tab.path);
+      throw error;
+    }
+    if (!target) {
+      if (wasDirty) editorStore.markDirty(tab.path);
+      return false;
+    }
+    try {
+      await systemCommands.writeFile(target, content);
+    } catch (error) {
+      editorStore.markDirty(tab.path);
+      throw error;
+    }
     editorStore.closeTab(tab.id, true);
     editorStore.openFile(target, content, resolveLanguageForFile(target, languageFromPath(target)));
     return true;
   }
 
-  await systemCommands.writeFile(tab.path, content);
+  try {
+    await systemCommands.writeFile(tab.path, content);
+  } catch (error) {
+    editorStore.markDirty(tab.path);
+    throw error;
+  }
   editorStore.markClean(tab.path);
   return true;
 }

@@ -19,6 +19,7 @@ mod marketplace;
 mod monitoring;
 mod session;
 mod watcher;
+mod webkit_memory;
 
 use commands::*;
 use mrcode_lsp::LspManager;
@@ -26,6 +27,13 @@ use mrcode_lsp::LspManager;
 fn main() {
     crate::logging::init();
     tracing::info!("MRCode starting up");
+
+    #[cfg(target_os = "linux")]
+    {
+        if gtk::init().is_ok() {
+            webkit_memory::configure_memory_pressure_settings();
+        }
+    }
 
     let lsp_manager = LspManager::new();
 
@@ -47,6 +55,9 @@ fn main() {
             delete_folder,
             rename_path,
             copy_path,
+            move_path,
+            trash_path,
+            restore_trash,
             search_files,
             git_status,
             get_app_version,

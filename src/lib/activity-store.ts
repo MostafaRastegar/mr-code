@@ -7,3 +7,13 @@ export type BuiltInActivityId = 'explorer' | 'agent' | 'search' | 'scm' | 'debug
 export type ActivityId = BuiltInActivityId | string;
 
 export const activeActivity = writable<ActivityId>('explorer');
+
+export const explorerFocusRequest = writable(false);
+
+export function requestExplorerFocus() {
+  explorerFocusRequest.set(true);
+}
+
+export function consumeExplorerFocus() {
+  explorerFocusRequest.set(false);
+}

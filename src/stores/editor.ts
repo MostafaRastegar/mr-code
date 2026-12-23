@@ -104,16 +104,6 @@ export function editorPathToUri(path: string): string {
   return path.startsWith('untitled:') ? path : `file://${path}`;
 }
 
-function disposeModelForPath(path: string): void {
-  const monaco = getLoadedMonaco();
-  if (!monaco) return;
-  const uri = monaco.Uri.parse(editorPathToUri(path));
-  const model = monaco.editor.getModel(uri);
-  if (model) {
-    model.dispose();
-  }
-}
-
 function syncActiveGroup(state: EditorState): void {
   if (!state.groups.some((group) => group.id === state.activeGroupId)) {
     state.activeGroupId = state.groups[0]?.id ?? 'group-1';
@@ -125,7 +115,13 @@ function syncActiveGroup(state: EditorState): void {
 /** Derive tab isDirty from the OpenFile state for backward compatibility. */
 function deriveTabDirty(tabs: EditorTab[], path: string, fileState: DocumentState): EditorTab[] {
   const dirty = isDocumentDirty(fileState);
-  return tabs.map((t) => (t.path === path ? { ...t, isDirty: dirty } : t));
+  let changed = false;
+  const next = tabs.map((tab) => {
+    if (tab.path !== path || tab.isDirty === dirty) return tab;
+    changed = true;
+    return { ...tab, isDirty: dirty };
+  });
+  return changed ? next : tabs;
 }
 
 function createEditorStore() {
@@ -156,23 +152,18 @@ function createEditorStore() {
       update((state) => {
         const group = state.groups.find((item) => item.id === groupId);
         if (!group) return state;
-        const monacoInstance = getMonacoInstance();
         for (const tabId of group.tabIds) {
           const index = state.tabs.findIndex((tab) => tab.id === tabId);
           if (index === -1) continue;
           const tab = state.tabs[index];
           state.openFiles.delete(tab.path);
           state.tabs.splice(index, 1);
-          disposeModelForPath(tab.path);
         }
         state.groups = state.groups.filter((item) => item.id !== groupId);
         if (state.groups.length === 0) {
           state.groups.push({ id: 'group-1', tabIds: [], activeTabId: null });
         }
         syncActiveGroup(state);
-        if (state.tabs.length === 0 && monacoInstance) {
-          monacoInstance.setValue('');
-        }
         return state;
       });
     },
@@ -301,15 +292,7 @@ function createEditorStore() {
           }
         }
 
-        const monacoInstance = getMonacoInstance();
-        if (monacoInstance) {
-          disposeModelForPath(tab.path);
-        }
-
         syncActiveGroup(state);
-        if (state.tabs.length === 0 && monacoInstance) {
-          monacoInstance.setValue('');
-        }
 
         return state;
       });
@@ -327,6 +310,57 @@ function createEditorStore() {
         }
         syncActiveGroup(state);
 
+        return state;
+      });
+    },
+
+    renamePath: (oldPath: string, newPath: string) => {
+      if (oldPath === newPath) return;
+      update((state) => {
+        const separator = oldPath.includes('\\') && !oldPath.includes('/') ? '\\' : '/';
+        const matches = (path: string) =>
+          path === oldPath ||
+          path.startsWith(`${oldPath}${separator}`) ||
+          path.startsWith(`${oldPath}/`) ||
+          path.startsWith(`${oldPath}\\`);
+        const remap = (path: string) => {
+          if (path === oldPath) return newPath;
+          if (path.startsWith(oldPath)) return `${newPath}${path.slice(oldPath.length)}`;
+          return path;
+        };
+
+        let changed = false;
+        const nextOpenFiles = new Map<string, OpenFile>();
+        for (const [path, file] of state.openFiles.entries()) {
+          if (matches(path)) {
+            const target = remap(path);
+            nextOpenFiles.set(target, { ...file, path: target });
+            changed = true;
+          } else {
+            nextOpenFiles.set(path, file);
+          }
+        }
+        if (!changed) return state;
+
+        state.openFiles = nextOpenFiles;
+        const idMap = new Map<string, string>();
+        for (const tab of state.tabs) {
+          if (!matches(tab.path) && !matches(tab.id)) continue;
+          const target = remap(tab.path);
+          idMap.set(tab.id, target);
+          tab.id = target;
+          tab.path = target;
+          tab.label = target.split(/[\\/]/).pop() || target;
+        }
+        for (const group of state.groups) {
+          group.tabIds = group.tabIds.map((id) => idMap.get(id) ?? id);
+          if (group.activeTabId && idMap.has(group.activeTabId)) {
+            group.activeTabId = idMap.get(group.activeTabId)!;
+          }
+        }
+        if (state.activeTabId && idMap.has(state.activeTabId)) {
+          state.activeTabId = idMap.get(state.activeTabId)!;
+        }
         return state;
       });
     },

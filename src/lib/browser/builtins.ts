@@ -357,6 +357,14 @@ export const BUILTIN_COMMANDS: BuiltinCommandInfo[] = [
     "when": null
   },
   {
+    "id": "explorer.cut",
+    "label": "Explorer: Cut",
+    "category": "Explorer",
+    "owner": "__builtin__",
+    "keybinding": null,
+    "when": null
+  },
+  {
     "id": "explorer.copy",
     "label": "Explorer: Copy",
     "category": "Explorer",
@@ -882,6 +890,16 @@ export const BUILTIN_MENU_ITEMS: BuiltinMenuItem[] = [
     "when": null,
     "group": "2_workspace",
     "title": "Rename",
+    "icon": null,
+    "owner": "__builtin__",
+    "alt": null
+  },
+  {
+    "command": "explorer.cut",
+    "location": "explorer/context",
+    "when": null,
+    "group": "5_cutcopypaste",
+    "title": "Cut",
     "icon": null,
     "owner": "__builtin__",
     "alt": null

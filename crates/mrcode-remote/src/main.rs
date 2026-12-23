@@ -191,6 +191,7 @@ fn dispatch(state: &ServerState, command: &str, args: &Value) -> Result<Value, S
             "delete_folder" => fs_ops::delete_folder(args),
             "rename_path" => fs_ops::rename_path(args),
             "copy_path" => fs_ops::copy_path(args),
+            "move_path" => fs_ops::move_path(args),
             "search_files" => fs_ops::search_files(args),
             "search_in_files" => fs_ops::search_in_files(args),
             "replace_in_files" => fs_ops::replace_in_files(args),

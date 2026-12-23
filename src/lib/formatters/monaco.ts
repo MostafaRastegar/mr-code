@@ -4,6 +4,7 @@ import { toastStore } from '../error-handler';
 import { FORMATTABLE_LANGUAGES, formatDocumentText } from './index';
 
 let registered = false;
+let builtInFormatterDisposables: Array<{ dispose(): void }> = [];
 
 export function registerBuiltInFormatters(): void {
   const monaco = getLoadedMonaco();
@@ -11,7 +12,7 @@ export function registerBuiltInFormatters(): void {
   registered = true;
 
   for (const language of FORMATTABLE_LANGUAGES) {
-    monaco.languages.registerDocumentFormattingEditProvider(language, {
+    const disposable = monaco.languages.registerDocumentFormattingEditProvider(language, {
       displayName: 'MRCode Built-in Formatter',
       provideDocumentFormattingEdits: async (model, options) => {
         try {
@@ -36,5 +37,16 @@ export function registerBuiltInFormatters(): void {
         }
       },
     } as monaco.languages.DocumentFormattingEditProvider);
+    builtInFormatterDisposables.push(disposable);
   }
+}
+
+export function disposeBuiltInFormatters(): void {
+  for (const disposable of builtInFormatterDisposables.splice(0)) {
+    try {
+      disposable.dispose();
+    } catch {
+    }
+  }
+  registered = false;
 }

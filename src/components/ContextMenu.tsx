@@ -42,6 +42,7 @@ export interface ContextMenuProps {
 const explorerResourceCommands = new Set([
   'explorer.newFile',
   'explorer.newFolder',
+  'explorer.cut',
   'explorer.copy',
   'explorer.paste',
   'explorer.duplicate',

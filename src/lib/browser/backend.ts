@@ -5,6 +5,7 @@ import {
   browserCreateFile,
   browserCreateFolder,
   browserDeletePath,
+  browserMovePath,
   browserReadDirectory,
   browserReadFile,
   browserRenamePath,
@@ -210,6 +211,18 @@ async function handleLocalFileCommand(command: string, args: any): Promise<unkno
       const destinationDirectory = requireLocalPath(args?.destinationDirectory, command);
       return browserCopyPath(source, destinationDirectory);
     }
+    case 'move_path': {
+      const source = requireLocalPath(args?.source, command);
+      const destinationDirectory = requireLocalPath(args?.destinationDirectory, command);
+      const destination = await browserMovePath(
+        source,
+        destinationDirectory,
+        Boolean(args?.overwrite)
+      );
+      emitLocalEvent('file-changed', { path: source, event_type: 'deleted' });
+      emitLocalEvent('file-changed', { path: destination, event_type: 'renamed' });
+      return destination;
+    }
     case 'get_file_language':
       return languageFromPath(requireLocalPath(args?.path, command));
     case 'search_files': {
@@ -313,6 +326,7 @@ const LOCAL_FILE_COMMANDS = new Set([
   'delete_folder',
   'rename_path',
   'copy_path',
+  'move_path',
   'get_file_language',
   'search_files',
   'search_in_files',
@@ -341,6 +355,7 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
           'delete_folder',
           'rename_path',
           'copy_path',
+          'move_path',
         ].includes(command)
       ) {
         emitLocalEvent('file-changed', {

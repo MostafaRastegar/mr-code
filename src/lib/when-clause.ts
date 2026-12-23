@@ -3,12 +3,15 @@ import type { CommandContext } from './command-context';
 type Token =
   | { type: 'identifier'; value: string }
   | { type: 'string'; value: string }
+  | { type: 'regex'; value: string }
   | { type: 'boolean'; value: boolean }
   | { type: 'not' }
   | { type: 'and' }
   | { type: 'or' }
   | { type: 'eq' }
   | { type: 'neq' }
+  | { type: 'match' }
+  | { type: 'in' }
   | { type: 'lparen' }
   | { type: 'rparen' };
 
@@ -24,8 +27,8 @@ export function evaluateWhenClause(
     const parser = new WhenClauseParser(tokenize(expression), context);
     return parser.parse();
   } catch (error) {
-    console.warn('[WhenClause] Falling back to permissive evaluation for:', expression, error);
-    return true;
+    console.warn('[WhenClause] Failed to evaluate expression:', expression, error);
+    return false;
   }
 }
 
@@ -83,6 +86,33 @@ function tokenize(input: string): Token[] {
       continue;
     }
 
+    if (char === '=' && input[index + 1] === '~') {
+      tokens.push({ type: 'match' });
+      index += 2;
+      continue;
+    }
+
+    if (char === '/') {
+      index += 1;
+      let pattern = '';
+      while (index < input.length) {
+        const current = input[index];
+        if (current === '\\' && index + 1 < input.length) {
+          pattern += current + input[index + 1];
+          index += 2;
+          continue;
+        }
+        if (current === '/') {
+          index += 1;
+          break;
+        }
+        pattern += current;
+        index += 1;
+      }
+      tokens.push({ type: 'regex', value: pattern });
+      continue;
+    }
+
     if (char === '\'' || char === '"') {
       const quote = char;
       index += 1;
@@ -111,7 +141,9 @@ function tokenize(input: string): Token[] {
       throw new Error(`Unexpected token near "${input.slice(index)}"`);
     }
 
-    if (value === 'true' || value === 'false') {
+    if (value === 'in') {
+      tokens.push({ type: 'in' });
+    } else if (value === 'true' || value === 'false') {
       tokens.push({ type: 'boolean', value: value === 'true' });
     } else {
       tokens.push({ type: 'identifier', value });
@@ -187,7 +219,12 @@ class WhenClauseParser {
       const leftValue = this.resolveValue(token);
       const operator = this.peek();
 
-      if (operator?.type === 'eq' || operator?.type === 'neq') {
+      if (
+        operator?.type === 'eq' ||
+        operator?.type === 'neq' ||
+        operator?.type === 'match' ||
+        operator?.type === 'in'
+      ) {
         this.advance();
         const rightToken = this.advance();
         if (!rightToken) {
@@ -195,6 +232,25 @@ class WhenClauseParser {
         }
 
         const rightValue = this.resolveComparisonValue(rightToken);
+        if (operator.type === 'match') {
+          if (typeof leftValue !== 'string' || typeof rightValue !== 'string') {
+            return false;
+          }
+          try {
+            return new RegExp(rightValue).test(leftValue);
+          } catch {
+            return false;
+          }
+        }
+        if (operator.type === 'in') {
+          if (leftValue === undefined || rightValue === undefined) {
+            return false;
+          }
+          if (Array.isArray(rightValue)) {
+            return rightValue.includes(leftValue);
+          }
+          return false;
+        }
         return operator.type === 'eq'
           ? leftValue === rightValue
           : leftValue !== rightValue;
@@ -207,7 +263,7 @@ class WhenClauseParser {
   }
 
   private resolveValue(token: Token): string | boolean | undefined {
-    if (token.type === 'string') {
+    if (token.type === 'string' || token.type === 'regex') {
       return token.value;
     }
 

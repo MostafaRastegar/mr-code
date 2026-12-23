@@ -10,10 +10,12 @@ import type { DocumentSelector, SemanticTokensLegend } from './types';
 
 export class LanguageFeatureMonacoRegistrar {
   private readonly disposables: monaco.IDisposable[] = [];
+  private readonly providerDisposables = new Map<string, monaco.IDisposable[]>();
   private readonly pendingRegistrations: Array<() => void> = [];
   private readonly providerClient = new LanguageFeatureProviderClient();
   private readonly context: MonacoRegistrationContext = {
     disposables: this.disposables,
+    providerDisposables: this.providerDisposables,
     providerClient: this.providerClient,
   };
   private readonly navigationRegistrar = new MonacoNavigationRegistrar(this.context);
@@ -157,6 +159,10 @@ export class LanguageFeatureMonacoRegistrar {
   dispose() {
     this.disposables.forEach((disposable) => disposable.dispose());
     this.disposables.length = 0;
+    this.providerDisposables.forEach((disposables) => {
+      disposables.forEach((disposable) => disposable.dispose());
+    });
+    this.providerDisposables.clear();
     this.pendingRegistrations.length = 0;
   }
 }

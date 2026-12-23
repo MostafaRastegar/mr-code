@@ -30,6 +30,7 @@ import {
 } from '../lib/app-shell/controller';
 import { workspaceStore } from '../stores/workspace';
 import { disposeAgentController, ensureAgent, initializeAgent } from '../lib/agent/controller';
+import { initializeEditorFileSync } from '../lib/editor-file-sync';
 
 import { startupPhase } from '../stores/startup';
 import { startupController } from '../lib/startup/controller';
@@ -121,6 +122,11 @@ export default function AppShell() {
   }, []);
 
   useEffect(() => {
+    const dispose = initializeEditorFileSync();
+    return () => dispose();
+  }, []);
+
+  useEffect(() => {
     void import('../lib/theme').then(({ applyColorThemeSelection }) =>
       applyColorThemeSelection(theme, colorCustomizations)
     );
@@ -154,22 +160,36 @@ export default function AppShell() {
     }
     appShellController.initialize();
 
-    const handleWindowError = (event: ErrorEvent) => {
+    const isIgnorableError = (error: unknown): boolean => {
+      const candidate = error as { name?: unknown; message?: unknown } | null;
+      const name = typeof candidate?.name === 'string' ? candidate.name : '';
+      const message =
+        typeof candidate?.message === 'string'
+          ? candidate.message
+          : typeof error === 'string'
+            ? error
+            : '';
+      if (name === 'Canceled' || name === 'CancellationError') return true;
+      if (message === 'Canceled' || message.startsWith('Canceled\n')) return true;
       if (
-        event.message?.includes('ResizeObserver loop completed with undelivered notifications') ||
-        event.message?.includes('ResizeObserver loop limit exceeded')
+        message.includes('ResizeObserver loop completed with undelivered notifications') ||
+        message.includes('ResizeObserver loop limit exceeded')
       ) {
+        return true;
+      }
+      return false;
+    };
+
+    const handleWindowError = (event: ErrorEvent) => {
+      if (isIgnorableError(event.error) || isIgnorableError(event.message)) {
+        event.preventDefault();
         return;
       }
       setAppError(event.error ?? new Error(event.message));
     };
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-      const message = event.reason?.message ?? event.reason;
-      if (
-        typeof message === 'string' &&
-        (message.includes('ResizeObserver loop completed with undelivered notifications') ||
-          message.includes('ResizeObserver loop limit exceeded'))
-      ) {
+      if (isIgnorableError(event.reason)) {
+        event.preventDefault();
         return;
       }
       setAppError(event.reason);

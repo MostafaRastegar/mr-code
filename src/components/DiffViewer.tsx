@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import type { editor } from 'monaco-editor';
 import { settingsStore } from '../lib/settings-store';
-import { loadMonaco } from '../lib/monaco-loader';
+import { initializeMonaco } from '../lib/monaco-loader';
 import { IconFileDiff } from '@tabler/icons-react';
 import { get } from '../lib/store';
 import './DiffViewer.css';
@@ -45,25 +45,25 @@ export default function DiffViewer({
     const monaco = monacoRef.current;
     if (!diffEditor || !monaco) return;
 
-    // Dispose previous models to prevent memory leaks
-    if (currentOriginalModelRef.current) {
-      currentOriginalModelRef.current.dispose();
-    }
-    if (currentModifiedModelRef.current) {
-      currentModifiedModelRef.current.dispose();
-    }
+    const previousOriginal = currentOriginalModelRef.current;
+    const previousModified = currentModifiedModelRef.current;
 
     const { originalContent: original, modifiedContent: modified, language: lang } =
       propsRef.current;
 
-    // Create new models and track references
-    currentOriginalModelRef.current = monaco.editor.createModel(original, lang);
-    currentModifiedModelRef.current = monaco.editor.createModel(modified, lang);
+    const nextOriginal = monaco.editor.createModel(original, lang);
+    const nextModified = monaco.editor.createModel(modified, lang);
+    currentOriginalModelRef.current = nextOriginal;
+    currentModifiedModelRef.current = nextModified;
 
-    diffEditor.setModel({
-      original: currentOriginalModelRef.current,
-      modified: currentModifiedModelRef.current,
-    });
+    diffEditor.setModel({ original: nextOriginal, modified: nextModified });
+
+    if (previousOriginal && !previousOriginal.isDisposed?.()) {
+      previousOriginal.dispose();
+    }
+    if (previousModified && !previousModified.isDisposed?.()) {
+      previousModified.dispose();
+    }
   }
 
   useEffect(() => {
@@ -71,7 +71,13 @@ export default function DiffViewer({
     let settingsUnsubscribe: (() => void) | null = null;
 
     (async () => {
-      const monaco = await loadMonaco();
+      let monaco: typeof import('monaco-editor');
+      try {
+        monaco = await initializeMonaco();
+      } catch (error) {
+        console.error('[DiffViewer] Failed to load Monaco Editor:', error);
+        return;
+      }
       if (cancelled || !containerRef.current) return;
 
       monacoRef.current = monaco;
@@ -105,17 +111,22 @@ export default function DiffViewer({
 
     return () => {
       cancelled = true;
+      if (diffEditorRef.current) {
+        diffEditorRef.current.setModel(null);
+        diffEditorRef.current.dispose();
+        diffEditorRef.current = null;
+      }
       if (currentOriginalModelRef.current) {
-        currentOriginalModelRef.current.dispose();
+        if (!currentOriginalModelRef.current.isDisposed?.()) {
+          currentOriginalModelRef.current.dispose();
+        }
         currentOriginalModelRef.current = null;
       }
       if (currentModifiedModelRef.current) {
-        currentModifiedModelRef.current.dispose();
+        if (!currentModifiedModelRef.current.isDisposed?.()) {
+          currentModifiedModelRef.current.dispose();
+        }
         currentModifiedModelRef.current = null;
-      }
-      if (diffEditorRef.current) {
-        diffEditorRef.current.dispose();
-        diffEditorRef.current = null;
       }
       monacoRef.current = null;
       if (settingsUnsubscribe) {

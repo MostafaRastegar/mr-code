@@ -1,12 +1,13 @@
 import { get } from './store';
-import { invoke } from './tauri';
+import { invoke, isTauriRuntime } from './tauri';
+import { pushExplorerHistory, redoExplorer, undoExplorer } from './explorer-history';
 import { getMonacoInstance } from './monaco-instance';
 import { getLoadedMonaco } from './monaco-loader';
 import { layoutStore } from '../stores/layout';
 import { saveAllTabs, saveTabFile } from './editor-save';
 import { formatEditorDocument } from './formatters';
 import { toggleTerminalPanel } from './panel-actions';
-import { activeActivity } from './activity-store';
+import { activeActivity, requestExplorerFocus } from './activity-store';
 import { resetZoom, zoomIn, zoomOut } from './zoom';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
@@ -26,7 +27,12 @@ import {
 } from './agent/controller';
 import { showConfirmPrompt, showLocalInputBox } from '../stores/windowPrompt';
 import { toastStore } from './error-handler';
-import { getExplorerClipboard, setExplorerClipboard, type ExplorerClipboardItem } from './explorer-clipboard';
+import {
+  getExplorerClipboard,
+  getExplorerClipboardMode,
+  setExplorerClipboard,
+  type ExplorerClipboardItem,
+} from './explorer-clipboard';
 import { extensionCommands, systemCommands } from './contracts/commands';
 import {
   WindowEventName,
@@ -276,6 +282,7 @@ function focusActivity(activity: 'explorer' | 'search' | 'scm') {
   activeActivity.set(activity);
 
   if (activity === 'explorer') {
+    requestExplorerFocus();
     dispatchWindowEvent(WindowEventName.focusExplorer);
     return;
   }
@@ -366,6 +373,88 @@ function refreshWorkspace() {
   dispatchWindowEvent(WindowEventName.refreshWorkspace);
 }
 
+type ExplorerHistoryStep = {
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+};
+
+function closeTabsUnderPath(path: string) {
+  const tabs = get(editorStore).tabs;
+  for (const tab of tabs) {
+    if (
+      tab.path === path ||
+      tab.path.startsWith(`${path}/`) ||
+      tab.path.startsWith(`${path}\\`)
+    ) {
+      editorStore.closeTab(tab.id, true);
+    }
+  }
+}
+
+function pushGroupedExplorerHistory(label: string, steps: ExplorerHistoryStep[]) {
+  if (steps.length === 0) return;
+  pushExplorerHistory({
+    label,
+    undo: async () => {
+      for (let index = steps.length - 1; index >= 0; index -= 1) {
+        await steps[index].undo();
+      }
+    },
+    redo: async () => {
+      for (const step of steps) {
+        await step.redo();
+      }
+    },
+  });
+}
+
+async function copyWithHistory(
+  sourcePath: string,
+  destinationDirectory: string,
+  resourceType: ExplorerResourceType,
+  steps: ExplorerHistoryStep[]
+): Promise<string> {
+  let destination = await systemCommands.copyPath(sourcePath, destinationDirectory);
+  steps.push({
+    undo: async () => {
+      closeTabsUnderPath(destination);
+      if (resourceType === 'directory') {
+        await systemCommands.deleteFolder(destination);
+      } else {
+        await systemCommands.deleteFile(destination);
+      }
+    },
+    redo: async () => {
+      destination = await systemCommands.copyPath(sourcePath, destinationDirectory);
+    },
+  });
+  return destination;
+}
+
+async function moveWithHistory(
+  sourcePath: string,
+  destinationDirectory: string,
+  overwrite: boolean,
+  steps: ExplorerHistoryStep[]
+): Promise<string> {
+  let currentPath = await systemCommands.movePath(sourcePath, destinationDirectory, overwrite);
+  const originalParent = parentDirectory(sourcePath);
+  editorStore.renamePath(sourcePath, currentPath);
+  steps.push({
+    undo: async () => {
+      const restored = await systemCommands.movePath(currentPath, originalParent, false);
+      editorStore.renamePath(currentPath, restored);
+      currentPath = restored;
+    },
+    redo: async () => {
+      const moved = await systemCommands.movePath(currentPath, destinationDirectory, false);
+      editorStore.renamePath(currentPath, moved);
+      currentPath = moved;
+    },
+  });
+  return currentPath;
+}
+
 async function openWorkspaceFile(path: string) {
   try {
     const content = await invoke<string>('read_file', { path });
@@ -396,6 +485,16 @@ async function createExplorerFile(args: any[] = []) {
   );
   const newPath = joinPath(directory, fileName.trim());
   await systemCommands.createFile(newPath);
+  pushExplorerHistory({
+    label: `New File ${basename(newPath)}`,
+    undo: async () => {
+      closeTabsUnderPath(newPath);
+      await systemCommands.deleteFile(newPath);
+    },
+    redo: async () => {
+      await systemCommands.createFile(newPath);
+    },
+  });
   refreshWorkspace();
   await openWorkspaceFile(newPath);
 }
@@ -417,7 +516,17 @@ async function createExplorerFolder(args: any[] = []) {
     basePath,
     target.resourceType ?? (target.path ? targetItem?.resourceType : undefined)
   );
-  await systemCommands.createFolder(joinPath(directory, folderName.trim()));
+  const newPath = joinPath(directory, folderName.trim());
+  await systemCommands.createFolder(newPath);
+  pushExplorerHistory({
+    label: `New Folder ${basename(newPath)}`,
+    undo: async () => {
+      await systemCommands.deleteFolder(newPath);
+    },
+    redo: async () => {
+      await systemCommands.createFolder(newPath);
+    },
+  });
   refreshWorkspace();
 }
 
@@ -442,15 +551,28 @@ async function renameExplorerPath(args: any[] = []) {
     return;
   }
 
-  const parent = parentDirectory(path);
+  const oldPath = path;
+  const parent = parentDirectory(oldPath);
   const newPath = parent ? joinPath(parent, nextName.trim()) : nextName.trim();
 
-  await systemCommands.renamePath(path, newPath);
+  await systemCommands.renamePath(oldPath, newPath);
+  editorStore.renamePath(oldPath, newPath);
   if (
-    editorStore.getState().tabs.some((tab) => tab.path === path)
+    editorStore.getState().tabs.some((tab) => tab.path === newPath)
   ) {
     workspaceStore.selectFile(newPath);
   }
+  pushExplorerHistory({
+    label: `Rename ${basename(oldPath)}`,
+    undo: async () => {
+      await systemCommands.renamePath(newPath, oldPath);
+      editorStore.renamePath(newPath, oldPath);
+    },
+    redo: async () => {
+      await systemCommands.renamePath(oldPath, newPath);
+      editorStore.renamePath(oldPath, newPath);
+    },
+  });
   refreshWorkspace();
 }
 
@@ -481,19 +603,31 @@ async function deleteExplorerPath(args: any[] = []) {
     return;
   }
 
+  const steps: ExplorerHistoryStep[] = [];
   for (const item of items) {
-    if (item.resourceType === 'directory') {
-      await systemCommands.deleteFolder(item.path);
+    const originalPath = item.path;
+    if (isTauriRuntime()) {
+      let backupPath = await systemCommands.trashPath(originalPath);
+      steps.push({
+        undo: async () => {
+          await systemCommands.restoreTrash(backupPath, originalPath);
+        },
+        redo: async () => {
+          backupPath = await systemCommands.trashPath(originalPath);
+          closeTabsUnderPath(originalPath);
+        },
+      });
+    } else if (item.resourceType === 'directory') {
+      await systemCommands.deleteFolder(originalPath);
     } else {
-      await systemCommands.deleteFile(item.path);
+      await systemCommands.deleteFile(originalPath);
     }
-    const tabs = get(editorStore).tabs;
-    for (const tab of tabs) {
-      if (tab.path === item.path || tab.path.startsWith(`${item.path}/`)) {
-        editorStore.closeTab(tab.id);
-      }
-    }
+    closeTabsUnderPath(originalPath);
   }
+  pushGroupedExplorerHistory(
+    items.length > 1 ? `Delete ${items.length} items` : `Delete ${basename(items[0].path)}`,
+    steps
+  );
   refreshWorkspace();
 }
 
@@ -533,10 +667,21 @@ async function copyRelativeFilePath(args: any[] = []) {
 async function copyExplorerItems(args: any[] = []) {
   const items = resourceItemsFromArgs(args);
   if (items.length === 0) return;
-  setExplorerClipboard(items);
+  setExplorerClipboard(items, 'copy');
   toastStore.show({
     type: 'info',
     message: `Copied ${items.length} item${items.length > 1 ? 's' : ''}`,
+    duration: 1500,
+  });
+}
+
+async function cutExplorerItems(args: any[] = []) {
+  const items = resourceItemsFromArgs(args);
+  if (items.length === 0) return;
+  setExplorerClipboard(items, 'cut');
+  toastStore.show({
+    type: 'info',
+    message: `Cut ${items.length} item${items.length > 1 ? 's' : ''}`,
     duration: 1500,
   });
 }
@@ -562,10 +707,24 @@ async function pasteExplorerItems(args: any[] = []) {
   if (items.length === 0) return;
   const targetDir = resolvePasteDirectory(args);
   if (!targetDir) return;
+  if (getExplorerClipboardMode() === 'cut') {
+    const { completed } = await performExplorerTransfer(items, targetDir, false);
+    if (completed > 0) {
+      setExplorerClipboard([], 'copy');
+      toastStore.show({
+        type: 'success',
+        message: `Moved ${completed} item${completed > 1 ? 's' : ''}`,
+        duration: 1500,
+      });
+      refreshWorkspace();
+    }
+    return;
+  }
   let copied = 0;
+  const steps: ExplorerHistoryStep[] = [];
   for (const item of items) {
     try {
-      await systemCommands.copyPath(item.path, targetDir);
+      await copyWithHistory(item.path, targetDir, item.resourceType, steps);
       copied += 1;
     } catch (error) {
       toastStore.show({
@@ -578,6 +737,10 @@ async function pasteExplorerItems(args: any[] = []) {
     }
   }
   if (copied > 0) {
+    pushGroupedExplorerHistory(
+      copied > 1 ? `Paste ${copied} items` : `Paste ${basename(items[0].path)}`,
+      steps
+    );
     toastStore.show({
       type: 'success',
       message: `Pasted ${copied} item${copied > 1 ? 's' : ''}`,
@@ -587,12 +750,152 @@ async function pasteExplorerItems(args: any[] = []) {
   }
 }
 
+function isSameOrNestedPath(path: string, ancestor: string): boolean {
+  return (
+    path === ancestor ||
+    path.startsWith(`${ancestor}/`) ||
+    path.startsWith(`${ancestor}\\`)
+  );
+}
+
+function normalizeTransferItems(
+  items: ExplorerClipboardItem[],
+  targetDirectory: string,
+  copy: boolean
+): ExplorerClipboardItem[] {
+  const seen = new Set<string>();
+  const unique = items.filter((item) => {
+    if (!item?.path || seen.has(item.path)) return false;
+    seen.add(item.path);
+    return true;
+  });
+  const typed = unique.map((item) => ({
+    path: item.path,
+    resourceType:
+      item.resourceType === 'directory' || item.resourceType === 'file'
+        ? item.resourceType
+        : ('file' as const),
+  }));
+  return typed.filter((item) => {
+    if (item.resourceType === 'directory' && isSameOrNestedPath(targetDirectory, item.path)) {
+      return false;
+    }
+    if (!copy && parentDirectory(item.path) === targetDirectory) {
+      return false;
+    }
+    return !typed.some(
+      (other) =>
+        other !== item &&
+        other.resourceType === 'directory' &&
+        other.path !== item.path &&
+        isSameOrNestedPath(item.path, other.path)
+    );
+  });
+}
+
+async function performExplorerTransfer(
+  rawItems: ExplorerClipboardItem[],
+  targetDirectory: string,
+  copy: boolean
+): Promise<{ completed: number }> {
+  const items = normalizeTransferItems(rawItems, targetDirectory, copy);
+  if (items.length === 0) return { completed: 0 };
+
+  let existingNames = new Set<string>();
+  if (!copy) {
+    try {
+      const entries = await invoke<Array<{ name: string }>>('read_directory', {
+        path: targetDirectory,
+      });
+      existingNames = new Set(entries.map((entry) => entry.name));
+    } catch {
+    }
+  }
+  const conflicts = copy
+    ? []
+    : items.filter((item) => existingNames.has(basename(item.path)));
+  let overwrite = false;
+  if (conflicts.length > 0) {
+    const targetName = basename(targetDirectory) || targetDirectory;
+    const message =
+      conflicts.length === 1
+        ? `"${basename(conflicts[0].path)}" already exists in "${targetName}". Replace it?`
+        : `${conflicts.length} items already exist in "${targetName}". Replace them?`;
+    overwrite = await showConfirmPrompt(message, {
+      level: 'warning',
+      confirmLabel: 'Replace',
+      cancelLabel: 'Cancel',
+    });
+  }
+
+  const conflictPaths = new Set(conflicts.map((item) => item.path));
+  let completed = 0;
+  const steps: ExplorerHistoryStep[] = [];
+  for (const item of items) {
+    if (!copy && conflictPaths.has(item.path) && !overwrite) continue;
+    try {
+      if (copy) {
+        await copyWithHistory(item.path, targetDirectory, item.resourceType, steps);
+      } else {
+        await moveWithHistory(
+          item.path,
+          targetDirectory,
+          overwrite && conflictPaths.has(item.path),
+          steps
+        );
+      }
+      completed += 1;
+    } catch (error) {
+      toastStore.show({
+        type: 'error',
+        message: `Failed to ${copy ? 'copy' : 'move'} ${basename(item.path)}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        duration: 4000,
+      });
+    }
+  }
+
+  if (completed > 0) {
+    pushGroupedExplorerHistory(
+      `${copy ? 'Copy' : 'Move'} ${completed} item${completed > 1 ? 's' : ''}`,
+      steps
+    );
+  }
+  return { completed };
+}
+
+async function transferExplorerItems(args: any[] = []) {
+  const rawItems: ExplorerClipboardItem[] = Array.isArray(args[0])
+    ? args[0]
+    : resourceItemsFromArgs(args);
+  const targetDirectory =
+    typeof args[1] === 'string' && args[1] ? args[1] : resolvePasteDirectory(args);
+  const copy = Boolean(args[2]);
+  if (!targetDirectory || rawItems.length === 0) return;
+
+  const { completed } = await performExplorerTransfer(rawItems, targetDirectory, copy);
+  if (completed > 0) {
+    toastStore.show({
+      type: 'success',
+      message: `${copy ? 'Copied' : 'Moved'} ${completed} item${completed > 1 ? 's' : ''}`,
+      duration: 1500,
+    });
+    refreshWorkspace();
+  }
+}
+
 async function duplicateExplorerItems(args: any[] = []) {
   const items = resourceItemsFromArgs(args);
   if (items.length === 0) return;
+  const steps: ExplorerHistoryStep[] = [];
   for (const item of items) {
-    await systemCommands.copyPath(item.path, parentDirectory(item.path));
+    await copyWithHistory(item.path, parentDirectory(item.path), item.resourceType, steps);
   }
+  pushGroupedExplorerHistory(
+    items.length > 1 ? `Duplicate ${items.length} items` : `Duplicate ${basename(items[0].path)}`,
+    steps
+  );
   toastStore.show({
     type: 'success',
     message: `Duplicated ${items.length} item${items.length > 1 ? 's' : ''}`,
@@ -690,8 +993,16 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'file.rename': (args) => renameExplorerPath(args),
   'file.delete': (args) => deleteExplorerPath(args),
   'explorer.copy': (args) => copyExplorerItems(args),
+  'explorer.cut': (args) => cutExplorerItems(args),
   'explorer.paste': (args) => pasteExplorerItems(args),
   'explorer.duplicate': (args) => duplicateExplorerItems(args),
+  'explorer.transfer': (args) => transferExplorerItems(args),
+  'explorer.undo': async () => {
+    await undoExplorer();
+  },
+  'explorer.redo': async () => {
+    await redoExplorer();
+  },
   'explorer.refresh': () => refreshWorkspace(),
   'explorer.collapseAll': () => dispatchWindowEvent(WindowEventName.collapseAllExplorer),
   'file.close': () => closeActiveFile(),
@@ -785,11 +1096,21 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
 };
 
 export async function executeCommand(commandId: string, args: any[] = []) {
-  const handler = builtinCommandHandlers[commandId];
-  if (handler) {
-    await handler(args);
-    return;
-  }
+  try {
+    const handler = builtinCommandHandlers[commandId];
+    if (handler) {
+      await handler(args);
+      return;
+    }
 
-  await extensionCommands.executeCommand(commandId, args);
+    await extensionCommands.executeCommand(commandId, args);
+  } catch (error) {
+    console.error(`[CommandDispatcher] Failed to execute command ${commandId}:`, error);
+    const message = error instanceof Error ? error.message : String(error);
+    toastStore.show({
+      type: 'error',
+      message: `Command failed: ${message}`,
+      duration: 4000,
+    });
+  }
 }

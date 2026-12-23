@@ -20,6 +20,7 @@ export class MonacoNavigationRegistrar {
           );
         },
       }),
+      `hover:${providerId}`
     );
   }
 
@@ -36,6 +37,7 @@ export class MonacoNavigationRegistrar {
           );
         },
       }),
+      `definition:${providerId}`
     );
   }
 
@@ -53,6 +55,7 @@ export class MonacoNavigationRegistrar {
           );
         },
       }),
+      `references:${providerId}`
     );
   }
 
@@ -69,6 +72,7 @@ export class MonacoNavigationRegistrar {
           );
         },
       }),
+      `documentHighlight:${providerId}`
     );
   }
 
@@ -84,6 +88,7 @@ export class MonacoNavigationRegistrar {
           );
         },
       }),
+      `foldingRange:${providerId}`
     );
   }
 
@@ -100,6 +105,7 @@ export class MonacoNavigationRegistrar {
           );
         },
       }),
+      `selectionRange:${providerId}`
     );
   }
 
@@ -116,6 +122,7 @@ export class MonacoNavigationRegistrar {
           );
         },
       }),
+      `linkedEditingRange:${providerId}`
     );
   }
 }

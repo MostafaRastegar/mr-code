@@ -1,5 +1,5 @@
 import { invoke } from './tauri';
-import { requireMonaco } from './monaco-loader';
+import { getLoadedMonaco } from './monaco-loader';
 import { AVAILABLE_LANGUAGES } from './languages';
 
 export interface ExtensionSnippet {
@@ -19,6 +19,8 @@ const SCOPE_ALIASES: Record<string, string[]> = {
 };
 
 let disposables: Array<{ dispose(): void }> = [];
+let initialized = false;
+let reloadChain: Promise<void> = Promise.resolve();
 
 function registerLanguageProviders(
   monaco: any,
@@ -52,11 +54,20 @@ function registerLanguageProviders(
   }
 }
 
-export async function reloadExtensionSnippets(): Promise<void> {
+async function doReloadExtensionSnippets(): Promise<void> {
   for (const disposable of disposables) {
-    disposable.dispose();
+    try {
+      disposable.dispose();
+    } catch {
+    }
   }
   disposables = [];
+
+  const monaco = getLoadedMonaco();
+  if (!monaco) {
+    initialized = false;
+    return;
+  }
 
   let snippets: ExtensionSnippet[] = [];
   try {
@@ -65,19 +76,18 @@ export async function reloadExtensionSnippets(): Promise<void> {
     console.error('[ExtensionSnippets] Failed to load extension snippets:', error);
     return;
   }
-  if (!snippets || snippets.length === 0) return;
+  if (!snippets || snippets.length === 0) {
+    initialized = true;
+    return;
+  }
 
-  const monaco = requireMonaco();
   const allLanguages = AVAILABLE_LANGUAGES.map((language) => language.id);
   const snippetsByLanguage = new Map<string, Map<string, ExtensionSnippet>>();
 
   for (const snippet of snippets) {
     const scopes = snippet.scope && snippet.scope.length > 0 ? snippet.scope : ['*'];
     for (const scope of scopes) {
-      const languages =
-        scope === '*'
-          ? allLanguages
-          : SCOPE_ALIASES[scope] ?? [scope];
+      const languages = scope === '*' ? allLanguages : SCOPE_ALIASES[scope] ?? [scope];
       for (const language of languages) {
         if (!snippetsByLanguage.has(language)) {
           snippetsByLanguage.set(language, new Map());
@@ -94,16 +104,29 @@ export async function reloadExtensionSnippets(): Promise<void> {
   }
 
   registerLanguageProviders(monaco, resolved);
+  initialized = true;
   console.log(`[ExtensionSnippets] Registered ${snippets.length} extension snippets`);
 }
 
+export function reloadExtensionSnippets(): Promise<void> {
+  reloadChain = reloadChain
+    .catch(() => {})
+    .then(() => doReloadExtensionSnippets());
+  return reloadChain;
+}
+
 export async function initializeExtensionSnippets(): Promise<void> {
+  if (initialized) return;
   await reloadExtensionSnippets();
 }
 
 export function disposeExtensionSnippets(): void {
   for (const disposable of disposables) {
-    disposable.dispose();
+    try {
+      disposable.dispose();
+    } catch {
+    }
   }
   disposables = [];
+  initialized = false;
 }

@@ -19,6 +19,7 @@ export class MonacoSymbolRegistrar {
           );
         },
       }),
+      `codeLens:${providerId}`
     );
   }
 
@@ -34,6 +35,7 @@ export class MonacoSymbolRegistrar {
           );
         },
       }),
+      `documentSymbol:${providerId}`
     );
   }
 
@@ -58,6 +60,7 @@ export class MonacoSymbolRegistrar {
         },
         releaseDocumentSemanticTokens: () => {},
       }),
+      `semanticTokens:${providerId}`
     );
   }
 
@@ -80,6 +83,7 @@ export class MonacoSymbolRegistrar {
           );
         },
       }),
+      `color:${providerId}`
     );
   }
 }

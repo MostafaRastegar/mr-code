@@ -1,6 +1,6 @@
-let initialized = false;
 let monacoPromise: Promise<typeof import('monaco-editor')> | null = null;
 let monacoRuntime: typeof import('monaco-editor') | null = null;
+let initializationPromise: Promise<typeof import('monaco-editor')> | null = null;
 
 type MonacoModule = typeof import('monaco-editor');
 
@@ -15,22 +15,46 @@ export function requireMonaco(): MonacoModule {
   return monacoRuntime;
 }
 
+function patchClipboardItemPromiseHandling(): void {
+  if (typeof window === 'undefined') return;
+  const win = window as any;
+  const OriginalClipboardItem = win.ClipboardItem;
+  if (typeof OriginalClipboardItem !== 'function') return;
+  if (OriginalClipboardItem.__mrcodePatched) return;
+
+  const PatchedClipboardItem = function (items: any, options?: any) {
+    if (items && typeof items === 'object') {
+      for (const value of Object.values(items)) {
+        if (value && typeof (value as any).then === 'function') {
+          (value as Promise<unknown>).catch(() => {});
+        }
+      }
+    }
+    return new OriginalClipboardItem(items, options);
+  };
+  PatchedClipboardItem.prototype = OriginalClipboardItem.prototype;
+  Object.setPrototypeOf(PatchedClipboardItem, OriginalClipboardItem);
+  (PatchedClipboardItem as any).__mrcodePatched = true;
+  win.ClipboardItem = PatchedClipboardItem;
+}
+
 export function loadMonaco(): Promise<MonacoModule> {
   if (!monacoPromise) {
-    monacoPromise = import('monaco-editor').then((module) => {
-      monacoRuntime = module;
-      return module;
-    });
+    patchClipboardItemPromiseHandling();
+    monacoPromise = import('monaco-editor')
+      .then((module) => {
+        monacoRuntime = module;
+        return module;
+      })
+      .catch((error) => {
+        monacoPromise = null;
+        throw error;
+      });
   }
   return monacoPromise;
 }
 
-export async function initializeMonaco() {
-  if (initialized) {
-    return loadMonaco();
-  }
-  initialized = true;
-
+async function initializeMonacoInternal(): Promise<MonacoModule> {
   if (typeof self !== 'undefined') {
     (self as any).MonacoEnvironment = {
       getWorker(_moduleId: string, label: string) {
@@ -83,4 +107,14 @@ export async function initializeMonaco() {
   const { registerBuiltInFormatters } = await import('./formatters/monaco');
   registerBuiltInFormatters();
   return monaco;
+}
+
+export function initializeMonaco(): Promise<MonacoModule> {
+  if (!initializationPromise) {
+    initializationPromise = initializeMonacoInternal().catch((error) => {
+      initializationPromise = null;
+      throw error;
+    });
+  }
+  return initializationPromise;
 }

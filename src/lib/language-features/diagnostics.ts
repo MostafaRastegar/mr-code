@@ -6,18 +6,47 @@ import * as languageFeaturesTransport from './transport';
 import type { Diagnostic } from './types';
 
 export class LanguageFeatureDiagnostics {
-  async initialize() {
-    await listen<[string, Diagnostic[]]>('diagnostics-changed', (event) => {
-      const [uri, diagnostics] = event.payload;
-      updateMonacoDiagnostics(uri, diagnostics);
-    });
+  private initializePromise: Promise<void> | null = null;
+  private unlisteners: Array<() => void> = [];
 
-    await listen<string>('diagnostics-cleared', () => {
+  initialize(): Promise<void> {
+    if (!this.initializePromise) {
+      this.initializePromise = this.setup().catch((error) => {
+        this.initializePromise = null;
+        throw error;
+      });
+    }
+    return this.initializePromise;
+  }
+
+  private async setup(): Promise<void> {
+    const onDiagnosticsChanged = await listen<[string, Diagnostic[]]>(
+      'diagnostics-changed',
+      (event) => {
+        const [uri, diagnostics] = event.payload;
+        updateMonacoDiagnostics(uri, diagnostics);
+      }
+    );
+    this.unlisteners.push(onDiagnosticsChanged);
+
+    const onDiagnosticsCleared = await listen<string>('diagnostics-cleared', () => {
       const monaco = requireMonaco();
       monaco.editor.getModels().forEach((model) => {
         monaco.editor.setModelMarkers(model, 'extension', []);
       });
     });
+    this.unlisteners.push(onDiagnosticsCleared);
+  }
+
+  dispose(): void {
+    for (const unlisten of this.unlisteners) {
+      try {
+        unlisten();
+      } catch {
+      }
+    }
+    this.unlisteners = [];
+    this.initializePromise = null;
   }
 
   async publishDiagnostics(uri: string, diagnostics: Diagnostic[]): Promise<void> {

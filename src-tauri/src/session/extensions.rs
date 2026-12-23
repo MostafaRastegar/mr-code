@@ -73,6 +73,7 @@ impl SessionManager {
         let entries = std::fs::read_dir(&self.app_dirs.extensions_dir)
             .map_err(|e| format!("Failed to read extensions directory: {}", e))?;
 
+        let enabled_overrides = read_extension_enabled_state(&self.app_dirs.storage_dir);
         let mut extensions = Vec::new();
 
         for entry in entries {
@@ -81,8 +82,14 @@ impl SessionManager {
 
             if path.is_dir() {
                 match self.read_extension_manifest(&path) {
-                    Ok(info) => {
-                        self.register_extension_contributions(&path, &info.id);
+                    Ok(mut info) => {
+                        info.enabled = enabled_overrides.get(&info.id).copied().unwrap_or(false);
+                        info.active = false;
+                        if info.enabled {
+                            self.register_extension_contributions(&path, &info.id);
+                        } else {
+                            self.unregister_extension_contributions(&info.id);
+                        }
                         extensions.push(info);
                     }
                     Err(e) => warn!("Failed to read extension manifest at {:?}: {}", path, e),
@@ -239,8 +246,15 @@ impl SessionManager {
     pub async fn trigger_extension_activation(
         &self, event: &str, value: Option<&str>,
     ) -> Result<(), String> {
-        let has_extensions = { !self.state.read().await.installed_extensions.is_empty() };
-        if !has_extensions {
+        let has_enabled_extensions = {
+            self.state
+                .read()
+                .await
+                .installed_extensions
+                .iter()
+                .any(|ext| ext.enabled)
+        };
+        if !has_enabled_extensions {
             return Ok(());
         }
         self.ensure_extension_host_started().await?;
@@ -309,7 +323,7 @@ impl SessionManager {
     async fn rebuild_command_index(&self, extensions: &[ExtensionInfo]) {
         let mut map = self.command_map.write().await;
         map.clear();
-        for ext in extensions {
+        for ext in extensions.iter().filter(|ext| ext.enabled) {
             for command in &ext.commands {
                 let owners = map.entry(command.clone()).or_insert_with(Vec::new);
                 if !owners.contains(&ext.id) {
@@ -374,7 +388,9 @@ impl SessionManager {
         state
             .installed_extensions
             .iter()
-            .filter(|ext| ext.activation_events.iter().any(|evt| evt == &pattern))
+            .filter(|ext| {
+                ext.enabled && ext.activation_events.iter().any(|evt| evt == &pattern)
+            })
             .map(|ext| ext.id.clone())
             .collect()
     }
@@ -398,8 +414,18 @@ impl SessionManager {
         owners.sort();
         owners.dedup();
 
+        let enabled_owners: HashSet<String> = {
+            let state = self.state.read().await;
+            state
+                .installed_extensions
+                .iter()
+                .filter(|ext| ext.enabled)
+                .map(|ext| ext.id.clone())
+                .collect()
+        };
+
         for owner in owners {
-            if owner == Self::CORE_COMMAND_OWNER {
+            if owner == Self::CORE_COMMAND_OWNER || !enabled_owners.contains(&owner) {
                 continue;
             }
 
@@ -510,7 +536,7 @@ impl SessionManager {
             version,
             publisher,
             description,
-            enabled: true,
+            enabled: false,
             active: false,
             categories,
             dependencies,
@@ -523,13 +549,23 @@ impl SessionManager {
 
     pub(super) async fn load_auto_start_extensions(&self) -> Result<(), String> {
         let state = self.state.read().await;
-        let extensions: Vec<_> =
-            state.installed_extensions.iter().filter(|ext| ext.enabled).cloned().collect();
+        let extensions: Vec<_> = state
+            .installed_extensions
+            .iter()
+            .filter(|ext| ext.enabled && !ext.active)
+            .cloned()
+            .collect();
         drop(state);
 
         for ext_info in extensions {
-            if let Err(e) = self.load_extension_internal(&ext_info.id).await {
-                warn!("Failed to load extension {}: {}", ext_info.id, e);
+            match self.load_extension_internal(&ext_info.id).await {
+                Ok(()) => {
+                    self.mark_extension_active(&ext_info.id, true).await;
+                    self.emit_event(SessionEvent::ExtensionLoaded {
+                        extension_id: ext_info.id.clone(),
+                    });
+                }
+                Err(e) => warn!("Failed to load extension {}: {}", ext_info.id, e),
             }
         }
 
@@ -566,7 +602,45 @@ impl SessionManager {
     ///     3. Extension host is active, backend state is stale
     ///     4. Frontend never notified
     ///     INCONSISTENCY: same as above but without host restart to fix it.
+    async fn set_extension_enabled(&self, extension_id: &str, enabled: bool) {
+        {
+            let mut state = self.state.write().await;
+            if let Some(ext) =
+                state.installed_extensions.iter_mut().find(|ext| ext.id == extension_id)
+            {
+                ext.enabled = enabled;
+                if !enabled {
+                    ext.active = false;
+                }
+            }
+            if !enabled {
+                state.active_extensions.retain(|ext| ext.id != extension_id);
+            }
+        }
+
+        let storage_dir = self.app_dirs.storage_dir.clone();
+        let extension_id = extension_id.to_string();
+        let _ = tokio::task::spawn_blocking(move || {
+            let mut state = read_extension_enabled_state(&storage_dir);
+            state.insert(extension_id, enabled);
+            write_extension_enabled_state(&storage_dir, &state);
+        })
+        .await;
+    }
+
     pub async fn load_extension(&self, extension_id: &str) -> Result<(), String> {
+        let extension_path = self.app_dirs.extensions_dir.join(extension_id);
+        if !extension_path.exists() {
+            return Err(format!("Extension directory not found: {:?}", extension_path));
+        }
+
+        self.set_extension_enabled(extension_id, true).await;
+        self.register_extension_contributions(&extension_path, extension_id);
+        let extensions = self.get_installed_extensions().await;
+        self.rebuild_command_index(&extensions).await;
+        self.publish_command_list().await;
+        self.emit_event(SessionEvent::ExtensionsChanged { extensions });
+
         self.load_extension_internal(extension_id).await?;
 
         self.mark_extension_active(extension_id, true).await;
@@ -618,13 +692,31 @@ impl SessionManager {
     pub async fn unload_extension(&self, extension_id: &str) -> Result<(), String> {
         info!("Unloading extension: {}", extension_id);
 
+        self.set_extension_enabled(extension_id, false).await;
+
         let payload = json!({ "extensionId": extension_id });
-        self.ensure_extension_host_started().await?;
-        self.ipc_manager.request("main", "deactivate-extension", payload).await?;
+        match self.ensure_extension_host_started().await {
+            Ok(()) => {
+                if let Err(err) =
+                    self.ipc_manager.request("main", "deactivate-extension", payload).await
+                {
+                    warn!("[Extensions] Failed to deactivate {} in host: {}", extension_id, err);
+                }
+            }
+            Err(err) => {
+                warn!("[Extensions] Failed to start host while disabling {}: {}", extension_id, err);
+            }
+        }
+
+        self.unregister_extension_contributions(extension_id);
+        self.remove_extension_commands(extension_id).await;
+        self.publish_command_list().await;
+        self.remove_extension_status_bar_items(extension_id).await;
 
         self.mark_extension_active(extension_id, false).await;
         self.emit_event(SessionEvent::ExtensionUnloaded { extension_id: extension_id.to_string() });
-        self.remove_extension_status_bar_items(extension_id).await;
+        let extensions = self.get_installed_extensions().await;
+        self.emit_event(SessionEvent::ExtensionsChanged { extensions });
 
         Ok(())
     }
@@ -833,11 +925,23 @@ impl SessionManager {
     pub async fn get_extension_contributions_detailed(
         &self,
     ) -> Result<Vec<ExtensionContribution>, String> {
+        let enabled_ids: HashSet<String> = {
+            let state = self.state.read().await;
+            state
+                .installed_extensions
+                .iter()
+                .filter(|ext| ext.enabled)
+                .map(|ext| ext.id.clone())
+                .collect()
+        };
         let extensions = self.list_extensions_detailed().await?;
 
         Ok(extensions
             .into_iter()
             .filter_map(|ext| {
+                if !enabled_ids.contains(&ext.id) {
+                    return None;
+                }
                 let contributes = ext.contributes.clone()?;
                 Some(ExtensionContribution {
                     extension_id: ext.id,
@@ -1030,9 +1134,48 @@ pub struct ExtensionSnippet {
 impl SessionManager {
     pub async fn get_extension_snippets(&self) -> Result<Vec<ExtensionSnippet>, String> {
         let extensions_dir = self.app_dirs.extensions_dir.clone();
-        tokio::task::spawn_blocking(move || collect_extension_snippets(&extensions_dir))
-            .await
-            .map_err(|e| format!("Task failed: {}", e))?
+        let enabled_ids: HashSet<String> = {
+            let state = self.state.read().await;
+            state
+                .installed_extensions
+                .iter()
+                .filter(|ext| ext.enabled)
+                .map(|ext| ext.id.clone())
+                .collect()
+        };
+        tokio::task::spawn_blocking(move || {
+            collect_extension_snippets(&extensions_dir, &enabled_ids)
+        })
+        .await
+        .map_err(|e| format!("Task failed: {}", e))?
+    }
+}
+
+fn extension_enabled_state_path(storage_dir: &Path) -> PathBuf {
+    storage_dir.join("extensions-enabled.json")
+}
+
+fn read_extension_enabled_state(storage_dir: &Path) -> HashMap<String, bool> {
+    let path = extension_enabled_state_path(storage_dir);
+    let Ok(content) = fs::read_to_string(&path) else {
+        return HashMap::new();
+    };
+    serde_json::from_str::<HashMap<String, bool>>(&content).unwrap_or_default()
+}
+
+fn write_extension_enabled_state(storage_dir: &Path, state: &HashMap<String, bool>) {
+    if let Err(err) = fs::create_dir_all(storage_dir) {
+        warn!("[Extensions] Failed to create storage directory: {}", err);
+        return;
+    }
+    let path = extension_enabled_state_path(storage_dir);
+    match serde_json::to_string_pretty(state) {
+        Ok(serialized) => {
+            if let Err(err) = fs::write(&path, serialized) {
+                warn!("[Extensions] Failed to write extension enabled state: {}", err);
+            }
+        }
+        Err(err) => warn!("[Extensions] Failed to serialize extension enabled state: {}", err),
     }
 }
 
@@ -1139,6 +1282,7 @@ pub(crate) fn parse_jsonc(input: &str) -> Result<serde_json::Value, String> {
 
 fn collect_extension_snippets(
     extensions_dir: &Path,
+    enabled_ids: &HashSet<String>,
 ) -> Result<Vec<ExtensionSnippet>, String> {
     if !extensions_dir.exists() {
         return Ok(Vec::new());
@@ -1170,6 +1314,9 @@ fn collect_extension_snippets(
         let publisher = package_json.get("publisher").and_then(|v| v.as_str()).unwrap_or("unknown");
         let name = package_json.get("name").and_then(|v| v.as_str()).unwrap_or("unknown");
         let extension_id = format!("{}.{}", publisher, name);
+        if !enabled_ids.contains(&extension_id) {
+            continue;
+        }
 
         let Some(snippet_contributions) = package_json
             .get("contributes")
@@ -2121,7 +2268,8 @@ mod tests {
         )
         .unwrap();
 
-        let snippets = collect_extension_snippets(&root).unwrap();
+        let enabled_ids = HashSet::from(["pub.ext".to_string()]);
+        let snippets = collect_extension_snippets(&root, &enabled_ids).unwrap();
         assert_eq!(snippets.len(), 1);
         assert_eq!(snippets[0].prefix, vec!["log"]);
         assert_eq!(snippets[0].scope, vec!["javascript"]);

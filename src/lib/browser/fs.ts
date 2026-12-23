@@ -385,6 +385,50 @@ export async function browserCopyPath(source: string, destinationDirectory: stri
   return joinPath(destinationDirectory, destName);
 }
 
+export async function browserMovePath(
+  source: string,
+  destinationDirectory: string,
+  overwrite = false
+): Promise<string> {
+  const sourceParsed = parsePath(source);
+  if (sourceParsed.rel.length === 0) throw new Error('Cannot move workspace root');
+  const sourceRoot = await getRoot(sourceParsed.rootId);
+  if (sourceRoot.kind !== 'dir') throw new Error('Cannot move workspace root');
+  const sourceDir = await getDirHandleForPath(
+    BROWSER_PREFIX + sourceParsed.rootId + '/' + sourceParsed.rel.slice(0, -1).join('/'),
+    false
+  );
+  const sourceName = sourceParsed.rel[sourceParsed.rel.length - 1];
+  const sourceHandle = await sourceDir.getFileHandle(sourceName, { create: false }).catch(() =>
+    sourceDir.getDirectoryHandle(sourceName, { create: false })
+  );
+  const destination = joinPath(destinationDirectory, sourceName);
+  if (destination === source) return destination;
+  if (
+    sourceHandle.kind === 'directory' &&
+    (destinationDirectory === source || destinationDirectory.startsWith(`${source}/`))
+  ) {
+    throw new Error('Cannot move a folder into itself');
+  }
+  const destDir = await getDirHandleForPath(destinationDirectory, true);
+  const exists =
+    (await destDir
+      .getFileHandle(sourceName, { create: false })
+      .then(() => true)
+      .catch(() => false)) ||
+    (await destDir
+      .getDirectoryHandle(sourceName, { create: false })
+      .then(() => true)
+      .catch(() => false));
+  if (exists) {
+    if (!overwrite) throw new Error(`Destination already exists: ${destination}`);
+    await destDir.removeEntry(sourceName, { recursive: true }).catch(() => {});
+  }
+  await copyHandleToName(sourceHandle, destDir, sourceName);
+  await browserDeletePath(source, true);
+  return destination;
+}
+
 export async function browserRenamePath(oldPath: string, newPath: string): Promise<void> {
   const oldParsed = parsePath(oldPath);
   const newParsed = parsePath(newPath);
@@ -426,7 +470,7 @@ export async function browserReadDirectory(path: string): Promise<
   const dir = await getDirHandleForPath(path, false);
   const nodes: Array<{ name: string; path: string; node_type: 'file' | 'directory' }> = [];
   for await (const [name, handle] of dir.entries()) {
-    if (name.startsWith('.') || name === 'node_modules' || name === 'target') continue;
+    if (name === 'node_modules' || name === 'target') continue;
     nodes.push({
       name,
       path: joinPath(path, name),

@@ -114,7 +114,7 @@ pub async fn read_directory(
             let entry_path = entry.path();
             let path_str_inner = entry_path.to_string_lossy().to_string();
             if let Some(name) = entry.file_name().to_str() {
-                if name.starts_with('.') || name == "node_modules" || name == "target" {
+                if name == "node_modules" || name == "target" {
                     continue;
                 }
                 let is_dir = entry_path.is_dir();
@@ -154,7 +154,7 @@ fn read_dir_recursive(
         let path_str = entry_path.to_string_lossy().to_string();
 
         if let Some(name) = entry.file_name().to_str() {
-            if name.starts_with('.') || name == "node_modules" || name == "target" {
+            if name == "node_modules" || name == "target" {
                 continue;
             }
 
@@ -372,6 +372,139 @@ pub async fn copy_path(
                 .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))?;
         }
         Ok(destination.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
+}
+
+fn move_entry(source_path: &Path, destination: &Path, overwrite: bool) -> Result<(), String> {
+    if destination.exists() {
+        if overwrite {
+            if destination.is_dir() {
+                fs::remove_dir_all(destination)
+                    .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))?;
+            } else {
+                fs::remove_file(destination)
+                    .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))?;
+            }
+        } else {
+            return Err("Destination path already exists".to_string());
+        }
+    }
+    match fs::rename(source_path, destination) {
+        Ok(()) => Ok(()),
+        Err(error) if error.raw_os_error() == Some(libc::EXDEV) => {
+            if source_path.is_dir() {
+                copy_dir_recursive(source_path, destination)
+                    .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))?;
+                fs::remove_dir_all(source_path)
+                    .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))
+            } else {
+                fs::copy(source_path, destination)
+                    .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))?;
+                fs::remove_file(source_path)
+                    .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))
+            }
+        }
+        Err(error) => Err(PathValidator::sanitize_error(&format!("{}", error))),
+    }
+}
+
+#[tauri::command]
+pub async fn move_path(
+    source: String, destination_directory: String, overwrite: Option<bool>,
+    path_validator: tauri::State<'_, Arc<RwLock<PathValidator>>>,
+) -> Result<String, String> {
+    let validator = path_validator.read().await;
+    let validated_source = validate_path_sync(&source, &validator).map_err(|e| e.to_string())?;
+    let validated_destination =
+        validate_path_sync(&destination_directory, &validator).map_err(|e| e.to_string())?;
+    let source_str = validated_source.to_string_lossy().to_string();
+    let destination_str = validated_destination.to_string_lossy().to_string();
+    drop(validator);
+    tokio::task::spawn_blocking(move || {
+        let source_path = Path::new(&source_str);
+        if !source_path.exists() {
+            return Err("Source path does not exist".to_string());
+        }
+        let destination_dir = Path::new(&destination_str);
+        if !destination_dir.is_dir() {
+            return Err("Destination is not a directory".to_string());
+        }
+        let file_name = source_path
+            .file_name()
+            .ok_or_else(|| "Invalid source path".to_string())?;
+        if source_path.is_dir() && destination_dir.starts_with(source_path) {
+            return Err("Cannot move a folder into itself".to_string());
+        }
+        let destination = destination_dir.join(file_name);
+        if source_path == destination {
+            return Ok(destination.to_string_lossy().to_string());
+        }
+        move_entry(source_path, &destination, overwrite.unwrap_or(false))?;
+        Ok(destination.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn trash_path(
+    path: String, path_validator: tauri::State<'_, Arc<RwLock<PathValidator>>>,
+) -> Result<String, String> {
+    let validator = path_validator.read().await;
+    let validated_source = validate_path_sync(&path, &validator).map_err(|e| e.to_string())?;
+    let backup_dir = std::env::temp_dir().join("mrcode-trash");
+    let backup_path = backup_dir.join(format!("item-{}", uuid::Uuid::new_v4()));
+    let validated_backup =
+        validate_path_sync(&backup_path.to_string_lossy(), &validator).map_err(|e| e.to_string())?;
+    let source_str = validated_source.to_string_lossy().to_string();
+    let backup_str = validated_backup.to_string_lossy().to_string();
+    drop(validator);
+    tokio::task::spawn_blocking(move || {
+        let source_path = Path::new(&source_str);
+        if !source_path.exists() {
+            return Err("Path does not exist".to_string());
+        }
+        let backup_path = Path::new(&backup_str);
+        if let Some(parent) = backup_path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))?;
+        }
+        move_entry(source_path, backup_path, false)?;
+        Ok(backup_str)
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn restore_trash(
+    backup_path: String, original_path: String,
+    path_validator: tauri::State<'_, Arc<RwLock<PathValidator>>>,
+) -> Result<(), String> {
+    let validator = path_validator.read().await;
+    let validated_backup =
+        validate_path_sync(&backup_path, &validator).map_err(|e| e.to_string())?;
+    let validated_original =
+        validate_path_sync(&original_path, &validator).map_err(|e| e.to_string())?;
+    let backup_str = validated_backup.to_string_lossy().to_string();
+    let original_str = validated_original.to_string_lossy().to_string();
+    drop(validator);
+    tokio::task::spawn_blocking(move || {
+        let backup_path = Path::new(&backup_str);
+        if !backup_path.exists() {
+            return Err("Backup does not exist".to_string());
+        }
+        let original_path = Path::new(&original_str);
+        if original_path.exists() {
+            return Err("Destination path already exists".to_string());
+        }
+        if let Some(parent) = original_path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))?;
+        }
+        move_entry(backup_path, original_path, false)
     })
     .await
     .map_err(|e| format!("Task failed: {}", e))?

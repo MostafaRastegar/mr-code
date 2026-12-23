@@ -161,6 +161,7 @@ export class ExtensionManager {
   private bridge: ExtensionHostBridge;
   private activationManager: ActivationEventManager;
   private startupComplete = false;
+  private extensionsDir: string | null = null;
 
   constructor(bridge: ExtensionHostBridge) {
     this.bridge = bridge;
@@ -209,11 +210,36 @@ export class ExtensionManager {
     // Get extensions directory from main app
     console.log('[ExtensionManager] Requesting extensions directory...');
     const extensionsDir = (await this.bridge.request('get-extensions-dir', {})) as string;
+    this.extensionsDir = extensionsDir;
     console.log('[ExtensionManager] Received extensions directory:', extensionsDir);
 
     if (!fs.existsSync(extensionsDir)) {
       console.error('[ExtensionManager] Extensions directory does not exist:', extensionsDir);
       return;
+    }
+
+    let enabledIds = new Set<string>();
+    try {
+      const enabled = await this.bridge.request('get-enabled-extensions', {});
+      if (Array.isArray(enabled)) {
+        enabledIds = new Set(enabled.filter((id): id is string => typeof id === 'string'));
+      }
+    } catch (error) {
+      console.warn('[ExtensionManager] Failed to read enabled extensions:', error);
+    }
+
+    // Disable extensions that are no longer enabled
+    for (const extensionId of Array.from(this.extensions.keys())) {
+      if (enabledIds.has(extensionId)) {
+        continue;
+      }
+      try {
+        await this.deactivateExtension(extensionId);
+      } catch (error) {
+        console.error(`[ExtensionManager] Failed to deactivate ${extensionId}:`, error);
+      }
+      this.activationManager.unregisterExtension(extensionId);
+      this.extensions.delete(extensionId);
     }
 
     console.log('[ExtensionManager] Reading directory contents...');
@@ -225,9 +251,15 @@ export class ExtensionManager {
     console.error('[ExtensionManager] Found extension directories:', extensionDirs);
 
     for (const dir of extensionDirs) {
+      const extensionPath = path.join(extensionsDir, dir);
       try {
+        const manifest = this.readManifest(extensionPath);
+        const extensionId = `${manifest.publisher}.${manifest.name}`;
+        if (!enabledIds.has(extensionId) || this.extensions.has(extensionId)) {
+          continue;
+        }
         console.log(`[ExtensionManager] Loading extension: ${dir}`);
-        await this.loadExtension(path.join(extensionsDir, dir));
+        await this.loadExtension(extensionPath);
       } catch (error) {
         console.error(`[ExtensionManager] Failed to load extension ${dir}:`, error);
       }
@@ -239,6 +271,10 @@ export class ExtensionManager {
     const immediateExtensions = this.activationManager.getImmediateActivations();
     console.log(`[ExtensionManager] Activating ${immediateExtensions.length} immediate extensions`);
     for (const extensionId of immediateExtensions) {
+      const extension = this.extensions.get(extensionId);
+      if (!extension || extension.state === 'Active' || extension.state === 'Activating') {
+        continue;
+      }
       try {
         await this.activateExtension(extensionId);
       } catch (error) {
@@ -248,6 +284,14 @@ export class ExtensionManager {
         );
       }
     }
+  }
+
+  private readManifest(extensionPath: string): ExtensionManifest {
+    const manifestPath = path.join(extensionPath, 'package.json');
+    if (!fs.existsSync(manifestPath)) {
+      throw new Error('Extension manifest not found');
+    }
+    return JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
   }
 
   /**
@@ -475,13 +519,7 @@ export class ExtensionManager {
    * Load a single extension
    */
   private async loadExtension(extensionPath: string) {
-    const manifestPath = path.join(extensionPath, 'package.json');
-
-    if (!fs.existsSync(manifestPath)) {
-      throw new Error('Extension manifest not found');
-    }
-
-    const manifest: ExtensionManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+    const manifest = this.readManifest(extensionPath);
 
     const extensionId = `${manifest.publisher}.${manifest.name}`;
 
@@ -520,7 +558,15 @@ export class ExtensionManager {
    * Activate an extension
    */
   async activateExtension(extensionId: string) {
-    const extension = this.extensions.get(extensionId);
+    let extension = this.extensions.get(extensionId);
+
+    if (!extension) {
+      if (!this.extensionsDir) {
+        this.extensionsDir = (await this.bridge.request('get-extensions-dir', {})) as string;
+      }
+      await this.loadExtension(path.join(this.extensionsDir, extensionId));
+      extension = this.extensions.get(extensionId);
+    }
 
     if (!extension) {
       throw new Error(`Extension not found: ${extensionId}`);
@@ -690,8 +736,12 @@ export class ExtensionManager {
    */
   async deactivateExtension(extensionId: string) {
     const extension = this.extensions.get(extensionId);
+    this.activationManager.unregisterExtension(extensionId);
 
     if (!extension || extension.state !== 'Active') {
+      if (extension) {
+        this.extensions.delete(extensionId);
+      }
       return;
     }
 
@@ -720,6 +770,7 @@ export class ExtensionManager {
       }
 
       this.transitionExtension(extensionId, 'Inactive');
+      this.extensions.delete(extensionId);
       console.error(`[ExtensionManager] Deactivated: ${extensionId}`);
     } catch (error) {
       console.error(`[ExtensionManager] Failed to deactivate ${extensionId}:`, error);

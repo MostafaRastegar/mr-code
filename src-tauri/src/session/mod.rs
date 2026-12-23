@@ -640,8 +640,12 @@ impl SessionManager {
                     return Err(e);
                 }
 
-                let has_extensions = !self.get_installed_extensions().await.is_empty();
-                if has_extensions {
+                let has_enabled_extensions = self
+                    .get_installed_extensions()
+                    .await
+                    .iter()
+                    .any(|ext| ext.enabled);
+                if has_enabled_extensions {
                     info!("Starting Extension Host...");
                     if let Err(e) = self.start_extension_host().await {
                         let _ = self.transition_lifecycle(SessionLifecycle::Error).await;

@@ -370,6 +370,14 @@ impl CommandRegistry {
                 when: None,
             },
             CommandInfo {
+                id: "explorer.cut".to_string(),
+                label: "Explorer: Cut".to_string(),
+                category: Some("Explorer".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: None,
+                when: None,
+            },
+            CommandInfo {
                 id: "explorer.copy".to_string(),
                 label: "Explorer: Copy".to_string(),
                 category: Some("Explorer".to_string()),

@@ -2,14 +2,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tracing::info;
 
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, Window};
+use tauri::{
+    AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
+};
 
 use crate::session::SessionManager;
 
 /// Hide window instead of closing it - enables instant "reopening"
 #[tauri::command]
-pub fn minimize_to_tray(window: Window) -> Result<(), String> {
+pub fn minimize_to_tray(window: WebviewWindow) -> Result<(), String> {
     window.hide().map_err(|e| e.to_string())?;
+    crate::webkit_memory::clear_webkit_caches(&window);
     info!("[WindowPersistence] Window hidden");
     Ok(())
 }
@@ -85,6 +88,13 @@ pub async fn create_new_window(app: AppHandle) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     window.set_focus().map_err(|e| e.to_string())?;
+    let app_for_config = app.clone();
+    let label_for_config = window.label().to_string();
+    let _ = window.run_on_main_thread(move || {
+        if let Some(webview_window) = app_for_config.get_webview_window(&label_for_config) {
+            crate::webkit_memory::configure_and_attach_window(&webview_window);
+        }
+    });
     info!("[Window] Created new window {}", label);
     Ok(())
 }

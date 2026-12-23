@@ -65,20 +65,23 @@ export class LanguageFeaturesManager {
     this.registrationContext,
   );
   private readonly diagnostics = new LanguageFeatureDiagnostics();
-  private initialized = false;
+  private initializePromise: Promise<void> | null = null;
 
   /**
    * Initialize the language features manager
    */
-  async initialize(_editor: monaco.editor.IStandaloneCodeEditor) {
-    if (this.initialized) return;
-
-    this.initialized = true;
-    this.monacoRegistrar.activate();
-
-    await this.diagnostics.initialize();
-
-    console.log('[LanguageFeatures] Initialized');
+  initialize(_editor: monaco.editor.IStandaloneCodeEditor): Promise<void> {
+    if (!this.initializePromise) {
+      this.initializePromise = (async () => {
+        this.monacoRegistrar.activate();
+        await this.diagnostics.initialize();
+        console.log('[LanguageFeatures] Initialized');
+      })().catch((error) => {
+        this.initializePromise = null;
+        throw error;
+      });
+    }
+    return this.initializePromise;
   }
 
   /**
@@ -354,7 +357,8 @@ export class LanguageFeaturesManager {
    */
   dispose() {
     this.monacoRegistrar.dispose();
-    this.initialized = false;
+    this.diagnostics.dispose();
+    this.initializePromise = null;
   }
 }
 

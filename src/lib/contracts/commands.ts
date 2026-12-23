@@ -25,6 +25,9 @@ export const TauriCommandName = {
   deleteFolder: 'delete_folder',
   renamePath: 'rename_path',
   copyPath: 'copy_path',
+  movePath: 'move_path',
+  trashPath: 'trash_path',
+  restoreTrash: 'restore_trash',
   listExtensions: 'list_extensions',
   searchMarketplace: 'search_marketplace',
   installFromMarketplace: 'install_from_marketplace',
@@ -198,6 +201,22 @@ export const systemCommands = {
     return invoke<string>(TauriCommandName.copyPath, {
       source,
       destinationDirectory,
+    });
+  },
+  movePath(source: string, destinationDirectory: string, overwrite = false) {
+    return invoke<string>(TauriCommandName.movePath, {
+      source,
+      destinationDirectory,
+      overwrite,
+    });
+  },
+  trashPath(path: string) {
+    return invoke<string>(TauriCommandName.trashPath, { path });
+  },
+  restoreTrash(backupPath: string, originalPath: string) {
+    return invoke<void>(TauriCommandName.restoreTrash, {
+      backupPath,
+      originalPath,
     });
   },
 } as const;

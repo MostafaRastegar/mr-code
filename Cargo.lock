@@ -3126,6 +3126,7 @@ dependencies = [
  "grep-matcher",
  "grep-regex",
  "grep-searcher",
+ "gtk",
  "ignore",
  "keyring",
  "libc",
@@ -3158,6 +3159,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "walkdir",
+ "webkit2gtk",
  "zip",
 ]
 

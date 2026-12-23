@@ -243,6 +243,16 @@ impl MenuRegistry {
                 alt: None,
             },
             MenuItem {
+                command: "explorer.cut".to_string(),
+                location: Some("explorer/context".to_string()),
+                when: None,
+                group: Some("5_cutcopypaste".to_string()),
+                title: Some("Cut".to_string()),
+                icon: None,
+                owner: "__builtin__".to_string(),
+                alt: None,
+            },
+            MenuItem {
                 command: "explorer.copy".to_string(),
                 location: Some("explorer/context".to_string()),
                 when: None,
