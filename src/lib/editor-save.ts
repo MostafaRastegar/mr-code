@@ -8,8 +8,19 @@ import { settingsStore } from './settings-store';
 import { toastStore } from './error-handler';
 import { canFormatLanguage, formatDocumentText } from './formatters';
 import { languageFromPath } from './languages';
+import { resolveLanguageForFile } from './language-resolver';
+import { resolveEditorForFile, shouldTrimTrailingWhitespace } from './vscode-settings';
 
 export { languageFromPath };
+
+function syncModelContent(tabPath: string, content: string): void {
+  const monaco = getLoadedMonaco();
+  const uri = monaco?.Uri.parse(editorPathToUri(tabPath));
+  const model = uri ? monaco?.editor.getModel(uri) : null;
+  if (model && model.getValue() !== content) {
+    model.pushEditOperations([], [{ range: model.getFullModelRange(), text: content }], () => null);
+  }
+}
 
 export async function saveTabFile(tabId?: string, contentOverride?: string): Promise<boolean> {
   const state = get(editorStore);
@@ -39,29 +50,29 @@ export async function saveTabFile(tabId?: string, contentOverride?: string): Pro
   }
 
   const settings = get(settingsStore);
-  if (settings.editor.formatOnSave) {
-    const language = file?.language ?? languageFromPath(tab.path);
+  const language = file?.language ?? languageFromPath(tab.path);
+  if (shouldTrimTrailingWhitespace(settings, tab.path, language)) {
+    const trimmed = content.replace(/[ \t]+$/gm, '');
+    if (trimmed !== content) {
+      content = trimmed;
+      editorStore.updateContent(tab.path, trimmed);
+      syncModelContent(tab.path, trimmed);
+    }
+  }
+  const resolvedEditor = resolveEditorForFile(settings, tab.path, language);
+  if (resolvedEditor.formatOnSave) {
     if (canFormatLanguage(language)) {
       try {
         const formatted = await formatDocumentText(
           content,
           language,
           { path: tab.path },
-          { tabSize: settings.editor.tabSize, insertSpaces: settings.editor.insertSpaces }
+          { tabSize: resolvedEditor.tabSize, insertSpaces: resolvedEditor.insertSpaces }
         );
         if (formatted !== content) {
           content = formatted;
           editorStore.updateContent(tab.path, formatted);
-          const monaco = getLoadedMonaco();
-          const uri = monaco?.Uri.parse(editorPathToUri(tab.path));
-          const model = uri ? monaco?.editor.getModel(uri) : null;
-          if (model && model.getValue() !== formatted) {
-            model.pushEditOperations(
-              [],
-              [{ range: model.getFullModelRange(), text: formatted }],
-              () => null
-            );
-          }
+          syncModelContent(tab.path, formatted);
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -80,7 +91,7 @@ export async function saveTabFile(tabId?: string, contentOverride?: string): Pro
     if (!target) return false;
     await systemCommands.writeFile(target, content);
     editorStore.closeTab(tab.id, true);
-    editorStore.openFile(target, content, languageFromPath(target));
+    editorStore.openFile(target, content, resolveLanguageForFile(target, languageFromPath(target)));
     return true;
   }
 

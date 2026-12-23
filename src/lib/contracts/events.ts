@@ -9,6 +9,7 @@ export const WindowEventName = {
   focusAgent: 'focusAgent',
   closeAllEditors: 'closeAllEditors',
   toggleSidebar: 'toggleSidebar',
+  openRecent: 'openRecent',
   togglePanel: 'togglePanel',
   showCommandPalette: 'showCommandPalette',
   showQuickOpen: 'showQuickOpen',
@@ -23,6 +24,7 @@ export const WindowEventName = {
   editorDecorations: 'editor-decorations',
   openDiff: 'openDiff',
   openOpenCodeCenter: 'openOpenCodeCenter',
+  themeApplied: 'themeApplied',
 } as const;
 
 export function dispatchWindowEvent(name: (typeof WindowEventName)[keyof typeof WindowEventName]) {

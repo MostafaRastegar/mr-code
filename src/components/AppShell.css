@@ -18,6 +18,11 @@
   overflow: hidden;
 }
 
+.app .sidebar-container.sidebar-right .sidebar {
+  border-right: none;
+  border-left: 1px solid var(--sidebar-border, var(--color-border));
+}
+
 .app .main-content {
   display: flex;
   flex-direction: column;

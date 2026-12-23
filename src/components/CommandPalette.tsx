@@ -211,6 +211,7 @@ export default function CommandPalette({ visible = false, onClose }: CommandPale
     let active = true;
     let commandRegisteredUnlisten: (() => void) | null = null;
     let commandUnregisteredUnlisten: (() => void) | null = null;
+    let commandsClearedUnlisten: (() => void) | null = null;
 
     void loadCommands(commandContext);
 
@@ -234,6 +235,16 @@ export default function CommandPalette({ visible = false, onClose }: CommandPale
       }
     });
 
+    void listen('commands-cleared', () => {
+      void loadCommands(getCommandContext());
+    }).then((unlisten) => {
+      if (active) {
+        commandsClearedUnlisten = unlisten;
+      } else {
+        unlisten();
+      }
+    });
+
     return () => {
       active = false;
       if (commandRegisteredUnlisten) {
@@ -241,6 +252,9 @@ export default function CommandPalette({ visible = false, onClose }: CommandPale
       }
       if (commandUnregisteredUnlisten) {
         commandUnregisteredUnlisten();
+      }
+      if (commandsClearedUnlisten) {
+        commandsClearedUnlisten();
       }
     };
   }, []);

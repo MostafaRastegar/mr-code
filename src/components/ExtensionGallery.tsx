@@ -47,9 +47,11 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
   const [activeExtensionIds, setActiveExtensionIds] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [installingExt, setInstallingExt] = useState<string | null>(null);
   const [togglingExt, setTogglingExt] = useState<string | null>(null);
   const [uninstallingExt, setUninstallingExt] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
 
   async function loadInstalledExtensions() {
     try {
@@ -59,9 +61,9 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
     }
 
     try {
-      const state = await sessionCommands.getState<{ activeExtensions: { id: string }[] }>();
+      const state = await sessionCommands.getState<{ active_extensions: { id: string }[] }>();
       setActiveExtensionIds(
-        new Set((state.activeExtensions || []).map((ext: { id: string }) => ext.id))
+        new Set((state.active_extensions || []).map((ext: { id: string }) => ext.id))
       );
     } catch {
       setActiveExtensionIds(new Set());
@@ -153,6 +155,27 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
     }
   }
 
+  async function importFromVscode() {
+    setImporting(true);
+    setNotice(null);
+    try {
+      const imported = await extensionCommands.importVscodeExtensions();
+      await loadInstalledExtensions();
+      setError(null);
+      setNotice(
+        imported.length > 0
+          ? `Imported ${imported.length} extension(s) from VS Code`
+          : 'No new extensions to import (already installed or none found)'
+      );
+    } catch (e) {
+      const message = `Import failed: ${e}`;
+      setError(message);
+      console.error(message);
+    } finally {
+      setImporting(false);
+    }
+  }
+
   function isInstalled(ext: MarketplaceExtension): boolean {
     const extId = `${ext.publisher}.${ext.name}`;
     return installedExtensions.some((installed) => installed.id === extId);
@@ -213,6 +236,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
         </div>
 
         {error && <div className="error-banner">{error}</div>}
+        {notice && <div className="info-banner">{notice}</div>}
 
         {activeTab === 'marketplace' && (
           <>
@@ -296,6 +320,15 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
 
         {activeTab === 'installed' && (
           <div className="extensions-list">
+            <div className="installed-toolbar">
+              <button
+                className="btn-install"
+                onClick={() => void importFromVscode()}
+                disabled={importing}
+              >
+                {importing ? 'Importing...' : 'Import from VS Code'}
+              </button>
+            </div>
             {installedExtensions.map((ext) => (
               <div key={ext.id} className="installed-extension">
                 <div className="ext-info">

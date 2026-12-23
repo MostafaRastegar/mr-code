@@ -210,11 +210,13 @@ let commentsAPI: CommentsAPI;
 let testingAPI: TestingAPI;
 let workspaceFSAPI: WorkspaceFSAPI;
 let textDocumentContentAPI: TextDocumentContentAPI;
+let bridgeRef: ExtensionHostBridge | null = null;
 
 /**
  * Initialize the vscode API with the bridge
  */
 export function initializeAPI(bridge: ExtensionHostBridge) {
+  bridgeRef = bridge;
   windowAPI = new WindowAPI(bridge);
   commandsAPI = new CommandsAPI(bridge);
   workspaceAPI = new WorkspaceAPI(bridge);
@@ -330,6 +332,49 @@ export const window = {
   get createTreeView() {
     return uiAPI.createTreeView.bind(uiAPI);
   },
+  get registerTreeDataProvider() {
+    return uiAPI.registerTreeDataProvider.bind(uiAPI);
+  },
+  async showTextDocument(documentOrUri: unknown, options?: unknown): Promise<TextDocument> {
+    let document: TextDocument;
+    const candidate = documentOrUri as { getText?: unknown; uri?: { fsPath?: string; path?: string } } | null;
+    if (candidate && typeof candidate === 'object' && typeof candidate.getText === 'function') {
+      document = candidate as unknown as TextDocument;
+    } else {
+      const target =
+        typeof documentOrUri === 'string'
+          ? documentOrUri
+          : (candidate?.uri?.fsPath ??
+            candidate?.uri?.path ??
+            (documentOrUri as { fsPath?: string; path?: string } | null)?.fsPath ??
+            (documentOrUri as { path?: string } | null)?.path ??
+            '');
+      if (!target) {
+        throw new Error('showTextDocument: invalid document or uri');
+      }
+      document = await textDocumentAPI.openTextDocument(target);
+    }
+
+    if (bridgeRef) {
+      try {
+        await bridgeRef.request('showTextDocument', {
+          uri: document.uri.fsPath ?? document.fileName,
+          options: {
+            preserveFocus: Boolean((options as { preserveFocus?: boolean } | null)?.preserveFocus),
+          },
+        });
+      } catch {
+        // Opening in the UI is best-effort; still return the document to the caller.
+      }
+    }
+    return document;
+  },
+  get registerUriHandler() {
+    return windowAPI.registerUriHandler.bind(windowAPI);
+  },
+  get activeColorTheme() {
+    return { kind: ColorThemeKind.Dark };
+  },
   get createWebviewPanel() {
     return uiAPI.createWebviewPanel.bind(uiAPI);
   },
@@ -435,11 +480,38 @@ export const workspace = {
   get rootPath() {
     return workspaceAPI.rootPath;
   },
+  get textDocuments() {
+    return textDocumentAPI.getAllDocuments();
+  },
+  get onWillSaveTextDocument() {
+    return workspaceAPI.onWillSaveTextDocument;
+  },
+  getWorkspaceFolder(uri: { fsPath?: string; path?: string } | string) {
+    return workspaceAPI.getWorkspaceFolder(uri);
+  },
+  async saveAll(includeUntitled?: boolean): Promise<boolean> {
+    let allSaved = true;
+    for (const document of textDocumentAPI.getAllDocuments()) {
+      if (!includeUntitled && document.uri.scheme !== 'file') {
+        continue;
+      }
+      const saved = await document.save();
+      if (!saved) {
+        allSaved = false;
+      }
+    }
+    return allSaved;
+  },
   get findFiles() {
     return workspaceAPI.findFiles.bind(workspaceAPI);
   },
-  get openTextDocument() {
-    return workspaceAPI.openTextDocument.bind(workspaceAPI);
+  async openTextDocument(uriOrPath: unknown): Promise<TextDocument> {
+    const candidate = uriOrPath as { fsPath?: string; path?: string } | string | null;
+    const target =
+      typeof candidate === 'string'
+        ? candidate
+        : candidate?.fsPath ?? candidate?.path ?? '';
+    return textDocumentAPI.openTextDocument(target);
   },
   get saveTextDocument() {
     return workspaceAPI.saveTextDocument.bind(workspaceAPI);
@@ -587,7 +659,17 @@ export const languages = {
   get createLanguageStatusItem() {
     return languagesAPI.createLanguageStatusItem.bind(languagesAPI);
   },
+  getDiagnostics(uri?: string | { fsPath?: string; path?: string }) {
+    return languagesAPI.getDiagnostics(uri);
+  },
 };
+
+export enum ColorThemeKind {
+  Light = 1,
+  Dark = 2,
+  HighContrast = 3,
+  HighContrastLight = 4,
+}
 
 /**
  * vscode.env namespace
@@ -748,6 +830,9 @@ export const tasks = {
   },
   get registerTaskProvider() {
     return tasksAPI.registerTaskProvider.bind(tasksAPI);
+  },
+  get taskExecutions() {
+    return [];
   },
 };
 

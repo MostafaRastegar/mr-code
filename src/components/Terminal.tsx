@@ -8,6 +8,7 @@ import type { FitAddon } from '@xterm/addon-fit';
 
 import { settingsStore } from '../lib/settings-store';
 import { get } from '../lib/store';
+import { WindowEventName } from '../lib/contracts/events';
 import '@xterm/xterm/css/xterm.css';
 import './Terminal.css';
 
@@ -19,11 +20,15 @@ export interface TerminalProps {
 
 function getTerminalTheme(_theme: string): Record<string, string> {
   const style = getComputedStyle(document.documentElement);
+  const editorBackground = style.getPropertyValue('--editor-bg').trim() || '#1e1e1e';
+  const editorForeground = style.getPropertyValue('--editor-fg').trim() || '#d4d4d4';
+  const editorSelection = style.getPropertyValue('--editor-selection').trim() || '#264f78';
   return {
-    background: style.getPropertyValue('--editor-bg').trim() || '#1e1e1e',
-    foreground: style.getPropertyValue('--editor-fg').trim() || '#d4d4d4',
-    cursor: style.getPropertyValue('--editor-fg').trim() || '#cccccc',
-    selectionBackground: style.getPropertyValue('--editor-selection').trim() || '#264f78',
+    background: style.getPropertyValue('--terminal-bg').trim() || editorBackground,
+    foreground: style.getPropertyValue('--terminal-fg').trim() || editorForeground,
+    cursor: style.getPropertyValue('--terminal-cursor').trim() || editorForeground,
+    selectionBackground:
+      style.getPropertyValue('--terminal-selection').trim() || editorSelection,
   };
 }
 
@@ -105,6 +110,9 @@ export default function Terminal({
     const handleFullscreenChange = () => {
       window.setTimeout(() => fitAndResize(true), 60);
     };
+    const handleThemeApplied = () => {
+      if (terminal) terminal.options.theme = getTerminalTheme(get(settingsStore).theme.colorTheme);
+    };
 
     (async () => {
       const [{ Terminal: XTermCtor }, { FitAddon: FitAddonCtor }, { WebLinksAddon }] =
@@ -122,6 +130,7 @@ export default function Terminal({
         fontSize: currentSettings.terminal.fontSize,
         fontFamily: currentSettings.terminal.fontFamily,
         theme: getTerminalTheme(currentSettings.theme.colorTheme),
+        scrollSensitivity: currentSettings.terminal.scrollSensitivity,
         scrollback: 10000,
       });
       terminalRef.current = terminal;
@@ -131,6 +140,7 @@ export default function Terminal({
         terminal.options.theme = getTerminalTheme(settings.theme.colorTheme);
         terminal.options.fontSize = settings.terminal.fontSize;
         terminal.options.fontFamily = settings.terminal.fontFamily;
+        terminal.options.scrollSensitivity = settings.terminal.scrollSensitivity;
       });
 
       // Add addons
@@ -197,6 +207,7 @@ export default function Terminal({
       resizeObserver.observe(containerEl);
       window.addEventListener('resize', handleWindowResize);
       document.addEventListener('fullscreenchange', handleFullscreenChange);
+      window.addEventListener(WindowEventName.themeApplied, handleThemeApplied);
 
       // Focus terminal
       terminal.focus();
@@ -215,6 +226,7 @@ export default function Terminal({
       }
       window.removeEventListener('resize', handleWindowResize);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      window.removeEventListener(WindowEventName.themeApplied, handleThemeApplied);
       if (resizeObserver) {
         resizeObserver.disconnect();
       }

@@ -1,5 +1,5 @@
 'use client';
-import { getCurrentWindow } from '../lib/tauri';
+import { getCurrentWindow, invoke } from '../lib/tauri';
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ActivityBar from './ActivityBar';
@@ -11,6 +11,8 @@ import LayoutGrid from './LayoutGrid';
 import ToastContainer from './ToastContainer';
 import RemoteDialog from './RemoteDialog';
 import { settingsStore } from '../lib/settings-store';
+import type { Settings } from '../lib/settings-schema';
+import { settingsToExtensionConfig } from '../lib/vscode-settings';
 import '../lib/keybinding-manager';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import {
@@ -51,6 +53,11 @@ const AgentCenter = lazy(() => import('./AgentCenter'));
 
 export default function AppShell() {
   const theme = useStoreSelector(settingsStore, (s) => s.theme.colorTheme);
+  const colorCustomizations = useStoreSelector(
+    settingsStore,
+    (s) => s.workbench.colorCustomizations
+  );
+  const sideBarLocation = useStoreSelector(settingsStore, (s) => s.workbench.sideBarLocation);
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const windowPrompt = useStoreValue(windowPromptStore);
   const localInputBox = useStoreValue(localInputBoxStore);
@@ -105,6 +112,28 @@ export default function AppShell() {
   useEffect(() => {
     const disposeZoom = initializeZoom();
     return disposeZoom;
+  }, []);
+
+  useEffect(() => {
+    void import('../lib/extension-contributions').then(({ initializeExtensionLanguages }) =>
+      initializeExtensionLanguages()
+    );
+  }, []);
+
+  useEffect(() => {
+    void import('../lib/theme').then(({ applyColorThemeSelection }) =>
+      applyColorThemeSelection(theme, colorCustomizations)
+    );
+  }, [theme, colorCustomizations]);
+
+  useEffect(() => {
+    const syncSettings = (settings: Settings) => {
+      void invoke('sync_vscode_settings', {
+        settings: settingsToExtensionConfig(settings),
+      }).catch(() => {});
+    };
+    syncSettings(settingsStore.getState());
+    return settingsStore.subscribe(syncSettings);
   }, []);
 
   useEffect(() => {
@@ -172,7 +201,7 @@ export default function AppShell() {
           }
         />
 
-        {shellState.sidebarVisible && (
+        {shellState.sidebarVisible && sideBarLocation === 'left' && (
           <>
             <div
               className="sidebar-container"
@@ -190,6 +219,22 @@ export default function AppShell() {
             <LayoutGrid />
           </div>
         </div>
+
+        {shellState.sidebarVisible && sideBarLocation === 'right' && (
+          <>
+            <ResizeHandle
+              direction="horizontal"
+              onResize={(delta) => appShellController.resizeSidebar(-delta)}
+            />
+            <div
+              className="sidebar-container sidebar-right"
+              data-command-focus="sidebar"
+              style={{ width: `${shellState.sidebarWidth}px` }}
+            >
+              <Sidebar />
+            </div>
+          </>
+        )}
       </div>
 
       <StatusBar />

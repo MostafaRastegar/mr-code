@@ -95,6 +95,38 @@ import { SecretStorageImpl } from '../api/authentication';
  */
 type ExtensionState = 'Registered' | 'Activating' | 'Active' | 'Deactivating' | 'Inactive' | 'Failed';
 
+export function workspaceGlobToRegExp(pattern: string): RegExp {
+  let regex = '^';
+  let index = 0;
+  while (index < pattern.length) {
+    const character = pattern[index];
+    if (character === '*') {
+      if (pattern[index + 1] === '*') {
+        index += 2;
+        if (pattern[index] === '/') {
+          regex += '(?:.*/)?';
+          index += 1;
+        } else {
+          regex += '.*';
+        }
+      } else {
+        regex += '[^/]*';
+        index += 1;
+      }
+      continue;
+    }
+    if (character === '?') {
+      regex += '[^/]';
+      index += 1;
+      continue;
+    }
+    regex += character.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    index += 1;
+  }
+  regex += '$';
+  return new RegExp(regex);
+}
+
 export interface ExtensionManifest {
   name: string;
   displayName?: string;
@@ -313,7 +345,82 @@ export class ExtensionManager {
    * Trigger activation when workspace contains a pattern
    */
   async triggerWorkspaceContains(pattern: string): Promise<void> {
+    if (pattern === '**/*' || pattern === '*') {
+      await this.triggerWorkspaceContainsOnOpen();
+      return;
+    }
     await this.activationManager.triggerWorkspaceContains(pattern);
+  }
+
+  private async triggerWorkspaceContainsOnOpen(): Promise<void> {
+    const patterns = this.activationManager.getPendingWorkspaceContainsPatterns();
+    if (patterns.length === 0) {
+      return;
+    }
+
+    let folders: string[] = [];
+    try {
+      const response = await this.bridge.request('workspace-get-folders', {});
+      if (Array.isArray(response)) {
+        folders = response.filter((value): value is string => typeof value === 'string');
+      }
+    } catch (error) {
+      console.error('[ExtensionManager] Failed to get workspace folders:', error);
+      return;
+    }
+    if (folders.length === 0) {
+      return;
+    }
+
+    const matchers = patterns.map((pattern) => ({
+      pattern,
+      regex: workspaceGlobToRegExp(pattern),
+    }));
+    const matched = new Set<string>();
+    const skipDirs = new Set(['node_modules', '.git', 'target', 'dist', 'out', '.next']);
+    const maxEntries = 8000;
+    const maxDepth = 8;
+    let inspected = 0;
+
+    const walk = async (root: string, dir: string, depth: number): Promise<void> => {
+      if (depth > maxDepth || inspected >= maxEntries || matched.size === patterns.length) {
+        return;
+      }
+      let entries: fs.Dirent[] = [];
+      try {
+        entries = await fs.promises.readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (inspected >= maxEntries || matched.size === patterns.length) {
+          return;
+        }
+        if (skipDirs.has(entry.name)) {
+          continue;
+        }
+        inspected += 1;
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          await walk(root, fullPath, depth + 1);
+        } else if (entry.isFile()) {
+          const relativePath = path.relative(root, fullPath).split(path.sep).join('/');
+          for (const matcher of matchers) {
+            if (!matched.has(matcher.pattern) && matcher.regex.test(relativePath)) {
+              matched.add(matcher.pattern);
+            }
+          }
+        }
+      }
+    };
+
+    for (const folder of folders) {
+      await walk(folder, folder, 0);
+    }
+
+    for (const pattern of matched) {
+      await this.activationManager.triggerWorkspaceContains(pattern);
+    }
   }
 
   /**

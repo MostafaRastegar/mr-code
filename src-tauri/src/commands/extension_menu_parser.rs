@@ -2,41 +2,37 @@ use crate::commands::{MenuItem, MenuRegistry};
 use serde_json::Value;
 use tauri::State;
 
-/// Parse menu contributions from extension package.json and register them
-#[tauri::command]
-pub async fn parse_and_register_extension_menus(
-    extension_id: String, package_json: Value, menu_registry: State<'_, MenuRegistry>,
+pub fn register_extension_menus(
+    extension_id: &str, package_json: &Value, menu_registry: &MenuRegistry,
 ) -> Result<usize, String> {
-    let contributes =
-        package_json.get("contributes").ok_or("No contributes section in package.json")?;
-
-    let menus = contributes.get("menus");
-    if menus.is_none() {
-        // No menus contributed, that's fine
+    let Some(contributes) = package_json.get("contributes") else {
         return Ok(0);
-    }
+    };
 
-    let menus_obj =
-        menus.ok_or("Menus value is null")?.as_object().ok_or("Menus must be an object")?;
+    let Some(menus) = contributes.get("menus") else {
+        return Ok(0);
+    };
+
+    let Some(menus_obj) = menus.as_object() else {
+        return Ok(0);
+    };
 
     let mut count = 0;
 
-    // Iterate through menu locations (editor/context, explorer/context, etc.)
     for (location, items) in menus_obj {
-        let items_array =
-            items.as_array().ok_or(format!("Menu items for {} must be an array", location))?;
+        let Some(items_array) = items.as_array() else {
+            continue;
+        };
 
         for item_value in items_array {
-            let item_obj = item_value.as_object().ok_or("Menu item must be an object")?;
+            let Some(item_obj) = item_value.as_object() else {
+                continue;
+            };
 
-            // Extract command
-            let command = item_obj
-                .get("command")
-                .and_then(|v| v.as_str())
-                .ok_or("Menu item must have a command")?
-                .to_string();
+            let Some(command) = item_obj.get("command").and_then(|v| v.as_str()) else {
+                continue;
+            };
 
-            // Extract optional fields
             let when = item_obj.get("when").and_then(|v| v.as_str()).map(|s| s.to_string());
 
             let group = item_obj.get("group").and_then(|v| v.as_str()).map(|s| s.to_string());
@@ -44,7 +40,6 @@ pub async fn parse_and_register_extension_menus(
             let title = item_obj.get("title").and_then(|v| v.as_str()).map(|s| s.to_string());
 
             let icon = item_obj.get("icon").and_then(|v| {
-                // Icon can be a string or an object with light/dark themes
                 if let Some(s) = v.as_str() {
                     Some(s.to_string())
                 } else if let Some(obj) = v.as_object() {
@@ -59,25 +54,31 @@ pub async fn parse_and_register_extension_menus(
 
             let alt = item_obj.get("alt").and_then(|v| v.as_str()).map(|s| s.to_string());
 
-            // Create MenuItem
             let menu_item = MenuItem {
-                command,
+                command: command.to_string(),
                 location: Some(location.clone()),
                 when,
                 group,
                 title,
                 icon,
-                owner: extension_id.clone(),
+                owner: extension_id.to_string(),
                 alt,
             };
 
-            // Register with MenuRegistry
             menu_registry.register_menu_item(menu_item)?;
             count += 1;
         }
     }
 
     Ok(count)
+}
+
+/// Parse menu contributions from extension package.json and register them
+#[tauri::command]
+pub async fn parse_and_register_extension_menus(
+    extension_id: String, package_json: Value, menu_registry: State<'_, MenuRegistry>,
+) -> Result<usize, String> {
+    register_extension_menus(&extension_id, &package_json, &menu_registry)
 }
 
 /// Parse command contributions and extract titles for commands

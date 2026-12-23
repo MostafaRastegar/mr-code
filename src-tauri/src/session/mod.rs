@@ -17,7 +17,8 @@ mod ipc_providers;
 mod workspace;
 
 pub use contributions::ExtensionContributes;
-pub use extensions::{ExtensionContribution, InstalledExtension};
+pub use extensions::{ExtensionContribution, ExtensionSnippet, InstalledExtension};
+pub(crate) use extensions::parse_jsonc;
 
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use ignore::WalkBuilder;
@@ -385,6 +386,9 @@ pub enum SessionEvent {
     /// Document content changed
     DocumentChanged { path: String, version: i32 },
 
+    /// Request to open a file in the editor (e.g. window.showTextDocument)
+    OpenFile { path: String, options: Option<serde_json::Value> },
+
     /// Editor decorations updated
     EditorDecorations { uri: String, key: String, decorations: Value },
 
@@ -579,6 +583,28 @@ impl SessionManager {
             error!("{}", msg);
             Err(msg)
         }
+    }
+
+    pub async fn sync_configuration(&self, settings: Value) -> Result<(), String> {
+        {
+            let mut store = self.configuration.write().await;
+            store.replace_all(settings)?;
+        }
+        self.emit_event(SessionEvent::ConfigurationChanged { section: None, key: None });
+        if self.ipc_manager.is_connected("main").await {
+            if let Err(err) = self
+                .ipc_manager
+                .request(
+                    "main",
+                    "configuration-changed",
+                    json!({ "section": null, "key": null }),
+                )
+                .await
+            {
+                warn!("[SessionManager] Failed to notify extension host of configuration sync: {}", err);
+            }
+        }
+        Ok(())
     }
 
     /// Emit an event to the UI

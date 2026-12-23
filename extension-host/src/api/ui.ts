@@ -559,6 +559,18 @@ export class UIAPI {
     return treeView;
   }
 
+  registerTreeDataProvider<T>(
+    viewId: string,
+    treeDataProvider: TreeDataProvider<T>
+  ): Disposable {
+    const treeView = this.createTreeView(viewId, { treeDataProvider });
+    return {
+      dispose: () => {
+        treeView.dispose();
+      },
+    };
+  }
+
   createWebviewPanel(
     viewType: string,
     title: string,

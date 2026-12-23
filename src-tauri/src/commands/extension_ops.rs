@@ -1,8 +1,9 @@
 use crate::marketplace;
-use crate::session::{ExtensionContribution, InstalledExtension, SessionManager};
+use crate::session::{ExtensionContribution, ExtensionSnippet, InstalledExtension, SessionManager};
 use mrcode_core::AppDirectories;
 use mrcode_extension_host::ExtensionHostError;
 use serde_json::Value;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::State;
 use tracing::info;
@@ -55,6 +56,106 @@ pub async fn get_extension_contributions(
     session: State<'_, Arc<SessionManager>>,
 ) -> Result<Vec<ExtensionContribution>, String> {
     session.get_extension_contributions_detailed().await
+}
+
+#[tauri::command]
+pub async fn import_vscode_extensions(
+    session: State<'_, Arc<SessionManager>>,
+) -> Result<Vec<String>, String> {
+    session.import_vscode_extensions().await
+}
+
+fn vscode_settings_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(path) = std::env::var("VSCODE_USER_SETTINGS") {
+        candidates.push(PathBuf::from(path));
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(config) = std::env::var("XDG_CONFIG_HOME") {
+            for app in ["Code", "Code - OSS", "VSCodium"] {
+                candidates.push(
+                    PathBuf::from(&config).join(app).join("User").join("settings.json"),
+                );
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            for app in ["Code", "Code - OSS", "VSCodium"] {
+                candidates.push(
+                    PathBuf::from(&home)
+                        .join(".config")
+                        .join(app)
+                        .join("User")
+                        .join("settings.json"),
+                );
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            for app in ["Code", "Code - OSS", "VSCodium"] {
+                candidates.push(
+                    PathBuf::from(&home)
+                        .join("Library")
+                        .join("Application Support")
+                        .join(app)
+                        .join("User")
+                        .join("settings.json"),
+                );
+            }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            for app in ["Code", "Code - OSS", "VSCodium"] {
+                candidates.push(PathBuf::from(&appdata).join(app).join("User").join("settings.json"));
+            }
+        }
+    }
+
+    candidates
+}
+
+#[tauri::command]
+pub async fn import_vscode_settings() -> Result<Value, String> {
+    tokio::task::spawn_blocking(|| {
+        let path = vscode_settings_candidates()
+            .into_iter()
+            .find(|candidate| candidate.is_file())
+            .ok_or_else(|| "VS Code settings.json not found".to_string())?;
+        let content = std::fs::read_to_string(&path)
+            .map_err(|e| format!("Failed to read VS Code settings {:?}: {}", path, e))?;
+        crate::session::parse_jsonc(&content)
+            .map_err(|e| format!("Failed to parse VS Code settings {:?}: {}", path, e))
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn sync_vscode_settings(
+    session: State<'_, Arc<SessionManager>>, settings: Value,
+) -> Result<(), String> {
+    session.sync_configuration(settings).await
+}
+
+#[tauri::command]
+pub async fn trigger_extension_activation(
+    session: State<'_, Arc<SessionManager>>, event: String, value: Option<String>,
+) -> Result<(), String> {
+    session.trigger_extension_activation(&event, value.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn get_extension_snippets(
+    session: State<'_, Arc<SessionManager>>,
+) -> Result<Vec<ExtensionSnippet>, String> {
+    session.get_extension_snippets().await
 }
 
 #[tauri::command]

@@ -64,8 +64,8 @@ fn setup_app(app: &mut tauri::App<Wry>) -> SetupResult {
     app.manage(Mutex::new(DebugManager::new()));
     app.manage(RwLock::new(DebugAdapterPool::new()));
 
-    let session_manager = register_session_manager(app, app_dirs.clone(), path_validator);
     register_feature_registries(app);
+    let session_manager = register_session_manager(app, app_dirs.clone(), path_validator);
     start_session_initialization(session_manager.clone());
 
     // Trigger graceful session shutdown when the main window is closed.

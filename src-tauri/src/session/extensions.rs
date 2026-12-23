@@ -7,12 +7,13 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::io::{self, ErrorKind, Read};
 use mrcode_extension_host::IpcManager;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use tauri::Manager;
 use tracing::{error, info, warn};
 use zip::ZipArchive;
 
@@ -80,7 +81,10 @@ impl SessionManager {
 
             if path.is_dir() {
                 match self.read_extension_manifest(&path) {
-                    Ok(info) => extensions.push(info),
+                    Ok(info) => {
+                        self.register_extension_contributions(&path, &info.id);
+                        extensions.push(info);
+                    }
                     Err(e) => warn!("Failed to read extension manifest at {:?}: {}", path, e),
                 }
             }
@@ -103,6 +107,203 @@ impl SessionManager {
 
     pub async fn scan_and_emit_extensions(&self) -> Result<(), String> {
         self.scan_extensions().await
+    }
+
+    fn register_extension_contributions(&self, extension_path: &Path, extension_id: &str) {
+        let manifest_path = extension_path.join("package.json");
+        let package_json: serde_json::Value = match fs::read_to_string(&manifest_path)
+            .map_err(|e| e.to_string())
+            .and_then(|content| serde_json::from_str(&content).map_err(|e| e.to_string()))
+        {
+            Ok(value) => value,
+            Err(err) => {
+                warn!(
+                    "[Extensions] Failed to parse package.json for {} at {:?}: {}",
+                    extension_id, extension_path, err
+                );
+                return;
+            }
+        };
+
+        if let Some(warning) = extension_engine_warning(&package_json) {
+            warn!("[Extensions] {} {}", extension_id, warning);
+        }
+
+        let keybinding_map = collect_command_keybindings(&package_json);
+
+        if let Some(registry) = self.app_handle.try_state::<crate::commands::CommandRegistry>() {
+            registry.clear_commands_by_owner(extension_id);
+            if let Some(commands) = package_json
+                .get("contributes")
+                .and_then(|contributes| contributes.get("commands"))
+                .and_then(|value| value.as_array())
+            {
+                for command in commands {
+                    let Some(id) = command.get("command").and_then(|value| value.as_str()) else {
+                        continue;
+                    };
+                    let title = command.get("title").and_then(|value| value.as_str()).unwrap_or(id);
+                    let category =
+                        command.get("category").and_then(|value| value.as_str()).map(String::from);
+                    let label = match &category {
+                        Some(category) if !category.is_empty() => {
+                            format!("{}: {}", category, title)
+                        }
+                        _ => title.to_string(),
+                    };
+                    let info = crate::commands::CommandInfo {
+                        id: id.to_string(),
+                        label,
+                        category,
+                        owner: extension_id.to_string(),
+                        keybinding: keybinding_map.get(id).cloned(),
+                        when: command
+                            .get("enablement")
+                            .and_then(|value| value.as_str())
+                            .map(String::from),
+                    };
+                    if let Err(err) = registry.register_command(info) {
+                        warn!("[Extensions] Failed to register command {}: {}", id, err);
+                    }
+                }
+            }
+        }
+
+        if let Some(registry) = self.app_handle.try_state::<crate::commands::KeybindingRegistry>() {
+            registry.clear_keybindings_by_owner(extension_id);
+            match crate::commands::register_extension_keybindings(
+                extension_id,
+                &package_json,
+                &registry,
+            ) {
+                Ok(count) if count > 0 => {
+                    info!("[Extensions] Registered {} keybinding(s) for {}", count, extension_id);
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    warn!("[Extensions] Failed to register keybindings for {}: {}", extension_id, err);
+                }
+            }
+        }
+
+        if let Some(registry) = self.app_handle.try_state::<crate::commands::MenuRegistry>() {
+            registry.clear_menu_items_by_owner(extension_id);
+            match crate::commands::register_extension_menus(extension_id, &package_json, &registry)
+            {
+                Ok(count) if count > 0 => {
+                    info!("[Extensions] Registered {} menu item(s) for {}", count, extension_id);
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    warn!("[Extensions] Failed to register menus for {}: {}", extension_id, err);
+                }
+            }
+        }
+
+        if let Some(registry) = self.app_handle.try_state::<crate::commands::ThemeRegistry>() {
+            registry.clear_theme_data(extension_id);
+            let count =
+                register_extension_themes(&registry, extension_id, extension_path, &package_json);
+            if count > 0 {
+                info!("[Extensions] Registered {} color theme(s) for {}", count, extension_id);
+            }
+        }
+    }
+
+    pub async fn import_vscode_extensions(&self) -> Result<Vec<String>, String> {
+        let target_dir = self.app_dirs.extensions_dir.clone();
+        let source_dir = std::env::var("VSCODE_EXTENSIONS_DIR")
+            .map(PathBuf::from)
+            .ok()
+            .or_else(|| {
+                std::env::var("HOME")
+                    .or_else(|_| std::env::var("USERPROFILE"))
+                    .ok()
+                    .map(|home| PathBuf::from(home).join(".vscode").join("extensions"))
+            })
+            .ok_or_else(|| "Could not resolve VS Code extensions directory".to_string())?;
+
+        let imported = tokio::task::spawn_blocking(move || {
+            import_vscode_extensions_from(&source_dir, &target_dir)
+        })
+        .await
+        .map_err(|e| format!("Task failed: {}", e))??;
+
+        if !imported.is_empty() {
+            self.reload_extensions_after_install().await?;
+        }
+
+        Ok(imported)
+    }
+
+    pub async fn trigger_extension_activation(
+        &self, event: &str, value: Option<&str>,
+    ) -> Result<(), String> {
+        let has_extensions = { !self.state.read().await.installed_extensions.is_empty() };
+        if !has_extensions {
+            return Ok(());
+        }
+        self.ensure_extension_host_started().await?;
+
+        let (msg_type, payload) = match event {
+            "onLanguage" => (
+                "trigger-on-language",
+                json!({ "languageId": value.unwrap_or_default() }),
+            ),
+            "onCommand" => (
+                "trigger-on-command",
+                json!({ "commandId": value.unwrap_or_default() }),
+            ),
+            "onView" => ("trigger-on-view", json!({ "viewId": value.unwrap_or_default() })),
+            "workspaceContains" => (
+                "trigger-workspace-contains",
+                json!({ "pattern": value.unwrap_or("**/*") }),
+            ),
+            "onUri" => ("trigger-on-uri", json!({ "scheme": value })),
+            "onFileSystem" => (
+                "trigger-on-filesystem",
+                json!({ "scheme": value.unwrap_or_default() }),
+            ),
+            "onWebviewPanel" => (
+                "trigger-on-webview-panel",
+                json!({ "viewType": value.unwrap_or_default() }),
+            ),
+            "onCustomEditor" => (
+                "trigger-on-custom-editor",
+                json!({ "viewType": value.unwrap_or_default() }),
+            ),
+            "onNotebook" => (
+                "trigger-on-notebook",
+                json!({ "notebookType": value.unwrap_or_default() }),
+            ),
+            "onAuthenticationRequest" => (
+                "trigger-on-authentication",
+                json!({ "providerId": value.unwrap_or_default() }),
+            ),
+            "onTerminalProfile" => (
+                "trigger-on-terminal-profile",
+                json!({ "profileId": value.unwrap_or_default() }),
+            ),
+            other => return Err(format!("Unsupported activation event: {}", other)),
+        };
+
+        self.ipc_manager.request("main", msg_type, payload).await?;
+        Ok(())
+    }
+
+    fn unregister_extension_contributions(&self, extension_id: &str) {
+        if let Some(registry) = self.app_handle.try_state::<crate::commands::CommandRegistry>() {
+            registry.clear_commands_by_owner(extension_id);
+        }
+        if let Some(registry) = self.app_handle.try_state::<crate::commands::KeybindingRegistry>() {
+            registry.clear_keybindings_by_owner(extension_id);
+        }
+        if let Some(registry) = self.app_handle.try_state::<crate::commands::MenuRegistry>() {
+            registry.clear_menu_items_by_owner(extension_id);
+        }
+        if let Some(registry) = self.app_handle.try_state::<crate::commands::ThemeRegistry>() {
+            registry.clear_theme_data(extension_id);
+        }
     }
 
     async fn rebuild_command_index(&self, extensions: &[ExtensionInfo]) {
@@ -505,6 +706,7 @@ impl SessionManager {
         let extensions = state.installed_extensions.clone();
         drop(state);
 
+        self.unregister_extension_contributions(extension_id);
         self.remove_extension_commands(extension_id).await;
         self.publish_command_list().await;
         self.remove_extension_status_bar_items(extension_id).await;
@@ -813,6 +1015,557 @@ impl SessionManager {
     }
 }
 
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtensionSnippet {
+    pub extension_id: String,
+    pub name: String,
+    pub prefix: Vec<String>,
+    pub body: Vec<String>,
+    pub description: Option<String>,
+    pub scope: Vec<String>,
+}
+
+impl SessionManager {
+    pub async fn get_extension_snippets(&self) -> Result<Vec<ExtensionSnippet>, String> {
+        let extensions_dir = self.app_dirs.extensions_dir.clone();
+        tokio::task::spawn_blocking(move || collect_extension_snippets(&extensions_dir))
+            .await
+            .map_err(|e| format!("Task failed: {}", e))?
+    }
+}
+
+pub(crate) fn parse_jsonc(input: &str) -> Result<serde_json::Value, String> {
+    let mut without_comments = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    let mut in_string = false;
+    let mut escaped = false;
+
+    while let Some(character) = chars.next() {
+        if in_string {
+            without_comments.push(character);
+            if escaped {
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else if character == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+
+        if character == '"' {
+            in_string = true;
+            without_comments.push(character);
+            continue;
+        }
+
+        if character == '/' {
+            match chars.peek() {
+                Some('/') => {
+                    chars.next();
+                    for next in chars.by_ref() {
+                        if next == '\n' {
+                            without_comments.push('\n');
+                            break;
+                        }
+                    }
+                    continue;
+                }
+                Some('*') => {
+                    chars.next();
+                    let mut previous = '\0';
+                    for next in chars.by_ref() {
+                        if previous == '*' && next == '/' {
+                            break;
+                        }
+                        previous = next;
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+        }
+
+        without_comments.push(character);
+    }
+
+    let chars: Vec<char> = without_comments.chars().collect();
+    let mut cleaned = String::with_capacity(chars.len());
+    let mut index = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+
+    while index < chars.len() {
+        let character = chars[index];
+        if in_string {
+            cleaned.push(character);
+            if escaped {
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else if character == '"' {
+                in_string = false;
+            }
+            index += 1;
+            continue;
+        }
+
+        if character == '"' {
+            in_string = true;
+            cleaned.push(character);
+            index += 1;
+            continue;
+        }
+
+        if character == ',' {
+            let mut lookahead = index + 1;
+            while lookahead < chars.len() && chars[lookahead].is_whitespace() {
+                lookahead += 1;
+            }
+            if lookahead < chars.len() && (chars[lookahead] == '}' || chars[lookahead] == ']') {
+                index += 1;
+                continue;
+            }
+        }
+
+        cleaned.push(character);
+        index += 1;
+    }
+
+    serde_json::from_str(&cleaned).map_err(|e| e.to_string())
+}
+
+fn collect_extension_snippets(
+    extensions_dir: &Path,
+) -> Result<Vec<ExtensionSnippet>, String> {
+    if !extensions_dir.exists() {
+        return Ok(Vec::new());
+    }
+
+    let entries = fs::read_dir(extensions_dir)
+        .map_err(|e| format!("Failed to read extensions directory: {}", e))?;
+    let mut snippets = Vec::new();
+
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(_) => continue,
+        };
+        let extension_path = entry.path();
+        if !extension_path.is_dir() {
+            continue;
+        }
+
+        let manifest_path = extension_path.join("package.json");
+        let package_json: serde_json::Value = match fs::read_to_string(&manifest_path)
+            .ok()
+            .and_then(|content| serde_json::from_str(&content).ok())
+        {
+            Some(value) => value,
+            None => continue,
+        };
+
+        let publisher = package_json.get("publisher").and_then(|v| v.as_str()).unwrap_or("unknown");
+        let name = package_json.get("name").and_then(|v| v.as_str()).unwrap_or("unknown");
+        let extension_id = format!("{}.{}", publisher, name);
+
+        let Some(snippet_contributions) = package_json
+            .get("contributes")
+            .and_then(|contributes| contributes.get("snippets"))
+            .and_then(|value| value.as_array())
+        else {
+            continue;
+        };
+
+        for contribution in snippet_contributions {
+            let Some(relative_path) = contribution.get("path").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            if relative_path.contains("..") || Path::new(relative_path).is_absolute() {
+                warn!("[Extensions] Skipping unsafe snippet path: {}", relative_path);
+                continue;
+            }
+            let snippet_path = extension_path.join(relative_path);
+            let content = match fs::read_to_string(&snippet_path) {
+                Ok(content) => content,
+                Err(err) => {
+                    warn!("[Extensions] Failed to read snippet file {:?}: {}", snippet_path, err);
+                    continue;
+                }
+            };
+            let snippet_json: serde_json::Value = match parse_jsonc(&content) {
+                Ok(value) => value,
+                Err(err) => {
+                    warn!("[Extensions] Failed to parse snippet file {:?}: {}", snippet_path, err);
+                    continue;
+                }
+            };
+            let Some(object) = snippet_json.as_object() else {
+                continue;
+            };
+            let contribution_language = contribution
+                .get("language")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+
+            for (snippet_name, definition) in object {
+                let Some(definition_object) = definition.as_object() else {
+                    continue;
+                };
+                let prefix = match definition_object.get("prefix") {
+                    Some(serde_json::Value::String(value)) => vec![value.clone()],
+                    Some(serde_json::Value::Array(values)) => values
+                        .iter()
+                        .filter_map(|value| value.as_str().map(String::from))
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                if prefix.is_empty() {
+                    continue;
+                }
+                let body = match definition_object.get("body") {
+                    Some(serde_json::Value::String(value)) => vec![value.clone()],
+                    Some(serde_json::Value::Array(values)) => values
+                        .iter()
+                        .filter_map(|value| value.as_str().map(String::from))
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                if body.is_empty() {
+                    continue;
+                }
+                let description = definition_object
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+
+                let mut scope: Vec<String> = definition_object
+                    .get("scope")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .split(',')
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty())
+                    .collect();
+
+                if scope.is_empty() && !contribution_language.is_empty() {
+                    scope = contribution_language
+                        .split(',')
+                        .map(|value| value.trim().to_string())
+                        .filter(|value| !value.is_empty())
+                        .collect();
+                }
+
+                snippets.push(ExtensionSnippet {
+                    extension_id: extension_id.clone(),
+                    name: snippet_name.clone(),
+                    prefix,
+                    body,
+                    description,
+                    scope,
+                });
+            }
+        }
+    }
+
+    Ok(snippets)
+}
+
+fn register_extension_themes(
+    theme_registry: &crate::commands::ThemeRegistry, extension_id: &str, extension_path: &Path,
+    package_json: &serde_json::Value,
+) -> usize {
+    let Some(themes) = package_json
+        .get("contributes")
+        .and_then(|contributes| contributes.get("themes"))
+        .and_then(|value| value.as_array())
+    else {
+        return 0;
+    };
+
+    let mut count = 0;
+
+    for theme in themes {
+        let Some(relative_path) = theme.get("path").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        if relative_path.contains("..") || Path::new(relative_path).is_absolute() {
+            warn!("[Extensions] Skipping unsafe theme path: {}", relative_path);
+            continue;
+        }
+        let theme_path = extension_path.join(relative_path);
+        let content = match fs::read_to_string(&theme_path) {
+            Ok(content) => content,
+            Err(err) => {
+                warn!("[Extensions] Failed to read theme file {:?}: {}", theme_path, err);
+                continue;
+            }
+        };
+        let theme_json: serde_json::Value = match parse_jsonc(&content) {
+            Ok(value) => value,
+            Err(err) => {
+                warn!("[Extensions] Failed to parse theme file {:?}: {}", theme_path, err);
+                continue;
+            }
+        };
+
+        let label = theme
+            .get("label")
+            .and_then(|v| v.as_str())
+            .or_else(|| theme_json.get("name").and_then(|v| v.as_str()))
+            .unwrap_or("Extension Theme");
+        let theme_id = format!(
+            "{}:{}",
+            extension_id,
+            label.to_lowercase().replace(' ', "-").replace(':', "-")
+        );
+
+        let theme_type = match theme_json.get("type").and_then(|v| v.as_str()).unwrap_or("dark") {
+            "light" | "vs" => crate::commands::ThemeType::Light,
+            "hc" | "high-contrast" => crate::commands::ThemeType::HighContrast,
+            "hcLight" | "high-contrast-light" => crate::commands::ThemeType::HighContrastLight,
+            _ => {
+                let ui_theme =
+                    theme.get("uiTheme").and_then(|v| v.as_str()).unwrap_or("vs-dark");
+                if ui_theme == "vs" {
+                    crate::commands::ThemeType::Light
+                } else {
+                    crate::commands::ThemeType::Dark
+                }
+            }
+        };
+
+        let mut colors = HashMap::new();
+        if let Some(color_object) =
+            theme_json.get("colors").and_then(|value| value.as_object())
+        {
+            for (key, value) in color_object {
+                if let Some(color) = value.as_str() {
+                    colors.insert(key.clone(), color.to_string());
+                }
+            }
+        }
+
+        let mut token_colors = Vec::new();
+        if let Some(token_array) =
+            theme_json.get("tokenColors").and_then(|value| value.as_array())
+        {
+            for token in token_array {
+                let Some(token_object) = token.as_object() else {
+                    continue;
+                };
+                let name = token_object.get("name").and_then(|v| v.as_str()).map(String::from);
+                let scope = match token_object.get("scope") {
+                    Some(serde_json::Value::String(value)) => value
+                        .split(',')
+                        .map(|scope| scope.trim().to_string())
+                        .filter(|scope| !scope.is_empty())
+                        .collect(),
+                    Some(serde_json::Value::Array(values)) => values
+                        .iter()
+                        .filter_map(|value| value.as_str().map(String::from))
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                let settings = token_object.get("settings");
+                let foreground = settings
+                    .and_then(|value| value.get("foreground"))
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+                let background = settings
+                    .and_then(|value| value.get("background"))
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+                let font_style = settings
+                    .and_then(|value| value.get("fontStyle"))
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+                token_colors.push(crate::commands::TokenColor {
+                    name,
+                    scope,
+                    settings: crate::commands::TokenColorSettings {
+                        foreground,
+                        background,
+                        font_style,
+                    },
+                });
+            }
+        }
+
+        let color_theme = crate::commands::ColorTheme {
+            id: theme_id,
+            label: label.to_string(),
+            owner: extension_id.to_string(),
+            theme_type,
+            colors,
+            token_colors,
+        };
+        if let Err(err) = theme_registry.register_color_theme(color_theme) {
+            warn!("[Extensions] Failed to register theme for {}: {}", extension_id, err);
+        } else {
+            count += 1;
+        }
+    }
+
+    count
+}
+
+fn import_vscode_extensions_from(
+    source_dir: &Path, target_dir: &Path,
+) -> Result<Vec<String>, String> {
+    if !source_dir.exists() {
+        return Err(format!(
+            "VS Code extensions directory not found: {}",
+            source_dir.display()
+        ));
+    }
+
+    let entries = fs::read_dir(source_dir)
+        .map_err(|e| format!("Failed to read VS Code extensions directory: {}", e))?;
+
+    let mut candidates: HashMap<String, (Version, PathBuf)> = HashMap::new();
+
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(_) => continue,
+        };
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let manifest_path = path.join("package.json");
+        let package_json: serde_json::Value = match fs::read_to_string(&manifest_path)
+            .ok()
+            .and_then(|content| serde_json::from_str(&content).ok())
+        {
+            Some(value) => value,
+            None => continue,
+        };
+        let Some(publisher) = package_json.get("publisher").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let Some(name) = package_json.get("name").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let version = package_json
+            .get("version")
+            .and_then(|v| v.as_str())
+            .and_then(|value| Version::parse(value).ok())
+            .unwrap_or_else(|| Version::new(0, 0, 0));
+        let extension_id = format!("{}.{}", publisher, name);
+
+        let should_replace = match candidates.get(&extension_id) {
+            Some((existing_version, _)) => version > *existing_version,
+            None => true,
+        };
+        if should_replace {
+            candidates.insert(extension_id, (version, path));
+        }
+    }
+
+    fs::create_dir_all(target_dir)
+        .map_err(|e| format!("Failed to create extensions directory: {}", e))?;
+
+    let mut imported = Vec::new();
+    for (extension_id, (_version, source_path)) in candidates {
+        let destination = target_dir.join(&extension_id);
+        if destination.exists() {
+            continue;
+        }
+        match copy_dir_recursive(&source_path, &destination) {
+            Ok(()) => {
+                info!(
+                    "[Extensions] Imported {} from {:?} to {:?}",
+                    extension_id, source_path, destination
+                );
+                imported.push(extension_id);
+            }
+            Err(err) => {
+                warn!("[Extensions] Failed to import {}: {}", extension_id, err);
+                let _ = remove_dir_if_exists(&destination);
+            }
+        }
+    }
+
+    imported.sort();
+    Ok(imported)
+}
+
+fn copy_dir_recursive(source: &Path, destination: &Path) -> Result<(), String> {
+    fs::create_dir_all(destination)
+        .map_err(|e| format!("Failed to create directory {:?}: {}", destination, e))?;
+    let entries = fs::read_dir(source)
+        .map_err(|e| format!("Failed to read directory {:?}: {}", source, e))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed to read directory entry: {}", e))?;
+        let name = entry.file_name();
+        if name == ".git" {
+            continue;
+        }
+        let source_path = entry.path();
+        let destination_path = destination.join(&name);
+        let file_type = entry
+            .file_type()
+            .map_err(|e| format!("Failed to read file type {:?}: {}", source_path, e))?;
+        if file_type.is_dir() {
+            copy_dir_recursive(&source_path, &destination_path)?;
+        } else if file_type.is_file() {
+            fs::copy(&source_path, &destination_path).map_err(|e| {
+                format!("Failed to copy {:?} to {:?}: {}", source_path, destination_path, e)
+            })?;
+        }
+    }
+    Ok(())
+}
+
+fn extension_engine_warning(package_json: &serde_json::Value) -> Option<String> {
+    let raw = package_json.get("engines")?.get("vscode")?.as_str()?.trim();
+    let cleaned = raw
+        .trim_start_matches(|character: char| matches!(character, '^' | '~' | '>' | '<' | '=' | ' '));
+    let base = cleaned.split('-').next().unwrap_or(cleaned);
+    let mut parts = base.split('.');
+    let major: u64 = parts.next()?.parse().ok()?;
+    let minor: u64 = parts.next().and_then(|value| value.parse().ok()).unwrap_or(0);
+    let patch: u64 = parts.next().and_then(|value| value.parse().ok()).unwrap_or(0);
+    let required = Version::new(major, minor, patch);
+    let supported = Version::new(1, 93, 0);
+    if required > supported {
+        Some(format!("requires VS Code {} but MRCode emulates 1.93.0", raw))
+    } else {
+        None
+    }
+}
+
+fn collect_command_keybindings(package_json: &serde_json::Value) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    let Some(keybindings) = package_json
+        .get("contributes")
+        .and_then(|contributes| contributes.get("keybindings"))
+        .and_then(|value| value.as_array())
+    else {
+        return map;
+    };
+
+    for keybinding in keybindings {
+        let Some(command) = keybinding.get("command").and_then(|value| value.as_str()) else {
+            continue;
+        };
+        if command.starts_with('-') {
+            continue;
+        }
+        let Some(key) = keybinding.get("key").and_then(|value| value.as_str()) else {
+            continue;
+        };
+        map.entry(command.to_string()).or_insert_with(|| key.to_string());
+    }
+
+    map
+}
 
 async fn tree_item_via_ipc(
     ipc_manager: Arc<IpcManager>, view_id: String, element: serde_json::Value,
@@ -1299,4 +2052,108 @@ fn read_manifest_dependencies_from_disk(path: &Path) -> Vec<String> {
     deps.sort();
     deps.dedup();
     deps
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn engine_warning_flags_newer_vscode() {
+        let newer = json!({"engines": {"vscode": "^1.105.0"}});
+        assert!(extension_engine_warning(&newer).is_some());
+        let older = json!({"engines": {"vscode": "^1.90.0"}});
+        assert!(extension_engine_warning(&older).is_none());
+    }
+
+    #[test]
+    fn collects_command_keybindings() {
+        let package_json =
+            json!({"contributes": {"keybindings": [{"command": "a.b", "key": "Ctrl+K"}]}});
+        let map = collect_command_keybindings(&package_json);
+        assert_eq!(map.get("a.b").map(String::as_str), Some("Ctrl+K"));
+    }
+
+    #[test]
+    fn parses_jsonc_with_comments_and_trailing_commas() {
+        let value = parse_jsonc(
+            r#"{
+                // comment
+                "Export Constant": {
+                    "prefix": "exc",
+                    "body": "export const ${1:name} = '${2:value}'",
+                },
+                /* block */
+                "Other": { "prefix": "o", "body": ["a", "b",], },
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(value["Export Constant"]["prefix"], "exc");
+        assert_eq!(value["Other"]["body"][1], "b");
+    }
+
+    #[test]
+    fn collects_snippets_from_extension_dir() {
+        let root = std::env::temp_dir()
+            .join(format!("mrcode-snippets-test-{}", uuid::Uuid::new_v4()));
+        let extension_dir = root.join("pub.ext");
+        fs::create_dir_all(&extension_dir).unwrap();
+        fs::write(
+            extension_dir.join("package.json"),
+            json!({
+                "publisher": "pub",
+                "name": "ext",
+                "version": "1.0.0",
+                "contributes": {
+                    "snippets": [{"language": "javascript", "path": "./snippets.json"}]
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(
+            extension_dir.join("snippets.json"),
+            json!({
+                "Log": {"prefix": "log", "body": ["console.log($1);", "$0"], "description": "log"}
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let snippets = collect_extension_snippets(&root).unwrap();
+        assert_eq!(snippets.len(), 1);
+        assert_eq!(snippets[0].prefix, vec!["log"]);
+        assert_eq!(snippets[0].scope, vec!["javascript"]);
+        assert_eq!(snippets[0].body.len(), 2);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn imports_vscode_extensions_highest_version() {
+        let base =
+            std::env::temp_dir().join(format!("mrcode-import-test-{}", uuid::Uuid::new_v4()));
+        let source = base.join("source");
+        let target = base.join("target");
+        for (dir, version) in [("pub.ext-1.0.0", "1.0.0"), ("pub.ext-2.0.0", "2.0.0")] {
+            let path = source.join(dir);
+            fs::create_dir_all(&path).unwrap();
+            fs::write(
+                path.join("package.json"),
+                json!({"publisher": "pub", "name": "ext", "version": version}).to_string(),
+            )
+            .unwrap();
+            fs::write(path.join("main.js"), format!("// {}", version)).unwrap();
+        }
+
+        let imported = import_vscode_extensions_from(&source, &target).unwrap();
+        assert_eq!(imported, vec!["pub.ext".to_string()]);
+        assert_eq!(
+            fs::read_to_string(target.join("pub.ext").join("main.js")).unwrap(),
+            "// 2.0.0"
+        );
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }

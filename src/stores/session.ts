@@ -23,8 +23,9 @@ import {
   WindowEventName,
   dispatchWindowDetailEvent,
 } from '../lib/contracts/events';
-import { sessionCommands } from '../lib/contracts/commands';
+import { extensionCommands, sessionCommands } from '../lib/contracts/commands';
 import { executeCommand } from '../lib/command-dispatcher';
+import { resolveLanguageForFile } from '../lib/language-resolver';
 import {
   registerOutputChannel,
   appendOutputChannel,
@@ -211,11 +212,13 @@ export async function initializeSession() {
             ...s,
             installed_extensions: data.extensions,
           }));
+          refreshExtensionRuntimeContributions();
           console.log('[Session] Extensions list updated');
           break;
 
         case 'ExtensionDeleted':
           console.log('[Session] Extension deleted:', data.extension_id);
+          refreshExtensionRuntimeContributions();
           // State will be updated via StateChanged event
           break;
 
@@ -224,6 +227,7 @@ export async function initializeSession() {
           // when the next StateChanged event arrives with the extension in
           // active_extensions. This event is used for logging/debugging.
           console.log('[Session] Extension loaded:', data.extension_id);
+          refreshExtensionRuntimeContributions();
           break;
 
         case 'ExtensionUnloaded':
@@ -232,6 +236,7 @@ export async function initializeSession() {
 
         case 'ExtensionInstalled':
           console.log('[Session] Extension installed:', data.extension_id);
+          refreshExtensionRuntimeContributions();
           break;
 
         case 'CommandsChanged':
@@ -418,6 +423,10 @@ export async function initializeSession() {
           handleOpenFolder(data.uri);
           break;
 
+        case 'OpenFile':
+          void handleShowTextDocument(data.path, data.options);
+          break;
+
         default:
           console.warn('[Session] Unknown event type:', type);
       }
@@ -506,6 +515,7 @@ export async function removeWorkspaceFolder(path: string): Promise<void> {
 export async function openWorkspaceFolder(path: string): Promise<void> {
   await addWorkspaceFolder(path);
   await workspaceStore.loadRootTree(path);
+  void extensionCommands.triggerActivation('workspaceContains', '**/*').catch(() => {});
 }
 
 export async function removeRecentProject(path: string): Promise<void> {
@@ -728,10 +738,40 @@ async function handleOpenFileDialog(): Promise<void> {
     if (selected && typeof selected === 'string') {
       const content = await invoke<string>('read_file', { path: selected });
       const language = await invoke<string>('get_file_language', { path: selected });
-      editorStore.openFile(selected, content, language);
+      editorStore.openFile(selected, content, resolveLanguageForFile(selected, language));
     }
   } catch (error) {
     console.error('[Session] Failed to open file dialog:', error);
+  }
+}
+
+function refreshExtensionRuntimeContributions(): void {
+  void import('../lib/extension-snippets')
+    .then(({ reloadExtensionSnippets }) => reloadExtensionSnippets())
+    .catch(() => {});
+  void import('../lib/extension-contributions')
+    .then(({ invalidateExtensionContributions, initializeExtensionLanguages }) => {
+      invalidateExtensionContributions();
+      return initializeExtensionLanguages();
+    })
+    .catch(() => {});
+}
+
+async function handleShowTextDocument(path: string, options?: any): Promise<void> {
+  try {
+    const content = await invoke<string>('read_file', { path });
+    let language = 'plaintext';
+    try {
+      language = await invoke<string>('get_file_language', { path });
+    } catch {
+      language = 'plaintext';
+    }
+    editorStore.openFile(path, content, resolveLanguageForFile(path, language));
+    if (options?.preserveFocus !== true) {
+      workspaceStore.selectFile(path);
+    }
+  } catch (error) {
+    console.error('[Session] Failed to show text document:', error);
   }
 }
 
@@ -745,6 +785,7 @@ async function handleOpenFolder(uri: string): Promise<void> {
         dirState: node.node_type === 'directory' ? 'Collapsed' : undefined,
       }))
     );
+    void extensionCommands.triggerActivation('workspaceContains', '**/*').catch(() => {});
   } catch (error) {
     console.error('[Session] Failed to open folder:', error);
   }

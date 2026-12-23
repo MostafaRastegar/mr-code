@@ -312,6 +312,19 @@ export class ActivationEventManager {
   }
 
   /**
+   * Get pending workspaceContains patterns waiting for activation
+   */
+  getPendingWorkspaceContainsPatterns(): string[] {
+    const patterns: string[] = [];
+    for (const key of this.pendingActivations.keys()) {
+      if (key.startsWith('workspaceContains:')) {
+        patterns.push(key.slice('workspaceContains:'.length));
+      }
+    }
+    return patterns;
+  }
+
+  /**
    * Check if an extension is activated
    */
   isActivated(extensionId: string): boolean {

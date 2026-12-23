@@ -442,6 +442,7 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
       return null as T;
     case 'get_file_decorations':
     case 'get_extension_contributions':
+    case 'get_extension_snippets':
     case 'list_extensions':
     case 'search_marketplace':
     case 'get_status_bar_items':
@@ -521,6 +522,10 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'install_from_marketplace':
     case 'uninstall_extension':
     case 'extension_execute_command':
+    case 'trigger_extension_activation':
+    case 'import_vscode_extensions':
+    case 'import_vscode_settings':
+    case 'sync_vscode_settings':
     case 'extension_tree_notify_event':
     case 'extension_tree_get_item':
     case 'window_message_action':

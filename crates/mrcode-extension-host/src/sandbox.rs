@@ -62,9 +62,57 @@ pub fn apply_sandbox(command: &mut Command, config: &SandboxConfig) -> Result<()
 }
 
 #[cfg(target_os = "linux")]
+fn bubblewrap_usable() -> bool {
+    use std::process::Stdio;
+    use std::sync::OnceLock;
+
+    static USABLE: OnceLock<bool> = OnceLock::new();
+    *USABLE.get_or_init(|| {
+        if std::env::var("MRCODE_DISABLE_SANDBOX").is_ok() {
+            return false;
+        }
+        if which::which("bwrap").is_err() {
+            return false;
+        }
+        let status = Command::new("bwrap")
+            .args([
+                "--ro-bind",
+                "/",
+                "/",
+                "--proc",
+                "/proc",
+                "--dev",
+                "/dev",
+                "--bind",
+                "/tmp",
+                "/tmp",
+                "--unshare-net",
+                "--unshare-pid",
+                "--unshare-uts",
+                "--die-with-parent",
+                "--",
+                "true",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        match status {
+            Ok(status) => status.success(),
+            Err(_) => false,
+        }
+    })
+}
+
+#[cfg(target_os = "linux")]
 fn apply_linux_sandbox(command: &mut Command, config: &SandboxConfig) -> Result<(), String> {
-    if which::which("bwrap").is_ok() {
+    if bubblewrap_usable() {
         return apply_bubblewrap_sandbox(command, config);
+    }
+    if which::which("bwrap").is_ok() {
+        tracing::warn!(
+            "bubblewrap sandbox is unavailable in this environment; falling back to resource limits"
+        );
     }
     apply_linux_resource_limits(command, config)?;
     Ok(())
@@ -140,27 +188,12 @@ fn apply_bubblewrap_sandbox(
 
 #[cfg(target_os = "linux")]
 fn apply_linux_resource_limits(
-    command: &mut Command,
-    config: &SandboxConfig,
+    _command: &mut Command,
+    _config: &SandboxConfig,
 ) -> Result<(), String> {
-    use std::os::unix::process::CommandExt;
-
-    let max_memory_mb = config.max_memory_mb;
-
-    unsafe {
-        command.pre_exec(move || {
-            if let Some(max_mb) = max_memory_mb {
-                let max_bytes = max_mb * 1024 * 1024;
-                let limit = libc::rlimit {
-                    rlim_cur: max_bytes,
-                    rlim_max: max_bytes,
-                };
-                libc::setrlimit(libc::RLIMIT_AS, &limit);
-            }
-            Ok(())
-        });
-    }
-
+    // RLIMIT_AS is intentionally not applied: modern V8/Node.js reserves a
+    // multi-gigabyte virtual address space (pointer compression cage and code
+    // range), so a 512 MB address-space limit makes Node abort at startup.
     Ok(())
 }
 
@@ -173,27 +206,9 @@ fn apply_macos_sandbox(command: &mut Command, config: &SandboxConfig) -> Result<
 
 #[cfg(target_os = "macos")]
 fn apply_macos_resource_limits(
-    command: &mut Command,
-    config: &SandboxConfig,
+    _command: &mut Command,
+    _config: &SandboxConfig,
 ) -> Result<(), String> {
-    use std::os::unix::process::CommandExt;
-
-    let max_memory_mb = config.max_memory_mb;
-
-    unsafe {
-        command.pre_exec(move || {
-            if let Some(max_mb) = max_memory_mb {
-                let max_bytes = max_mb * 1024 * 1024;
-                let limit = libc::rlimit {
-                    rlim_cur: max_bytes,
-                    rlim_max: libc::RLIM_INFINITY,
-                };
-                let _ = libc::setrlimit(libc::RLIMIT_AS, &limit);
-            }
-            Ok(())
-        });
-    }
-
     Ok(())
 }
 

@@ -67,6 +67,20 @@
   border-bottom: 1px solid var(--color-toast-error);
 }
 
+.info-banner {
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-primary);
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.installed-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+
 .search-box {
   padding: 16px;
   display: flex;

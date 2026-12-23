@@ -176,10 +176,7 @@ export class KeybindingManager {
     }
 
     // Add the actual key
-    let key = this.normalizeEventKey(event.key);
-    if (event.code === 'Backquote') {
-      key = '`';
-    }
+    let key = this.keyFromEvent(event);
     if (!key) {
       return null;
     }
@@ -187,6 +184,33 @@ export class KeybindingManager {
     parts.push(key);
 
     return parts.join('+');
+  }
+
+  private keyFromEvent(event: KeyboardEvent): string | null {
+    const code = event.code;
+    if (code.startsWith('Key')) {
+      return code.slice(3);
+    }
+    if (code.startsWith('Digit')) {
+      return code.slice(5);
+    }
+    const codeMap: Record<string, string> = {
+      Backslash: '\\',
+      Backquote: '`',
+      Minus: '-',
+      Equal: '=',
+      BracketLeft: '[',
+      BracketRight: ']',
+      Semicolon: ';',
+      Quote: "'",
+      Comma: ',',
+      Period: '.',
+      Slash: '/',
+    };
+    if (codeMap[code]) {
+      return codeMap[code];
+    }
+    return this.normalizeEventKey(event.key);
   }
 
   private normalizeEventKey(key: string): string | null {
@@ -287,6 +311,9 @@ export class KeybindingManager {
 
   private isInputElement(target: EventTarget | null): boolean {
     if (!target || !(target instanceof HTMLElement)) {
+      return false;
+    }
+    if (target.closest('.monaco-editor')) {
       return false;
     }
 

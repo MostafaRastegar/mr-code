@@ -33,6 +33,8 @@ export const TauriCommandName = {
   extensionTreeGetChildren: 'extension_tree_get_children',
   extensionTreeGetItem: 'extension_tree_get_item',
   extensionExecuteCommand: 'extension_execute_command',
+  triggerExtensionActivation: 'trigger_extension_activation',
+  importVscodeExtensions: 'import_vscode_extensions',
 } as const;
 
 export const sessionCommands = {
@@ -47,17 +49,17 @@ export const sessionCommands = {
   },
   loadExtension(extensionId: string) {
     return invoke<void>(TauriCommandName.sessionLoadExtension, {
-      extension_id: extensionId,
+      extensionId,
     });
   },
   unloadExtension(extensionId: string) {
     return invoke<void>(TauriCommandName.sessionUnloadExtension, {
-      extension_id: extensionId,
+      extensionId,
     });
   },
   deleteExtension(extensionId: string) {
     return invoke<void>(TauriCommandName.sessionDeleteExtension, {
-      extension_id: extensionId,
+      extensionId,
     });
   },
   addWorkspaceFolder(path: string) {
@@ -91,7 +93,7 @@ export const extensionCommands = {
   },
   uninstall(extensionId: string) {
     return invoke<void>(TauriCommandName.uninstallExtension, {
-      extension_id: extensionId,
+      extensionId,
     });
   },
   executeCommand<T = unknown>(command: string, args: any[] = []) {
@@ -99,6 +101,15 @@ export const extensionCommands = {
       command,
       args,
     });
+  },
+  triggerActivation(event: string, value?: string) {
+    return invoke<void>(TauriCommandName.triggerExtensionActivation, {
+      event,
+      value: value ?? null,
+    });
+  },
+  importVscodeExtensions() {
+    return invoke<string[]>(TauriCommandName.importVscodeExtensions);
   },
   treeGetChildren<T>(viewId: string, element: unknown) {
     return invoke<T[]>(TauriCommandName.extensionTreeGetChildren, {

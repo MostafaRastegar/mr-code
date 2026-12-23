@@ -6,6 +6,8 @@ Get up and running with MRCode in desktop mode, browser mode, or browser + remot
 
 ## 1. Desktop App in 5 Minutes
 
+> Prerequisites: Node.js 20+, Rust/Cargo (install via [rustup](https://rustup.rs/)), and [Tauri system dependencies](installation.md#platform-specific-dependencies).
+
 ```bash
 git clone https://github.com/dmware-net/mrcode.git
 cd mrcode

@@ -228,8 +228,24 @@ class WhenClauseParser {
         return this.context.editorTextFocus;
       case 'editorHasSelection':
         return this.context.editorHasSelection;
+      case 'editorReadonly':
+        return this.context.editorReadonly;
+      case 'editorHasImplementationProvider':
+        return this.context.editorHasImplementationProvider;
       case 'explorerViewletFocus':
         return this.context.explorerViewletFocus;
+      case 'explorerViewletVisible':
+        return this.context.explorerViewletVisible;
+      case 'filesExplorerFocus':
+        return this.context.filesExplorerFocus;
+      case 'explorerResourceIsRoot':
+        return this.context.explorerResourceIsRoot;
+      case 'explorerResourceReadonly':
+        return this.context.explorerResourceReadonly;
+      case 'inputFocus':
+        return this.context.inputFocus;
+      case 'svgeditorWebviewFocus':
+        return this.context.svgeditorWebviewFocus;
       case 'searchViewletFocus':
         return this.context.searchViewletFocus;
       case 'scmViewletFocus':

@@ -138,10 +138,15 @@ impl SessionManager {
     /// Start the Extension Host with bidirectional NNG IPC
     pub(super) async fn start_extension_host(&self) -> Result<(), String> {
         {
-            let manager = self.extension_host.lock().await;
+            let mut manager = self.extension_host.lock().await;
+            manager.check_and_update_state();
             if manager.state() == mrcode_extension_host::ExtensionHostState::Running {
-                debug!("[SessionManager] Extension Host already running, skipping");
-                return Ok(());
+                if self.ipc_manager.is_connected("main").await {
+                    debug!("[SessionManager] Extension Host already running, skipping");
+                    return Ok(());
+                }
+                warn!("[SessionManager] Extension Host marked running but IPC is disconnected; restarting");
+                let _ = manager.stop();
             }
         }
 
@@ -179,21 +184,30 @@ impl SessionManager {
             *incoming = Some(incoming_socket.clone());
         }
 
-        self.ipc_manager.connect_outgoing("main", &outgoing_socket).await?;
+        if let Err(err) = self.ipc_manager.connect_outgoing("main", &outgoing_socket).await {
+            let mut manager = self.extension_host.lock().await;
+            let _ = manager.stop();
+            return Err(err);
+        }
 
         info!("[SessionManager] Extension Host started successfully");
         Ok(())
     }
 
     pub async fn is_extension_host_running(&self) -> bool {
-        let manager = self.extension_host.lock().await;
+        let mut manager = self.extension_host.lock().await;
+        manager.check_and_update_state();
         manager.state() == mrcode_extension_host::ExtensionHostState::Running
     }
 
     pub async fn ensure_extension_host_running(&self) -> Result<(), String> {
-        if !self.is_extension_host_running().await {
+        if !self.is_extension_host_running().await
+            || !self.ipc_manager.is_connected("main").await
+        {
             let _guard = self.extension_host_start_lock.lock().await;
-            if !self.is_extension_host_running().await {
+            if !self.is_extension_host_running().await
+                || !self.ipc_manager.is_connected("main").await
+            {
                 info!("Starting Extension Host on demand...");
                 self.start_extension_host().await?;
                 match tokio::time::timeout(
@@ -472,9 +486,7 @@ impl SessionManager {
                     "logs": logs_dir.to_string_lossy().to_string(),
                 }))
             }
-            "registerTreeDataProvider" => {
-                Err("NotSupported: Dynamic tree data provider registration is not yet implemented. Use extension contributes instead.".to_string())
-            }
+            "registerTreeDataProvider" => Ok(json!({ "success": true })),
             "updateStatusBarItem" => {
                 let id = payload
                     .get("id")
@@ -525,13 +537,20 @@ impl SessionManager {
                     self.publish_command_list().await;
 
                     if let Some(registry) = self.app_handle.try_state::<CommandRegistry>() {
+                        let existing = registry.get_command(command);
                         let cmd_info = CommandInfo {
                             id: command.to_string(),
-                            label: command.to_string(),
-                            category: Some(owner.to_string()),
+                            label: existing
+                                .as_ref()
+                                .map(|info| info.label.clone())
+                                .unwrap_or_else(|| command.to_string()),
+                            category: existing
+                                .as_ref()
+                                .and_then(|info| info.category.clone())
+                                .or_else(|| Some(owner.to_string())),
                             owner: owner.to_string(),
-                            keybinding: None,
-                            when: None,
+                            keybinding: existing.as_ref().and_then(|info| info.keybinding.clone()),
+                            when: existing.as_ref().and_then(|info| info.when.clone()),
                         };
                         let _ = registry.register_command(cmd_info);
                     }
@@ -1627,7 +1646,24 @@ impl SessionManager {
 
                 // Open the file in the editor via the existing document mechanism
                 self.open_text_document(uri).await?;
+                self.emit_event(SessionEvent::OpenFile {
+                    path: uri.to_string(),
+                    options: payload.get("options").cloned().filter(|value| !value.is_null()),
+                });
                 Ok(json!({"success": true}))
+            }
+            "showTextDocument" => {
+                let uri = payload
+                    .get("uri")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| "Missing document uri".to_string())?;
+                let options = payload.get("options").cloned().filter(|value| !value.is_null());
+                let document = self.open_text_document(uri).await?;
+                self.emit_event(SessionEvent::OpenFile {
+                    path: uri.to_string(),
+                    options,
+                });
+                Ok(json!({"success": true, "document": document}))
             }
             "registerDebugConfigurationProvider" => {
                 let provider_id = payload

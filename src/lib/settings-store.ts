@@ -1,92 +1,29 @@
 import { writable } from './store';
+import { cloneDefaults, type Settings } from './settings-schema';
+import { vscodeJsonToSettings } from './vscode-settings';
 
-export interface Settings {
-  editor: {
-    fontSize: number;
-    fontFamily: string;
-    tabSize: number;
-    insertSpaces: boolean;
-    formatOnSave: boolean;
-    wordWrap: 'on' | 'off' | 'wordWrapColumn';
-    lineNumbers: 'on' | 'off' | 'relative';
-    minimap: boolean;
-    rulers: number[];
-  };
-  theme: {
-    colorTheme: 'dark' | 'light' | 'high-contrast';
-  };
-  terminal: {
-    fontSize: number;
-    fontFamily: string;
-  };
-  git: {
-    autoFetch: boolean;
-    confirmSync: boolean;
-  };
-  agent: {
-    binaryPath: string;
-    readPermissionPolicy: 'ask' | 'allow';
-    prewarm: boolean;
-  };
-}
-
-const defaultSettings: Settings = {
-  editor: {
-    fontSize: 14,
-    fontFamily: "'Droid Sans Mono', 'Vazirmatn', monospace",
-    tabSize: 2,
-    insertSpaces: true,
-    formatOnSave: false,
-    wordWrap: 'off',
-    lineNumbers: 'on',
-    minimap: true,
-    rulers: [],
-  },
-  theme: {
-    colorTheme: 'dark',
-  },
-  terminal: {
-    fontSize: 14,
-    fontFamily: "'Droid Sans Mono', 'Vazirmatn', monospace",
-  },
-  git: {
-    autoFetch: false,
-    confirmSync: true,
-  },
-  agent: {
-    binaryPath: '',
-    readPermissionPolicy: 'ask',
-    prewarm: true,
-  },
-};
+export type { Settings } from './settings-schema';
 
 function loadSettings(): Settings {
-  if (typeof localStorage === 'undefined') return defaultSettings;
+  if (typeof localStorage === 'undefined') return cloneDefaults();
 
   const stored = localStorage.getItem('mrcode-settings');
-  if (!stored) return defaultSettings;
+  if (!stored) return cloneDefaults();
 
   try {
-    const parsed = JSON.parse(stored) as Partial<Settings>;
-    const settings: Settings = {
-      ...defaultSettings,
-      ...parsed,
-      editor: { ...defaultSettings.editor, ...(parsed.editor ?? {}) },
-      theme: { ...defaultSettings.theme, ...(parsed.theme ?? {}) },
-      terminal: { ...defaultSettings.terminal, ...(parsed.terminal ?? {}) },
-      git: { ...defaultSettings.git, ...(parsed.git ?? {}) },
-      agent: { ...defaultSettings.agent, ...(parsed.agent ?? {}) },
-    };
+    const parsed = JSON.parse(stored);
+    const settings = vscodeJsonToSettings(parsed);
     if (settings.editor.fontFamily === "'Fira Code', 'Consolas', monospace") {
-      settings.editor.fontFamily = defaultSettings.editor.fontFamily;
+      settings.editor.fontFamily = cloneDefaults().editor.fontFamily;
     }
     if (settings.terminal.fontFamily === "'Menlo', 'Monaco', 'Courier New', monospace") {
-      settings.terminal.fontFamily = defaultSettings.terminal.fontFamily;
+      settings.terminal.fontFamily = cloneDefaults().terminal.fontFamily;
     }
+    localStorage.setItem('mrcode-settings', JSON.stringify(settings));
     return settings;
   } catch (e) {
     console.error('[Settings] Failed to parse stored settings:', e);
-    return defaultSettings;
+    return cloneDefaults();
   }
 }
 
@@ -115,7 +52,7 @@ function createSettingsStore() {
       if (typeof localStorage !== 'undefined') {
         localStorage.removeItem('mrcode-settings');
       }
-      set(defaultSettings);
+      set(cloneDefaults());
     },
   };
 }

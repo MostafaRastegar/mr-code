@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { resolveLanguageForFile } from '../lib/language-resolver';
 import {
   IconAdjustmentsHorizontal,
   IconAlertTriangle,
@@ -2313,7 +2314,13 @@ export default function AgentView() {
     if (absolutePath && diskContent !== null) {
       const openFile = editorState.openFiles.get(absolutePath);
       if (!openFile || !isDocumentDirty(openFile.state)) {
-        editorStore.openFile(absolutePath, diskContent, language, undefined, { languageAuto: true });
+        editorStore.openFile(
+          absolutePath,
+          diskContent,
+          resolveLanguageForFile(absolutePath, language),
+          undefined,
+          { languageAuto: true }
+        );
       }
     }
     showDiff({

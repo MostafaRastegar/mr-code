@@ -254,12 +254,14 @@ Code examples for each are in [docs/library-guide.md](docs/library-guide.md).
 
 ### Prerequisites
 
-- Rust 1.78+ with `cargo`
+- Rust 1.78+ with `cargo` (install via [rustup](https://rustup.rs/))
 - Node.js 20+ and `npm`
 - Platform-specific dependencies:
   - **Linux:** `libwebkit2gtk-4.1-dev`, `libssl-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`
   - **macOS:** Xcode Command Line Tools
   - **Windows:** Microsoft Visual C++ Build Tools, WebView2 runtime
+
+See the [Installation Guide](docs/getting-started/installation.md) for full setup details (including Rust/Cargo install and Linux system packages).
 
 ### Desktop development
 

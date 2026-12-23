@@ -6,6 +6,9 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 
 import { editorPathToUri, editorStore, isDocumentDirty, type EditorTab, type OpenFile } from '../stores/editor';
 import { settingsStore } from '../lib/settings-store';
+import type { Settings } from '../lib/settings-schema';
+import { resolveEditorForFile } from '../lib/vscode-settings';
+import { buildMonacoEditorOptions } from '../lib/monaco-options';
 import { debugStore } from '../stores/debug';
 import {
   IconBraces,
@@ -23,11 +26,11 @@ import { detectLanguageFromContent } from '../lib/languages';
 import { executeCommand as dispatchCommand } from '../lib/command-dispatcher';
 import { notifyLayoutDragEnd, notifyLayoutDragStart } from '../stores/layout';
 import ContextMenu from './ContextMenu';
-import { systemCommands } from '../lib/contracts/commands';
+import { extensionCommands, systemCommands } from '../lib/contracts/commands';
 import { WindowEventName } from '../lib/contracts/events';
 import { showAlertPrompt, showConfirmPrompt } from '../stores/windowPrompt';
 import { clearStatusBarMessage, showStatusBarMessage } from '../stores/statusBarMessage';
-import { useStoreValue } from '../lib/hooks';
+import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import { get } from '../lib/store';
 import './EditorArea.css';
 
@@ -38,41 +41,126 @@ function getMonacoTheme(theme: string): string {
     case 'high-contrast':
       return 'mrcode-high-contrast';
     case 'dark':
-    default:
       return 'mrcode-dark';
+    default: {
+      const themeType =
+        typeof document !== 'undefined'
+          ? document.documentElement.getAttribute('data-theme-type')
+          : null;
+      return themeType === 'light' ? 'mrcode-light' : 'mrcode-dark';
+    }
   }
 }
 
-function defineMonacoThemes(monaco: any): void {
+function buildTokenColorRules(extra: Record<string, unknown>) {
+  const custom = extra['editor.tokenColorCustomizations'];
+  if (!custom || typeof custom !== 'object' || Array.isArray(custom)) return [];
+  const record = custom as Record<string, unknown>;
+  const mappings: Record<string, string[]> = {
+    comments: ['comment'],
+    strings: ['string'],
+    keywords: ['keyword'],
+    numbers: ['number'],
+    types: ['type', 'type.identifier'],
+    functions: ['function', 'entity.name.function'],
+    variables: ['variable', 'variable.name'],
+  };
+  const rules: Array<{ token: string; foreground: string }> = [];
+  for (const [key, tokens] of Object.entries(mappings)) {
+    const value = record[key];
+    if (typeof value !== 'string') continue;
+    const foreground = value.trim().replace(/^#/, '');
+    if (!/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(foreground)) continue;
+    for (const token of tokens) rules.push({ token, foreground });
+  }
+  return rules;
+}
+
+function buildMonacoThemeColors(
+  defaultBackground: string,
+  customizations: Record<string, string>
+): Record<string, string> {
+  const background = customizations['editor.background'] ?? defaultBackground;
+  const colors: Record<string, string> = {
+    'editor.background': background,
+    'editorGutter.background': background,
+    'minimap.background': background,
+  };
+  if (customizations['editor.foreground']) {
+    colors['editor.foreground'] = customizations['editor.foreground'];
+  }
+  if (customizations['editor.lineHighlightBackground']) {
+    colors['editor.lineHighlightBackground'] = customizations['editor.lineHighlightBackground'];
+  }
+  if (customizations['editor.selectionBackground']) {
+    colors['editor.selectionBackground'] = customizations['editor.selectionBackground'];
+  }
+  if (customizations['editorLineNumber.foreground']) {
+    colors['editorLineNumber.foreground'] = customizations['editorLineNumber.foreground'];
+  }
+  return colors;
+}
+
+function defineMonacoThemes(
+  monaco: any,
+  colorCustomizations: Record<string, string> = {},
+  extra: Record<string, unknown> = {}
+): void {
+  const rules = buildTokenColorRules(extra);
   monaco.editor.defineTheme('mrcode-dark', {
     base: 'vs-dark',
     inherit: true,
-    rules: [],
-    colors: {
-      'editor.background': '#13171d',
-      'editorGutter.background': '#13171d',
-      'minimap.background': '#13171d',
-    },
+    rules,
+    colors: buildMonacoThemeColors('#13171d', colorCustomizations),
   });
   monaco.editor.defineTheme('mrcode-light', {
     base: 'vs',
     inherit: true,
-    rules: [],
-    colors: {
-      'editor.background': '#f7f8fa',
-      'editorGutter.background': '#f7f8fa',
-      'minimap.background': '#f7f8fa',
-    },
+    rules,
+    colors: buildMonacoThemeColors('#f7f8fa', colorCustomizations),
   });
   monaco.editor.defineTheme('mrcode-high-contrast', {
     base: 'hc-black',
     inherit: true,
-    rules: [],
-    colors: {
-      'editor.background': '#050505',
-      'editorGutter.background': '#050505',
-      'minimap.background': '#050505',
-    },
+    rules,
+    colors: buildMonacoThemeColors('#050505', colorCustomizations),
+  });
+}
+
+function resolveShowUnused(settings: Settings, resolved: { showUnused: boolean }): boolean {
+  if (resolved.showUnused) return true;
+  return (
+    settings.languageOverrides.typescript?.['editor.showUnused'] === true ||
+    settings.languageOverrides.typescriptreact?.['editor.showUnused'] === true
+  );
+}
+
+function configureTypeScriptDefaults(monaco: any, showUnused: boolean): void {
+  monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
+    target: monaco.languages.typescript.ScriptTarget.ES2020,
+    allowNonTsExtensions: true,
+    moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
+    module: monaco.languages.typescript.ModuleKind.CommonJS,
+    noEmit: true,
+    esModuleInterop: true,
+    jsx: monaco.languages.typescript.JsxEmit.React,
+    reactNamespace: 'React',
+    allowJs: true,
+    typeRoots: ['node_modules/@types'],
+    noUnusedLocals: showUnused,
+    noUnusedParameters: showUnused,
+  });
+
+  monaco.languages.typescript.javascriptDefaults.setCompilerOptions({
+    target: monaco.languages.typescript.ScriptTarget.ES2020,
+    allowNonTsExtensions: true,
+    moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
+    module: monaco.languages.typescript.ModuleKind.CommonJS,
+    noEmit: true,
+    esModuleInterop: true,
+    allowJs: true,
+    noUnusedLocals: showUnused,
+    noUnusedParameters: showUnused,
   });
 }
 
@@ -98,12 +186,19 @@ export default function EditorArea({
   onClosePane?: () => void;
 }) {
   const editorState = useStoreValue(editorStore);
+  const wrapTabs = useStoreSelector(settingsStore, (s) => s.workbench.wrapTabs);
   const group = editorState.groups.find((item) => item.id === groupId);
   const tabs = editorState.tabs.filter((tab) => tab.groupId === groupId);
   const activeTabId = group?.activeTabId ?? null;
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const activeFile = activeTab ? editorState.openFiles.get(activeTab.path) : null;
   const breadcrumbs = activeTab ? activeTab.path.split('/').filter(Boolean) : [];
+
+  useEffect(() => {
+    const language = activeFile?.language;
+    if (!language) return;
+    void extensionCommands.triggerActivation('onLanguage', language).catch(() => {});
+  }, [activeTab?.path, activeFile?.language]);
 
   function getActiveTab(): EditorTab | undefined {
     const state = get(editorStore);
@@ -150,6 +245,35 @@ export default function EditorArea({
       model = monaco.editor.createModel(content, language, uri);
     }
     return model;
+  }
+
+  function applyEditorSettings(
+    editor: any,
+    monaco: any,
+    settings: Settings,
+    path?: string,
+    language?: string
+  ): void {
+    const resolved = resolveEditorForFile(settings, path, language);
+    editor.updateOptions(buildMonacoEditorOptions(resolved));
+    const model = editor.getModel();
+    if (model?.updateOptions) {
+      model.updateOptions({
+        tabSize: resolved.tabSize,
+        insertSpaces: resolved.insertSpaces,
+        trimAutoWhitespace: resolved.trimAutoWhitespace,
+      });
+    }
+    configureTypeScriptDefaults(monaco, resolveShowUnused(settings, resolved));
+    try {
+      monaco.languages.json?.jsonDefaults?.setDiagnosticsOptions({
+        validate: settings.json.validate,
+      });
+    } catch (error) {
+      console.warn('[EditorArea] Failed to update JSON diagnostics options:', error);
+    }
+    defineMonacoThemes(monaco, settings.workbench.colorCustomizations, settings.extra);
+    monaco.editor.setTheme(getMonacoTheme(settings.theme.colorTheme));
   }
 
   async function saveCurrentFile() {
@@ -402,34 +526,19 @@ export default function EditorArea({
       }
       if (cancelled) return;
       monacoRef.current = monaco;
-      defineMonacoThemes(monaco);
       setMonacoLoading(false);
 
-      // Configure TypeScript/JavaScript language defaults
-      monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
-        target: monaco.languages.typescript.ScriptTarget.ES2020,
-        allowNonTsExtensions: true,
-        moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
-        module: monaco.languages.typescript.ModuleKind.CommonJS,
-        noEmit: true,
-        esModuleInterop: true,
-        jsx: monaco.languages.typescript.JsxEmit.React,
-        reactNamespace: 'React',
-        allowJs: true,
-        typeRoots: ['node_modules/@types'],
-      });
+      const currentSettings = get(settingsStore);
+      const initialTab = getActiveTab();
+      const initialFile = initialTab ? get(editorStore).openFiles.get(initialTab.path) : null;
+      const initialEditor = resolveEditorForFile(
+        currentSettings,
+        initialTab?.path,
+        initialFile?.language
+      );
 
-      monaco.languages.typescript.javascriptDefaults.setCompilerOptions({
-        target: monaco.languages.typescript.ScriptTarget.ES2020,
-        allowNonTsExtensions: true,
-        moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
-        module: monaco.languages.typescript.ModuleKind.CommonJS,
-        noEmit: true,
-        esModuleInterop: true,
-        allowJs: true,
-      });
+      configureTypeScriptDefaults(monaco, resolveShowUnused(currentSettings, initialEditor));
 
-      // Enable diagnostics
       monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
         noSemanticValidation: false,
         noSyntaxValidation: false,
@@ -442,63 +551,34 @@ export default function EditorArea({
         diagnosticCodesToIgnore: [],
       });
 
-      // Get current settings
-      const currentSettings = get(settingsStore);
+      try {
+        monaco.languages.json?.jsonDefaults?.setDiagnosticsOptions({
+          validate: currentSettings.json.validate,
+        });
+      } catch (error) {
+        console.warn('[EditorArea] Failed to set JSON diagnostics options:', error);
+      }
 
-      // Configure Monaco Editor
+      defineMonacoThemes(
+        monaco,
+        currentSettings.workbench.colorCustomizations,
+        currentSettings.extra
+      );
+
       const editor = monaco.editor.create(editorContainerRef.current, {
         value: '',
         language: 'typescript',
         theme: getMonacoTheme(currentSettings.theme.colorTheme),
         automaticLayout: true,
-        fontSize: currentSettings.editor.fontSize,
-        fontFamily: currentSettings.editor.fontFamily,
-        minimap: {
-          enabled: currentSettings.editor.minimap,
-        },
-        lineNumbers: currentSettings.editor.lineNumbers,
-        rulers: currentSettings.editor.rulers,
+        ...buildMonacoEditorOptions(initialEditor),
         roundedSelection: false,
         scrollBeyondLastLine: false,
         readOnly: false,
-        cursorStyle: 'line',
-        wordWrap: currentSettings.editor.wordWrap,
-        tabSize: currentSettings.editor.tabSize,
-        insertSpaces: currentSettings.editor.insertSpaces,
         glyphMargin: true,
         contextmenu: false,
-        // Enable IntelliSense features
         suggestOnTriggerCharacters: true,
-        quickSuggestions: true,
         parameterHints: {
           enabled: true,
-        },
-        suggest: {
-          showMethods: true,
-          showFunctions: true,
-          showConstructors: true,
-          showFields: true,
-          showVariables: true,
-          showClasses: true,
-          showStructs: true,
-          showInterfaces: true,
-          showModules: true,
-          showProperties: true,
-          showEvents: true,
-          showOperators: true,
-          showUnits: true,
-          showValues: true,
-          showConstants: true,
-          showEnums: true,
-          showEnumMembers: true,
-          showKeywords: true,
-          showWords: true,
-          showColors: true,
-          showFiles: true,
-          showReferences: true,
-          showFolders: true,
-          showTypeParameters: true,
-          showSnippets: true,
         },
       });
       editorRef.current = editor;
@@ -521,27 +601,19 @@ export default function EditorArea({
       }
       if (cancelled) return;
 
-      // Subscribe to settings changes and update editor
+      try {
+        const { initializeExtensionSnippets } = await import('../lib/extension-snippets');
+        await initializeExtensionSnippets();
+      } catch (error) {
+        console.error('[EditorArea] Failed to initialize extension snippets:', error);
+      }
+      if (cancelled) return;
+
       settingsUnsubscribe = settingsStore.subscribe((settings) => {
         if (!editor) return;
-
-        // Update editor options
-        editor.updateOptions({
-          fontSize: settings.editor.fontSize,
-          fontFamily: settings.editor.fontFamily,
-          tabSize: settings.editor.tabSize,
-          insertSpaces: settings.editor.insertSpaces,
-          wordWrap: settings.editor.wordWrap,
-          lineNumbers: settings.editor.lineNumbers,
-          minimap: {
-            enabled: settings.editor.minimap,
-          },
-          rulers: settings.editor.rulers,
-        });
-
-        // Update theme
-        const monacoTheme = getMonacoTheme(settings.theme.colorTheme);
-        monaco.editor.setTheme(monacoTheme);
+        const tab = getActiveTab();
+        const file = tab ? get(editorStore).openFiles.get(tab.path) : null;
+        applyEditorSettings(editor, monaco, settings, tab?.path, file?.language);
       });
 
       // Subscribe to breakpoint changes and update decorations
@@ -861,6 +933,26 @@ export default function EditorArea({
     }
   }, [activeTabId, activeTab?.path, monacoLoading]);
 
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!editor || !monaco || !activeTab || !activeFile) return;
+    applyEditorSettings(editor, monaco, get(settingsStore), activeTab.path, activeFile.language);
+  }, [activeTabId, activeTab?.path, activeFile?.language, monacoLoading]);
+
+  useEffect(() => {
+    const handleThemeApplied = () => {
+      const editor = editorRef.current;
+      const monaco = monacoRef.current;
+      if (!editor || !monaco) return;
+      const tab = getActiveTab();
+      const file = tab ? get(editorStore).openFiles.get(tab.path) : null;
+      applyEditorSettings(editor, monaco, get(settingsStore), tab?.path, file?.language);
+    };
+    window.addEventListener(WindowEventName.themeApplied, handleThemeApplied);
+    return () => window.removeEventListener(WindowEventName.themeApplied, handleThemeApplied);
+  }, [groupId]);
+
   // Watch files when tabs change (only new files)
   useEffect(() => {
     const currentPaths = new Set(tabs.map((t) => t.path));
@@ -918,8 +1010,11 @@ export default function EditorArea({
         onContextMenuCapture={(event) => event.preventDefault()}
         onMouseDown={() => editorStore.setActiveGroup(groupId)}
       >
-        <div className="editor-tabs-row">
-        <div className="editor-tabs" ref={editorTabsContainerRef}>
+        <div className={`editor-tabs-row${wrapTabs ? ' wrap-tabs' : ''}`}>
+        <div
+          className={`editor-tabs${wrapTabs ? ' wrap-tabs' : ''}`}
+          ref={editorTabsContainerRef}
+        >
           {tabs.length === 0 ? (
             <div className="empty-tabs">
               <span className="empty-message">Open a file to start editing</span>

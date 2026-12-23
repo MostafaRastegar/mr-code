@@ -537,6 +537,7 @@ export class LanguagesAPI {
     string,
     ProviderEntry<InlineCompletionItemProvider>[]
   >();
+  private diagnosticCollections = new Set<DiagnosticCollection>();
 
   constructor(private bridge: ExtensionHostBridge) {
     this.setupMessageHandlers();
@@ -1405,7 +1406,35 @@ export class LanguagesAPI {
 
   // Diagnostics collection
   createDiagnosticCollection(name?: string): DiagnosticCollection {
-    return new DiagnosticCollection(this.bridge, name);
+    const collection = new DiagnosticCollection(this.bridge, name);
+    this.diagnosticCollections.add(collection);
+    const originalDispose = collection.dispose.bind(collection);
+    collection.dispose = () => {
+      this.diagnosticCollections.delete(collection);
+      originalDispose();
+    };
+    return collection;
+  }
+
+  getDiagnostics(uri?: string | { fsPath?: string; path?: string }): Diagnostic[] {
+    if (uri !== undefined) {
+      const fsPath = typeof uri === 'string' ? uri : uri.fsPath ?? uri.path ?? '';
+      const diagnostics: Diagnostic[] = [];
+      for (const collection of this.diagnosticCollections) {
+        const entries = collection.get(fsPath);
+        if (entries) {
+          diagnostics.push(...entries);
+        }
+      }
+      return diagnostics;
+    }
+    const all: Diagnostic[] = [];
+    for (const collection of this.diagnosticCollections) {
+      collection.forEach((_uri, diagnostics) => {
+        all.push(...diagnostics);
+      });
+    }
+    return all;
   }
 
   // Additional Language Providers

@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { workspaceStore } from '../stores/workspace';
 import { editorStore } from '../stores/editor';
 import { get } from '../lib/store';
+import { resolveLanguageForFile } from '../lib/language-resolver';
+import { settingsStore } from '../lib/settings-store';
 import { showAlertPrompt, showConfirmPrompt } from '../stores/windowPrompt';
 import { IconFile, IconReplace, IconSearch, IconX } from '@tabler/icons-react';
 import './SearchView.css';
@@ -16,6 +18,15 @@ interface SearchResult {
   column: number;
   text: string;
   match: string;
+}
+
+function buildExcludePattern(manualPattern: string): string | null {
+  const configured = Object.entries(get(settingsStore).search.exclude)
+    .filter(([, enabled]) => enabled)
+    .map(([pattern]) => pattern);
+  const trimmed = manualPattern.trim();
+  if (trimmed) configured.push(trimmed);
+  return configured.length > 0 ? configured.join(',') : null;
 }
 
 function groupResultsByFile(results: SearchResult[]): Map<string, SearchResult[]> {
@@ -93,7 +104,7 @@ export default function SearchView() {
           useRegex: regex,
           wholeWord: whole,
           includePattern: include || null,
-          excludePattern: exclude || null,
+          excludePattern: buildExcludePattern(exclude),
           maxResults: 500,
         },
       });
@@ -136,7 +147,7 @@ export default function SearchView() {
       const content = await invoke<string>('read_file', { path: fullPath });
       const language = await invoke<string>('get_file_language', { path: fullPath });
 
-      editorStore.openFile(fullPath, content, language);
+      editorStore.openFile(fullPath, content, resolveLanguageForFile(fullPath, language));
 
       setTimeout(() => {
         editorStore.navigateToLine(result.line, result.column);
@@ -183,7 +194,7 @@ export default function SearchView() {
           useRegex: regex,
           wholeWord: whole,
           includePattern: include || null,
-          excludePattern: exclude || null,
+          excludePattern: buildExcludePattern(exclude),
           maxResults: 500,
         },
       });

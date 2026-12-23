@@ -245,3 +245,29 @@
   padding: 1px 4px;
   border-radius: 4px;
 }
+
+.settings-json-editor {
+  width: 100%;
+  min-height: 320px;
+  resize: vertical;
+  background: var(--color-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+.settings-json-editor:focus {
+  outline: none;
+  border-color: var(--accent-color);
+}
+
+.settings-json-error {
+  margin-top: 8px;
+  color: var(--color-toast-error);
+  font-size: 12px;
+}

@@ -1,14 +1,16 @@
 .sidebar {
   width: 100%;
   height: 100%;
-  background-color: var(--color-bg-secondary);
+  background-color: var(--sidebar-bg, var(--color-bg-secondary));
+  color: var(--sidebar-fg, var(--color-text));
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--color-border);
+  border-right: 1px solid var(--sidebar-border, var(--color-border));
 }
 
 .sidebar-header {
   padding: 10px 14px;
+  background-color: var(--sidebar-section-bg, transparent);
   border-bottom: 1px solid var(--color-border);
   display: flex;
   justify-content: space-between;
@@ -139,7 +141,7 @@
   padding: 0 4px 0 8px;
   background: none;
   border: none;
-  color: var(--color-text);
+  color: var(--sidebar-fg, var(--color-text));
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
@@ -167,11 +169,15 @@
 }
 
 .tree-row:hover {
-  background-color: var(--color-surface-hover);
+  background-color: var(--list-hover-bg, var(--color-surface-hover));
 }
 
 .tree-row.selected {
-  background-color: var(--color-selection-bg);
+  background-color: var(--list-active-bg, var(--color-selection-bg));
+}
+
+.tree-row:focus-within {
+  background-color: var(--list-focus-bg, var(--list-active-bg, var(--color-selection-bg)));
 }
 
 .tree-row-actions {

@@ -2,10 +2,8 @@ use crate::commands::{Keybinding, KeybindingRegistry};
 use serde_json::Value;
 use tauri::State;
 
-/// Parse keybinding contributions from extension package.json and register them
-#[tauri::command]
-pub async fn parse_and_register_extension_keybindings(
-    extension_id: String, package_json: Value, keybinding_registry: State<'_, KeybindingRegistry>,
+pub fn register_extension_keybindings(
+    extension_id: &str, package_json: &Value, keybinding_registry: &KeybindingRegistry,
 ) -> Result<usize, String> {
     let contributes =
         package_json.get("contributes").ok_or("No contributes section in package.json")?;
@@ -23,29 +21,29 @@ pub async fn parse_and_register_extension_keybindings(
     for kb_value in keybindings_array {
         let kb_obj = kb_value.as_object().ok_or("Keybinding must be an object")?;
 
-        // Extract command
         let command = kb_obj
             .get("command")
             .and_then(|v| v.as_str())
             .ok_or("Keybinding must have a command")?
             .to_string();
 
-        // Extract key
+        if command.starts_with('-') {
+            continue;
+        }
+
         let key = kb_obj
             .get("key")
             .and_then(|v| v.as_str())
             .ok_or("Keybinding must have a key")?
             .to_string();
 
-        // Extract optional fields
         let when = kb_obj.get("when").and_then(|v| v.as_str()).map(|s| s.to_string());
 
-        // Platform-specific key (mac, win, linux)
         let mut platform = None;
         let mut platform_key = key.clone();
 
-        // Check for platform-specific keys
-        if let Some(_mac_key) = kb_obj.get("mac").and_then(|v| v.as_str()) {
+        #[allow(unused_variables)]
+        if let Some(mac_key) = kb_obj.get("mac").and_then(|v| v.as_str()) {
             #[cfg(target_os = "macos")]
             {
                 platform_key = mac_key.to_string();
@@ -71,23 +69,28 @@ pub async fn parse_and_register_extension_keybindings(
             }
         }
 
-        // Extract args
         let args = kb_obj.get("args").cloned();
 
-        // Create Keybinding
         let keybinding = Keybinding {
             command,
             key: platform_key,
             when,
             platform,
-            owner: extension_id.clone(),
+            owner: extension_id.to_string(),
             args,
         };
 
-        // Register with KeybindingRegistry
         keybinding_registry.register_keybinding(keybinding)?;
         count += 1;
     }
 
     Ok(count)
+}
+
+/// Parse keybinding contributions from extension package.json and register them
+#[tauri::command]
+pub async fn parse_and_register_extension_keybindings(
+    extension_id: String, package_json: Value, keybinding_registry: State<'_, KeybindingRegistry>,
+) -> Result<usize, String> {
+    register_extension_keybindings(&extension_id, &package_json, &keybinding_registry)
 }

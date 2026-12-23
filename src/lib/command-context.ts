@@ -11,7 +11,15 @@ export interface CommandContext {
   editorFocus: boolean;
   editorTextFocus: boolean;
   editorHasSelection: boolean;
+  editorReadonly: boolean;
+  editorHasImplementationProvider: boolean;
   explorerViewletFocus: boolean;
+  explorerViewletVisible: boolean;
+  filesExplorerFocus: boolean;
+  explorerResourceIsRoot: boolean;
+  explorerResourceReadonly: boolean;
+  inputFocus: boolean;
+  svgeditorWebviewFocus: boolean;
   searchViewletFocus: boolean;
   scmViewletFocus: boolean;
   sideBarFocus: boolean;
@@ -78,13 +86,32 @@ export function getCommandContext(): CommandContext {
     : undefined;
   const activeFile = activeTab ? editorState.openFiles.get(activeTab.path) : undefined;
   const editorTextFocus = !!editor?.hasTextFocus?.() || area === 'editor';
+  const explorerFocused = area === 'sidebar' && activity === 'explorer';
+  const activeElement = typeof document !== 'undefined' ? document.activeElement : null;
+  const inputFocus =
+    activeElement instanceof HTMLElement &&
+    (activeElement.tagName.toLowerCase() === 'input' ||
+      activeElement.tagName.toLowerCase() === 'textarea' ||
+      activeElement.tagName.toLowerCase() === 'select' ||
+      activeElement.isContentEditable);
+  const selectedPath = workspaceState.selectedFile;
+  const rootPath = workspaceState.rootPath;
+  const explorerResourceIsRoot = Boolean(selectedPath && rootPath && selectedPath === rootPath);
 
   return {
     activeEditor: !!activeTab,
     editorFocus: area === 'editor',
     editorTextFocus,
     editorHasSelection: !!selection && !selection.isEmpty(),
-    explorerViewletFocus: area === 'sidebar' && activity === 'explorer',
+    editorReadonly: false,
+    editorHasImplementationProvider: false,
+    explorerViewletFocus: explorerFocused,
+    explorerViewletVisible: activity === 'explorer',
+    filesExplorerFocus: explorerFocused,
+    explorerResourceIsRoot,
+    explorerResourceReadonly: false,
+    inputFocus,
+    svgeditorWebviewFocus: false,
     searchViewletFocus: area === 'sidebar' && activity === 'search',
     scmViewletFocus: area === 'sidebar' && activity === 'scm',
     sideBarFocus: area === 'sidebar',

@@ -11,6 +11,7 @@ import { resetZoom, zoomIn, zoomOut } from './zoom';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
 import { agentStore } from '../stores/agent';
+import { resolveLanguageForFile } from './language-resolver';
 import {
   abortCurrentSession,
   compactSession,
@@ -116,6 +117,34 @@ function runEditorAction(actionId: string) {
   const action = editor.getAction(actionId);
   if (action) {
     return action.run();
+  }
+}
+
+function runEditorCommand(commandId: string, args?: unknown) {
+  const editor = getMonacoInstance();
+  if (!editor) return;
+  editor.focus();
+  editor.trigger('keyboard', commandId, args);
+}
+
+function focusEditorGroup(delta: number) {
+  const state = get(editorStore);
+  const groupIds = state.groups.map((group) => group.id);
+  const index = groupIds.indexOf(state.activeGroupId);
+  const target = groupIds[index + delta];
+  if (target) {
+    editorStore.setActiveGroup(target);
+  }
+}
+
+function moveActiveTabToGroup(delta: number) {
+  const state = get(editorStore);
+  const groupIds = state.groups.map((group) => group.id);
+  const index = groupIds.indexOf(state.activeGroupId);
+  const target = groupIds[index + delta];
+  const activeGroup = state.groups.find((group) => group.id === state.activeGroupId);
+  if (target && activeGroup?.activeTabId) {
+    editorStore.moveTab(activeGroup.activeTabId, target);
   }
 }
 
@@ -342,7 +371,7 @@ async function openWorkspaceFile(path: string) {
     const content = await invoke<string>('read_file', { path });
     const language = await invoke<string>('get_file_language', { path });
     workspaceStore.selectFile(path);
-    editorStore.openFile(path, content, language);
+    editorStore.openFile(path, content, resolveLanguageForFile(path, language));
   } catch (error) {
     console.error('Failed to open created file:', error);
   }
@@ -670,7 +699,33 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   copyFilePath: (args) => copyFilePath(args),
   copyRelativeFilePath: (args) => copyRelativeFilePath(args),
   'view.toggleSidebar': () => dispatchWindowEvent(WindowEventName.toggleSidebar),
+  'workbench.action.toggleSidebarVisibility': () =>
+    dispatchWindowEvent(WindowEventName.toggleSidebar),
+  'workbench.action.openRecent': () => dispatchWindowEvent(WindowEventName.openRecent),
   'view.togglePanel': () => dispatchWindowEvent(WindowEventName.togglePanel),
+  cursorMove: (args) => runEditorCommand('cursorMove', args?.[0] ?? args),
+  'editor.action.copyLinesDownAction': () =>
+    runEditorAction('editor.action.copyLinesDownAction'),
+  'editor.action.fontZoomReset': () => resetZoom(),
+  renameFile: (args) => renameExplorerPath(args),
+  'workbench.action.focusLeftGroup': () => focusEditorGroup(-1),
+  'workbench.action.focusRightGroup': () => focusEditorGroup(1),
+  'workbench.action.moveEditorToNextGroup': () => moveActiveTabToGroup(1),
+  'workbench.action.moveEditorToPreviousGroup': () => moveActiveTabToGroup(-1),
+  'workbench.action.moveEditorToAboveGroup': () => moveActiveTabToGroup(-1),
+  'workbench.action.moveEditorToBelowGroup': () => moveActiveTabToGroup(1),
+  'editor.action.goToImplementation': () => runEditorAction('editor.action.goToImplementation'),
+  'workbench.action.splitEditorToNextGroup': () => layoutStore.splitActiveEditor(),
+  'workbench.action.splitEditorToPreviousGroup': () => layoutStore.splitActiveEditor(),
+  'workbench.files.action.showActiveFileInExplorer': () => {
+    const state = get(editorStore);
+    const activeGroup = state.groups.find((group) => group.id === state.activeGroupId);
+    const tab = state.tabs.find((item) => item.id === activeGroup?.activeTabId);
+    if (tab) {
+      workspaceStore.selectFile(tab.path);
+      focusActivity('explorer');
+    }
+  },
   'editor.action.formatDocument': async () => {
     await formatEditorDocument();
   },

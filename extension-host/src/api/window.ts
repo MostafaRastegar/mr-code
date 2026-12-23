@@ -24,6 +24,8 @@ export enum MessageType {
 }
 
 export class WindowAPI {
+  private uriHandlers: Array<{ handleUri(uri: unknown): unknown }> = [];
+
   // Event emitters
   private _onDidChangeActiveTextEditor = new EventEmitter<TextEditorEventInfo | undefined>();
   private _onDidChangeVisibleTextEditors = new EventEmitter<TextEditorEventInfo[]>();
@@ -81,6 +83,27 @@ export class WindowAPI {
     this.bridge.on('windowStateChanged', (data: { focused: boolean }) => {
       this._onDidChangeWindowState.fire(data);
     });
+
+    this.bridge.on('uri-opened', (data: { uri?: unknown }) => {
+      const target = data?.uri ?? data;
+      for (const handler of this.uriHandlers) {
+        Promise.resolve(handler.handleUri(target)).catch((error) => {
+          console.error('[Window] URI handler failed:', error);
+        });
+      }
+    });
+  }
+
+  registerUriHandler(handler: { handleUri(uri: unknown): unknown }): { dispose(): void } {
+    this.uriHandlers.push(handler);
+    return {
+      dispose: () => {
+        const index = this.uriHandlers.indexOf(handler);
+        if (index >= 0) {
+          this.uriHandlers.splice(index, 1);
+        }
+      },
+    };
   }
 
   /**

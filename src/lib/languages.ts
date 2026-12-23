@@ -47,6 +47,41 @@ const EXTENSION_LANGUAGES: Record<string, string> = {
   txt: 'plaintext',
 };
 
+export interface ExtensionLanguageContribution {
+  id: string;
+  extensions?: string[];
+  filenames?: string[];
+  filenamePatterns?: string[];
+  aliases?: string[];
+}
+
+const extensionLanguageByExtension = new Map<string, string>();
+const extensionLanguageByFilename = new Map<string, string>();
+const extensionLanguageLabels = new Map<string, string>();
+
+export function registerExtensionLanguages(languages: ExtensionLanguageContribution[]): void {
+  for (const language of languages) {
+    if (!language.id) continue;
+    const label =
+      extensionLanguageLabels.get(language.id) ??
+      (language.aliases && language.aliases.length > 0 ? language.aliases[0] : language.id);
+    extensionLanguageLabels.set(language.id, label);
+    if (!LANGUAGE_LABELS.has(language.id)) {
+      LANGUAGE_LABELS.set(language.id, label);
+      AVAILABLE_LANGUAGES.push({ id: language.id, label });
+    }
+    for (const extension of language.extensions ?? []) {
+      const normalized = extension.replace(/^\./, '').toLowerCase();
+      if (normalized) {
+        extensionLanguageByExtension.set(normalized, language.id);
+      }
+    }
+    for (const filename of language.filenames ?? []) {
+      extensionLanguageByFilename.set(filename.toLowerCase(), language.id);
+    }
+  }
+}
+
 function isDockerfileName(name: string): boolean {
   const lower = name.toLowerCase();
   return (
@@ -61,10 +96,16 @@ function isDockerfileName(name: string): boolean {
 export function languageFromPath(path: string): string {
   const name = path.split(/[\\/]/).pop() ?? path;
   if (isDockerfileName(name)) return 'dockerfile';
+  const byFilename = extensionLanguageByFilename.get(name.toLowerCase());
+  if (byFilename) return byFilename;
   const dot = name.lastIndexOf('.');
   if (dot === -1) return 'plaintext';
   const ext = name.slice(dot + 1).toLowerCase();
-  return EXTENSION_LANGUAGES[ext] ?? 'plaintext';
+  return (
+    extensionLanguageByExtension.get(ext) ??
+    EXTENSION_LANGUAGES[ext] ??
+    'plaintext'
+  );
 }
 
 export interface LanguageOption {
@@ -107,6 +148,7 @@ const LANGUAGE_LABELS = new Map(AVAILABLE_LANGUAGES.map((item) => [item.id, item
 export function languageDisplayName(language: string): string {
   return (
     LANGUAGE_LABELS.get(language) ??
+    extensionLanguageLabels.get(language) ??
     language.charAt(0).toUpperCase() + language.slice(1)
   );
 }

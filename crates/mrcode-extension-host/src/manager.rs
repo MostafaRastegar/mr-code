@@ -331,23 +331,33 @@ impl ExtensionHostManager {
         #[cfg(not(target_os = "windows"))]
         let ext_bin_name = format!("node-{}", target_triple);
 
+        let candidate_names = [
+            ext_bin_name.clone(),
+            format!("mrcode-{}", ext_bin_name),
+            "mrcode-node".to_string(),
+            node_binary_name.to_string(),
+        ];
+
+        let mut search_dirs: Vec<std::path::PathBuf> = Vec::new();
         if let Ok(exe) = std::env::current_exe() {
             if let Some(exe_dir) = exe.parent() {
-                for name in [&ext_bin_name, &format!("mrcode-{}", ext_bin_name), &"mrcode-node".to_string(), &node_binary_name.to_string()] {
-                    let bundled = exe_dir.join(name);
-                    if bundled.exists() {
-                        debug!(path = ?bundled, "Using bundled Node.js");
-                        return Ok(bundled.to_string_lossy().to_string());
-                    }
-                }
+                search_dirs.push(exe_dir.to_path_buf());
+                search_dirs.push(exe_dir.join("build"));
             }
         }
-
         if let Ok(resource_dir) = std::env::var("MRCODE_RESOURCE_PATH") {
-            let bundled = std::path::Path::new(&resource_dir).join(node_binary_name);
-            if bundled.exists() {
-                debug!(path = ?bundled, "Using bundled Node.js from resource path");
-                return Ok(bundled.to_string_lossy().to_string());
+            let resource_path = std::path::PathBuf::from(resource_dir);
+            search_dirs.push(resource_path.clone());
+            search_dirs.push(resource_path.join("build"));
+        }
+
+        for dir in &search_dirs {
+            for name in &candidate_names {
+                let bundled = dir.join(name);
+                if bundled.is_file() {
+                    debug!(path = ?bundled, "Using bundled Node.js");
+                    return Ok(bundled.to_string_lossy().to_string());
+                }
             }
         }
 

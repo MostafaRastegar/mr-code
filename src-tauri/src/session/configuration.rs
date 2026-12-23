@@ -58,6 +58,16 @@ impl ConfigurationStore {
         Ok(changed)
     }
 
+    pub fn replace_all(&mut self, data: Value) -> Result<(), String> {
+        let previous = self.data.clone();
+        self.data = if data.is_object() { data } else { Value::Object(Map::new()) };
+        if let Err(err) = self.save() {
+            self.data = previous;
+            return Err(err);
+        }
+        Ok(())
+    }
+
     fn ensure_object_root(&mut self) {
         if !self.data.is_object() {
             self.data = Value::Object(Map::new());

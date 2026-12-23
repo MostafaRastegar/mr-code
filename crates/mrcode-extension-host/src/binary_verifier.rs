@@ -25,9 +25,14 @@ const HASHES_FILE: &str = "allowed-hashes.json";
 fn find_hashes_file(binary_path: &Path) -> Option<PathBuf> {
     // Look next to the Node.js binary first
     if let Some(parent) = binary_path.parent() {
-        let candidate = parent.join(HASHES_FILE);
-        if candidate.exists() {
-            return Some(candidate);
+        for candidate in [
+            parent.join(HASHES_FILE),
+            parent.join("bin").join(HASHES_FILE),
+            parent.join("build").join("bin").join(HASHES_FILE),
+        ] {
+            if candidate.exists() {
+                return Some(candidate);
+            }
         }
     }
 
@@ -36,6 +41,7 @@ fn find_hashes_file(binary_path: &Path) -> Option<PathBuf> {
         for candidate in [
             resource_dir.join(HASHES_FILE),
             resource_dir.join("bin").join(HASHES_FILE),
+            resource_dir.join("build").join("bin").join(HASHES_FILE),
             resource_dir.join("_up_").join("bin").join(HASHES_FILE),
         ] {
             if candidate.exists() {

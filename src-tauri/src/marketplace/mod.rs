@@ -24,6 +24,14 @@ const MAX_VSIX_DOWNLOAD_SIZE: usize = 200 * 1024 * 1024;
 const MARKETPLACE_API_URL: &str =
     "https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery";
 const MARKETPLACE_API_VERSION: &str = "3.0-preview.1";
+const OPEN_VSX_API_URL: &str = "https://open-vsx.org/api";
+
+fn use_open_vsx() -> bool {
+    matches!(
+        std::env::var("MRCODE_MARKETPLACE_SOURCE").unwrap_or_default().to_lowercase().as_str(),
+        "openvsx" | "open-vsx"
+    )
+}
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct MarketplaceExtension {
@@ -118,6 +126,10 @@ struct MarketplaceStatistic {
 pub async fn search_marketplace(
     query: String, page: i32, page_size: i32,
 ) -> Result<Vec<MarketplaceExtension>, String> {
+    if use_open_vsx() {
+        return search_open_vsx(query, page, page_size).await;
+    }
+
     let marketplace_query = MarketplaceQuery {
         filters: vec![Filter {
             criteria: vec![Criterion {
@@ -215,6 +227,10 @@ pub async fn search_marketplace(
 pub async fn get_extension_details(
     publisher: String, extension_name: String,
 ) -> Result<MarketplaceExtension, String> {
+    if use_open_vsx() {
+        return get_open_vsx_details(publisher, extension_name).await;
+    }
+
     let marketplace_query = MarketplaceQuery {
         filters: vec![Filter {
             criteria: vec![Criterion {
@@ -308,6 +324,10 @@ pub async fn get_extension_details(
 pub async fn download_extension(
     publisher: String, extension_name: String, version: String,
 ) -> Result<PathBuf, String> {
+    if use_open_vsx() {
+        return download_open_vsx_extension(publisher, extension_name, version).await;
+    }
+
     let marketplace_query = MarketplaceQuery {
         filters: vec![Filter {
             criteria: vec![Criterion {
@@ -351,10 +371,14 @@ pub async fn download_extension(
         .ok_or("Could not find VSIX download URL in marketplace response")?;
 
     info!("[Marketplace] Downloading from: {}", download_url);
+    download_vsix_from_url(&download_url, &publisher, &extension_name, &version).await
+}
 
-    // Download the .vsix file with proper headers
+async fn download_vsix_from_url(
+    download_url: &str, publisher: &str, extension_name: &str, version: &str,
+) -> Result<PathBuf, String> {
     let response = HTTP_CLIENT
-        .get(&download_url)
+        .get(download_url)
         .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) VSCode/1.80.0")
         .header("Accept", "*/*")
         .send()
@@ -367,7 +391,6 @@ pub async fn download_extension(
         return Err(format!("Download failed with status: {}", response.status()));
     }
 
-    // Validate Content-Type (should be application/octet-stream or application/zip)
     if let Some(content_type) = response.headers().get("content-type") {
         let ct = content_type.to_str().unwrap_or("");
         if !ct.contains("application/octet-stream")
@@ -453,4 +476,142 @@ pub async fn download_extension(
     }
 
     Ok(vsix_path)
+}
+
+fn open_vsx_extension_from_json(ext: &serde_json::Value) -> Option<MarketplaceExtension> {
+    let publisher = ext.get("namespace").and_then(|v| v.as_str())?.to_string();
+    let name = ext.get("name").and_then(|v| v.as_str())?.to_string();
+    let version = ext.get("version").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let display_name = ext
+        .get("displayName")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&name)
+        .to_string();
+    let description = ext.get("description").and_then(|v| v.as_str()).map(String::from);
+    let install_count = ext
+        .get("downloadCount")
+        .and_then(|v| v.as_i64())
+        .or_else(|| ext.get("downloadCount").and_then(|v| v.as_u64()).map(|v| v as i64))
+        .unwrap_or(0);
+    let rating = ext.get("averageRating").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let rating_count = ext
+        .get("reviewCount")
+        .and_then(|v| v.as_i64())
+        .or_else(|| ext.get("reviewCount").and_then(|v| v.as_u64()).map(|v| v as i64))
+        .unwrap_or(0);
+    let icon_url = ext
+        .get("files")
+        .and_then(|files| files.get("icon"))
+        .and_then(|v| v.as_str())
+        .map(String::from);
+    let repository_url = ext.get("repository").and_then(|repository| {
+        repository
+            .as_str()
+            .map(String::from)
+            .or_else(|| repository.get("url").and_then(|v| v.as_str()).map(String::from))
+    });
+
+    Some(MarketplaceExtension {
+        publisher,
+        name,
+        display_name,
+        version,
+        description,
+        install_count,
+        rating,
+        rating_count,
+        icon_url,
+        repository_url,
+    })
+}
+
+async fn search_open_vsx(
+    query: String, page: i32, page_size: i32,
+) -> Result<Vec<MarketplaceExtension>, String> {
+    let size = page_size.max(1);
+    let offset = ((page.max(1) - 1) * size) as usize;
+    let response = HTTP_CLIENT
+        .get(format!("{}/-/search", OPEN_VSX_API_URL))
+        .query(&[
+            ("query", query.as_str()),
+            ("size", &size.to_string()),
+            ("offset", &offset.to_string()),
+            ("sortBy", "downloadCount"),
+            ("sortOrder", "desc"),
+        ])
+        .send()
+        .await
+        .map_err(|e| format!("Failed to query Open VSX: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("Open VSX API error: {}", response.status()));
+    }
+
+    let json: serde_json::Value =
+        response.json().await.map_err(|e| format!("Failed to parse Open VSX response: {}", e))?;
+    let extensions = json
+        .get("extensions")
+        .and_then(|value| value.as_array())
+        .cloned()
+        .unwrap_or_default();
+
+    Ok(extensions.iter().filter_map(open_vsx_extension_from_json).collect())
+}
+
+async fn get_open_vsx_details(
+    publisher: String, extension_name: String,
+) -> Result<MarketplaceExtension, String> {
+    let response = HTTP_CLIENT
+        .get(format!("{}/{}/{}", OPEN_VSX_API_URL, publisher, extension_name))
+        .send()
+        .await
+        .map_err(|e| format!("Failed to query Open VSX: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("Open VSX API error: {}", response.status()));
+    }
+
+    let json: serde_json::Value =
+        response.json().await.map_err(|e| format!("Failed to parse Open VSX response: {}", e))?;
+    open_vsx_extension_from_json(&json).ok_or_else(|| "Extension not found on Open VSX".to_string())
+}
+
+async fn download_open_vsx_extension(
+    publisher: String, extension_name: String, version: String,
+) -> Result<PathBuf, String> {
+    let download_url = format!(
+        "{}/{}/{}/{}/file/{}.{}-{}.vsix",
+        OPEN_VSX_API_URL, publisher, extension_name, version, publisher, extension_name, version
+    );
+    info!("[Marketplace] Downloading from Open VSX: {}", download_url);
+    download_vsix_from_url(&download_url, &publisher, &extension_name, &version).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_open_vsx_extension() {
+        let json = serde_json::json!({
+            "namespace": "pub",
+            "name": "ext",
+            "displayName": "Ext",
+            "version": "1.2.3",
+            "description": "desc",
+            "downloadCount": 42,
+            "averageRating": 4.5,
+            "reviewCount": 7,
+            "files": {"icon": "https://example.com/icon.png"},
+            "repository": {"url": "https://example.com/repo"}
+        });
+        let ext = open_vsx_extension_from_json(&json).unwrap();
+        assert_eq!(ext.publisher, "pub");
+        assert_eq!(ext.name, "ext");
+        assert_eq!(ext.version, "1.2.3");
+        assert_eq!(ext.install_count, 42);
+        assert_eq!(ext.rating, 4.5);
+        assert_eq!(ext.icon_url.as_deref(), Some("https://example.com/icon.png"));
+        assert_eq!(ext.repository_url.as_deref(), Some("https://example.com/repo"));
+    }
 }

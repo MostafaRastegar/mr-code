@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forge Agent — Workspace Panel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            forge: {
+              bg: "#101318",
+              panel: "#171b22",
+              raised: "#1d232c",
+              border: "#2a323e",
+              muted: "#8b96a7",
+              text: "#e7ebf1",
+              green: "#22c55e",
+              teal: "#2dd4bf"
+            }
+          },
+          boxShadow: {
+            soft: "0 12px 40px rgba(0,0,0,.24)"
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    * { scrollbar-width: thin; scrollbar-color: #3a4553 transparent; }
+    body { background: #101318; color: #e7ebf1; }
+    textarea { resize: none; }
+    .tab-active { color: #f3f6fa; border-bottom: 2px solid #22c55e; }
+    .tab-idle { color: #8b96a7; border-bottom: 2px solid transparent; }
+    .soft-scroll::-webkit-scrollbar { width: 7px; }
+    .soft-scroll::-webkit-scrollbar-thumb { background: #36404d; border-radius: 20px; }
+    .dot-pulse { animation: pulse 1.5s infinite; }
+    @keyframes pulse { 50% { opacity: .35; } }
+  </style>
+</head>
+<body class="h-full antialiased">
+  <main class="mx-auto flex h-screen max-h-screen w-full max-w-[560px] flex-col overflow-hidden border-x border-forge-border bg-forge-panel shadow-soft">
+    <!-- Agent header -->
+    <header class="flex h-[62px] shrink-0 items-center justify-between border-b border-forge-border px-4">
+      <div class="flex items-center gap-3">
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
+          <i data-lucide="bot" class="h-5 w-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm font-semibold tracking-wide">Forge Agent</h1>
+            <span class="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">Workspace</span>
+          </div>
+          <p class="mt-0.5 text-[11px] text-forge-muted">Your coding partner</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1">
+        <button title="New task" class="rounded-lg p-2 text-forge-muted transition hover:bg-forge-raised hover:text-white"><i data-lucide="square-pen" class="h-4 w-4"></i></button>
+        <button title="History" class="rounded-lg p-2 text-forge-muted transition hover:bg-forge-raised hover:text-white"><i data-lucide="history" class="h-4 w-4"></i></button>
+        <button title="More options" class="rounded-lg p-2 text-forge-muted transition hover:bg-forge-raised hover:text-white"><i data-lucide="ellipsis" class="h-4 w-4"></i></button>
+      </div>
+    </header>
+
+    <!-- Model and run status -->
+    <section class="flex shrink-0 items-center justify-between gap-3 border-b border-forge-border px-4 py-3">
+      <button class="flex min-w-0 items-center gap-2 rounded-lg border border-forge-border bg-forge-raised px-3 py-2 text-xs transition hover:border-slate-500">
+        <span class="truncate font-medium">Claude Sonnet 4</span>
+        <i data-lucide="chevron-down" class="h-3.5 w-3.5 text-forge-muted"></i>
+      </button>
+      <div class="flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-400">
+        <span class="dot-pulse h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+        Ready
+      </div>
+      <button id="contextButton" class="ml-auto flex items-center gap-2 rounded-lg px-2 py-2 text-xs text-forge-muted transition hover:bg-forge-raised hover:text-white" title="Inspect context">
+        <i data-lucide="layers-3" class="h-4 w-4"></i>
+        <span>18.4k / 32k</span>
+        <i data-lucide="sliders-horizontal" class="h-3.5 w-3.5"></i>
+      </button>
+    </section>
+
+    <!-- Workspace tabs -->
+    <nav class="flex shrink-0 items-center gap-6 border-b border-forge-border px-4" aria-label="Agent workspace tabs">
+      <button data-tab="chat" class="tab-button tab-active py-3 text-xs font-medium">Chat</button>
+      <button data-tab="plan" class="tab-button tab-idle py-3 text-xs font-medium">Plan <span class="ml-1 rounded bg-forge-raised px-1.5 py-0.5 text-[10px] text-forge-muted">4</span></button>
+      <button data-tab="changes" class="tab-button tab-idle py-3 text-xs font-medium">Changes <span class="ml-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-400">3</span></button>
+      <button data-tab="context" class="tab-button tab-idle py-3 text-xs font-medium">Context</button>
+    </nav>
+
+    <!-- Scrollable content -->
+    <div class="soft-scroll min-h-0 flex-1 overflow-y-auto">
+      <!-- CHAT -->
+      <section id="panel-chat" class="tab-panel space-y-5 p-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-medium uppercase tracking-[.14em] text-forge-muted">Current task</p>
+            <h2 class="mt-1 text-sm font-semibold">Refactor authentication flow</h2>
+          </div>
+          <button class="rounded-lg p-2 text-forge-muted hover:bg-forge-raised hover:text-white" title="Task options"><i data-lucide="more-horizontal" class="h-4 w-4"></i></button>
+        </div>
+
+        <div class="rounded-xl border border-forge-border bg-forge-raised/70 p-3">
+          <div class="mb-2 flex items-center gap-2 text-xs font-medium text-forge-muted">
+            <i data-lucide="list-checks" class="h-4 w-4 text-emerald-400"></i>
+            Execution summary
+            <span class="ml-auto text-[10px]">3 of 4 steps</span>
+          </div>
+          <div class="h-1.5 overflow-hidden rounded-full bg-slate-700/70">
+            <div class="h-full w-3/4 rounded-full bg-emerald-500"></div>
+          </div>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-400"><i data-lucide="check" class="h-3 w-3"></i> Analysis</span>
+            <span class="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-400"><i data-lucide="check" class="h-3 w-3"></i> Refactor</span>
+            <span class="inline-flex items-center gap-1.5 rounded-md bg-sky-500/10 px-2 py-1 text-[10px] text-sky-300"><i data-lucide="loader-circle" class="h-3 w-3"></i> Tests</span>
+          </div>
+        </div>
+
+        <div class="flex gap-3">
+          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400"><i data-lucide="bot" class="h-4 w-4"></i></div>
+          <div class="min-w-0 flex-1">
+            <div class="mb-1 flex items-center gap-2"><span class="text-xs font-semibold">Forge Agent</span><span class="text-[10px] text-forge-muted">Just now</span></div>
+            <div class="space-y-3 text-[13px] leading-6 text-slate-300">
+              <p>I’ve refactored the authentication service and added credential validation. The updated implementation is open in your editor, so you can continue editing it while I work.</p>
+              <div class="rounded-lg border border-forge-border bg-[#131820] p-3">
+                <div class="mb-2 flex items-center justify-between">
+                  <span class="flex items-center gap-2 text-xs font-medium text-slate-200"><i data-lucide="file-code-2" class="h-3.5 w-3.5 text-sky-400"></i> auth.service.ts</span>
+                  <span class="text-[10px] text-forge-muted">Modified</span>
+                </div>
+                <div class="flex items-center gap-3 font-mono text-[11px]">
+                  <span class="text-emerald-400">+12</span><span class="text-rose-400">−4</span>
+                  <span class="ml-auto text-forge-muted">View in editor <i data-lucide="arrow-up-right" class="inline h-3 w-3"></i></span>
+                </div>
+              </div>
+              <ul class="list-disc space-y-1 pl-4 text-slate-400">
+                <li>Added credential validation</li>
+                <li>Improved unauthorized error handling</li>
+                <li>Updated unit test coverage</li>
+              </ul>
+            </div>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button class="rounded-lg border border-forge-border px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-forge-raised">Explain changes</button>
+              <button class="rounded-lg border border-forge-border px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-forge-raised">Review diff</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex gap-3">
+          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-700/60 text-slate-300"><i data-lucide="user-round" class="h-4 w-4"></i></div>
+          <div class="min-w-0 flex-1">
+            <div class="mb-1 text-xs font-semibold">You <span class="ml-2 text-[10px] font-normal text-forge-muted">Earlier</span></div>
+            <div class="rounded-xl rounded-tl-sm border border-forge-border bg-forge-raised px-3 py-2.5 text-[13px] leading-5 text-slate-300">Please refactor the login flow, handle invalid credentials, and add tests.</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 border-t border-forge-border pt-4 text-[11px] text-forge-muted">
+          <i data-lucide="shield-check" class="h-3.5 w-3.5 text-emerald-400"></i>
+          Agent changes are tracked and can be reverted independently.
+        </div>
+      </section>
+
+      <!-- PLAN -->
+      <section id="panel-plan" class="tab-panel hidden space-y-4 p-4">
+        <div class="flex items-center justify-between">
+          <div><h2 class="text-sm font-semibold">Execution plan</h2><p class="mt-1 text-xs text-forge-muted">Refactor authentication flow</p></div>
+          <button class="rounded-lg border border-forge-border px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-forge-raised"><i data-lucide="pencil" class="mr-1 inline h-3 w-3"></i>Edit plan</button>
+        </div>
+        <div class="space-y-1">
+          <div class="flex gap-3 rounded-xl p-3 hover:bg-forge-raised/60">
+            <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400"><i data-lucide="check" class="h-3.5 w-3.5"></i></div>
+            <div class="flex-1"><div class="text-xs font-medium">Analyze project structure</div><p class="mt-1 text-[11px] text-forge-muted">Identified auth service, repository and existing tests.</p><span class="mt-2 inline-block text-[10px] text-emerald-400">Completed</span></div>
+          </div>
+          <div class="flex gap-3 rounded-xl p-3 hover:bg-forge-raised/60">
+            <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400"><i data-lucide="check" class="h-3.5 w-3.5"></i></div>
+            <div class="flex-1"><div class="text-xs font-medium">Refactor authentication service</div><p class="mt-1 text-[11px] text-forge-muted">Extracted validation and normalized error handling.</p><span class="mt-2 inline-block text-[10px] text-emerald-400">Completed</span></div>
+          </div>
+          <div class="flex gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3">
+            <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-sky-300"><i data-lucide="loader-circle" class="h-3.5 w-3.5"></i></div>
+            <div class="flex-1"><div class="text-xs font-medium">Add unit tests</div><p class="mt-1 text-[11px] text-forge-muted">Cover valid credentials, invalid credentials and repository errors.</p><span class="mt-2 inline-block text-[10px] text-sky-300">In progress</span></div>
+          </div>
+          <div class="flex gap-3 rounded-xl p-3 opacity-70">
+            <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-forge-border text-forge-muted"><span class="text-[10px]">4</span></div>
+            <div class="flex-1"><div class="text-xs font-medium">Run validation</div><p class="mt-1 text-[11px] text-forge-muted">Run unit tests, lint and type checking.</p><span class="mt-2 inline-block text-[10px] text-forge-muted">Pending</span></div>
+          </div>
+        </div>
+        <div class="rounded-xl border border-forge-border bg-forge-raised/60 p-3">
+          <div class="flex items-center gap-2 text-xs font-medium"><i data-lucide="lightbulb" class="h-4 w-4 text-amber-400"></i> Plan behavior</div>
+          <p class="mt-2 text-[11px] leading-5 text-forge-muted">The agent should explain the plan before execution when requested, and update it when new requirements or blockers appear.</p>
+        </div>
+      </section>
+
+      <!-- CHANGES -->
+      <section id="panel-changes" class="tab-panel hidden space-y-4 p-4">
+        <div class="flex items-center justify-between"><div><h2 class="text-sm font-semibold">Change review</h2><p class="mt-1 text-xs text-forge-muted">3 files changed in this task</p></div><span class="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] text-amber-400">Review required</span></div>
+        <div class="flex items-center gap-4 rounded-xl border border-forge-border bg-forge-raised/60 p-3">
+          <div class="flex-1"><p class="text-[11px] text-forge-muted">Agent changes</p><p class="mt-1 text-lg font-semibold"><span class="text-emerald-400">+56</span> <span class="text-rose-400">−6</span></p></div>
+          <div class="h-9 w-px bg-forge-border"></div>
+          <div class="flex-1"><p class="text-[11px] text-forge-muted">Files affected</p><p class="mt-1 text-lg font-semibold">3</p></div>
+        </div>
+        <div class="space-y-2">
+          <article class="rounded-xl border border-forge-border bg-forge-raised/50 p-3">
+            <div class="flex items-center gap-2"><i data-lucide="file-code-2" class="h-4 w-4 text-sky-400"></i><span class="flex-1 text-xs font-medium">auth.service.ts</span><span class="text-[10px] text-emerald-400">+12</span><span class="text-[10px] text-rose-400">−4</span><i data-lucide="chevron-right" class="h-3.5 w-3.5 text-forge-muted"></i></div>
+            <p class="ml-6 mt-1 text-[11px] text-forge-muted">Credential validation and error handling</p>
+            <div class="ml-6 mt-3 flex gap-2"><button class="text-[10px] text-sky-300 hover:text-sky-200">Open diff</button><button class="text-[10px] text-forge-muted hover:text-white">Accept file</button><button class="text-[10px] text-forge-muted hover:text-white">Revert</button></div>
+          </article>
+          <article class="rounded-xl border border-forge-border bg-forge-raised/50 p-3">
+            <div class="flex items-center gap-2"><i data-lucide="file-plus-2" class="h-4 w-4 text-emerald-400"></i><span class="flex-1 text-xs font-medium">auth.test.ts</span><span class="text-[10px] text-emerald-400">+38</span><span class="text-[10px] text-rose-400">−0</span><i data-lucide="chevron-right" class="h-3.5 w-3.5 text-forge-muted"></i></div>
+            <p class="ml-6 mt-1 text-[11px] text-forge-muted">New unit tests for login scenarios</p>
+            <div class="ml-6 mt-3 flex gap-2"><button class="text-[10px] text-sky-300">Open diff</button><button class="text-[10px] text-forge-muted">Accept file</button><button class="text-[10px] text-forge-muted">Revert</button></div>
+          </article>
+          <article class="rounded-xl border border-forge-border bg-forge-raised/50 p-3">
+            <div class="flex items-center gap-2"><i data-lucide="file-code-2" class="h-4 w-4 text-sky-400"></i><span class="flex-1 text-xs font-medium">auth.types.ts</span><span class="text-[10px] text-emerald-400">+6</span><span class="text-[10px] text-rose-400">−2</span><i data-lucide="chevron-right" class="h-3.5 w-3.5 text-forge-muted"></i></div>
+            <p class="ml-6 mt-1 text-[11px] text-forge-muted">Updated login result types</p>
+            <div class="ml-6 mt-3 flex gap-2"><button class="text-[10px] text-sky-300">Open diff</button><button class="text-[10px] text-forge-muted">Accept file</button><button class="text-[10px] text-forge-muted">Revert</button></div>
+          </article>
+        </div>
+        <div class="flex gap-2 border-t border-forge-border pt-4">
+          <button class="flex-1 rounded-lg border border-forge-border px-3 py-2.5 text-xs font-medium text-slate-300 hover:bg-forge-raised">Revert all</button>
+          <button class="flex-1 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400">Accept all changes</button>
+        </div>
+      </section>
+
+      <!-- CONTEXT -->
+      <section id="panel-context" class="tab-panel hidden space-y-4 p-4">
+        <div><h2 class="text-sm font-semibold">Context inspector</h2><p class="mt-1 text-xs text-forge-muted">Review what the agent can use for this task.</p></div>
+        <div class="rounded-xl border border-forge-border bg-forge-raised/60 p-3">
+          <div class="flex items-center justify-between"><span class="text-xs font-medium">Context window</span><span class="text-xs text-forge-muted">57.5% used</span></div>
+          <div class="mt-3 flex items-end justify-between"><span class="text-2xl font-semibold">18.4k <span class="text-xs font-normal text-forge-muted">/ 32k tokens</span></span><span class="text-[10px] text-emerald-400">Healthy</span></div>
+          <div class="mt-3 h-2 overflow-hidden rounded-full bg-slate-700"><div class="h-full w-[57.5%] rounded-full bg-emerald-500"></div></div>
+        </div>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between"><span class="text-xs font-medium">Included sources</span><button class="text-[11px] text-sky-300 hover:text-sky-200">+ Add source</button></div>
+          <div class="space-y-1">
+            <div class="flex items-center gap-3 rounded-lg border border-forge-border px-3 py-2.5"><i data-lucide="file-code-2" class="h-4 w-4 text-sky-400"></i><div class="min-w-0 flex-1"><p class="truncate text-xs">src/auth/</p><p class="text-[10px] text-forge-muted">Folder · 8.4k tokens</p></div><span class="text-[10px] text-emerald-400">Included</span><i data-lucide="more-horizontal" class="h-4 w-4 text-forge-muted"></i></div>
+            <div class="flex items-center gap-3 rounded-lg border border-forge-border px-3 py-2.5"><i data-lucide="file-text" class="h-4 w-4 text-forge-muted"></i><div class="min-w-0 flex-1"><p class="truncate text-xs">Project rules</p><p class="text-[10px] text-forge-muted">Instructions · 1.2k tokens</p></div><span class="text-[10px] text-emerald-400">Included</span><i data-lucide="more-horizontal" class="h-4 w-4 text-forge-muted"></i></div>
+            <div class="flex items-center gap-3 rounded-lg border border-forge-border px-3 py-2.5"><i data-lucide="history" class="h-4 w-4 text-forge-muted"></i><div class="min-w-0 flex-1"><p class="truncate text-xs">Conversation history</p><p class="text-[10px] text-forge-muted">Previous messages · 2.8k tokens</p></div><span class="text-[10px] text-emerald-400">Included</span><i data-lucide="more-horizontal" class="h-4 w-4 text-forge-muted"></i></div>
+            <div class="flex items-center gap-3 rounded-lg border border-forge-border px-3 py-2.5"><i data-lucide="book-open" class="h-4 w-4 text-violet-400"></i><div class="min-w-0 flex-1"><p class="truncate text-xs">coding-standards</p><p class="text-[10px] text-forge-muted">Skill · 2.8k tokens</p></div><span class="text-[10px] text-emerald-400">Included</span><i data-lucide="more-horizontal" class="h-4 w-4 text-forge-muted"></i></div>
+          </div>
+        </div>
+        <div class="rounded-xl border border-forge-border p-3">
+          <p class="text-xs font-medium">Automatic context</p>
+          <div class="mt-3 space-y-3 text-xs">
+            <label class="flex items-center justify-between"><span class="text-slate-300">Open editor tabs</span><input type="checkbox" checked class="h-4 w-4 accent-emerald-500"></label>
+            <label class="flex items-center justify-between"><span class="text-slate-300">Git changes</span><input type="checkbox" checked class="h-4 w-4 accent-emerald-500"></label>
+            <label class="flex items-center justify-between"><span class="text-slate-300">Terminal output</span><input type="checkbox" class="h-4 w-4 accent-emerald-500"></label>
+            <label class="flex items-center justify-between"><span class="text-slate-300">Related files</span><input type="checkbox" checked class="h-4 w-4 accent-emerald-500"></label>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Composer -->
+    <footer class="shrink-0 border-t border-forge-border bg-forge-panel p-3">
+      <div class="mb-2 flex items-center justify-between px-1">
+        <div class="flex items-center gap-2 text-[10px] text-forge-muted"><i data-lucide="paperclip" class="h-3.5 w-3.5"></i><span>Attach context</span><span class="text-forge-border">·</span><i data-lucide="at-sign" class="h-3.5 w-3.5"></i><span>Mention file or skill</span></div>
+        <button class="flex items-center gap-1 text-[10px] text-forge-muted hover:text-white"><i data-lucide="sliders-horizontal" class="h-3 w-3"></i> Act mode <i data-lucide="chevron-down" class="h-3 w-3"></i></button>
+      </div>
+      <div class="rounded-xl border border-forge-border bg-[#12171e] p-3 transition focus-within:border-emerald-500/50 focus-within:ring-2 focus-within:ring-emerald-500/10">
+        <textarea id="prompt" rows="2" placeholder="Ask Forge to build, debug, refactor..." class="w-full bg-transparent text-[13px] leading-5 text-forge-text outline-none placeholder:text-slate-500"></textarea>
+        <div class="mt-2 flex items-center justify-between">
+          <div class="flex items-center gap-1">
+            <button title="Attach file" class="rounded-md p-1.5 text-forge-muted hover:bg-forge-raised hover:text-white"><i data-lucide="paperclip" class="h-4 w-4"></i></button>
+            <button title="Add context" class="rounded-md p-1.5 text-forge-muted hover:bg-forge-raised hover:text-white"><i data-lucide="plus" class="h-4 w-4"></i></button>
+            <span class="ml-1 text-[10px] text-forge-muted">Enter to send · Shift + Enter for newline</span>
+          </div>
+          <button id="sendButton" class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40" title="Send message"><i data-lucide="arrow-up" class="h-4 w-4"></i></button>
+        </div>
+      </div>
+      <div class="mt-2 flex items-center justify-between px-1 text-[10px] text-forge-muted">
+        <span class="flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> Workspace context active</span>
+        <span>Claude Sonnet 4 · Balanced</span>
+      </div>
+    </footer>
+  </main>
+
+  <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 hidden -translate-x-1/2 rounded-lg border border-forge-border bg-forge-raised px-4 py-2.5 text-xs text-slate-200 shadow-soft"></div>
+
+  <script>
+    lucide.createIcons();
+
+    const tabButtons = document.querySelectorAll(".tab-button");
+    const panels = document.querySelectorAll(".tab-panel");
+    tabButtons.forEach(button => {
+      button.addEventListener("click", () => {
+        const selected = button.dataset.tab;
+        tabButtons.forEach(item => {
+          item.classList.toggle("tab-active", item === button);
+          item.classList.toggle("tab-idle", item !== button);
+        });
+        panels.forEach(panel => panel.classList.toggle("hidden", panel.id !== `panel-${selected}`));
+      });
+    });
+
+    const toast = document.getElementById("toast");
+    let toastTimer;
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add("hidden"), 2200);
+    }
+
+    document.getElementById("contextButton").addEventListener("click", () => {
+      document.querySelector('[data-tab="context"]').click();
+    });
+
+    document.getElementById("sendButton").addEventListener("click", sendPrompt);
+    document.getElementById("prompt").addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendPrompt();
+      }
+    });
+    function sendPrompt() {
+      const field = document.getElementById("prompt");
+      const value = field.value.trim();
+      if (!value) return;
+      showToast("Prototype only — connect this composer to your Agent Runtime.");
+      field.value = "";
+    }
+
+    document.querySelectorAll("button").forEach(button => {
+      if (!button.id && !button.classList.contains("tab-button")) {
+        button.addEventListener("click", () => {
+          if (button.title || button.textContent.trim()) {
+            const label = button.title || button.textContent.trim();
+            if (!["Edit plan", "Review diff", "Explain changes"].includes(label)) {
+              showToast(`${label} · UI prototype action`);
+            }
+          }
+        });
+      }
+    });
+  </script>
+</body>
+</html>

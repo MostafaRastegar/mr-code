@@ -47,6 +47,9 @@ import {
 import { activeActivity } from '../lib/activity-store';
 import { WindowEventName } from '../lib/contracts/events';
 import { executeCommand } from '../lib/command-dispatcher';
+import { resolveLanguageForFile } from '../lib/language-resolver';
+import { settingsStore } from '../lib/settings-store';
+import { isExcludedByRules } from '../lib/glob';
 import { explorerClipboardStore } from '../lib/explorer-clipboard';
 import ContextMenu from './ContextMenu';
 import './Sidebar.css';
@@ -77,10 +80,29 @@ class PanelErrorBoundary extends Component<{ children: ReactNode }, { hasError: 
   }
 }
 
-function flattenTree(items: FileNode[], expandedPaths: Set<string>): VirtualTreeRow[] {
+function flattenTree(
+  items: FileNode[],
+  expandedPaths: Set<string>,
+  excludeRules: Record<string, boolean> = {},
+  rootPath: string | null = null
+): VirtualTreeRow[] {
   const result: VirtualTreeRow[] = [];
+  const normalizedRoot = rootPath ? rootPath.replace(/\\/g, '/').replace(/\/+$/, '') : null;
+  const hasExcludes = Object.keys(excludeRules).length > 0;
+
+  function isExcluded(node: FileNode): boolean {
+    if (!hasExcludes || !normalizedRoot) return false;
+    const normalizedPath = node.path.replace(/\\/g, '/');
+    if (normalizedPath === normalizedRoot) return false;
+    const relative = normalizedPath.startsWith(`${normalizedRoot}/`)
+      ? normalizedPath.slice(normalizedRoot.length + 1)
+      : normalizedPath;
+    return isExcludedByRules(relative, excludeRules);
+  }
+
   function walk(nodes: FileNode[], depth: number) {
     for (const node of nodes) {
+      if (isExcluded(node)) continue;
       result.push({
         id: node.path,
         node: node,
@@ -123,6 +145,8 @@ export default function Sidebar() {
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const currentActivity = useStoreValue(activeActivity);
   const recentProjects = useStoreValue(recentProjectsStore);
+  const filesExclude = useStoreSelector(settingsStore, (s) => s.files.exclude);
+  const treeIndent = useStoreSelector(settingsStore, (s) => s.workbench.treeIndent);
 
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set());
   const [recentMenuVisible, setRecentMenuVisible] = useState(false);
@@ -131,13 +155,24 @@ export default function Sidebar() {
   expandedPathsRef.current = expandedPaths;
 
   const [extensionViews, setExtensionViews] = useState<ExtensionViewInfo[]>([]);
+  const activeExtensionViewId = extensionViews.find((extView) => extView.id === currentActivity)?.id;
+
+  useEffect(() => {
+    if (!activeExtensionViewId) return;
+    void import('../lib/contracts/commands').then(({ extensionCommands }) =>
+      extensionCommands.triggerActivation('onView', activeExtensionViewId).catch(() => {})
+    );
+  }, [activeExtensionViewId]);
   const [browserMode, setBrowserMode] = useState(false);
 
   useEffect(() => {
     setBrowserMode(!isTauriRuntime());
   }, []);
 
-  const flatRows = useMemo(() => flattenTree(fileTree, expandedPaths), [fileTree, expandedPaths]);
+  const flatRows = useMemo(
+    () => flattenTree(fileTree, expandedPaths, filesExclude, rootPath),
+    [fileTree, expandedPaths, filesExclude, rootPath]
+  );
 
   const [contextMenuVisible, setContextMenuVisible] = useState(false);
   const [contextMenuX, setContextMenuX] = useState(0);
@@ -146,6 +181,7 @@ export default function Sidebar() {
 
   const treeContainerRef = useRef<HTMLDivElement | null>(null);
   const focusedRowIndexRef = useRef(-1);
+  const pendingExplorerFocusRef = useRef(false);
   const clipboard = useStoreValue(explorerClipboardStore);
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
   const [selectionAnchor, setSelectionAnchor] = useState<string | null>(null);
@@ -182,6 +218,28 @@ export default function Sidebar() {
       console.error('Failed to load extension views:', error);
     }
   }
+
+  useEffect(() => {
+    const handleOpenRecent = () => setRecentMenuVisible(true);
+    window.addEventListener(WindowEventName.openRecent, handleOpenRecent);
+    return () => window.removeEventListener(WindowEventName.openRecent, handleOpenRecent);
+  }, []);
+
+  useEffect(() => {
+    const handleFocusExplorer = () => {
+      pendingExplorerFocusRef.current = true;
+      focusExplorerTree();
+    };
+    window.addEventListener(WindowEventName.focusExplorer, handleFocusExplorer);
+    return () => window.removeEventListener(WindowEventName.focusExplorer, handleFocusExplorer);
+  }, [flatRows, selectedFile, currentActivity]);
+
+  useEffect(() => {
+    if (currentActivity !== 'explorer' || !pendingExplorerFocusRef.current) return;
+    pendingExplorerFocusRef.current = false;
+    const timer = window.setTimeout(() => focusExplorerTree(), 0);
+    return () => window.clearTimeout(timer);
+  }, [currentActivity, flatRows, selectedFile]);
 
   useEffect(() => {
     const handleRefreshWorkspace = () => {
@@ -432,7 +490,7 @@ export default function Sidebar() {
     try {
       const content = await invoke<string>('read_file', { path });
       const language = await invoke<string>('get_file_language', { path });
-      editorStore.openFile(path, content, language);
+      editorStore.openFile(path, content, resolveLanguageForFile(path, language));
     } catch (error) {
       console.error('Failed to open file:', error);
     }
@@ -467,10 +525,36 @@ export default function Sidebar() {
     return Array.from(treeContainer.querySelectorAll<HTMLButtonElement>('.tree-row-main'));
   }
 
+  function focusExplorerTree() {
+    if (currentActivity !== 'explorer') return;
+    const container = treeContainerRef.current;
+    if (!container) return;
+    let index = focusedRowIndexRef.current;
+    if (index < 0 || index >= flatRows.length) {
+      const selectedIndex = flatRows.findIndex(
+        (row) => selectedPathsRef.current.has(row.id) || row.id === selectedFile
+      );
+      index = selectedIndex >= 0 ? selectedIndex : 0;
+    }
+    focusedRowIndexRef.current = index;
+    const target =
+      container.querySelector<HTMLButtonElement>(`.tree-row-main[data-row-index="${index}"]`) ??
+      container.querySelector<HTMLButtonElement>('.tree-row-main');
+    if (target) {
+      target.focus();
+    } else {
+      container.focus();
+    }
+  }
+
   function focusTreeRow(rows: HTMLButtonElement[], index: number, extend: boolean) {
     const clamped = Math.max(0, Math.min(index, flatRows.length - 1));
     focusedRowIndexRef.current = clamped;
-    rows[clamped]?.focus();
+    const container = treeContainerRef.current;
+    const target =
+      container?.querySelector<HTMLButtonElement>(`.tree-row-main[data-row-index="${clamped}"]`) ??
+      rows[clamped];
+    target?.focus();
     const row = flatRows[clamped];
     if (!row) return;
     if (extend && selectionAnchorRef.current) {
@@ -568,6 +652,41 @@ export default function Sidebar() {
       case 'ArrowUp': {
         e.preventDefault();
         focusTreeRow(rows, focusedRowIndexRef.current - 1, e.shiftKey);
+        break;
+      }
+      case 'ArrowRight': {
+        e.preventDefault();
+        const activeRow = flatRows[focusedRowIndexRef.current];
+        if (!activeRow) break;
+        if (activeRow.node.node_type === 'directory') {
+          if (!expandedPathsRef.current.has(activeRow.node.path)) {
+            void toggleDirectory(activeRow.node);
+          } else {
+            const nextRow = flatRows[focusedRowIndexRef.current + 1];
+            if (nextRow && nextRow.depth > activeRow.depth) {
+              focusTreeRow(rows, focusedRowIndexRef.current + 1, e.shiftKey);
+            }
+          }
+        }
+        break;
+      }
+      case 'ArrowLeft': {
+        e.preventDefault();
+        const activeRow = flatRows[focusedRowIndexRef.current];
+        if (!activeRow) break;
+        if (
+          activeRow.node.node_type === 'directory' &&
+          expandedPathsRef.current.has(activeRow.node.path)
+        ) {
+          void toggleDirectory(activeRow.node);
+        } else {
+          for (let index = focusedRowIndexRef.current - 1; index >= 0; index -= 1) {
+            if (flatRows[index].depth < activeRow.depth) {
+              focusTreeRow(rows, index, e.shiftKey);
+              break;
+            }
+          }
+        }
         break;
       }
       case 'Home': {
@@ -759,7 +878,7 @@ export default function Sidebar() {
                         <div
                           key={row.id}
                           className={`tree-row${isSelected ? ' selected' : ''}`}
-                          style={{ paddingLeft: `${row.depth * 12 + 8}px` }}
+                          style={{ paddingLeft: `${row.depth * treeIndent + 8}px` }}
                           role="treeitem"
                           aria-selected={isSelected}
                           aria-expanded={
@@ -773,6 +892,7 @@ export default function Sidebar() {
                         >
                           <button
                             className="tree-row-main"
+                            data-row-index={rowIndex}
                             onClick={(e) => void handleRowClick(row, e)}
                             onFocus={() => handleRowFocus(rowIndex)}
                           >

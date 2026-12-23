@@ -7,11 +7,13 @@ import { focusTrap } from '../lib/focus-trap';
 import { useStoreValue } from '../lib/hooks';
 import { IconX } from '@tabler/icons-react';
 import { ZOOM_LEVELS, setZoom, zoomStore } from '../lib/zoom';
+import { importVscodeSettings } from '../lib/settings-import';
+import { settingsToVscodeJson, vscodeJsonToSettings } from '../lib/vscode-settings';
 import './SettingsModal.css';
 
-type SettingsTab = 'editor' | 'theme' | 'terminal' | 'git' | 'agent';
+type SettingsTab = 'editor' | 'theme' | 'terminal' | 'git' | 'agent' | 'json';
 
-const tabKeys: SettingsTab[] = ['editor', 'theme', 'terminal', 'git', 'agent'];
+const tabKeys: SettingsTab[] = ['editor', 'theme', 'terminal', 'git', 'agent', 'json'];
 
 export interface SettingsModalProps {
   visible?: boolean;
@@ -25,6 +27,10 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
     JSON.parse(JSON.stringify(storeSettings))
   );
   const [activeTab, setActiveTab] = useState<SettingsTab>('editor');
+  const [extensionThemes, setExtensionThemes] = useState<Array<{ id: string; label: string }>>([]);
+  const [jsonText, setJsonText] = useState('');
+  const [jsonError, setJsonError] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
 
   const modalContainerRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -44,6 +50,21 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
     return () => trap.destroy();
   }, [visible]);
 
+  useEffect(() => {
+    if (!visible) return;
+    void import('../lib/theme')
+      .then(({ themeManager }) => themeManager.getAllColorThemes())
+      .then((themes) => setExtensionThemes(themes.map((theme) => ({ id: theme.id, label: theme.label }))))
+      .catch(() => setExtensionThemes([]));
+  }, [visible]);
+
+  useEffect(() => {
+    if (activeTab === 'json') {
+      setJsonText(JSON.stringify(settingsToVscodeJson(settings), null, 2));
+      setJsonError(null);
+    }
+  }, [activeTab, settings]);
+
   function updateSettings(updater: (draft: Settings) => void) {
     setSettings((prev) => {
       const next = JSON.parse(JSON.stringify(prev)) as Settings;
@@ -53,8 +74,38 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
   }
 
   function handleSave() {
+    if (activeTab === 'json') {
+      try {
+        const parsed = JSON.parse(jsonText);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Settings JSON must be an object');
+        }
+        const next = vscodeJsonToSettings(parsed, extensionThemes);
+        settingsStore.set(next);
+        setJsonError(null);
+        onClose();
+      } catch (error) {
+        setJsonError(error instanceof Error ? error.message : String(error));
+      }
+      return;
+    }
     settingsStore.set(settings);
     onClose();
+  }
+
+  async function handleImportVscodeSettings() {
+    try {
+      const { raw } = await importVscodeSettings(extensionThemes);
+      const mergedRaw = { ...settingsToVscodeJson(settings), ...raw };
+      const next = vscodeJsonToSettings(mergedRaw, extensionThemes);
+      setSettings(next);
+      setImportNotice(
+        'Imported VS Code settings. Supported keys are applied and other keys are preserved. Review and click Save to apply.'
+      );
+      setJsonError(null);
+    } catch (error) {
+      setImportNotice(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   async function handleReset() {
@@ -177,6 +228,15 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
               onClick={() => setActiveTab('agent')}
             >
               Agent
+            </button>
+            <button
+              className={`tab-btn${activeTab === 'json' ? ' active' : ''}`}
+              role="tab"
+              aria-selected={activeTab === 'json'}
+              tabIndex={activeTab === 'json' ? 0 : -1}
+              onClick={() => setActiveTab('json')}
+            >
+              JSON
             </button>
           </div>
 
@@ -337,6 +397,11 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
                       <option value="dark">Dark</option>
                       <option value="light">Light</option>
                       <option value="high-contrast">High Contrast</option>
+                      {extensionThemes.map((theme) => (
+                        <option key={theme.id} value={theme.id}>
+                          {theme.label}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 </div>
@@ -361,6 +426,16 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
                   Zoom in with Ctrl+=, zoom out with Ctrl+-, and reset with Ctrl+0 anywhere in
                   the app.
                 </p>
+
+                <div className="setting-group">
+                  <button
+                    className="reset-btn"
+                    onClick={() => void handleImportVscodeSettings()}
+                  >
+                    Import from VS Code
+                  </button>
+                  {importNotice && <p className="settings-hint">{importNotice}</p>}
+                </div>
               </>
             )}
 
@@ -496,6 +571,41 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
                   OpenCode requires version 2.6 or newer. Configure providers and models in
                   OpenCode (for example with <code>opencode auth login</code>) before starting
                   the agent.
+                </p>
+              </>
+            )}
+
+            {activeTab === 'json' && (
+              <>
+                <h3>Settings JSON</h3>
+                <div className="setting-group">
+                  <button
+                    className="reset-btn"
+                    onClick={() => void handleImportVscodeSettings()}
+                  >
+                    Import from VS Code
+                  </button>
+                  {importNotice && <p className="settings-hint">{importNotice}</p>}
+                </div>
+                <textarea
+                  className="settings-json-editor"
+                  value={jsonText}
+                  onChange={(e) => setJsonText(e.target.value)}
+                  spellCheck={false}
+                />
+                {jsonError && <div className="settings-json-error">{jsonError}</div>}
+                <p className="settings-hint">
+                  VS Code-compatible keys: <code>editor.*</code>,{' '}
+                  <code>workbench.colorTheme</code>, <code>workbench.colorCustomizations</code>,{' '}
+                  <code>workbench.sideBar.location</code>, <code>workbench.tree.indent</code>,{' '}
+                  <code>workbench.editor.wrapTabs</code>,{' '}
+                  <code>terminal.integrated.*</code>, <code>files.exclude</code>,{' '}
+                  <code>files.associations</code>, <code>files.trimTrailingWhitespace</code>,{' '}
+                  <code>search.exclude</code>, <code>git.autofetch</code>,{' '}
+                  <code>git.confirmSync</code>, <code>json.validate.enable</code>, and{' '}
+                  <code>[language]</code> overrides. MRCode keys use{' '}
+                  <code>mrcode.agent.*</code>. Other keys are preserved. Edit the settings as JSON
+                  and click Save to apply.
                 </p>
               </>
             )}

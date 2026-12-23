@@ -13,6 +13,19 @@ This guide covers building and running MRCode as a desktop application, running 
 | **npm** | 9+ | Package management |
 | **Git** | 2.30+ | Cloning the repository, source control testing |
 
+### Install Rust (Cargo)
+
+If `cargo` is not installed, install it with [rustup](https://rustup.rs/):
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+source "$HOME/.cargo/env"
+cargo --version
+rustc --version
+```
+
+On Windows, use [rustup-init.exe](https://win.rustup.rs/x86_64) instead.
+
 ### Platform-specific dependencies
 
 #### Linux (Ubuntu/Debian)

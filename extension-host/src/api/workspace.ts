@@ -82,6 +82,7 @@ export class WorkspaceAPI {
   private _onDidChangeWorkspaceFolders = new EventEmitter<WorkspaceFoldersChangeEvent>();
   private _onDidChangeConfiguration = new EventEmitter<ConfigurationChangeEvent>();
   private _onDidGrantWorkspaceTrust = new EventEmitter<void>();
+  private _onWillSaveTextDocument = new EventEmitter<{ document: TextDocument; reason?: number }>();
 
   // Events
   readonly onDidChangeTextDocument = this._onDidChangeTextDocument.event;
@@ -91,6 +92,7 @@ export class WorkspaceAPI {
   readonly onDidChangeWorkspaceFolders = this._onDidChangeWorkspaceFolders.event;
   readonly onDidChangeConfiguration = this._onDidChangeConfiguration.event;
   readonly onDidGrantWorkspaceTrust = this._onDidGrantWorkspaceTrust.event;
+  readonly onWillSaveTextDocument = this._onWillSaveTextDocument.event;
 
   // Workspace trust - always trusted for now
   readonly isTrusted: boolean = true;
@@ -109,6 +111,10 @@ export class WorkspaceAPI {
 
     this.bridge.on('textDocumentSaved', (data: TextDocument) => {
       this._onDidSaveTextDocument.fire(data);
+    });
+
+    this.bridge.on('textDocumentWillSave', (data: { document: TextDocument; reason?: number }) => {
+      this._onWillSaveTextDocument.fire(data);
     });
 
     this.bridge.on('textDocumentOpened', (data: TextDocument) => {
@@ -203,6 +209,23 @@ export class WorkspaceAPI {
       return this.workspaceFolders[0].uri.fsPath;
     }
     return undefined;
+  }
+
+  getWorkspaceFolder(uri: string | { fsPath?: string; path?: string }): WorkspaceFolder | undefined {
+    const fsPath = typeof uri === 'string' ? uri : uri.fsPath ?? uri.path ?? '';
+    if (!fsPath) return undefined;
+    let bestMatch: WorkspaceFolder | undefined;
+    for (const folder of this.workspaceFolders) {
+      const root = folder.uri.fsPath;
+      if (!root) continue;
+      const normalizedRoot = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+      if (fsPath === root || fsPath.startsWith(normalizedRoot)) {
+        if (!bestMatch || root.length > bestMatch.uri.fsPath.length) {
+          bestMatch = folder;
+        }
+      }
+    }
+    return bestMatch;
   }
 
   /**

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStoreSelector } from '../lib/hooks';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
+import { resolveLanguageForFile } from '../lib/language-resolver';
 import { focusTrap } from '../lib/focus-trap';
 import {
   IconBraces,
@@ -118,7 +119,7 @@ export default function QuickOpen({ visible = false, onClose }: QuickOpenProps) 
       const content = await invoke<string>('read_file', { path: file.path });
       const language = await invoke<string>('get_file_language', { path: file.path });
 
-      editorStore.openFile(file.path, content, language);
+      editorStore.openFile(file.path, content, resolveLanguageForFile(file.path, language));
       workspaceStore.selectFile(file.path);
       onCloseRef.current();
     } catch (error) {
