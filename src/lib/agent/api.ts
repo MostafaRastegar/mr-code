@@ -275,6 +275,12 @@ export const agentApi = {
   reloadConfig() {
     return invoke('agent_reload_config');
   },
+  getConfigSource() {
+    return invoke<{ path?: string; content?: string }>('agent_get_config_source');
+  },
+  saveConfigSource(content: string) {
+    return invoke<{ path?: string; content?: string }>('agent_save_config_source', { content });
+  },
   listIntegrations() {
     return invoke<{ data?: unknown[] }>('agent_list_integrations');
   },

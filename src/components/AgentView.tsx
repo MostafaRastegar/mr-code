@@ -2,9 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  IconAdjustmentsHorizontal,
   IconAlertTriangle,
   IconArchive,
+  IconArrowUp,
   IconAt,
+  IconBolt,
+  IconBulb,
   IconCheck,
   IconChevronDown,
   IconChevronRight,
@@ -14,26 +18,31 @@ import {
   IconFile,
   IconHistory,
   IconGitFork,
+  IconListCheck,
+  IconLoader2,
   IconMaximize,
   IconMinimize,
   IconPaperclip,
+  IconPencil,
   IconPlayerPlay,
   IconPlayerStop,
   IconPlus,
   IconRefresh,
   IconRobot,
   IconSearch,
-  IconSend,
   IconSettings,
+  IconStack2,
   IconTerminal,
   IconTool,
   IconTrash,
+  IconUser,
   IconX,
 } from '@tabler/icons-react';
-import { open as openFileDialog } from '../lib/tauri';
+import { invoke, open as openFileDialog } from '../lib/tauri';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import { workspaceStore } from '../stores/workspace';
 import { editorStore, isDocumentDirty } from '../stores/editor';
+import { showDiff } from '../stores/diffViewer';
 import { settingsStore } from '../lib/settings-store';
 import {
   dispatchWindowDetailEvent,
@@ -100,7 +109,39 @@ import { toastStore } from '../lib/error-handler';
 import AgentMarkdown from './AgentMarkdown';
 import DiffViewer from './DiffViewer';
 import VirtualMessageList from './VirtualMessageList';
+import {
+  deriveChanges,
+  deriveContextUsage,
+  derivePlanSteps,
+  formatTokenCount,
+  type AgentTabId,
+  type ChangeItem,
+} from './agent/projections';
 import './AgentView.css';
+
+const COMPOSER_HEIGHT_DEFAULT = 64;
+const COMPOSER_HEIGHT_MIN = 48;
+const COMPOSER_HEIGHT_MAX = 320;
+
+function clampComposerHeight(value: number): number {
+  const viewportMax =
+    typeof window === 'undefined'
+      ? COMPOSER_HEIGHT_MAX
+      : Math.max(COMPOSER_HEIGHT_MIN, Math.min(COMPOSER_HEIGHT_MAX, Math.round(window.innerHeight * 0.45)));
+  return Math.round(Math.min(viewportMax, Math.max(COMPOSER_HEIGHT_MIN, value)));
+}
+
+function resolveChangeFilePath(path: string, rootPath: string | null): string | null {
+  const trimmed = path.trim();
+  if (!trimmed || /^Change \d+$/.test(trimmed)) return null;
+  if (trimmed.startsWith('/') || /^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.startsWith('\\\\')) {
+    return trimmed;
+  }
+  if (!rootPath) return trimmed;
+  const root = rootPath.replace(/[\\/]+$/, '');
+  const separator = root.includes('\\') ? '\\' : '/';
+  return `${root}${separator}${trimmed.replace(/[\\/]/g, separator)}`;
+}
 
 function statusLabel(state: string): string {
   switch (state) {
@@ -685,6 +726,274 @@ function FormModal({
   );
 }
 
+interface ActivitySummary {
+  label: string;
+  meta?: string;
+  running: boolean;
+  toolCount: number;
+  reasoningCount: number;
+}
+
+function summarizeActivityParts(parts: AgentMessagePart[]): ActivitySummary {
+  let toolCount = 0;
+  let shellCount = 0;
+  let reasoningCount = 0;
+  let running = false;
+  for (const part of parts) {
+    if (!part || typeof part !== 'object') continue;
+    if (part.type === 'reasoning') {
+      reasoningCount += 1;
+      continue;
+    }
+    if (part.type !== 'tool') continue;
+    toolCount += 1;
+    const name = String(part.name ?? '').toLowerCase();
+    if (['shell', 'bash', 'execute', 'run'].includes(name)) shellCount += 1;
+    const status = toolStatus(part).toLowerCase();
+    if (
+      ['running', 'streaming', 'pending', 'pending_running', 'in_progress', 'in-progress', 'working'].includes(
+        status
+      )
+    ) {
+      running = true;
+    }
+  }
+  let label = 'Background activity';
+  if (running) {
+    label = 'Agent is working…';
+  } else if (toolCount > 0) {
+    label = shellCount === toolCount
+      ? `Ran ${toolCount} command${toolCount === 1 ? '' : 's'}`
+      : `Ran ${toolCount} action${toolCount === 1 ? '' : 's'}`;
+  } else if (reasoningCount > 0) {
+    label = 'Thinking';
+  }
+  const metaParts: string[] = [];
+  if (running && toolCount > 0) {
+    metaParts.push(`${toolCount} action${toolCount === 1 ? '' : 's'}`);
+  }
+  if (!running && reasoningCount > 0 && toolCount > 0) {
+    metaParts.push(`${reasoningCount} thought${reasoningCount === 1 ? '' : 's'}`);
+  }
+  return {
+    label,
+    meta: metaParts.length > 0 ? metaParts.join(' · ') : undefined,
+    running,
+    toolCount,
+    reasoningCount,
+  };
+}
+
+function activityPartsFromMessages(messages: AgentMessage[]): AgentMessagePart[] {
+  const parts: AgentMessagePart[] = [];
+  for (const message of messages) {
+    const content: unknown = message.content;
+    if (Array.isArray(content)) {
+      for (const part of content) {
+        if (part && typeof part === 'object') parts.push(part as AgentMessagePart);
+      }
+    } else if (typeof content === 'string' && content.trim()) {
+      parts.push({ type: 'text', text: content });
+    }
+  }
+  return parts;
+}
+
+function messageHasRunningBackground(message: AgentMessage): boolean {
+  const parts = Array.isArray(message.content) ? (message.content as AgentMessagePart[]) : [];
+  return summarizeActivityParts(parts).running;
+}
+
+function hasVisibleText(message: AgentMessage): boolean {
+  const content: unknown = message.content;
+  if (typeof content === 'string') return content.trim().length > 0;
+  if (Array.isArray(content)) {
+    return content.some(
+      (part) =>
+        Boolean(part) &&
+        typeof part === 'object' &&
+        (part as AgentMessagePart).type === 'text' &&
+        String((part as AgentMessagePart).text ?? '').trim().length > 0
+    );
+  }
+  return typeof message.text === 'string' && message.text.trim().length > 0;
+}
+
+function isActivityMessage(message: AgentMessage): boolean {
+  const type = String(message.type ?? message.role ?? '').toLowerCase();
+  if (type === 'user' || message.role === 'user') return false;
+  if (type === 'assistant' || message.role === 'assistant') {
+    return !hasVisibleText(message);
+  }
+  return true;
+}
+
+interface ChatItem {
+  key: string;
+  kind: 'message' | 'activity';
+  message?: AgentMessage;
+  messages?: AgentMessage[];
+}
+
+function buildChatItems(messages: AgentMessage[]): ChatItem[] {
+  const items: ChatItem[] = [];
+  let activity: AgentMessage[] = [];
+  const flushActivity = () => {
+    if (activity.length === 0) return;
+    const first = activity[0];
+    items.push({
+      key: `activity:${first.id || items.length}`,
+      kind: 'activity',
+      messages: activity,
+    });
+    activity = [];
+  };
+  messages.forEach((message, index) => {
+    if (isActivityMessage(message)) {
+      activity.push(message);
+      return;
+    }
+    flushActivity();
+    items.push({
+      key: message.id || `message:${index}`,
+      kind: 'message',
+      message,
+    });
+  });
+  flushActivity();
+  return items;
+}
+
+function MessagePartView({ part }: { part: AgentMessagePart }) {
+  if (!part || typeof part !== 'object') return null;
+  if (part.type === 'text') {
+    return (
+      <div className="agent-part-text">
+        <AgentMarkdown text={part.text ?? ''} />
+      </div>
+    );
+  }
+  if (part.type === 'reasoning') {
+    const reasoningText = part.text ?? '';
+    const reasoningDirection = getTextDirection(reasoningText);
+    return (
+      <details className="agent-part-reasoning">
+        <summary>
+          <IconChevronRight size={13} /> Thinking
+        </summary>
+        <div
+          className="agent-reasoning-text"
+          dir={reasoningDirection}
+          lang={textLang(reasoningText)}
+        >
+          {reasoningText}
+        </div>
+      </details>
+    );
+  }
+  if (part.type === 'tool') {
+    const status = toolStatus(part);
+    const summary = toolSummary(part);
+    const output = toolContentText(part);
+    const errorText = renderToolOutput(part.state?.error);
+    const input = part.state?.input;
+    const inputText = input ? renderToolOutput(input) : '';
+    return (
+      <details className={`agent-tool-card status-${status}`} dir="ltr">
+        <summary className="agent-tool-header">
+          <IconChevronRight className="agent-disclosure-chevron" size={12} />
+          <IconTool size={14} />
+          <span className="agent-tool-name">{part.name ?? 'tool'}</span>
+          <span className="agent-tool-status">{status}</span>
+        </summary>
+        <div className="agent-tool-body">
+          {summary && <pre className="agent-tool-summary">{summary}</pre>}
+          {inputText && inputText !== summary && (
+            <details className="agent-tool-output">
+              <summary>
+                <IconChevronDown size={12} /> Input
+              </summary>
+              <pre>{inputText}</pre>
+            </details>
+          )}
+          {errorText && <pre className="agent-tool-error">{errorText}</pre>}
+          {output && output !== errorText && (
+            <details className="agent-tool-output">
+              <summary>
+                <IconChevronDown size={12} /> Output
+              </summary>
+              <pre>{output}</pre>
+            </details>
+          )}
+        </div>
+      </details>
+    );
+  }
+  return null;
+}
+
+function ActivityMessagesBody({ messages }: { messages: AgentMessage[] }) {
+  return (
+    <>
+      {messages.map((message, messageIndex) => {
+        const type = String(message.type ?? message.role ?? '').toLowerCase();
+        if (type === 'assistant' || type === 'model') {
+          const content: unknown = message.content;
+          const parts: AgentMessagePart[] = Array.isArray(content)
+            ? (content as AgentMessagePart[])
+            : typeof content === 'string' && content.trim()
+              ? [{ type: 'text', text: content }]
+              : typeof message.text === 'string' && message.text.trim()
+                ? [{ type: 'text', text: message.text }]
+                : [];
+          if (parts.length === 0) return null;
+          return (
+            <div className="agent-activity-message" key={message.id || `activity-${messageIndex}`}>
+              {parts.map((part, index) => (
+                <MessagePartView
+                  key={`${message.id ?? messageIndex}:${part.id ?? index}`}
+                  part={part}
+                />
+              ))}
+            </div>
+          );
+        }
+        return <MessageView key={message.id || `activity-${messageIndex}`} message={message} />;
+      })}
+    </>
+  );
+}
+
+function AgentActivityGroup({
+  messages,
+  active = false,
+}: {
+  messages: AgentMessage[];
+  active?: boolean;
+}) {
+  const base = summarizeActivityParts(activityPartsFromMessages(messages));
+  const running = active || base.running;
+  const label = running ? 'Agent is working…' : base.label;
+  const meta = running
+    ? base.toolCount > 0
+      ? `${base.toolCount} action${base.toolCount === 1 ? '' : 's'}`
+      : undefined
+    : base.meta;
+  return (
+    <details className={`agent-activity-group${running ? ' active' : ''}`}>
+      <summary className="agent-activity-summary">
+        <IconChevronRight className="agent-disclosure-chevron" size={12} />
+        {running ? <IconLoader2 size={14} className="forge-spin" /> : <IconListCheck size={14} />}
+        <span className="agent-activity-label">{label}</span>
+        {meta && <span className="agent-activity-meta">{meta}</span>}
+      </summary>
+      <div className="agent-activity-body">
+        <ActivityMessagesBody messages={messages} />
+      </div>
+    </details>
+  );
+}
+
 function MessageView({
   message,
   onFork,
@@ -711,13 +1020,15 @@ function MessageView({
     const agents = Array.isArray(message.agents) ? (message.agents as unknown[]) : [];
     const skills = Array.isArray(message.skills) ? (message.skills as unknown[]) : [];
     return (
-      <div className={`agent-message user${actionsOpen ? ' actions-open' : ''}`}>
-        <div className="agent-message-role">
-          You
-          <span className="agent-message-time">{relativeTime(message.time?.created)}</span>
-        </div>
-        <div
-          className="agent-user-message"
+      <div className={`agent-message user forge-msg-row${actionsOpen ? ' actions-open' : ''}`}>
+        <div className="forge-msg-avatar user"><IconUser size={15} /></div>
+        <div className="forge-msg-main">
+          <div className="agent-message-role">
+            <span>You</span>
+            <span className="agent-message-time">{relativeTime(message.time?.created)}</span>
+          </div>
+          <div
+            className="agent-user-message"
           role="button"
           tabIndex={0}
           aria-expanded={Boolean(actionsOpen)}
@@ -802,7 +1113,8 @@ function MessageView({
               </button>
             )}
           </div>
-        )}
+          )}
+        </div>
       </div>
     );
   }
@@ -876,19 +1188,24 @@ function MessageView({
     ? (content as AgentMessagePart[])
     : typeof content === 'string'
       ? [{ type: 'text', text: content }]
-      : [];
-  const textParts = parts
-    .filter((part) => part.type === 'text')
-    .map((part) => part.text ?? '')
-    .filter(Boolean);
-  const assistantText = (textParts.length > 0
-    ? textParts
-    : parts
+      : typeof message.text === 'string' && message.text.trim()
+        ? [{ type: 'text', text: message.text }]
+        : [];
+  const textParts = parts.filter(
+    (part) =>
+      part?.type === 'text' &&
+      typeof part.text === 'string' &&
+      part.text.trim().length > 0
+  );
+  const backgroundParts = parts.filter((part) => part && part.type !== 'text');
+  const assistantText = textParts.map((part) => part.text ?? '').join('\n');
+  const direction = getTextDirection(
+    assistantText ||
+      backgroundParts
         .filter((part) => part.type === 'reasoning')
         .map((part) => part.text ?? '')
-        .filter(Boolean)
-  ).join('\n');
-  const direction = getTextDirection(assistantText);
+        .join('\n')
+  );
   const modelLabel = message.model
     ? `${message.model.providerID ?? ''}/${message.model.id ?? ''}`.replace(/^\/|\/$/g, '')
     : '';
@@ -897,88 +1214,48 @@ function MessageView({
       ? Number((message.tokens as { input?: number }).input ?? 0) +
         Number((message.tokens as { output?: number }).output ?? 0)
       : 0) || 0;
+  const backgroundSummary = summarizeActivityParts(backgroundParts);
+  const backgroundRunning = backgroundSummary.running;
+  const backgroundLabel = backgroundRunning ? 'Agent is working…' : backgroundSummary.label;
+  const backgroundMeta =
+    backgroundRunning && backgroundSummary.toolCount > 0
+      ? `${backgroundSummary.toolCount} action${backgroundSummary.toolCount === 1 ? '' : 's'}`
+      : backgroundSummary.meta;
 
   return (
-    <div className="agent-message assistant">
-      <div className="agent-message-role">
-        Assistant{message.agent ? ` · ${message.agent}` : ''}
-        {modelLabel ? ` · ${modelLabel}` : ''}
-      </div>
-      <div className="agent-message-body" dir={direction} lang={textLang(assistantText)}>
-        {parts.length === 0 && <span className="agent-muted">Working…</span>}
-        {parts.map((part, index) => {
-          if (part.type === 'text') {
-            return (
-              <div key={part.id ?? index} className="agent-part-text">
-                <AgentMarkdown text={part.text ?? ''} />
+    <div className="agent-message assistant forge-msg-row">
+      <div className="forge-msg-avatar assistant"><IconRobot size={15} /></div>
+      <div className="forge-msg-main">
+        <div className="agent-message-role">
+          <span>Forge Agent</span>
+          {message.agent && <span className="forge-msg-meta">{message.agent}</span>}
+          {modelLabel && <span className="forge-msg-meta">{modelLabel}</span>}
+        </div>
+        <div className="agent-message-body" dir={direction} lang={textLang(assistantText)}>
+          {backgroundParts.length > 0 && (
+            <details className="agent-activity-group inline">
+              <summary className="agent-activity-summary">
+                <IconChevronRight className="agent-disclosure-chevron" size={12} />
+                {backgroundRunning ? (
+                  <IconLoader2 size={14} className="forge-spin" />
+                ) : (
+                  <IconListCheck size={14} />
+                )}
+                <span className="agent-activity-label">{backgroundLabel}</span>
+                {backgroundMeta && <span className="agent-activity-meta">{backgroundMeta}</span>}
+              </summary>
+              <div className="agent-activity-body">
+                {backgroundParts.map((part, index) => (
+                  <MessagePartView key={part.id ?? index} part={part} />
+                ))}
               </div>
-            );
-          }
-          if (part.type === 'reasoning') {
-            const reasoningText = part.text ?? '';
-            const reasoningDirection = getTextDirection(reasoningText);
-            return (
-              <details key={part.id ?? index} className="agent-part-reasoning">
-                <summary>
-                  <IconChevronRight size={13} /> Thinking
-                </summary>
-                <div
-                  className="agent-reasoning-text"
-                  dir={reasoningDirection}
-                  lang={textLang(reasoningText)}
-                >
-                  {reasoningText}
-                </div>
-              </details>
-            );
-          }
-          if (part.type === 'tool') {
-            const status = toolStatus(part);
-            const summary = toolSummary(part);
-            const output = toolContentText(part);
-            const errorText = renderToolOutput(part.state?.error);
-            const input = part.state?.input;
-            const inputText = input ? renderToolOutput(input) : '';
-            return (
-              <details
-                key={part.id ?? index}
-                className={`agent-tool-card status-${status}`}
-                dir="ltr"
-              >
-                <summary className="agent-tool-header">
-                  <IconChevronRight className="agent-disclosure-chevron" size={12} />
-                  <IconTool size={14} />
-                  <span className="agent-tool-name">{part.name ?? 'tool'}</span>
-                  <span className="agent-tool-status">{status}</span>
-                </summary>
-                <div className="agent-tool-body">
-                  {summary && <pre className="agent-tool-summary">{summary}</pre>}
-                  {inputText && inputText !== summary && (
-                    <details className="agent-tool-output">
-                      <summary>
-                        <IconChevronDown size={12} /> Input
-                      </summary>
-                      <pre>{inputText}</pre>
-                    </details>
-                  )}
-                  {errorText && (
-                    <pre className="agent-tool-error">{errorText}</pre>
-                  )}
-                  {output && output !== errorText && (
-                    <details className="agent-tool-output">
-                      <summary>
-                        <IconChevronDown size={12} /> Output
-                      </summary>
-                      <pre>{output}</pre>
-                    </details>
-                  )}
-                </div>
-              </details>
-            );
-          }
-          return null;
-        })}
-      </div>
+            </details>
+          )}
+          {parts.length === 0 && <span className="agent-muted">Working…</span>}
+          {textParts.map((part, index) => (
+            <MessagePartView key={part.id ?? index} part={part} />
+          ))}
+        </div>
       {(typeof message.cost === 'number' && message.cost > 0) || tokenTotal > 0 ? (
         <div className="agent-message-usage">
           {tokenTotal > 0 ? `${tokenTotal} tokens` : ''}
@@ -987,7 +1264,7 @@ function MessageView({
             : ''}
         </div>
       ) : null}
-      {(onFork || onRevert || onCopy) && (
+      {textParts.length > 0 && (onFork || onRevert || onCopy) && (
         <div className="agent-message-actions">
           {onCopy && (
             <button className="agent-link-btn" onClick={() => onCopy(message)}>
@@ -1006,6 +1283,7 @@ function MessageView({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -1017,6 +1295,24 @@ const BUILTIN_COMMANDS = [
   { name: 'abort', label: 'Stop run', description: 'Stop the current agent run' },
   { name: 'center', label: 'OpenCode Center', description: 'Open settings and management center' },
 ] as const;
+
+interface ComposerTrigger {
+  kind: 'command' | 'mention';
+  query: string;
+  start: number;
+  end: number;
+}
+
+interface ComposerSuggestion {
+  key: string;
+  group: string;
+  kind: 'builtin' | 'command' | 'agent' | 'skill' | 'file';
+  name: string;
+  label: string;
+  description?: string;
+  path?: string;
+  skill?: OpenCodeSkill;
+}
 
 export default function AgentView() {
   const status = useStoreSelector(agentStore, (s) => s.status);
@@ -1041,27 +1337,53 @@ export default function AgentView() {
   const hasMoreSessions = useStoreSelector(agentStore, (s) => s.hasMoreSessions);
   const resyncing = useStoreSelector(agentStore, (s) => s.resyncing);
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
+  const editorState = useStoreValue(editorStore);
   const binaryPath = useStoreSelector(settingsStore, (s) => s.agent?.binaryPath ?? '');
 
   const [composer, setComposer] = useState('');
+  const [composerHeight, setComposerHeight] = useState(() => {
+    if (typeof window === 'undefined') return COMPOSER_HEIGHT_DEFAULT;
+    try {
+      const stored = Number(window.localStorage.getItem('forge-agent-composer-height'));
+      return Number.isFinite(stored) && stored > 0
+        ? clampComposerHeight(stored)
+        : COMPOSER_HEIGHT_DEFAULT;
+    } catch {
+      return COMPOSER_HEIGHT_DEFAULT;
+    }
+  });
   const [sending, setSending] = useState(false);
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
   const [sessionSearch, setSessionSearch] = useState('');
   const [searchResults, setSearchResults] = useState<AgentSession[] | null>(null);
   const [agentMenuOpen, setAgentMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [variantMenuOpen, setVariantMenuOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState('');
-  const [commandMenuOpen, setCommandMenuOpen] = useState(false);
-  const [commandSearch, setCommandSearch] = useState('');
-  const [pendingCommand, setPendingCommand] = useState<string | null>(null);
-  const [commandArgs, setCommandArgs] = useState('');
-  const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+  const [composerTrigger, setComposerTrigger] = useState<ComposerTrigger | null>(null);
+  const [suggestionIndex, setSuggestionIndex] = useState(0);
+  const [mentionFiles, setMentionFiles] = useState<string[]>([]);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const composerResizeRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startHeight: number;
+  } | null>(null);
+  const lastPromptRef = useRef<{ sessionId: string | null; text: string }>({
+    sessionId: null,
+    text: '',
+  });
+  const suggestionPopupRef = useRef<HTMLDivElement | null>(null);
+  const sessionPickerRef = useRef<HTMLDivElement | null>(null);
+  const modelPickerRef = useRef<HTMLDivElement | null>(null);
+  const effortPickerRef = useRef<HTMLDivElement | null>(null);
+  const agentPickerRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const composerRootRef = useRef<HTMLDivElement | null>(null);
   const [attachFiles, setAttachFiles] = useState<Array<{ uri: string; name: string }>>([]);
   const [attachAgents, setAttachAgents] = useState<string[]>([]);
   const [attachSkills, setAttachSkills] = useState<OpenCodeSkill[]>([]);
   const [skills, setSkills] = useState<OpenCodeSkill[]>([]);
-  const [fileQuery, setFileQuery] = useState('');
-  const [fileResults, setFileResults] = useState<string[]>([]);
   const [shellMode, setShellMode] = useState(false);
   const [shellResult, setShellResult] = useState<{
     command: string;
@@ -1073,6 +1395,24 @@ export default function AgentView() {
   const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<AgentTabId>('chat');
+  const [autoContext, setAutoContext] = useState(() => {
+    if (typeof window === 'undefined') return { openTabs: true, gitChanges: true, terminalOutput: false, relatedFiles: true };
+    try {
+      const raw = window.localStorage.getItem('forge-agent-auto-context');
+      if (!raw) return { openTabs: true, gitChanges: true, terminalOutput: false, relatedFiles: true };
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      return {
+        openTabs: parsed.openTabs !== false,
+        gitChanges: parsed.gitChanges !== false,
+        terminalOutput: parsed.terminalOutput === true,
+        relatedFiles: parsed.relatedFiles !== false,
+      };
+    } catch {
+      return { openTabs: true, gitChanges: true, terminalOutput: false, relatedFiles: true };
+    }
+  });
 
   const activeSession = useMemo(
     () => sessions.find((session) => session.id === activeSessionId),
@@ -1098,7 +1438,8 @@ export default function AgentView() {
     () => mergeMessagesWithStreaming(messages, streamingProjection),
     [messages, streamingProjection]
   );
-  const messageKey = useCallback((message: AgentMessage) => message.id, []);
+  const chatItems = useMemo(() => buildChatItems(displayMessages), [displayMessages]);
+  const chatItemKey = useCallback((item: ChatItem) => item.key, []);
   const activeForms = useMemo(
     () =>
       forms.filter(
@@ -1121,11 +1462,17 @@ export default function AgentView() {
     }
     return models;
   }, [models, defaultModel]);
-  const currentModel = modelOptions.find(
-    (model) =>
-      model.providerID === activeModel?.providerID &&
-      (model.modelID === activeModel?.id || model.id === activeModel?.id)
-  );
+  const currentModel = useMemo(() => {
+    const matches = (model: OpenCodeModel, ref?: { id?: string; providerID?: string }) =>
+      Boolean(ref?.id) &&
+      (!ref?.providerID || model.providerID === ref.providerID) &&
+      (model.modelID === ref.id || model.id === ref.id);
+    if (activeModel) return modelOptions.find((model) => matches(model, activeModel));
+    if (defaultModel) {
+      return modelOptions.find((model) => matches(model, defaultModel)) ?? defaultModel;
+    }
+    return modelOptions[0];
+  }, [activeModel, modelOptions, defaultModel]);
   const filteredModelOptions = useMemo(() => {
     const query = modelSearch.trim().toLowerCase();
     if (!query) return modelOptions;
@@ -1136,6 +1483,90 @@ export default function AgentView() {
       return label.toLowerCase().includes(query);
     });
   }, [modelOptions, modelSearch]);
+  const modelVariants = useMemo(() => {
+    const variants = (currentModel?.variants ?? []).filter(
+      (variant) => variant.id || variant.name
+    );
+    if (variants.length > 0) return variants;
+    if (activeModel?.variant) return [{ id: activeModel.variant, name: activeModel.variant }];
+    return [];
+  }, [currentModel, activeModel]);
+  const activeVariant =
+    activeModel?.variant ?? modelVariants[0]?.id ?? modelVariants[0]?.name ?? '';
+
+  const composerSuggestions = useMemo<ComposerSuggestion[]>(() => {
+    if (!composerTrigger || shellMode) return [];
+    const query = composerTrigger.query.trim().toLowerCase();
+    const matches = (value: string | undefined) =>
+      !query || (value ?? '').toLowerCase().includes(query);
+    if (composerTrigger.kind === 'command') {
+      const builtins: ComposerSuggestion[] = BUILTIN_COMMANDS
+        .filter(
+          (command) =>
+            matches(command.name) ||
+            matches(command.label) ||
+            matches(command.description)
+        )
+        .map((command) => ({
+          key: `builtin:${command.name}`,
+          group: 'Actions',
+          kind: 'builtin',
+          name: command.name,
+          label: `/${command.name}`,
+          description: command.description,
+        }));
+      const builtinNames = new Set<string>(BUILTIN_COMMANDS.map((command) => command.name));
+      const opencode: ComposerSuggestion[] = commands
+        .filter(
+          (command) =>
+            !builtinNames.has(command.name) &&
+            (matches(command.name) || matches(command.description))
+        )
+        .map((command) => ({
+          key: `command:${command.name}`,
+          group: 'OpenCode commands',
+          kind: 'command',
+          name: command.name,
+          label: `/${command.name}`,
+          description: command.description,
+        }));
+      return [...builtins, ...opencode];
+    }
+    const mentionAgents = (agents.length > 0
+      ? agents.filter((agent) => !agent.hidden)
+      : [{ id: 'build', name: 'Build' }, { id: 'plan', name: 'Plan' }]
+    )
+      .filter((agent) => matches(agent.id) || matches(agent.name) || matches(agent.description))
+      .map<ComposerSuggestion>((agent) => ({
+        key: `agent:${agent.id}`,
+        group: 'Agents',
+        kind: 'agent',
+        name: agent.id,
+        label: `@${agent.id}`,
+        description: agent.name && agent.name !== agent.id ? agent.name : 'Agent mode',
+      }));
+    const mentionSkills = skills
+      .filter((skill) => matches(skill.name) || matches(skill.description))
+      .map<ComposerSuggestion>((skill) => ({
+        key: `skill:${skill.name}`,
+        group: 'Skills',
+        kind: 'skill',
+        name: skill.name,
+        label: `@${skill.name}`,
+        description: skill.description ?? 'Skill',
+        skill,
+      }));
+    const mentionFileItems = mentionFiles.map<ComposerSuggestion>((path) => ({
+      key: `file:${path}`,
+      group: 'Files',
+      kind: 'file',
+      name: fileNameFromPath(path),
+      label: fileNameFromPath(path),
+      description: path,
+      path,
+    }));
+    return [...mentionAgents, ...mentionSkills, ...mentionFileItems];
+  }, [composerTrigger, shellMode, commands, agents, skills, mentionFiles]);
 
   useEffect(() => {
     void ensureAgent();
@@ -1175,23 +1606,74 @@ export default function AgentView() {
     return () => window.clearTimeout(timer);
   }, [sessionMenuOpen, sessionSearch]);
 
+  const mentionQuery =
+    composerTrigger?.kind === 'mention' && !shellMode
+      ? composerTrigger.query.trim()
+      : null;
+
   useEffect(() => {
-    if (!attachmentMenuOpen || !fileQuery.trim()) {
-      setFileResults([]);
+    if (mentionQuery === null) {
+      setMentionFiles([]);
       return;
     }
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      void searchAgentFiles(fileQuery.trim(), 'file').then((items) =>
-        setFileResults(
-          items
-            .map(extractSearchPath)
-            .filter(Boolean)
-            .slice(0, 30)
-        )
-      );
-    }, 200);
-    return () => window.clearTimeout(timer);
-  }, [attachmentMenuOpen, fileQuery]);
+      void searchAgentFiles(mentionQuery, 'file')
+        .then((items) => {
+          if (!cancelled) {
+            setMentionFiles(items.map(extractSearchPath).filter(Boolean).slice(0, 20));
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setMentionFiles([]);
+        });
+    }, mentionQuery ? 160 : 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [mentionQuery]);
+
+  useEffect(() => {
+    setSuggestionIndex(0);
+  }, [composerTrigger?.kind, composerTrigger?.query]);
+
+  function placeComposerText(text: string) {
+    setComposer(text);
+    setComposerTrigger(null);
+    setSuggestionIndex(0);
+    window.requestAnimationFrame(() => {
+      const node = composerInputRef.current;
+      if (!node) return;
+      node.focus();
+      const position = text.length;
+      node.setSelectionRange(position, position);
+    });
+  }
+
+  function latestUserPromptText(): string {
+    const recent = lastPromptRef.current;
+    if (recent.text && recent.sessionId === activeSessionId) return recent.text;
+    for (let index = displayMessages.length - 1; index >= 0; index -= 1) {
+      const message = displayMessages[index];
+      if (messageRole(message) !== 'user') continue;
+      const text = messageCopyText(message);
+      if (text.trim()) return text;
+    }
+    return '';
+  }
+
+  function promptMessageForRevert(target: AgentMessage): AgentMessage | null {
+    if (messageRole(target) === 'user') return target;
+    const targetIndex = displayMessages.findIndex((message) => message.id === target.id);
+    const startIndex = targetIndex >= 0 ? targetIndex : displayMessages.length - 1;
+    for (let index = startIndex; index >= 0; index -= 1) {
+      const message = displayMessages[index];
+      if (messageRole(message) !== 'user') continue;
+      if (messageCopyText(message).trim()) return message;
+    }
+    return null;
+  }
 
   async function handleSend() {
     const text = composer;
@@ -1231,12 +1713,58 @@ export default function AgentView() {
     };
     const hasExtra =
       attachFiles.length > 0 || attachAgents.length > 0 || attachSkills.length > 0;
-    const ok = await sendPrompt(text, hasExtra ? extra : undefined);
-    if (ok) {
+    const clearComposer = () => {
       setComposer('');
+      setComposerTrigger(null);
       setAttachFiles([]);
       setAttachAgents([]);
       setAttachSkills([]);
+    };
+    const slash = text.trim().match(/^\/([^\s]+)(?:\s+([\s\S]*))?$/);
+    if (slash) {
+      const name = slash[1];
+      const args = slash[2]?.trim() ?? '';
+      const builtin = BUILTIN_COMMANDS.find((command) => command.name === name);
+      if (builtin) {
+        clearComposer();
+        setSending(false);
+        await executeBuiltin(builtin.name);
+        return;
+      }
+      if (commands.some((command) => command.name === name)) {
+        let sessionId = activeSessionId;
+        if (!sessionId) {
+          const created = await createSession(
+            selectedAgent,
+            activeModel ? { model: activeModel } : {}
+          );
+          sessionId = created?.id ?? null;
+        }
+        if (!sessionId) {
+          setSending(false);
+          return;
+        }
+        const ok = await runCommandOnSession(
+          sessionId,
+          name,
+          args,
+          hasExtra ? extra : undefined
+        );
+        if (ok) {
+          lastPromptRef.current = { sessionId, text };
+          clearComposer();
+        }
+        setSending(false);
+        return;
+      }
+    }
+    const ok = await sendPrompt(text, hasExtra ? extra : undefined);
+    if (ok) {
+      lastPromptRef.current = {
+        sessionId: agentStore.getState().activeSessionId,
+        text,
+      };
+      clearComposer();
     }
     setSending(false);
   }
@@ -1274,16 +1802,39 @@ export default function AgentView() {
 
   async function handleMessageRevert(message: AgentMessage) {
     setSelectedMessageId(null);
-    await revertStage(message.id);
+    const promptMessage = promptMessageForRevert(message);
+    const boundaryId =
+      messageRole(message) === 'user' ? message.id : promptMessage?.id ?? message.id;
+    const promptText = promptMessage ? messageCopyText(promptMessage) : '';
+    const ok = await revertStage(boundaryId);
+    if (!ok) return;
+    if (promptText.trim()) {
+      lastPromptRef.current = { sessionId: activeSessionId, text: promptText };
+    }
+    setAttachFiles([]);
+    setAttachAgents([]);
+    setAttachSkills([]);
+    setShellMode(false);
+    setActiveTab('chat');
+    placeComposerText(promptText);
   }
 
-  async function handleSelectModel(model: OpenCodeModel) {
+  async function handleSelectModel(model: OpenCodeModel, variantOverride?: string) {
     const providerId =
       model.providerID ?? (model.id.includes('/') ? model.id.split('/')[0] : '');
     const modelId = model.modelID ?? model.id;
     if (!providerId || !modelId) return;
-    const ref = { providerID: providerId, id: modelId };
+    const variantIds = (model.variants ?? [])
+      .map((variant) => variant.id ?? variant.name)
+      .filter((value): value is string => Boolean(value));
+    const variant =
+      variantOverride ??
+      (activeModel?.variant && variantIds.includes(activeModel.variant)
+        ? activeModel.variant
+        : variantIds[0]);
+    const ref = { providerID: providerId, id: modelId, ...(variant ? { variant } : {}) };
     setModelMenuOpen(false);
+    setVariantMenuOpen(false);
     setModelSearch('');
     if (activeSessionId) {
       await setSelectedModel(ref);
@@ -1292,7 +1843,75 @@ export default function AgentView() {
     }
   }
 
+  async function handleSelectVariant(variant: string) {
+    const providerId =
+      activeModel?.providerID ??
+      currentModel?.providerID ??
+      (currentModel?.id.includes('/') ? currentModel.id.split('/')[0] : '');
+    const modelId = activeModel?.id ?? currentModel?.modelID ?? currentModel?.id;
+    if (!providerId || !modelId) return;
+    const ref = { providerID: providerId, id: modelId, variant };
+    setVariantMenuOpen(false);
+    setModelMenuOpen(false);
+    if (activeSessionId) {
+      await setSelectedModel(ref);
+    } else {
+      await createSession(selectedAgent, { model: ref });
+    }
+  }
+
   function handleComposerKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (composerTrigger && !shellMode) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setComposerTrigger(null);
+        return;
+      }
+      if (composerSuggestions.length > 0) {
+        const active = composerSuggestions[
+          Math.min(suggestionIndex, composerSuggestions.length - 1)
+        ];
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          setSuggestionIndex((index) => (index + 1) % composerSuggestions.length);
+          return;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          setSuggestionIndex(
+            (index) => (index - 1 + composerSuggestions.length) % composerSuggestions.length
+          );
+          return;
+        }
+        if ((event.key === 'Enter' || event.key === 'Tab') && active) {
+          event.preventDefault();
+          selectComposerSuggestion(active);
+          return;
+        }
+      }
+    }
+    if (
+      event.key === 'ArrowUp' &&
+      !shellMode &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      const input = event.currentTarget;
+      const start = input.selectionStart ?? composer.length;
+      const end = input.selectionEnd ?? composer.length;
+      const atStart = start === 0 && end === 0;
+      if (start === end && (composer.trim().length === 0 || atStart)) {
+        const text = latestUserPromptText();
+        if (text) {
+          event.preventDefault();
+          placeComposerText(text);
+          return;
+        }
+      }
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void handleSend();
@@ -1346,7 +1965,6 @@ export default function AgentView() {
         ...current,
         ...next.filter((item) => !current.some((existing) => existing.uri === item.uri)),
       ]);
-      setAttachmentMenuOpen(false);
     } catch (attachError) {
       toastStore.show({
         type: 'error',
@@ -1358,7 +1976,7 @@ export default function AgentView() {
     }
   }
 
-  function attachSearchPath(path: string) {
+  function addFileAttachment(path: string) {
     const absolute =
       path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)
         ? path
@@ -1370,31 +1988,105 @@ export default function AgentView() {
     setAttachFiles((current) =>
       current.some((item) => item.uri === uri) ? current : [...current, { uri, name }]
     );
-    setFileQuery('');
-    setFileResults([]);
   }
 
-  async function handleCustomCommand(name: string) {
-    const args = commandArgs;
-    setPendingCommand(null);
-    setCommandArgs('');
-    setCommandMenuOpen(false);
-    setSending(true);
-    let sessionId = activeSessionId;
-    if (!sessionId) {
-      const created = await createSession(selectedAgent);
-      sessionId = created?.id ?? null;
-    }
-    if (!sessionId) {
-      setSending(false);
+  function detectComposerTrigger(value: string, cursor: number): ComposerTrigger | null {
+    if (shellMode) return null;
+    const before = value.slice(0, cursor);
+    const match = /(^|\s)([/@][^\s]*)$/.exec(before);
+    if (!match) return null;
+    const token = match[2];
+    return {
+      kind: token[0] === '/' ? 'command' : 'mention',
+      query: token.slice(1),
+      start: cursor - token.length,
+      end: cursor,
+    };
+  }
+
+  function updateComposerTrigger(value: string, cursor: number) {
+    setComposerTrigger(detectComposerTrigger(value, cursor));
+  }
+
+  function insertComposerTrigger(symbol: '/' | '@') {
+    if (shellMode) return;
+    const input = composerInputRef.current;
+    const start = input?.selectionStart ?? composer.length;
+    const end = input?.selectionEnd ?? composer.length;
+    const before = composer.slice(0, start);
+    const prefix = before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+    const tokenStart = start + prefix.length;
+    const insertion = `${prefix}${symbol}`;
+    const next = composer.slice(0, start) + insertion + composer.slice(end);
+    setComposer(next);
+    setComposerTrigger({
+      kind: symbol === '/' ? 'command' : 'mention',
+      query: '',
+      start: tokenStart,
+      end: tokenStart + 1,
+    });
+    setSuggestionIndex(0);
+    window.requestAnimationFrame(() => {
+      const node = composerInputRef.current;
+      if (!node) return;
+      node.focus();
+      const position = tokenStart + 1;
+      node.setSelectionRange(position, position);
+    });
+  }
+
+  function replaceComposerRange(start: number, end: number, replacement: string) {
+    const next = composer.slice(0, start) + replacement + composer.slice(end);
+    setComposer(next);
+    setComposerTrigger(null);
+    setSuggestionIndex(0);
+    window.requestAnimationFrame(() => {
+      const node = composerInputRef.current;
+      if (!node) return;
+      node.focus();
+      const position = start + replacement.length;
+      node.setSelectionRange(position, position);
+    });
+  }
+
+  function selectComposerSuggestion(item: ComposerSuggestion) {
+    const trigger = composerTrigger;
+    if (!trigger) return;
+    if (item.kind === 'builtin') {
+      replaceComposerRange(trigger.start, trigger.end, '');
+      void executeBuiltin(item.name as (typeof BUILTIN_COMMANDS)[number]['name']);
       return;
     }
-    await runCommandOnSession(sessionId, name, args);
-    setSending(false);
+    if (item.kind === 'command') {
+      replaceComposerRange(trigger.start, trigger.end, `/${item.name} `);
+      return;
+    }
+    if (item.kind === 'agent') {
+      setAttachAgents((current) =>
+        current.includes(item.name) ? current : [...current, item.name]
+      );
+      replaceComposerRange(trigger.start, trigger.end, `@${item.name} `);
+      return;
+    }
+    if (item.kind === 'skill') {
+      const skill = item.skill;
+      if (skill) {
+        setAttachSkills((current) =>
+          current.some((existing) => existing.name === skill.name)
+            ? current
+            : [...current, skill]
+        );
+      }
+      replaceComposerRange(trigger.start, trigger.end, `@${item.name} `);
+      return;
+    }
+    if (item.kind === 'file' && item.path) {
+      addFileAttachment(item.path);
+      replaceComposerRange(trigger.start, trigger.end, `@${item.path} `);
+    }
   }
 
   async function executeBuiltin(name: (typeof BUILTIN_COMMANDS)[number]['name']) {
-    setCommandMenuOpen(false);
     if (name === 'new') return handleNewSession();
     if (name === 'compact') return compactSession();
     if (name === 'fork') return void (await forkSession());
@@ -1404,97 +2096,295 @@ export default function AgentView() {
 
   const isReady = status.state === 'ready';
   const hasWorkspace = Boolean(rootPath);
+  const modeLabel = agents.find((agent) => agent.id === selectedAgent)?.name ?? selectedAgent;
   const sessionPermissions = permissions.filter((permission) => {
     const id = permissionSessionId(permission);
     return !id || !activeSessionId || id === activeSessionId;
   });
-  const query = commandSearch.trim().toLowerCase();
-  const matchingCommands = commands.filter((command) => {
-    if (!query) return true;
-    return (
-      command.name.toLowerCase().includes(query) ||
-      (command.description ?? '').toLowerCase().includes(query)
-    );
-  });
-  const matchingBuiltins = BUILTIN_COMMANDS.filter((command) => {
-    if (!query) return true;
-    return (
-      command.name.includes(query) ||
-      command.label.toLowerCase().includes(query) ||
-      command.description.toLowerCase().includes(query)
-    );
-  });
   const hasRevert = Boolean(
     activeSession && (activeSession as { revert?: unknown }).revert
   );
+  const planSteps = derivePlanSteps(displayMessages);
+  const planDone = planSteps.filter((step) => step.status === 'done').length;
+  const changeItems = deriveChanges(displayMessages, sessionPermissions, activeSessionId, rootPath);
+  const changeTotals = changeItems.reduce(
+    (acc, item) => { acc.additions += item.additions ?? 0; acc.deletions += item.deletions ?? 0; return acc; },
+    { additions: 0, deletions: 0 }
+  );
+  const hasChangeStats = changeItems.some(
+    (item) => item.additions !== undefined || item.deletions !== undefined
+  );
+  const contextUsage = deriveContextUsage(displayMessages);
+  const usedTokens = contextUsage?.total ?? 0;
+  const contextLimit = currentModel?.limit?.context ?? null;
+  const contextPercent = contextLimit && contextLimit > 0
+    ? Math.min(100, (usedTokens / contextLimit) * 100)
+    : null;
+  const contextPercentLabel = contextPercent === null
+    ? 'Limit unavailable'
+    : `${contextPercent.toFixed(1)}% used`;
+  const contextHealth = contextPercent === null
+    ? { label: 'Unknown', tone: 'unknown' }
+    : contextPercent >= 90
+      ? { label: 'Critical', tone: 'danger' }
+      : contextPercent >= 75
+        ? { label: 'High', tone: 'warn' }
+        : { label: 'Healthy', tone: 'ok' };
+  const contextBreakdown = contextUsage
+    ? `Input ${contextUsage.input} · Output ${contextUsage.output} · Reasoning ${contextUsage.reasoning} · Cache read ${contextUsage.cacheRead} · Cache write ${contextUsage.cacheWrite}`
+    : 'No assistant token usage recorded yet.';
+  const visibleChangeItems = changeItems.slice(0, 30);
+  const conversationMessageCount = displayMessages.filter((message) => {
+    const type = String(message.type ?? message.role ?? '').toLowerCase();
+    return type === 'user' || type === 'assistant' || type === 'model';
+  }).length;
+  const activeSuggestionIndex = composerSuggestions.length > 0
+    ? Math.min(suggestionIndex, composerSuggestions.length - 1)
+    : 0;
+
+  useEffect(() => {
+    const popup = suggestionPopupRef.current;
+    if (!popup) return;
+    const active = popup.querySelector<HTMLElement>('.agent-command-item.active');
+    active?.scrollIntoView({ block: 'nearest' });
+  }, [activeSuggestionIndex, composerSuggestions.length, composerTrigger?.kind, composerTrigger?.query]);
+
+  const lastChatItem = chatItems[chatItems.length - 1];
+  const showStreamingFooter =
+    streaming &&
+    lastChatItem?.kind !== 'activity' &&
+    !(lastChatItem?.message && messageHasRunningBackground(lastChatItem.message));
+
+  function openOpenCodeCenter(tab: string) {
+    dispatchWindowDetailEvent(WindowEventName.openOpenCodeCenter, { tab });
+  }
+  async function handleAcceptAllChanges() {
+    for (const permission of sessionPermissions) {
+      const sessionId = permissionSessionId(permission) || activeSessionId;
+      if (!sessionId) continue;
+      await respondPermission(sessionId, permission.id, 'once');
+    }
+  }
+  async function handleRejectAllChanges() {
+    for (const permission of sessionPermissions) {
+      const sessionId = permissionSessionId(permission) || activeSessionId;
+      if (!sessionId) continue;
+      await respondPermission(sessionId, permission.id, 'reject');
+    }
+  }
+  function handleExplainChanges() {
+    const summary = visibleChangeItems.length > 0
+      ? `Explain these changes:\n${visibleChangeItems.map((item) => `- ${item.path}`).join('\n')}`
+      : 'Explain the recent changes in this session.';
+    setComposer(summary);
+    setActiveTab('chat');
+  }
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem('forge-agent-auto-context', JSON.stringify(autoContext));
+  }, [autoContext]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem('forge-agent-composer-height', String(composerHeight));
+    } catch {
+      // Ignore storage failures (private mode, quota).
+    }
+  }, [composerHeight]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ tab?: AgentTabId }>).detail;
+      const tab = detail?.tab;
+      if (tab === 'chat' || tab === 'plan' || tab === 'changes' || tab === 'context') {
+        setActiveTab(tab);
+      }
+    };
+    window.addEventListener('mrcode://agent-tab', handler);
+    return () => window.removeEventListener('mrcode://agent-tab', handler);
+  }, []);
+
+  useEffect(() => {
+    if (!sessionMenuOpen && !modelMenuOpen && !variantMenuOpen && !agentMenuOpen && !moreMenuOpen) {
+      return;
+    }
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (sessionMenuOpen && !sessionPickerRef.current?.contains(target)) {
+        setSessionMenuOpen(false);
+      }
+      if (modelMenuOpen && !modelPickerRef.current?.contains(target)) {
+        setModelMenuOpen(false);
+      }
+      if (variantMenuOpen && !effortPickerRef.current?.contains(target)) {
+        setVariantMenuOpen(false);
+      }
+      if (agentMenuOpen && !agentPickerRef.current?.contains(target)) {
+        setAgentMenuOpen(false);
+      }
+      if (moreMenuOpen && !moreMenuRef.current?.contains(target)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
+  }, [sessionMenuOpen, modelMenuOpen, variantMenuOpen, agentMenuOpen, moreMenuOpen]);
+
+  useEffect(() => {
+    if (!composerTrigger) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (!composerRootRef.current?.contains(target)) {
+        setComposerTrigger(null);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
+  }, [composerTrigger]);
+
+  function handleComposerResizePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    composerResizeRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startHeight: composerHeight,
+    };
+  }
+
+  function handleComposerResizePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = composerResizeRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const next = drag.startHeight + (drag.startY - event.clientY);
+    setComposerHeight(clampComposerHeight(next));
+  }
+
+  function handleComposerResizePointerEnd(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = composerResizeRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    composerResizeRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function handleComposerResizeKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setComposerHeight((height) => clampComposerHeight(height + 24));
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setComposerHeight((height) => clampComposerHeight(height - 24));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setComposerHeight(COMPOSER_HEIGHT_DEFAULT);
+    }
+  }
+
+  async function openChangeDiff(item: ChangeItem) {
+    const absolutePath = resolveChangeFilePath(item.path, rootPath);
+    const language = languageForPath(item.path);
+    let diskContent: string | null = null;
+    if (absolutePath) {
+      try {
+        diskContent = await invoke<string>('read_file', { path: absolutePath });
+      } catch {
+        diskContent = null;
+      }
+    }
+    const hasPatch = Boolean(item.patch && item.patch.trim());
+    const sides = hasPatch ? parsePatchToSides(item.patch!) : { original: '', modified: '' };
+    let originalContent = sides.original;
+    let modifiedContent = sides.modified;
+    if (!hasPatch || (!originalContent && !modifiedContent)) {
+      if (diskContent !== null) {
+        originalContent = '';
+        modifiedContent = diskContent;
+      }
+    }
+    if (!originalContent && !modifiedContent) {
+      toastStore.show({ type: 'info', message: 'No file diff available to review yet.', duration: 2000 });
+      return;
+    }
+    if (absolutePath && diskContent !== null) {
+      const openFile = editorState.openFiles.get(absolutePath);
+      if (!openFile || !isDocumentDirty(openFile.state)) {
+        editorStore.openFile(absolutePath, diskContent, language, undefined, { languageAuto: true });
+      }
+    }
+    showDiff({
+      filePath: item.path,
+      originalContent,
+      modifiedContent,
+      language,
+    });
+  }
+
+  function handleReviewDiff() {
+    if (visibleChangeItems.length === 0 && sessionPermissions.length === 0) {
+      toastStore.show({ type: 'info', message: 'No file diff available to review yet.', duration: 2000 });
+      return;
+    }
+    setActiveTab('changes');
+    const first = visibleChangeItems[0];
+    if (first) void openChangeDiff(first);
+  }
 
   return (
-    <div className={`agent-view${fullscreen ? ' agent-view-fullscreen' : ''}`}>
-      <div className="agent-header">
-        <div className="agent-title">
-          <IconRobot size={17} />
-          <span>AGENT</span>
-          <span className={`agent-status-dot state-${status.state}`} title={statusLabel(status.state)} />
-          {resyncing && <span className="agent-resync-label">syncing</span>}
+    <div className={`agent-view forge-agent${fullscreen ? ' agent-view-fullscreen' : ''}`}>
+      <nav className="forge-tabs" aria-label="Agent workspace tabs">
+        <div className="forge-tabs-list">
+          {([
+            { id: 'chat', label: 'Chat' },
+            { id: 'plan', label: 'Plan', count: planSteps.length },
+            { id: 'changes', label: 'Changes', count: changeItems.length, tone: changeItems.length > 0 ? 'warn' : undefined },
+            { id: 'context', label: 'Context' },
+          ] as const).map((tab) => (
+            <button key={tab.id} type="button" className={`forge-tab${activeTab === tab.id ? ' active' : ''}`} onClick={() => setActiveTab(tab.id as AgentTabId)}>
+              <span>{tab.label}</span>
+              {'count' in tab && tab.count > 0 && <span className={`forge-tab-count${'tone' in tab && tab.tone === 'warn' ? ' warn' : ''}`}>{tab.count}</span>}
+            </button>
+          ))}
         </div>
-        <div className="agent-header-actions">
-          <button
-            className="agent-icon-btn"
-            title="OpenCode Center"
-            aria-label="OpenCode Center"
-            onClick={() =>
-              dispatchWindowDetailEvent(WindowEventName.openOpenCodeCenter, { tab: 'overview' })
-            }
-          >
-            <IconSettings size={15} />
-          </button>
-          <button
-            className="agent-icon-btn"
-            title={fullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen agent'}
-            aria-label={fullscreen ? 'Exit fullscreen agent' : 'Fullscreen agent'}
-            aria-pressed={fullscreen}
-            onClick={() => setFullscreen((value) => !value)}
-          >
-            {fullscreen ? <IconMinimize size={15} /> : <IconMaximize size={15} />}
-          </button>
-          {isReady && (
-            <button
-              className="agent-icon-btn"
-              title="Refresh sessions"
-              onClick={() => void refreshSessions()}
-              disabled={loadingSessions}
-            >
-              <IconRefresh size={15} />
-            </button>
-          )}
-          {isReady ? (
-            <button
-              className="agent-icon-btn"
-              title="Stop OpenCode server"
-              onClick={() => void stopAgent()}
-            >
-              <IconX size={15} />
-            </button>
-          ) : (
-            <button
-              className="agent-icon-btn"
-              title="Retry"
-              onClick={() => void ensureAgent()}
-              disabled={starting}
-            >
-              <IconRefresh size={15} />
-            </button>
+        <div ref={moreMenuRef} className="forge-header-actions">
+          <button className="agent-icon-btn" title="New task" aria-label="New task" onClick={() => void handleNewSession()}><IconPlus size={16} /></button>
+          <button className="agent-icon-btn" title="Sessions" aria-label="Sessions" onClick={() => { setSessionMenuOpen((o) => !o); setMoreMenuOpen(false); setAgentMenuOpen(false); setModelMenuOpen(false); setVariantMenuOpen(false); }}><IconHistory size={16} /></button>
+          <button className="agent-icon-btn" title="More options" aria-label="More options" aria-expanded={moreMenuOpen} onClick={() => { setMoreMenuOpen((o) => !o); setSessionMenuOpen(false); setAgentMenuOpen(false); setModelMenuOpen(false); setVariantMenuOpen(false); }}><IconDots size={16} /></button>
+          {moreMenuOpen && (
+            <div className="agent-popover forge-header-popover">
+              <button className="agent-menu-item forge-menu-row" onClick={() => { setMoreMenuOpen(false); void refreshSessions(); }} disabled={loadingSessions}>
+                <IconRefresh size={14} /><span>Refresh sessions</span>
+              </button>
+              <button className="agent-menu-item forge-menu-row" onClick={() => { setFullscreen((value) => !value); setMoreMenuOpen(false); }}>
+                {fullscreen ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
+                <span>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
+              </button>
+              <button className="agent-menu-item forge-menu-row" onClick={() => { setMoreMenuOpen(false); openOpenCodeCenter('overview'); }}>
+                <IconSettings size={14} /><span>OpenCode Center</span>
+              </button>
+              {isReady ? (
+                <button className="agent-menu-item forge-menu-row" onClick={() => { setMoreMenuOpen(false); void stopAgent(); }}>
+                  <IconX size={14} /><span>Stop server</span>
+                </button>
+              ) : (
+                <button className="agent-menu-item forge-menu-row" onClick={() => { setMoreMenuOpen(false); void ensureAgent(); }} disabled={starting}>
+                  <IconRefresh size={14} /><span>Retry server</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
-      </div>
+      </nav>
 
       {error && (
         <div className="agent-error-banner">
           <IconAlertTriangle size={14} />
           <span>{error}</span>
-          <button className="agent-error-close" onClick={clearAgentError} title="Dismiss">
-            <IconX size={13} />
-          </button>
+          <button className="agent-error-close" onClick={clearAgentError} title="Dismiss"><IconX size={13} /></button>
         </div>
       )}
 
@@ -1507,10 +2397,9 @@ export default function AgentView() {
               <div className="agent-setup-icon">
                 <IconRobot size={30} />
               </div>
-              <h4>Connect OpenCode</h4>
+              <h4>Connect Forge Agent</h4>
               <p className="agent-setup-info">
-                MRCode uses a locally installed <code>opencode</code> server as its coding agent
-                and requires version 2.6 or newer.
+                Forge Agent uses a locally installed <code>opencode</code> server (v2.6+).
               </p>
               {detection && (
                 <p className="agent-setup-meta">
@@ -1572,230 +2461,49 @@ export default function AgentView() {
 
       {isReady && (
         <>
-          <div className="agent-toolbar">
-            <div className="agent-picker agent-session-picker">
-              <button
-                className="agent-picker-btn"
-                onClick={() => {
-                  setSessionMenuOpen((open) => !open);
-                  setAgentMenuOpen(false);
-                  setModelMenuOpen(false);
-                }}
-                aria-expanded={sessionMenuOpen}
-              >
-                <span className="agent-picker-value">
-                  {activeSession?.title || activeSessionId || 'No session'}
-                </span>
+          <div className="forge-session-bar">
+            <div ref={sessionPickerRef} className="agent-picker agent-session-picker">
+              <button className="agent-picker-btn" onClick={() => { setSessionMenuOpen((open) => !open); setAgentMenuOpen(false); setModelMenuOpen(false); setVariantMenuOpen(false); setMoreMenuOpen(false); }} aria-expanded={sessionMenuOpen}>
+                <span className="agent-picker-value">{activeSession?.title || activeSessionId || 'No session'}</span>
                 <IconChevronDown size={13} />
               </button>
               {sessionMenuOpen && (
                 <div className="agent-popover agent-session-popover">
                   <div className="agent-popover-row">
-                    <input
-                      className="agent-popover-input"
-                      autoFocus
-                      value={sessionSearch}
-                      onChange={(event) => setSessionSearch(event.target.value)}
-                      placeholder="Search sessions…"
-                    />
-                    <button
-                      className="agent-icon-btn"
-                      title="New session"
-                      onClick={() => void handleNewSession()}
-                      disabled={sessionBusyId === 'new'}
-                    >
-                      <IconPlus size={15} />
-                    </button>
+                    <input className="agent-popover-input" autoFocus value={sessionSearch} onChange={(event) => setSessionSearch(event.target.value)} placeholder="Search sessions…" />
+                    <button className="agent-icon-btn" title="New session" onClick={() => void handleNewSession()} disabled={sessionBusyId === 'new'}><IconPlus size={15} /></button>
                   </div>
                   <div className="agent-session-list">
-                    {visibleSessions.length === 0 && (
-                      <div className="agent-popover-empty">
-                        {loadingSessions ? 'Loading sessions…' : 'No sessions found'}
-                      </div>
-                    )}
+                    {visibleSessions.length === 0 && <div className="agent-popover-empty">{loadingSessions ? 'Loading sessions…' : 'No sessions found'}</div>}
                     {visibleSessions.map((session) => {
                       const busy = isSessionBusy(session);
                       return (
-                        <div
-                          className={`agent-session-row${
-                            session.id === activeSessionId ? ' active' : ''
-                          }`}
-                          key={session.id}
-                        >
-                          <button
-                            className="agent-session-main"
-                            onClick={() => {
-                              void selectSession(session.id);
-                              setSessionMenuOpen(false);
-                              setSessionSearch('');
-                            }}
-                          >
-                            <span className="agent-session-title">
-                              {session.title || session.id}
-                            </span>
-                            <span className="agent-session-sub">
-                              {session.agent ?? 'agent'}
-                              {session.time?.updated ? ` · ${relativeTime(session.time.updated)}` : ''}
-                              {busy ? ' · running' : ''}
-                            </span>
+                        <div className={`agent-session-row${session.id === activeSessionId ? ' active' : ''}`} key={session.id}>
+                          <button className="agent-session-main" onClick={() => { void selectSession(session.id); setSessionMenuOpen(false); setSessionSearch(''); }}>
+                            <span className="agent-session-title">{session.title || session.id}</span>
+                            <span className="agent-session-sub">{session.agent ?? 'agent'}{session.time?.updated ? ` · ${relativeTime(session.time.updated)}` : ''}{busy ? ' · running' : ''}</span>
                           </button>
                           <div className="agent-session-actions">
-                            <button
-                              className="agent-mini-btn"
-                              title="Rename session"
-                              onClick={() => void handleRename(session)}
-                            >
-                              <IconCommand size={12} />
-                            </button>
-                            <button
-                              className="agent-mini-btn"
-                              title="Archive session"
-                              onClick={() => void handleArchive(session)}
-                            >
-                              <IconArchive size={12} />
-                            </button>
-                            <button
-                              className="agent-mini-btn danger"
-                              title="Delete session"
-                              onClick={() => void handleDelete(session)}
-                            >
-                              <IconTrash size={12} />
-                            </button>
+                            <button className="agent-mini-btn" title="Rename session" onClick={() => void handleRename(session)}><IconCommand size={12} /></button>
+                            <button className="agent-mini-btn" title="Archive session" onClick={() => void handleArchive(session)}><IconArchive size={12} /></button>
+                            <button className="agent-mini-btn danger" title="Delete session" onClick={() => void handleDelete(session)}><IconTrash size={12} /></button>
                           </div>
                         </div>
                       );
                     })}
                   </div>
-                  {hasMoreSessions && !sessionSearch.trim() && (
-                    <button
-                      className="agent-popover-footer-btn"
-                      onClick={() => void loadMoreSessions()}
-                      disabled={loadingSessions}
-                    >
-                      Load more sessions
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-            <button
-              className="agent-icon-btn"
-              title="New session"
-              onClick={() => void handleNewSession()}
-            >
-              <IconPlus size={15} />
-            </button>
-          </div>
-
-          <div className="agent-subtoolbar">
-            <div className="agent-picker agent-agent-picker">
-              <button
-                className="agent-picker-btn compact"
-                onClick={() => {
-                  setAgentMenuOpen((open) => !open);
-                  setSessionMenuOpen(false);
-                  setModelMenuOpen(false);
-                }}
-                aria-expanded={agentMenuOpen}
-                title="Agent for this session"
-              >
-                <span className="agent-picker-value">{selectedAgent}</span>
-                <IconChevronDown size={12} />
-              </button>
-              {agentMenuOpen && (
-                <div className="agent-popover agent-small-popover">
-                  {(agents.length > 0
-                    ? agents.filter((agent) => !agent.hidden)
-                    : [{ id: 'build', name: 'Build' }, { id: 'plan', name: 'Plan' }]
-                  ).map((agent) => (
-                    <button
-                      key={agent.id}
-                      className={`agent-menu-item${agent.id === selectedAgent ? ' active' : ''}`}
-                      onClick={() => {
-                        void setSelectedAgent(agent.id);
-                        setAgentMenuOpen(false);
-                      }}
-                    >
-                      <span>{agent.name ?? agent.id}</span>
-                      {agent.mode && <small>{agent.mode}</small>}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="agent-picker agent-model-picker">
-              <button
-                className="agent-picker-btn compact"
-                onClick={() => {
-                  setModelMenuOpen((open) => !open);
-                  setSessionMenuOpen(false);
-                  setAgentMenuOpen(false);
-                  setModelSearch('');
-                  void refreshCatalogs();
-                }}
-                aria-expanded={modelMenuOpen}
-                title="Model for this session"
-              >
-                <span className="agent-picker-value">
-                  {currentModel?.name ?? (activeModel ? activeModel.id : defaultModel?.name ?? 'Model')}
-                </span>
-                <IconChevronDown size={12} />
-              </button>
-              {modelMenuOpen && (
-                <div className="agent-popover agent-small-popover agent-model-popover">
-                  <input
-                    className="agent-popover-input"
-                    autoFocus
-                    value={modelSearch}
-                    onChange={(event) => setModelSearch(event.target.value)}
-                    placeholder="Search models or providers…"
-                    aria-label="Search models"
-                  />
-                  {filteredModelOptions.length === 0 && (
-                    <div className="agent-popover-empty">
-                      {modelSearch.trim()
-                        ? 'No matching models'
-                        : 'No models loaded yet. Models appear once OpenCode finishes loading providers.'}
-                    </div>
-                  )}
-                  {filteredModelOptions.map((model) => {
-                    const providerId =
-                      model.providerID ??
-                      (model.id.includes('/') ? model.id.split('/')[0] : '');
-                    const modelId = model.modelID ?? model.id;
-                    const selected =
-                      activeModel?.providerID === providerId && activeModel?.id === modelId;
-                    return (
-                      <button
-                        key={`${providerId}:${modelId}`}
-                        className={`agent-menu-item${selected ? ' active' : ''}`}
-                        onClick={() => void handleSelectModel(model)}
-                      >
-                        <span>{model.name ?? modelId}</span>
-                        <small>{providerId}</small>
-                      </button>
-                    );
-                  })}
-                  <button
-                    className="agent-menu-item center-link"
-                    onClick={() => {
-                      setModelMenuOpen(false);
-                      dispatchWindowDetailEvent(WindowEventName.openOpenCodeCenter, {
-                        tab: 'models',
-                      });
-                    }}
-                  >
-                    <span>Manage models…</span>
-                  </button>
+                  {hasMoreSessions && !sessionSearch.trim() && <button className="agent-popover-footer-btn" onClick={() => void loadMoreSessions()} disabled={loadingSessions}>Load more sessions</button>}
                 </div>
               )}
             </div>
 
             <div className="agent-subtoolbar-actions">
-              <button className="agent-mini-btn" title="Compact session" onClick={() => void compactSession()}>
-                Compact
-              </button>
+              <span
+                className={`forge-ready-light state-${status.state}`}
+                title={`Agent status: ${statusLabel(status.state)}`}
+                role="status"
+                aria-label={`Agent status: ${statusLabel(status.state)}`}
+              />
               <button
                 className="agent-mini-btn"
                 title="Fork session"
@@ -1816,6 +2524,37 @@ export default function AgentView() {
             </div>
           </div>
 
+          {activeTab === 'chat' && (
+            <div className="forge-tab-panel forge-chat-panel">
+              <details className="forge-summary-card forge-summary-collapsible">
+                <summary className="forge-summary-head">
+                  <span className="forge-summary-title"><IconListCheck size={15} /> Execution summary</span>
+                  <span className="forge-summary-count">
+                    {planSteps.length > 0 ? `${Math.min(planDone, planSteps.length)}/${planSteps.length}` : '0'}
+                  </span>
+                  <IconChevronRight size={13} className="forge-summary-chevron" />
+                </summary>
+                <div className="forge-summary-body">
+                  <div className="forge-summary-meta">
+                    {planSteps.length > 0 ? `${Math.min(planDone, planSteps.length)} of ${planSteps.length} steps complete` : 'No plan recorded'}
+                  </div>
+                  {planSteps.length > 0 ? (
+                    <>
+                      <div className="forge-progress"><div className="forge-progress-bar" style={{ width: `${Math.round((planDone / planSteps.length) * 100)}%` }} /></div>
+                      <div className="forge-step-chips">
+                        {planSteps.map((step) => (
+                          <span key={step.id} className={`forge-step-chip ${step.status}`}>
+                            {step.status === 'done' ? <IconCheck size={11} /> : step.status === 'running' ? <IconLoader2 size={11} className="forge-spin" /> : <span className="forge-step-dot" />}
+                            {step.title}
+                          </span>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="forge-summary-empty">No plan steps recorded for this session yet.</p>
+                  )}
+                </div>
+              </details>
           {!hasWorkspace && (
             <div className="agent-workspace-hint">
               Open a workspace folder to scope agent sessions to a project.
@@ -1836,24 +2575,37 @@ export default function AgentView() {
                     : item.item && typeof item.item === 'object'
                       ? item.item
                       : {}) as Record<string, unknown>;
+                const itemType = typeof item.type === 'string' ? item.type : 'user';
                 const text =
                   typeof payload.text === 'string'
                     ? payload.text
-                    : typeof item.text === 'string'
-                      ? item.text
-                      : JSON.stringify(item);
+                    : typeof payload.description === 'string'
+                      ? payload.description
+                      : typeof item.text === 'string'
+                        ? item.text
+                        : itemType === 'compaction'
+                          ? 'Compacting session…'
+                          : itemType === 'move'
+                            ? 'Moving session…'
+                            : itemType;
+                const delivery =
+                  typeof item.delivery === 'string' ? item.delivery : 'queue';
                 return (
                   <div className="agent-inbox-item" key={inboxId || index}>
-                    <span>{text}</span>
-                    {inboxId && (
-                      <button
-                        className="agent-mini-btn danger"
-                        title="Cancel queued message"
-                        onClick={() => void cancelInboxItem(inboxId)}
-                      >
-                        <IconX size={11} />
-                      </button>
-                    )}
+                    <span className="agent-inbox-text">{text}</span>
+                    <span className="agent-inbox-meta">
+                      <span className="agent-inbox-delivery">{delivery}</span>
+                      {inboxId && (
+                        <button
+                          className="agent-mini-btn danger"
+                          title="Cancel queued message"
+                          aria-label="Cancel queued message"
+                          onClick={() => void cancelInboxItem(inboxId)}
+                        >
+                          <IconX size={11} />
+                        </button>
+                      )}
+                    </span>
                   </div>
                 );
               })}
@@ -1864,39 +2616,48 @@ export default function AgentView() {
             key={activeSessionId ?? 'no-session'}
             className="agent-messages"
             ariaLabel="Agent messages"
-            items={displayMessages}
-            getKey={messageKey}
+            items={chatItems}
+            getKey={chatItemKey}
             estimateHeight={140}
             overscan={4}
-            followKey={`${activeSessionId ?? ''}:${displayMessages.length}:${
+            followKey={`${activeSessionId ?? ''}:${chatItems.length}:${
               streaming ? 'streaming' : 'idle'
             }:${sessionPermissions.length}`}
-            renderItem={(message) => (
-              <MessageView
-                message={message}
-                onFork={
-                  activeSessionId
-                    ? (target) =>
-                        messageRole(target) === 'user'
-                          ? void handleMessageFork(target)
-                          : void forkSession(activeSessionId, target.id)
-                    : undefined
-                }
-                onRevert={
-                  activeSessionId
-                    ? (target) =>
-                        messageRole(target) === 'user'
-                          ? void handleMessageRevert(target)
-                          : void revertStage(target.id)
-                    : undefined
-                }
-                onCopy={handleCopyMessage}
-                actionsOpen={messageRole(message) === 'user' && selectedMessageId === message.id}
-                onToggleActions={
-                  messageRole(message) === 'user' ? handleToggleMessageActions : undefined
-                }
-              />
-            )}
+            renderItem={(item, index) => {
+              if (item.kind === 'activity') {
+                return (
+                  <AgentActivityGroup
+                    messages={item.messages ?? []}
+                    active={streaming && index === chatItems.length - 1}
+                  />
+                );
+              }
+              const message = item.message;
+              if (!message) return null;
+              return (
+                <MessageView
+                  message={message}
+                  onFork={
+                    activeSessionId
+                      ? (target) =>
+                          messageRole(target) === 'user'
+                            ? void handleMessageFork(target)
+                            : void forkSession(activeSessionId, target.id)
+                      : undefined
+                  }
+                  onRevert={
+                    activeSessionId
+                      ? (target) => void handleMessageRevert(target)
+                      : undefined
+                  }
+                  onCopy={handleCopyMessage}
+                  actionsOpen={messageRole(message) === 'user' && selectedMessageId === message.id}
+                  onToggleActions={
+                    messageRole(message) === 'user' ? handleToggleMessageActions : undefined
+                  }
+                />
+              );
+            }}
             emptyState={
               <>
                 {loadingMessages && messages.length === 0 && (
@@ -1920,7 +2681,7 @@ export default function AgentView() {
               </>
             }
             footer={
-              streaming ? (
+              showStreamingFooter ? (
                 <div className="agent-streaming-indicator">
                   <span className="agent-dot" /> Agent is working…
                 </div>
@@ -1987,312 +2748,490 @@ export default function AgentView() {
             </div>
           )}
 
-          <div className="agent-composer">
-            {commandMenuOpen && (
-              <div className="agent-popover agent-composer-popover">
-                <div className="agent-popover-row">
-                  <input
-                    className="agent-popover-input"
-                    autoFocus
-                    value={commandSearch}
-                    onChange={(event) => setCommandSearch(event.target.value)}
-                    placeholder="Search commands…"
-                  />
-                </div>
-                <div className="agent-command-list">
-                  {matchingBuiltins.length > 0 && (
-                    <div className="agent-command-section">Actions</div>
-                  )}
-                  {matchingBuiltins.map((command) => (
-                    <button
-                      key={command.name}
-                      className="agent-command-item"
-                      onClick={() => void executeBuiltin(command.name)}
-                    >
-                      <span>
-                        <strong>{command.label}</strong>
-                        <small>{command.description}</small>
-                      </span>
-                    </button>
-                  ))}
-                  {matchingCommands.length > 0 && (
-                    <div className="agent-command-section">OpenCode commands</div>
-                  )}
-                  {matchingCommands.map((command) => (
-                    <button
-                      key={command.name}
-                      className="agent-command-item"
-                      onClick={() => {
-                        setPendingCommand(command.name);
-                        setCommandArgs('');
-                        setCommandMenuOpen(false);
-                      }}
-                    >
-                      <span>
-                        <strong>/{command.name}</strong>
-                        {command.description && <small>{command.description}</small>}
-                      </span>
-                    </button>
-                  ))}
-                  {matchingBuiltins.length === 0 && matchingCommands.length === 0 && (
-                    <div className="agent-popover-empty">No commands found</div>
-                  )}
-                </div>
-              </div>
-            )}
 
-            {attachmentMenuOpen && (
-              <div className="agent-popover agent-composer-popover">
-                <div className="agent-attach-section">
-                  <button className="agent-btn secondary" onClick={() => void attachFromDialog()}>
-                    <IconPaperclip size={13} /> Attach files from disk
-                  </button>
+              <div className="forge-message-actions">
+                <button className="forge-action-btn" onClick={handleExplainChanges}>Explain changes</button>
+                <button className="forge-action-btn" onClick={handleReviewDiff}>Review diff</button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'plan' && (
+            <div className="forge-tab-panel">
+              <div className="forge-panel-head">
+                <div>
+                  <h2 className="forge-panel-title">Execution plan</h2>
+                  <p className="forge-panel-sub">{activeSession?.title || 'Current session'}</p>
                 </div>
-                <div className="agent-attach-section">
-                  <div className="agent-command-section">Mention a file</div>
-                  <input
-                    className="agent-popover-input"
-                    value={fileQuery}
-                    onChange={(event) => setFileQuery(event.target.value)}
-                    placeholder="Search workspace files…"
-                  />
-                  {fileResults.length > 0 && (
-                    <div className="agent-file-results">
-                      {fileResults.map((path) => (
-                        <button
-                          key={path}
-                          className="agent-command-item"
-                          onClick={() => attachSearchPath(path)}
-                        >
-                          <span>
-                            <strong>{fileNameFromPath(path)}</strong>
-                            <small>{path}</small>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                {skills.length > 0 && (
-                  <div className="agent-attach-section">
-                    <div className="agent-command-section">Skills</div>
-                    <div className="agent-chip-wrap">
-                      {skills.map((skill) => (
-                        <button
-                          key={skill.id ?? skill.name}
-                          className="agent-chip-btn"
-                          onClick={() =>
-                            setAttachSkills((current) =>
-                              current.some((item) => item.name === skill.name)
-                                ? current
-                                : [...current, skill]
-                            )
-                          }
-                        >
-                          {skill.name}
-                        </button>
-                      ))}
+                <button className="agent-btn secondary" onClick={() => { setComposer('Update the plan for this task:\n1. '); setActiveTab('chat'); }}><IconPencil size={12} /> Edit plan</button>
+              </div>
+              <div className="forge-plan-list">
+                {planSteps.length === 0 && <div className="agent-placeholder">No plan steps recorded yet. The agent adds steps here when it records a todo list.</div>}
+                {planSteps.map((step, index) => (
+                  <div key={step.id} className={`forge-plan-item ${step.status}`}>
+                    <div className="forge-plan-marker">{step.status === 'done' ? <IconCheck size={13} /> : step.status === 'running' ? <IconLoader2 size={13} className="forge-spin" /> : <span>{index + 1}</span>}</div>
+                    <div className="forge-plan-body">
+                      <div className="forge-plan-title">{step.title}</div>
+                      {step.detail && <div className="forge-plan-detail">{step.detail}</div>}
+                      <div className="forge-plan-status">{step.status === 'done' ? 'Completed' : step.status === 'running' ? 'In progress' : 'Pending'}</div>
                     </div>
                   </div>
-                )}
-                {agents.length > 0 && (
-                  <div className="agent-attach-section">
-                    <div className="agent-command-section">Mention agent</div>
-                    <div className="agent-chip-wrap">
-                      {agents
-                        .filter((agent) => !agent.hidden)
-                        .map((agent) => (
+                ))}
+              </div>
+              <div className="forge-note-card">
+                <div className="forge-note-title"><IconBulb size={15} /> Plan behavior</div>
+                <p>The agent should explain the plan before execution when requested, and update it when new requirements or blockers appear.</p>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'changes' && (
+            <div className="forge-tab-panel">
+              <div className="forge-panel-head">
+                <div>
+                  <h2 className="forge-panel-title">Change review</h2>
+                  <p className="forge-panel-sub">{changeItems.length} file{changeItems.length === 1 ? '' : 's'} changed in this task</p>
+                </div>
+                <span className={`forge-review-pill${sessionPermissions.length > 0 ? ' pending' : ''}`}>{sessionPermissions.length > 0 ? 'Review required' : 'Tracked'}</span>
+              </div>
+              <div className="forge-change-stats">
+                <div className="forge-stat">
+                  <span className="forge-stat-label">Agent changes</span>
+                  <span className="forge-stat-value">
+                    {hasChangeStats ? (
+                      <><span className="diff-added">+{changeTotals.additions}</span>{' '}<span className="diff-deleted">-{changeTotals.deletions}</span></>
+                    ) : (
+                      '—'
+                    )}
+                  </span>
+                </div>
+                <div className="forge-stat-divider" />
+                <div className="forge-stat"><span className="forge-stat-label">Files affected</span><span className="forge-stat-value">{changeItems.length}</span></div>
+              </div>
+              <div className="forge-change-list">
+                {visibleChangeItems.length === 0 && <div className="agent-placeholder">No file changes detected yet.</div>}
+                {visibleChangeItems.map((item) => (
+                  <article
+                    key={item.id}
+                    className="forge-change-item clickable"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Open diff for ${item.path}`}
+                    onClick={() => void openChangeDiff(item)}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        void openChangeDiff(item);
+                      }
+                    }}
+                  >
+                    <div className="forge-change-row">
+                      <IconFile size={15} className="forge-file-icon" />
+                      <span className="forge-change-path" title={item.path}>{item.path.split(/[\\/]/).pop() || item.path}</span>
+                      {item.additions !== undefined && <span className="diff-added">+{item.additions}</span>}
+                      {item.deletions !== undefined && <span className="diff-deleted">-{item.deletions}</span>}
+                      <button
+                        className="forge-change-chevron"
+                        title="Open diff"
+                        aria-label={`Open diff for ${item.path}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void openChangeDiff(item);
+                        }}
+                      >
+                        <IconChevronRight size={14} />
+                      </button>
+                    </div>
+                    <div className="forge-change-sub">{item.path}</div>
+                    <div className="forge-change-actions">
+                      <button
+                        className="agent-link-btn"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void openChangeDiff(item);
+                        }}
+                      >
+                        Open diff
+                      </button>
+                      {item.permissionId && item.sessionId && (
+                        <>
                           <button
-                            key={agent.id}
-                            className="agent-chip-btn"
-                            onClick={() => {
-                              setAttachAgents((current) =>
-                                current.includes(agent.id) ? current : [...current, agent.id]
-                              );
-                              setComposer((current) =>
-                                current.includes(`@${agent.id}`)
-                                  ? current
-                                  : `${current}${current && !current.endsWith(' ') ? ' ' : ''}@${agent.id} `
-                              );
+                            className="agent-link-btn"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void respondPermission(item.sessionId!, item.permissionId!, 'once');
                             }}
                           >
-                            @{agent.id}
+                            Accept file
                           </button>
-                        ))}
+                          <button
+                            className="agent-link-btn danger"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void respondPermission(item.sessionId!, item.permissionId!, 'reject');
+                            }}
+                          >
+                            Revert
+                          </button>
+                        </>
+                      )}
                     </div>
+                  </article>
+                ))}
+              </div>
+              <div className="forge-change-footer">
+                <button className="agent-btn secondary" onClick={() => void handleRejectAllChanges()} disabled={sessionPermissions.length === 0}>Revert all</button>
+                <button className="agent-btn primary" onClick={() => void handleAcceptAllChanges()} disabled={sessionPermissions.length === 0}>Accept all changes</button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'context' && (
+            <div className="forge-tab-panel">
+              <div className="forge-panel-head">
+                <div>
+                  <h2 className="forge-panel-title">Context inspector</h2>
+                  <p className="forge-panel-sub">Review what the agent can use for this task.</p>
+                </div>
+              </div>
+              <div className="forge-context-card">
+                <div className="forge-context-top"><span>Context window</span><span>{contextPercentLabel}</span></div>
+                <div className="forge-context-big">
+                  <span>{formatTokenCount(usedTokens)} <small>/ {contextLimit ? `${formatTokenCount(contextLimit)} tokens` : 'limit unavailable'}</small></span>
+                  <em className={contextHealth.tone} title={contextBreakdown}>{contextHealth.label}</em>
+                </div>
+                <div className="forge-progress" title={contextBreakdown}><div className="forge-progress-bar" style={{ width: `${contextPercent ?? 0}%` }} /></div>
+              </div>
+              <div className="forge-context-section">
+                <div className="forge-context-section-head"><span>Included sources</span><button className="agent-link-btn" onClick={() => { setActiveTab('chat'); void attachFromDialog(); }}>+ Add source</button></div>
+                <div className="forge-source-list">
+                  <div className="forge-source-item"><IconFile size={15} /><div className="forge-source-main"><span>Active session</span><small>{activeSession?.title || activeSessionId || 'No session'}</small></div><span className="forge-source-meta">{conversationMessageCount} msgs</span></div>
+                  <div className="forge-source-item"><IconFile size={15} /><div className="forge-source-main"><span>Open editor tabs</span><small>{editorState.openFiles.size > 0 ? `${editorState.openFiles.size} file(s) open` : 'No open files'}</small></div><span className="forge-source-meta">{editorState.openFiles.size}</span></div>
+                  <div className="forge-source-item"><IconAt size={15} /><div className="forge-source-main"><span>Attached files</span><small>{attachFiles.length > 0 ? attachFiles.map((f) => f.name).join(', ') : 'No files attached'}</small></div><span className="forge-source-meta">{attachFiles.length}</span></div>
+                  <div className="forge-source-item"><IconTool size={15} /><div className="forge-source-main"><span>Skills</span><small>{attachSkills.length > 0 ? attachSkills.map((s) => s.name).join(', ') : 'No skills attached'}</small></div><span className="forge-source-meta">{attachSkills.length}</span></div>
+                  <div className="forge-source-item"><IconHistory size={15} /><div className="forge-source-main"><span>Permissions / forms</span><small>Pending requests in this session</small></div><span className="forge-source-meta">{sessionPermissions.length + activeForms.length}</span></div>
+                </div>
+              </div>
+              <div className="forge-context-section forge-auto-context-card">
+                <div className="forge-context-section-head"><span>Automatic context</span></div>
+                <label className="forge-toggle-row"><span>Open editor tabs</span><input type="checkbox" checked={autoContext.openTabs} onChange={(e) => setAutoContext((c) => ({ ...c, openTabs: e.target.checked }))} /></label>
+                <label className="forge-toggle-row"><span>Git changes</span><input type="checkbox" checked={autoContext.gitChanges} onChange={(e) => setAutoContext((c) => ({ ...c, gitChanges: e.target.checked }))} /></label>
+                <label className="forge-toggle-row"><span>Terminal output</span><input type="checkbox" checked={autoContext.terminalOutput} onChange={(e) => setAutoContext((c) => ({ ...c, terminalOutput: e.target.checked }))} /></label>
+                <label className="forge-toggle-row"><span>Related files</span><input type="checkbox" checked={autoContext.relatedFiles} onChange={(e) => setAutoContext((c) => ({ ...c, relatedFiles: e.target.checked }))} /></label>
+              </div>
+            </div>
+          )}
+
+          <div ref={composerRootRef} className="agent-composer forge-composer">
+            <div
+              className="forge-composer-resize-handle"
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Resize prompt box"
+              aria-valuemin={COMPOSER_HEIGHT_MIN}
+              aria-valuemax={COMPOSER_HEIGHT_MAX}
+              aria-valuenow={composerHeight}
+              tabIndex={0}
+              title="Drag to resize"
+              onPointerDown={handleComposerResizePointerDown}
+              onPointerMove={handleComposerResizePointerMove}
+              onPointerUp={handleComposerResizePointerEnd}
+              onPointerCancel={handleComposerResizePointerEnd}
+              onDoubleClick={() => setComposerHeight(COMPOSER_HEIGHT_DEFAULT)}
+              onKeyDown={handleComposerResizeKeyDown}
+            />
+            {composerTrigger && !shellMode && (
+              <div ref={suggestionPopupRef} className="agent-popover agent-composer-popover forge-composer-suggestions">
+                <div className="agent-command-list">
+                  {composerSuggestions.length === 0 && (
+                    <div className="agent-popover-empty">
+                      {composerTrigger.kind === 'command'
+                        ? 'No commands found'
+                        : 'No matches yet. Keep typing to search files, skills and agents.'}
+                    </div>
+                  )}
+                  {composerSuggestions.map((item, index) => (
+                    <div key={item.key} className="forge-suggestion-row">
+                      {(index === 0 || composerSuggestions[index - 1]?.group !== item.group) && (
+                        <div className="agent-command-section">{item.group}</div>
+                      )}
+                      <button
+                        type="button"
+                        className={`agent-command-item${index === activeSuggestionIndex ? ' active' : ''}`}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onMouseEnter={() => setSuggestionIndex(index)}
+                        onClick={() => selectComposerSuggestion(item)}
+                      >
+                        <span>
+                          <strong>{item.label}</strong>
+                          {item.description && <small>{item.description}</small>}
+                        </span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="forge-composer-top">
+              <div className="forge-composer-top-right">
+                <button className="forge-compact-btn" title="Compact session" onClick={() => void compactSession()}>
+                  Compact
+                </button>
+                <button
+                  type="button"
+                  className="forge-context-counter"
+                  onClick={() => setActiveTab('context')}
+                  title={contextBreakdown}
+                >
+                  <IconStack2 size={13} />
+                  <span>{formatTokenCount(usedTokens)} / {contextLimit ? formatTokenCount(contextLimit) : '—'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="forge-composer-box">
+              <textarea
+                ref={composerInputRef}
+                value={composer}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setComposer(value);
+                  updateComposerTrigger(
+                    value,
+                    event.target.selectionStart ?? value.length
+                  );
+                }}
+                onSelect={(event) =>
+                  updateComposerTrigger(
+                    event.currentTarget.value,
+                    event.currentTarget.selectionStart ?? event.currentTarget.value.length
+                  )
+                }
+                onKeyDown={handleComposerKeyDown}
+                placeholder={
+                  shellMode
+                    ? 'Run a shell command in the workspace…'
+                    : 'Ask Forge to build, debug, refactor... (type / for commands, @ to mention)'
+                }
+                rows={2}
+                style={{ height: `${composerHeight}px` }}
+                disabled={sending}
+                aria-label="Agent prompt"
+                dir={shellMode ? 'ltr' : getTextDirection(composer)}
+                lang={shellMode ? 'en' : textLang(composer)}
+              />
+              <div className="forge-composer-row">
+                <div className="forge-composer-tools">
+                  <button
+                    className="forge-tool-btn"
+                    title="Commands (/)"
+                    onClick={() => insertComposerTrigger('/')}
+                    disabled={shellMode}
+                  >
+                    <IconCommand size={15} />
+                  </button>
+                  <button
+                    className="forge-tool-btn"
+                    title="Attach files from disk"
+                    onClick={() => void attachFromDialog()}
+                    disabled={shellMode}
+                  >
+                    <IconPaperclip size={15} />
+                  </button>
+                  <button
+                    className="forge-tool-btn"
+                    title="Mention file, skill or agent (@)"
+                    onClick={() => insertComposerTrigger('@')}
+                    disabled={shellMode}
+                  >
+                    <IconAt size={15} />
+                  </button>
+                  <button
+                    className={`forge-tool-btn${shellMode ? ' active' : ''}`}
+                    title="Shell mode"
+                    onClick={() => {
+                      setShellMode((active) => !active);
+                      setComposerTrigger(null);
+                    }}
+                  >
+                    <IconTerminal size={15} />
+                  </button>
+                  <button
+                    className="forge-tool-btn"
+                    title="OpenCode Center"
+                    onClick={() =>
+                      dispatchWindowDetailEvent(WindowEventName.openOpenCodeCenter, {
+                        tab: 'commands',
+                      })
+                    }
+                  >
+                    <IconSettings size={15} />
+                  </button>
+                  <span className="forge-composer-hint">
+                    {shellMode
+                      ? 'Enter to run · Shell mode'
+                      : 'Enter to send · Shift + Enter for newline'}
+                  </span>
+                </div>
+                <div className="forge-composer-submit">
+                  {streaming && (
+                    <button
+                      className="forge-send-btn stop"
+                      onClick={() => void abortCurrentSession()}
+                      title="Stop agent"
+                      aria-label="Stop agent"
+                    >
+                      <IconPlayerStop size={15} />
+                    </button>
+                  )}
+                  {(!streaming || composer.trim().length > 0 || shellMode) && (
+                    <button
+                      className={`forge-send-btn${streaming ? ' queue' : ''}`}
+                      onClick={() => void handleSend()}
+                      disabled={sending || !composer.trim()}
+                      title={
+                        shellMode
+                          ? 'Run shell command'
+                          : streaming
+                            ? 'Queue message'
+                            : 'Send message'
+                      }
+                      aria-label={
+                        shellMode
+                          ? 'Run shell command'
+                          : streaming
+                            ? 'Queue message'
+                            : 'Send message'
+                      }
+                    >
+                      {shellMode ? <IconTerminal size={15} /> : <IconArrowUp size={15} />}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="forge-composer-footer">
+              <div className="forge-composer-footer-left">
+                <div ref={modelPickerRef} className="forge-model-picker agent-picker">
+                  <button
+                    className="forge-model-btn"
+                    onClick={() => {
+                      setModelMenuOpen((open) => !open);
+                      setVariantMenuOpen(false);
+                      setAgentMenuOpen(false);
+                      setMoreMenuOpen(false);
+                      setModelSearch('');
+                      void refreshCatalogs();
+                    }}
+                    aria-expanded={modelMenuOpen}
+                    title="Model for this session"
+                  >
+                    <span className="agent-picker-value">{currentModel?.name ?? (activeModel ? activeModel.id : defaultModel?.name ?? 'Model')}</span>
+                    <IconChevronDown size={13} />
+                  </button>
+                  {modelMenuOpen && (
+                    <div className="agent-popover agent-small-popover agent-model-popover">
+                      <input className="agent-popover-input" autoFocus value={modelSearch} onChange={(event) => setModelSearch(event.target.value)} placeholder="Search models or providers…" aria-label="Search models" />
+                      {filteredModelOptions.length === 0 && <div className="agent-popover-empty">{modelSearch.trim() ? 'No matching models' : 'No models loaded yet. Models appear once OpenCode finishes loading providers.'}</div>}
+                      {filteredModelOptions.map((model) => {
+                        const providerId = model.providerID ?? (model.id.includes('/') ? model.id.split('/')[0] : '');
+                        const modelId = model.modelID ?? model.id;
+                        const selected = activeModel?.providerID === providerId && activeModel?.id === modelId;
+                        return (
+                          <button key={`${providerId}:${modelId}`} className={`agent-menu-item${selected ? ' active' : ''}`} onClick={() => void handleSelectModel(model)}>
+                            <span>{model.name ?? modelId}</span>
+                            <small>{providerId}</small>
+                          </button>
+                        );
+                      })}
+                      <button className="agent-menu-item center-link" onClick={() => { setModelMenuOpen(false); openOpenCodeCenter('models'); }}><span>Manage models…</span></button>
+                    </div>
+                  )}
+                </div>
+                {modelVariants.length > 0 && (
+                  <div ref={effortPickerRef} className="agent-picker forge-effort-picker">
+                    <button
+                      className="forge-effort-btn"
+                      onClick={() => {
+                        setVariantMenuOpen((open) => !open);
+                        setModelMenuOpen(false);
+                        setAgentMenuOpen(false);
+                        setMoreMenuOpen(false);
+                      }}
+                      aria-expanded={variantMenuOpen}
+                      title="Reasoning effort"
+                    >
+                      <IconBolt size={12} />
+                      <span>{activeVariant || 'default'}</span>
+                      <IconChevronDown size={11} />
+                    </button>
+                    {variantMenuOpen && (
+                      <div className="agent-popover agent-small-popover forge-effort-popover">
+                        {modelVariants.map((variant) => {
+                          const value = variant.id ?? variant.name ?? '';
+                          if (!value) return null;
+                          return (
+                            <button
+                              key={value}
+                              className={`agent-menu-item${value === activeVariant ? ' active' : ''}`}
+                              onClick={() => void handleSelectVariant(value)}
+                            >
+                              <span>{variant.name ?? variant.id ?? value}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            )}
-
-            {pendingCommand && (
-              <div className="agent-pending-command">
-                <span>/{pendingCommand}</span>
-                <input
-                  value={commandArgs}
-                  onChange={(event) => setCommandArgs(event.target.value)}
-                  placeholder="Command arguments"
-                  autoFocus
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') void handleCustomCommand(pendingCommand);
-                    if (event.key === 'Escape') setPendingCommand(null);
-                  }}
-                />
-                <button
-                  className="agent-mini-btn primary"
-                  onClick={() => void handleCustomCommand(pendingCommand)}
-                >
-                  Run
-                </button>
-                <button className="agent-mini-btn" onClick={() => setPendingCommand(null)}>
-                  <IconX size={11} />
-                </button>
+              <div className="forge-composer-footer-right">
+                <div ref={agentPickerRef} className="agent-picker agent-agent-picker forge-mode-picker">
+                  <button
+                    className="forge-mode-btn"
+                    onClick={() => {
+                      setAgentMenuOpen((open) => !open);
+                      setSessionMenuOpen(false);
+                      setModelMenuOpen(false);
+                      setVariantMenuOpen(false);
+                      setMoreMenuOpen(false);
+                    }}
+                    aria-expanded={agentMenuOpen}
+                    title="Agent mode for this session"
+                  >
+                    <IconAdjustmentsHorizontal size={13} />
+                    <span className="forge-mode-label">{modeLabel}</span>
+                    <IconChevronDown size={12} />
+                  </button>
+                  {agentMenuOpen && (
+                    <div className="agent-popover agent-small-popover forge-mode-popover">
+                      {(agents.length > 0
+                        ? agents.filter((agent) => !agent.hidden)
+                        : [{ id: 'build', name: 'Build' }, { id: 'plan', name: 'Plan' }]
+                      ).map((agent) => (
+                        <button
+                          key={agent.id}
+                          className={`agent-menu-item${agent.id === selectedAgent ? ' active' : ''}`}
+                          onClick={() => {
+                            void setSelectedAgent(agent.id);
+                            setAgentMenuOpen(false);
+                          }}
+                        >
+                          <span>{agent.name ?? agent.id}</span>
+                          {agent.mode && <small>{agent.mode}</small>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
-
-            {(attachFiles.length > 0 || attachAgents.length > 0 || attachSkills.length > 0) && (
-              <div className="agent-attachment-list composer">
-                {attachFiles.map((file) => (
-                  <span className="agent-attachment-chip" key={file.uri}>
-                    <IconFile size={12} /> {file.name}
-                    <button
-                      onClick={() =>
-                        setAttachFiles((current) => current.filter((item) => item.uri !== file.uri))
-                      }
-                    >
-                      <IconX size={10} />
-                    </button>
-                  </span>
-                ))}
-                {attachAgents.map((name) => (
-                  <span className="agent-attachment-chip" key={`agent-${name}`}>
-                    <IconRobot size={12} /> @{name}
-                    <button
-                      onClick={() =>
-                        setAttachAgents((current) => current.filter((item) => item !== name))
-                      }
-                    >
-                      <IconX size={10} />
-                    </button>
-                  </span>
-                ))}
-                {attachSkills.map((skill) => (
-                  <span className="agent-attachment-chip" key={`skill-${skill.name}`}>
-                    {skill.name}
-                    <button
-                      onClick={() =>
-                        setAttachSkills((current) =>
-                          current.filter((item) => item.name !== skill.name)
-                        )
-                      }
-                    >
-                      <IconX size={10} />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="agent-composer-toolbar">
-              <button
-                className="agent-tool-btn"
-                title="Commands"
-                onClick={() => {
-                  setCommandMenuOpen((open) => !open);
-                  setAttachmentMenuOpen(false);
-                }}
-                disabled={shellMode}
-              >
-                <IconCommand size={13} /> /
-              </button>
-              <button
-                className="agent-tool-btn"
-                title="Attach files, mentions, skills"
-                onClick={() => {
-                  setAttachmentMenuOpen((open) => !open);
-                  setCommandMenuOpen(false);
-                }}
-                disabled={shellMode}
-              >
-                <IconPaperclip size={13} />
-              </button>
-              <button
-                className="agent-tool-btn"
-                title="Search workspace files"
-                onClick={() => {
-                  setAttachmentMenuOpen((open) => !open);
-                  setCommandMenuOpen(false);
-                }}
-                disabled={shellMode}
-              >
-                <IconAt size={13} />
-              </button>
-              <button
-                className={`agent-tool-btn${shellMode ? ' active' : ''}`}
-                title="Shell mode"
-                onClick={() => {
-                  setShellMode((active) => !active);
-                  setCommandMenuOpen(false);
-                  setAttachmentMenuOpen(false);
-                }}
-              >
-                <IconTerminal size={13} /> Shell
-              </button>
-              <button
-                className="agent-tool-btn"
-                title="OpenCode Center"
-                onClick={() =>
-                  dispatchWindowDetailEvent(WindowEventName.openOpenCodeCenter, {
-                    tab: 'commands',
-                  })
-                }
-              >
-                <IconSettings size={13} />
-              </button>
             </div>
 
-            <textarea
-              value={composer}
-              onChange={(event) => setComposer(event.target.value)}
-              onKeyDown={handleComposerKeyDown}
-              placeholder={
-                shellMode
-                  ? 'Run a shell command in the workspace…'
-                  : 'Ask the agent to build, explain, or refactor…'
-              }
-              rows={3}
-              disabled={sending}
-              aria-label="Agent prompt"
-              dir={shellMode ? 'ltr' : getTextDirection(composer)}
-              lang={shellMode ? 'en' : textLang(composer)}
-            />
-            <div className="agent-composer-footer">
-              <span className="agent-composer-hint">
-                {shellMode
-                  ? 'Enter to run · Shell mode'
-                  : 'Enter to send · Shift+Enter for newline'}
-              </span>
-              {streaming ? (
-                <button
-                  className="agent-btn danger"
-                  onClick={() => void abortCurrentSession()}
-                  title="Stop agent"
-                >
-                  <IconPlayerStop size={14} /> Stop
-                </button>
-              ) : (
-                <button
-                  className="agent-btn primary"
-                  onClick={() => void handleSend()}
-                  disabled={sending || !composer.trim()}
-                  title={shellMode ? 'Run shell command' : 'Send prompt'}
-                >
-                  {shellMode ? <IconTerminal size={14} /> : <IconSend size={14} />}
-                  {shellMode ? 'Run' : 'Send'}
-                </button>
-              )}
-            </div>
           </div>
+
         </>
       )}
 

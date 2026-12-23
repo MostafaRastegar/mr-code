@@ -445,6 +445,38 @@ export const BUILTIN_COMMANDS: BuiltinCommandInfo[] = [
     "when": null
   },
   {
+    "id": "mrcode.agent.chat",
+    "label": "Forge Agent: Open Chat",
+    "category": "OpenCode",
+    "owner": "__builtin__",
+    "keybinding": null,
+    "when": null
+  },
+  {
+    "id": "mrcode.agent.planTab",
+    "label": "Forge Agent: Open Plan",
+    "category": "OpenCode",
+    "owner": "__builtin__",
+    "keybinding": null,
+    "when": null
+  },
+  {
+    "id": "mrcode.agent.changes",
+    "label": "Forge Agent: Open Changes",
+    "category": "OpenCode",
+    "owner": "__builtin__",
+    "keybinding": null,
+    "when": null
+  },
+  {
+    "id": "mrcode.agent.context",
+    "label": "Forge Agent: Open Context",
+    "category": "OpenCode",
+    "owner": "__builtin__",
+    "keybinding": null,
+    "when": null
+  },
+  {
     "id": "mrcode.agent.models",
     "label": "OpenCode: Manage Models",
     "category": "OpenCode",

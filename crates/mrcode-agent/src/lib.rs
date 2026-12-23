@@ -1075,8 +1075,60 @@ impl AgentManager {
     }
 
     pub async fn reload_config(&self) -> Result<Value, String> {
-        self.api_request(reqwest::Method::POST, "/api/location/reload", None)
+        let result = self
+            .api_request(reqwest::Method::POST, "/api/location/reload", None)
+            .await?;
+        tokio::time::sleep(Duration::from_millis(1400)).await;
+        Ok(result)
+    }
+
+    async fn config_file_path(&self) -> PathBuf {
+        if let Ok(config) = self.get_config().await {
+            if let Some(path) = find_config_document_path(&config) {
+                return path;
+            }
+        }
+        default_config_path()
+    }
+
+    pub async fn get_config_source(&self) -> Result<Value, String> {
+        let path = self.config_file_path().await;
+        let content = match tokio::fs::read_to_string(&path).await {
+            Ok(content) => content,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(format!("Failed to read OpenCode config: {error}")),
+        };
+        Ok(json!({
+            "path": path.to_string_lossy().to_string(),
+            "content": content,
+        }))
+    }
+
+    pub async fn save_config_source(&self, content: String) -> Result<Value, String> {
+        validate_jsonc_config(&content)?;
+        let path = self.config_file_path().await;
+        if let Some(parent) = path.parent() {
+            tokio::fs::create_dir_all(parent)
+                .await
+                .map_err(|error| format!("Failed to create OpenCode config directory: {error}"))?;
+        }
+        let file_name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("opencode.jsonc");
+        let temp_path = path.with_file_name(format!(".{file_name}.tmp-{}", Uuid::new_v4()));
+        tokio::fs::write(&temp_path, &content)
             .await
+            .map_err(|error| format!("Failed to write OpenCode config: {error}"))?;
+        if let Err(error) = tokio::fs::rename(&temp_path, &path).await {
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            return Err(format!("Failed to save OpenCode config: {error}"));
+        }
+        self.reload_config().await?;
+        Ok(json!({
+            "path": path.to_string_lossy().to_string(),
+            "content": content,
+        }))
     }
 
     pub async fn list_integrations(&self) -> Result<Value, String> {
@@ -1427,6 +1479,130 @@ fn reserve_port() -> Result<u16, String> {
         .port();
     drop(listener);
     Ok(port)
+}
+
+fn find_config_document_path(config: &Value) -> Option<PathBuf> {
+    let entries = config.as_array()?;
+    entries.iter().rev().find_map(|entry| {
+        if entry.get("type").and_then(Value::as_str) != Some("document") {
+            return None;
+        }
+        entry
+            .get("path")
+            .and_then(Value::as_str)
+            .filter(|path| !path.trim().is_empty())
+            .map(PathBuf::from)
+    })
+}
+
+fn default_config_path() -> PathBuf {
+    if let Some(config_home) = std::env::var_os("XDG_CONFIG_HOME").filter(|value| !value.is_empty()) {
+        return PathBuf::from(config_home).join("opencode").join("opencode.jsonc");
+    }
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    home.join(".config").join("opencode").join("opencode.jsonc")
+}
+
+fn validate_jsonc_config(content: &str) -> Result<(), String> {
+    if content.trim().is_empty() {
+        return Ok(());
+    }
+    let stripped = strip_jsonc(content);
+    serde_json::from_str::<Value>(&stripped)
+        .map(|_| ())
+        .map_err(|error| format!("Invalid OpenCode config: {error}"))
+}
+
+fn strip_jsonc(input: &str) -> String {
+    let bytes = input.strip_prefix('\u{feff}').unwrap_or(input).as_bytes();
+    let mut no_comments: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if in_string {
+            no_comments.push(byte);
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            index += 1;
+            continue;
+        }
+        if byte == b'"' {
+            in_string = true;
+            no_comments.push(byte);
+            index += 1;
+            continue;
+        }
+        if byte == b'/' && index + 1 < bytes.len() && bytes[index + 1] == b'/' {
+            index += 2;
+            while index < bytes.len() && bytes[index] != b'\n' && bytes[index] != b'\r' {
+                index += 1;
+            }
+            continue;
+        }
+        if byte == b'/' && index + 1 < bytes.len() && bytes[index + 1] == b'*' {
+            index += 2;
+            while index + 1 < bytes.len() && !(bytes[index] == b'*' && bytes[index + 1] == b'/') {
+                index += 1;
+            }
+            if index + 1 < bytes.len() {
+                index += 2;
+            }
+            no_comments.push(b' ');
+            continue;
+        }
+        no_comments.push(byte);
+        index += 1;
+    }
+
+    let mut result: Vec<u8> = Vec::with_capacity(no_comments.len());
+    let mut cursor = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    while cursor < no_comments.len() {
+        let byte = no_comments[cursor];
+        if in_string {
+            result.push(byte);
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            cursor += 1;
+            continue;
+        }
+        if byte == b'"' {
+            in_string = true;
+            result.push(byte);
+            cursor += 1;
+            continue;
+        }
+        if byte == b',' {
+            let mut lookahead = cursor + 1;
+            while lookahead < no_comments.len() && no_comments[lookahead].is_ascii_whitespace() {
+                lookahead += 1;
+            }
+            if lookahead < no_comments.len()
+                && (no_comments[lookahead] == b'}' || no_comments[lookahead] == b']')
+            {
+                cursor += 1;
+                continue;
+            }
+        }
+        result.push(byte);
+        cursor += 1;
+    }
+    String::from_utf8_lossy(&result).to_string()
 }
 
 fn configure_process_isolation(command: &mut Command) {

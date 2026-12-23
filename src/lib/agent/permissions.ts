@@ -50,9 +50,38 @@ function splitPatchBundles(diff: string): string[] {
   return parts.length > 0 ? parts : [diff];
 }
 
-export function getPermissionFiles(permission: AgentPermission): PermissionFileDiff[] {
-  const metadata = asRecord(permission.metadata) ?? {};
-  const resources = (permission.resources ?? []).map(normalizeResourcePath);
+function patchStats(patch: string): { additions: number; deletions: number } {
+  let additions = 0;
+  let deletions = 0;
+  let inHunk = false;
+  for (const line of patch.split(/\r?\n/)) {
+    if (line.startsWith('@@')) {
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk) continue;
+    if (line.startsWith('+')) additions += 1;
+    else if (line.startsWith('-')) deletions += 1;
+  }
+  return { additions, deletions };
+}
+
+function fileFromPatch(patch: string): string | null {
+  const plus = patch.match(/^\+\+\+ (?:b\/)?(.+)$/m)?.[1]?.trim();
+  if (plus && plus !== '/dev/null') return normalizeResourcePath(plus);
+  const index = patch.match(/^Index:\s+(.+)$/m)?.[1]?.trim();
+  if (index) return normalizeResourcePath(index);
+  const minus = patch.match(/^--- (?:a\/)?(.+)$/m)?.[1]?.trim();
+  if (minus && minus !== '/dev/null') return normalizeResourcePath(minus);
+  return null;
+}
+
+export function getFilesFromMetadata(
+  metadataValue: unknown,
+  fallbackPaths: string[] = []
+): PermissionFileDiff[] {
+  const metadata = asRecord(metadataValue) ?? {};
+  const resources = fallbackPaths.map(normalizeResourcePath).filter(Boolean);
   const filepath =
     typeof metadata.filepath === 'string'
       ? metadata.filepath
@@ -60,25 +89,27 @@ export function getPermissionFiles(permission: AgentPermission): PermissionFileD
           .map((item) => normalizeResourcePath(item))
           .filter(Boolean)
       : [];
-  const fileHints = [filepath[0], resources[0]].filter((item): item is string => Boolean(item));
+  const fileHints = Array.from(new Set([...filepath, ...resources]));
 
   if (Array.isArray(metadata.files)) {
     const files = metadata.files
       .map((entry, index): PermissionFileDiff | null => {
         const record = asRecord(entry);
         if (!record || typeof record.patch !== 'string') return null;
+        const stats = patchStats(record.patch);
         const file =
           (typeof record.file === 'string' && normalizeResourcePath(record.file)) ||
           filepath[index] ||
           fileHints[index] ||
+          fileFromPatch(record.patch) ||
           `Change ${index + 1}`;
         return {
           file,
           patch: record.patch,
           status:
             typeof record.status === 'string' ? record.status : statusFromPatch(record.patch),
-          additions: typeof record.additions === 'number' ? record.additions : undefined,
-          deletions: typeof record.deletions === 'number' ? record.deletions : undefined,
+          additions: typeof record.additions === 'number' ? record.additions : stats.additions,
+          deletions: typeof record.deletions === 'number' ? record.deletions : stats.deletions,
         };
       })
       .filter((item): item is PermissionFileDiff => item !== null);
@@ -87,11 +118,24 @@ export function getPermissionFiles(permission: AgentPermission): PermissionFileD
 
   const diff = typeof metadata.diff === 'string' ? metadata.diff : '';
   if (!diff) return [];
-  return splitPatchBundles(diff).map((patch, index) => ({
-    file: filepath[index] ?? fileHints[index] ?? `Change ${index + 1}`,
-    patch,
-    status: statusFromPatch(patch),
-  }));
+  return splitPatchBundles(diff).map((patch, index) => {
+    const stats = patchStats(patch);
+    return {
+      file:
+        filepath[index] ??
+        fileHints[index] ??
+        fileFromPatch(patch) ??
+        `Change ${index + 1}`,
+      patch,
+      status: statusFromPatch(patch),
+      additions: stats.additions,
+      deletions: stats.deletions,
+    };
+  });
+}
+
+export function getPermissionFiles(permission: AgentPermission): PermissionFileDiff[] {
+  return getFilesFromMetadata(permission.metadata, permission.resources ?? []);
 }
 
 export function getPermissionTargetPaths(permission: AgentPermission): string[] {

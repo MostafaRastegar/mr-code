@@ -154,6 +154,8 @@ fn main() {
             agent_update_plugins,
             agent_get_config,
             agent_reload_config,
+            agent_get_config_source,
+            agent_save_config_source,
             agent_list_integrations,
             agent_get_integration,
             agent_connect_integration_oauth,

@@ -24,6 +24,7 @@ import {
 import {
   agentApi,
   type AgentForm,
+  type AgentInboxItem,
   type AgentModelRef,
   type OpenCodeAgent,
   type OpenCodeCommand,
@@ -53,8 +54,10 @@ let sessionsInFlightKey = '';
 let catalogsInFlight: Promise<void> | null = null;
 let formsInFlight: Promise<void> | null = null;
 const messagesInFlight = new Map<string, Promise<void>>();
+const messagesRefreshQueued = new Set<string>();
 const formsInFlightBySession = new Map<string, Promise<void>>();
 const inboxInFlight = new Map<string, Promise<void>>();
+const inboxRefreshQueued = new Set<string>();
 const STREAM_FLUSH_MS = 50;
 const autoApprovedPermissions = new Set<string>();
 const SESSION_CACHE_PREFIX = 'mrcode-agent-session:';
@@ -134,6 +137,27 @@ function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (typeof error === 'string') return error;
   return String(error);
+}
+
+function inboxItemId(item: AgentInboxItem): string {
+  if (typeof item.id === 'string' && item.id) return item.id;
+  if (typeof item.inboxID === 'string' && item.inboxID) return item.inboxID;
+  return '';
+}
+
+function stagedRevertMessageId(sessionId: string): string | null {
+  const session = get(agentStore).sessions.find((item) => item.id === sessionId);
+  const revert = (session as { revert?: { messageID?: unknown; messageId?: unknown } } | undefined)?.revert;
+  if (typeof revert?.messageID === 'string' && revert.messageID) return revert.messageID;
+  if (typeof revert?.messageId === 'string' && revert.messageId) return revert.messageId;
+  return null;
+}
+
+function applyRevertBoundary(messages: AgentMessage[], sessionId: string): AgentMessage[] {
+  const boundary = stagedRevertMessageId(sessionId);
+  if (!boundary) return messages;
+  const index = messages.findIndex((message) => message.id === boundary);
+  return index === -1 ? messages : messages.slice(0, index);
 }
 
 function normalizePermission(permission: AgentPermission): AgentPermission {
@@ -337,6 +361,43 @@ function handleSessionListEvent(eventType: string, data: Record<string, unknown>
       });
     }
   }
+  if (eventType === 'session.revert.staged' && sessionId) {
+    const revert = data.revert as { messageID?: unknown } | undefined;
+    const messageID = typeof revert?.messageID === 'string' ? revert.messageID : null;
+    if (messageID) {
+      updateAgentStore((state) => {
+        const session = state.sessions.find((item) => item.id === sessionId);
+        if (session) {
+          (session as { revert?: { messageID: string } }).revert = { messageID };
+        }
+        if (state.activeSessionId === sessionId) {
+          const boundary = state.messages.findIndex((message) => message.id === messageID);
+          if (boundary >= 0) state.messages = state.messages.slice(0, boundary);
+          state.streamingProjection = null;
+        }
+      });
+    }
+  }
+  if (eventType === 'session.revert.cleared' && sessionId) {
+    updateAgentStore((state) => {
+      const session = state.sessions.find((item) => item.id === sessionId);
+      if (session) delete (session as { revert?: unknown }).revert;
+    });
+  }
+  if (eventType === 'session.revert.committed' && sessionId) {
+    updateAgentStore((state) => {
+      const session = state.sessions.find((item) => item.id === sessionId);
+      if (session) delete (session as { revert?: unknown }).revert;
+    });
+  }
+  if (
+    (eventType === 'session.revert.staged' ||
+      eventType === 'session.revert.cleared' ||
+      eventType === 'session.revert.committed') &&
+    sessionId
+  ) {
+    scheduleMessagesRefresh(sessionId);
+  }
   scheduleSessionsRefresh();
 }
 
@@ -381,9 +442,69 @@ function handleAgentEvent(payload: unknown): void {
     'session.forked',
     'session.agent.selected',
     'session.model.selected',
+    'session.revert.staged',
+    'session.revert.cleared',
+    'session.revert.committed',
   ];
   if (sessionListEvents.includes(eventType)) {
     handleSessionListEvent(eventType, data);
+  }
+
+  if (eventType.startsWith('session.inbox.')) {
+    const targetSessionId = eventSessionId || state.activeSessionId || '';
+    const inboxID = typeof data.inboxID === 'string' ? data.inboxID : '';
+    const isActive =
+      Boolean(targetSessionId) &&
+      (!state.activeSessionId || targetSessionId === state.activeSessionId);
+    if (isActive && targetSessionId) {
+      if (eventType === 'session.inbox.enqueued' && inboxID) {
+        const item = data.item as Record<string, unknown> | undefined;
+        if (item) {
+          updateAgentStore((draft) => {
+            if (draft.activeSessionId !== targetSessionId) return;
+            if (draft.inbox.some((entry) => inboxItemId(entry) === inboxID)) return;
+            draft.inbox = [
+              ...draft.inbox,
+              {
+                id: inboxID,
+                sessionID: targetSessionId,
+                type: typeof item.type === 'string' ? item.type : undefined,
+                payload:
+                  item.payload && typeof item.payload === 'object'
+                    ? (item.payload as Record<string, unknown>)
+                    : undefined,
+                delivery: item.delivery,
+                time: { created: Date.now() },
+              } as AgentInboxItem,
+            ];
+          });
+        }
+      }
+      if (eventType === 'session.inbox.cancelled' && inboxID) {
+        updateAgentStore((draft) => {
+          if (draft.activeSessionId !== targetSessionId) return;
+          draft.inbox = draft.inbox.filter((entry) => inboxItemId(entry) !== inboxID);
+        });
+      }
+      if (eventType === 'session.inbox.delivered' && inboxID) {
+        updateAgentStore((draft) => {
+          if (draft.activeSessionId !== targetSessionId) return;
+          draft.inbox = draft.inbox.filter((entry) => inboxItemId(entry) !== inboxID);
+        });
+        scheduleMessagesRefresh(targetSessionId);
+      }
+      if (eventType === 'session.inbox.delivery.changed' && inboxID) {
+        const delivery = data.delivery;
+        updateAgentStore((draft) => {
+          if (draft.activeSessionId !== targetSessionId) return;
+          draft.inbox = draft.inbox.map((entry) =>
+            inboxItemId(entry) === inboxID ? { ...entry, delivery } : entry
+          );
+        });
+      }
+      void refreshInbox(targetSessionId);
+    }
+    return;
   }
 
   const isTimelineEvent =
@@ -465,6 +586,8 @@ function handleAgentEvent(payload: unknown): void {
     });
     stopStreamingWatch();
     dispatchWorkspaceRefresh();
+    const inboxSessionId = eventSessionId || state.activeSessionId || '';
+    if (inboxSessionId) void refreshInbox(inboxSessionId);
   }
 
   if (
@@ -519,7 +642,10 @@ export async function refreshInbox(sessionId?: string): Promise<void> {
   const target = sessionId ?? get(agentStore).activeSessionId;
   if (!target || get(agentStore).status.state !== 'ready') return;
   const existing = inboxInFlight.get(target);
-  if (existing) return existing;
+  if (existing) {
+    inboxRefreshQueued.add(target);
+    return existing;
+  }
   const task = (async () => {
     try {
       const response = await agentApi.listInbox(target);
@@ -534,6 +660,9 @@ export async function refreshInbox(sessionId?: string): Promise<void> {
     }
   })().finally(() => {
     inboxInFlight.delete(target);
+    if (inboxRefreshQueued.delete(target)) {
+      void refreshInbox(target);
+    }
   });
   inboxInFlight.set(target, task);
   return task;
@@ -1039,7 +1168,10 @@ export async function refreshMessages(sessionId?: string): Promise<void> {
   const target = sessionId ?? get(agentStore).activeSessionId;
   if (!target || get(agentStore).status.state !== 'ready') return;
   const existing = messagesInFlight.get(target);
-  if (existing) return existing;
+  if (existing) {
+    messagesRefreshQueued.add(target);
+    return existing;
+  }
   updateAgentStore((state) => {
     state.loadingMessages = true;
   });
@@ -1067,7 +1199,7 @@ export async function refreshMessages(sessionId?: string): Promise<void> {
             return left.index - right.index;
           })
           .map((entry) => entry.message);
-        state.messages = ordered;
+        state.messages = applyRevertBoundary(ordered, target);
         state.loadingMessages = false;
         if (!state.streaming) {
           state.streamingProjection = null;
@@ -1081,15 +1213,30 @@ export async function refreshMessages(sessionId?: string): Promise<void> {
     }
   })().finally(() => {
     messagesInFlight.delete(target);
+    if (messagesRefreshQueued.delete(target)) {
+      void refreshMessages(target);
+    }
   });
   messagesInFlight.set(target, task);
   return task;
 }
 
+function promptExtraWithDelivery(
+  extra: PromptExtra | undefined,
+  delivery: 'steer' | 'queue' | undefined,
+): PromptExtra | undefined {
+  if (!delivery || extra?.delivery !== undefined) return extra;
+  return { ...(extra ?? {}), delivery };
+}
+
 export async function sendPrompt(
   text: string,
   extra?: PromptExtra,
-  options: { sessionId?: string; createIfMissing?: boolean } = {},
+  options: {
+    sessionId?: string;
+    createIfMissing?: boolean;
+    delivery?: 'steer' | 'queue';
+  } = {},
 ): Promise<boolean> {
   const trimmed = text.trim();
   if (!trimmed) return false;
@@ -1107,20 +1254,34 @@ export async function sendPrompt(
   }
   if (!sessionId) return false;
 
+  const stateBeforeSend = get(agentStore);
+  const wasStreaming = stateBeforeSend.streaming;
+  const requestedDelivery = options.delivery ?? (extra?.delivery as 'steer' | 'queue' | undefined);
+  const delivery = requestedDelivery ?? (wasStreaming ? 'queue' : undefined);
+  const payloadExtra = promptExtraWithDelivery(extra, delivery);
+  const shouldStartStreaming = !wasStreaming && delivery !== 'queue';
+
   try {
-    resetStreamingProjection();
-    await agentApi.sendPrompt(sessionId, trimmed, extra);
+    if (shouldStartStreaming) {
+      resetStreamingProjection();
+    }
+    await agentApi.sendPrompt(sessionId, trimmed, payloadExtra);
     updateAgentStore((state) => {
-      state.streaming = true;
       state.error = null;
+      if (shouldStartStreaming) {
+        state.streaming = true;
+      }
     });
-    startStreamingWatch(sessionId);
-    scheduleMessagesRefresh(sessionId);
+    if (shouldStartStreaming) {
+      startStreamingWatch(sessionId);
+      scheduleMessagesRefresh(sessionId);
+    }
+    void refreshInbox(sessionId);
     return true;
   } catch (error) {
     updateAgentStore((state) => {
       state.error = errorMessage(error);
-      state.streaming = false;
+      if (!wasStreaming) state.streaming = false;
     });
     return false;
   }
@@ -1133,20 +1294,32 @@ export async function runCommandOnSession(
   extra?: PromptExtra,
 ): Promise<boolean> {
   if (get(agentStore).status.state !== 'ready') return false;
+  const wasStreaming = get(agentStore).streaming;
+  const requestedDelivery = extra?.delivery as 'steer' | 'queue' | undefined;
+  const delivery = requestedDelivery ?? (wasStreaming ? 'queue' : undefined);
+  const payloadExtra = promptExtraWithDelivery(extra, delivery);
+  const shouldStartStreaming = !wasStreaming && delivery !== 'queue';
   try {
-    resetStreamingProjection();
-    await agentApi.runCommand(sessionId, name, text, extra);
+    if (shouldStartStreaming) {
+      resetStreamingProjection();
+    }
+    await agentApi.runCommand(sessionId, name, text, payloadExtra);
     updateAgentStore((state) => {
-      state.streaming = true;
       state.error = null;
+      if (shouldStartStreaming) {
+        state.streaming = true;
+      }
     });
-    startStreamingWatch(sessionId);
-    scheduleMessagesRefresh(sessionId);
+    if (shouldStartStreaming) {
+      startStreamingWatch(sessionId);
+      scheduleMessagesRefresh(sessionId);
+    }
+    void refreshInbox(sessionId);
     return true;
   } catch (error) {
     updateAgentStore((state) => {
       state.error = errorMessage(error);
-      state.streaming = false;
+      if (!wasStreaming) state.streaming = false;
     });
     return false;
   }
@@ -1343,17 +1516,52 @@ export async function compactSession(sessionId?: string): Promise<void> {
   }
 }
 
-export async function revertStage(messageId: string): Promise<void> {
+export async function revertStage(messageId: string): Promise<boolean> {
   const sessionId = get(agentStore).activeSessionId;
-  if (!sessionId) return;
+  if (!sessionId) return false;
+  const wasStreaming = get(agentStore).streaming;
+  const pendingInbox = get(agentStore).inbox;
   try {
+    if (wasStreaming) {
+      try {
+        await agentApi.abortSession(sessionId);
+      } catch {
+        // The run may already have finished.
+      }
+    }
     await agentApi.revertStage(sessionId, messageId);
+    if (pendingInbox.length > 0) {
+      await Promise.allSettled(
+        pendingInbox.map((item) => {
+          const id = inboxItemId(item);
+          return id ? agentApi.cancelInbox(sessionId, id) : Promise.resolve();
+        })
+      );
+    }
+    stopStreamingWatch();
+    updateAgentStore((state) => {
+      if (state.activeSessionId !== sessionId) return;
+      const boundary = state.messages.findIndex((message) => message.id === messageId);
+      if (boundary >= 0) state.messages = state.messages.slice(0, boundary);
+      state.streaming = false;
+      state.streamingProjection = null;
+      state.inbox = [];
+      state.error = null;
+      const session = state.sessions.find((item) => item.id === sessionId);
+      if (session) {
+        (session as { revert?: { messageID: string } }).revert = { messageID: messageId };
+      }
+    });
+    streamProjection = null;
     await refreshSessions();
     await refreshMessages(sessionId);
+    dispatchWorkspaceRefresh();
+    return true;
   } catch (error) {
     updateAgentStore((state) => {
       state.error = errorMessage(error);
     });
+    return false;
   }
 }
 
@@ -1389,11 +1597,17 @@ export async function revertClear(): Promise<void> {
 export async function cancelInboxItem(inboxId: string): Promise<void> {
   const sessionId = get(agentStore).activeSessionId;
   if (!sessionId) return;
+  const previous = get(agentStore).inbox;
+  updateAgentStore((state) => {
+    if (state.activeSessionId !== sessionId) return;
+    state.inbox = state.inbox.filter((item) => inboxItemId(item) !== inboxId);
+  });
   try {
     await agentApi.cancelInbox(sessionId, inboxId);
     await refreshInbox(sessionId);
   } catch (error) {
     updateAgentStore((state) => {
+      if (state.activeSessionId === sessionId) state.inbox = previous;
       state.error = errorMessage(error);
     });
   }
@@ -1473,8 +1687,10 @@ export function disposeAgentController(): void {
   catalogsInFlight = null;
   formsInFlight = null;
   messagesInFlight.clear();
+  messagesRefreshQueued.clear();
   formsInFlightBySession.clear();
   inboxInFlight.clear();
+  inboxRefreshQueued.clear();
   autoApprovedPermissions.clear();
   stopStreamingWatch();
   for (const unlisten of unlisteners.splice(0)) {

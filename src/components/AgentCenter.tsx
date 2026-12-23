@@ -23,6 +23,14 @@ import {
   startAgent,
   stopAgent,
 } from '../lib/agent/controller';
+import {
+  deniedResources,
+  isPolicyDenied,
+  parseJsonc,
+  readConfigPolicies,
+  setFeatureEnabledInConfig,
+  type ConfigFeatureKind,
+} from '../lib/agent/jsonc';
 import { agentStore } from '../stores/agent';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import { outputChannels } from '../stores/outputChannels';
@@ -75,6 +83,112 @@ function methodType(method: Record<string, unknown>): string {
   return 'external';
 }
 
+interface ConfigSourceState {
+  path: string;
+  content: string;
+}
+
+function normalizeConfigSource(value: unknown): ConfigSourceState {
+  const record = asRecord(value);
+  return {
+    path: textValue(record.path),
+    content: textValue(record.content),
+  };
+}
+
+function safeParseConfig(source: string): Record<string, unknown> {
+  try {
+    return asRecord(parseJsonc(source));
+  } catch {
+    return {};
+  }
+}
+
+function pluginNameFromResource(resource: string): string {
+  const clean = resource.replace(/[\\/]+$/, '');
+  const base = clean.split(/[\\/]/).pop() || resource;
+  return base.replace(/\.(ts|js|mjs|cjs)$/i, '') || base;
+}
+
+function mcpStatusDetails(record: Record<string, unknown>): { status: string; error: string } {
+  const raw = record.status;
+  if (typeof raw === 'string') return { status: raw, error: '' };
+  const statusRecord = asRecord(raw);
+  return {
+    status: textValue(statusRecord.status, 'unknown'),
+    error: textValue(statusRecord.error),
+  };
+}
+
+const MCP_STATUS_LABELS: Record<string, string> = {
+  connected: 'Connected',
+  disabled: 'Disabled',
+  failed: 'Failed',
+  needs_auth: 'Needs auth',
+  pending: 'Starting',
+  unknown: 'Unknown',
+};
+
+function mcpStatusLabel(status: string): string {
+  return MCP_STATUS_LABELS[status.toLowerCase()] ?? status.replace(/_/g, ' ');
+}
+
+function statusTone(status: string): string {
+  const normalized = status.toLowerCase();
+  if (normalized.includes('fail') || normalized.includes('error')) return 'error';
+  if (
+    normalized.includes('auth') ||
+    normalized.includes('pending') ||
+    normalized.includes('starting') ||
+    normalized.includes('unknown')
+  ) {
+    return 'warn';
+  }
+  if (normalized.includes('disabled') || normalized.includes('inactive') || normalized.includes('blocked')) {
+    return 'off';
+  }
+  return 'on';
+}
+
+function pluginResource(plugin: Record<string, unknown>): string {
+  const source = asRecord(plugin.source);
+  return textValue(source.target) || textValue(source.path) || textValue(plugin.id);
+}
+
+function pluginStatus(plugin: Record<string, unknown>): string {
+  const state = asRecord(plugin.state);
+  return textValue(state.status, textValue(plugin.status, 'active'));
+}
+
+function pluginSourceSummary(plugin: Record<string, unknown>): string {
+  const source = asRecord(plugin.source);
+  const type = textValue(source.type);
+  if (type === 'local') {
+    return `Local · ${textValue(source.path) || textValue(plugin.id)}`;
+  }
+  if (type === 'package') {
+    return `Package · ${textValue(source.target) || textValue(source.spec) || textValue(plugin.id)}`;
+  }
+  return type ? `${type} · ${textValue(source.target) || textValue(source.spec) || textValue(plugin.id)}` : 'Installed plugin';
+}
+
+function mcpConfigSummary(entry: Record<string, unknown>): string {
+  if (Object.keys(entry).length === 0) return '';
+  const type = textValue(entry.type);
+  const url = textValue(entry.url);
+  const commandValue = entry.command;
+  const command = Array.isArray(commandValue)
+    ? commandValue.map((part) => String(part)).join(' ')
+    : textValue(commandValue);
+  const target = url || command;
+  const typeLabel = type === 'remote' ? 'Remote' : type === 'local' ? 'Local' : type;
+  if (typeLabel && target) return `${typeLabel} · ${target}`;
+  if (target) return target;
+  if (typeLabel) return typeLabel;
+  return 'Configured in OpenCode';
+}
+
+
 export default function AgentCenter({ visible = false, initialTab, onClose }: AgentCenterProps) {
   const [tab, setTab] = useState<TabId>('overview');
   const [loading, setLoading] = useState(false);
@@ -112,6 +226,11 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
   const [credentialIntegration, setCredentialIntegration] = useState('');
   const [credentialValue, setCredentialValue] = useState('');
   const [pluginUpdates, setPluginUpdates] = useState<Record<string, unknown>[] | null>(null);
+  const [configSource, setConfigSource] = useState<ConfigSourceState>({ path: '', content: '' });
+  const [configDraft, setConfigDraft] = useState('');
+  const [configDraftDirty, setConfigDraftDirty] = useState(false);
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [togglingFeature, setTogglingFeature] = useState<string | null>(null);
 
   const activeSession = useMemo(
     () => sessions.find((session) => session.id === activeSessionId),
@@ -130,9 +249,16 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
     setLoading(true);
     setError(null);
     try {
-      if (target === 'overview' || target === 'config') {
+      if (target === 'overview') {
         const config = await agentApi.getConfig();
         setConfigEntries(asArray(config));
+      }
+      if (target === 'config') {
+        const source = normalizeConfigSource(await agentApi.getConfigSource());
+        setConfigSource(source);
+        if (!configDraftDirty) {
+          setConfigDraft(source.content);
+        }
       }
       if (target === 'models') {
         const [modelResponse, defaultResponse, providerResponse] = await Promise.all([
@@ -153,8 +279,12 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
         setCommands(asArray<OpenCodeCommand>(response?.data));
       }
       if (target === 'skills') {
-        const response = await agentApi.listSkills();
+        const [response, sourceResponse] = await Promise.all([
+          agentApi.listSkills(),
+          agentApi.getConfigSource(),
+        ]);
         setSkills(asArray<OpenCodeSkill>(response?.data));
+        setConfigSource(normalizeConfigSource(sourceResponse));
       }
       if (target === 'integrations') {
         const [integrationResponse, credentialResponse] = await Promise.all([
@@ -165,11 +295,13 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
         setCredentials(asArray<Record<string, unknown>>(credentialResponse?.data));
       }
       if (target === 'mcp') {
-        const [serverResponse, resourceResponse] = await Promise.all([
+        const [serverResponse, resourceResponse, sourceResponse] = await Promise.all([
           agentApi.listMcp(),
           agentApi.listMcpResources(),
+          agentApi.getConfigSource(),
         ]);
         setMcpServers(asArray(serverResponse?.data));
+        setConfigSource(normalizeConfigSource(sourceResponse));
         const resourcesData = resourceResponse?.data;
         if (Array.isArray(resourcesData)) {
           setMcpResources(resourcesData);
@@ -180,8 +312,12 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
         }
       }
       if (target === 'plugins') {
-        const response = await agentApi.listPlugins();
+        const [response, sourceResponse] = await Promise.all([
+          agentApi.listPlugins(),
+          agentApi.getConfigSource(),
+        ]);
         setPlugins(asArray<Record<string, unknown>>(response?.data));
+        setConfigSource(normalizeConfigSource(sourceResponse));
         setPluginUpdates(null);
       }
       if (target === 'permissions') {
@@ -378,6 +514,198 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
     await loadTab('integrations');
   }
 
+  async function saveConfigDraft() {
+    if (savingConfig) return;
+    setSavingConfig(true);
+    setError(null);
+    try {
+      const response = asRecord(await agentApi.saveConfigSource(configDraft));
+      const content = typeof response.content === 'string' ? response.content : configDraft;
+      const path = textValue(response.path, configSource.path);
+      setConfigSource({ path, content });
+      setConfigDraft(content);
+      setConfigDraftDirty(false);
+      toastStore.show({ type: 'success', message: 'OpenCode config saved', duration: 2500 });
+      await loadTab(tab);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : String(saveError));
+    } finally {
+      setSavingConfig(false);
+    }
+  }
+
+  async function reloadConfigDraft() {
+    setError(null);
+    try {
+      const source = normalizeConfigSource(await agentApi.getConfigSource());
+      setConfigSource(source);
+      setConfigDraft(source.content);
+      setConfigDraftDirty(false);
+      toastStore.show({ type: 'info', message: 'Config reloaded from disk', duration: 2000 });
+    } catch (reloadError) {
+      setError(reloadError instanceof Error ? reloadError.message : String(reloadError));
+    }
+  }
+
+  async function toggleFeature(kind: ConfigFeatureKind, resource: string, enabled: boolean) {
+    if (!resource || togglingFeature) return;
+    const key = `${kind}:${resource}`;
+    setTogglingFeature(key);
+    setError(null);
+    try {
+      const baseSource = configDraftDirty ? configDraft : configSource.content;
+      const nextSource = setFeatureEnabledInConfig(baseSource || '{}', kind, resource, enabled);
+      const response = asRecord(await agentApi.saveConfigSource(nextSource));
+      const content = typeof response.content === 'string' ? response.content : nextSource;
+      const path = textValue(response.path, configSource.path);
+      setConfigSource({ path, content });
+      setConfigDraft(content);
+      setConfigDraftDirty(false);
+      toastStore.show({
+        type: 'success',
+        message: `${kind === 'mcp' ? 'MCP server' : kind === 'skill' ? 'Skill' : 'Plugin'} ${enabled ? 'enabled' : 'disabled'}`,
+        duration: 2500,
+      });
+      await loadTab(kind === 'skill' ? 'skills' : kind === 'mcp' ? 'mcp' : 'plugins');
+    } catch (toggleError) {
+      setError(toggleError instanceof Error ? toggleError.message : String(toggleError));
+    } finally {
+      setTogglingFeature(null);
+    }
+  }
+
+  const configPolicies = readConfigPolicies(configSource.content);
+  const configRecord = safeParseConfig(configSource.content);
+  const mcpConfigMap = asRecord(configRecord.mcp);
+
+  const skillRows: Array<{
+    resource: string;
+    name: string;
+    description: string;
+    path: string;
+    enabled: boolean;
+  }> = [];
+  const seenSkills = new Set<string>();
+  for (const skill of skills) {
+    const resource = textValue(skill.id) || textValue(skill.name);
+    if (!resource || seenSkills.has(resource)) continue;
+    seenSkills.add(resource);
+    skillRows.push({
+      resource,
+      name: textValue(skill.name) || resource,
+      description: textValue(skill.description),
+      path: textValue(skill.path),
+      enabled: !isPolicyDenied(configPolicies, 'skill', resource),
+    });
+  }
+  for (const resource of deniedResources(configPolicies, 'skill')) {
+    if (seenSkills.has(resource)) continue;
+    seenSkills.add(resource);
+    skillRows.push({
+      resource,
+      name: resource,
+      description: 'Disabled by config policy',
+      path: '',
+      enabled: false,
+    });
+  }
+
+  const mcpApiMap = new Map<string, Record<string, unknown>>();
+  for (const server of mcpServers) {
+    const record = asRecord(server);
+    const name = textValue(record.name) || textValue(record.id);
+    if (name) mcpApiMap.set(name, record);
+  }
+  const mcpNames = new Set<string>();
+  for (const name of mcpApiMap.keys()) mcpNames.add(name);
+  for (const name of Object.keys(mcpConfigMap)) mcpNames.add(name);
+  for (const name of deniedResources(configPolicies, 'mcp')) mcpNames.add(name);
+  const mcpRows = Array.from(mcpNames).map((name) => {
+    const apiRecord = mcpApiMap.get(name);
+    const configEntry = asRecord(mcpConfigMap[name]);
+    const denied = isPolicyDenied(configPolicies, 'mcp', name);
+    const details = apiRecord ? mcpStatusDetails(apiRecord) : { status: '', error: '' };
+    const status = details.status || (denied ? 'disabled' : 'unknown');
+    return {
+      name,
+      status,
+      statusLabel: mcpStatusLabel(status),
+      error: details.error,
+      summary: mcpConfigSummary(configEntry),
+      enabled: !denied,
+    };
+  });
+
+  const mcpResourceRows = mcpResources.map((resource, index) => {
+    const record = asRecord(resource);
+    const server = textValue(record.server, 'server');
+    const name = textValue(record.name, 'Resource');
+    const uri = textValue(record.uri);
+    return {
+      key: uri || `${server}:${name}:${index}`,
+      server,
+      name,
+      uri,
+      description: textValue(record.description),
+    };
+  });
+
+  const currentPlugins = pluginUpdates ?? plugins;
+  const pluginRows: Array<{
+    resource: string;
+    name: string;
+    sourceSummary: string;
+    status: string;
+    statusLabel: string;
+    enabled: boolean;
+  }> = [];
+  const seenPlugins = new Set<string>();
+  for (const plugin of currentPlugins) {
+    const source = asRecord(plugin.source);
+    if (textValue(source.type) === 'builtin') continue;
+    const resource = pluginResource(plugin);
+    if (!resource || seenPlugins.has(resource)) continue;
+    seenPlugins.add(resource);
+    const status = pluginStatus(plugin);
+    pluginRows.push({
+      resource,
+      name: textValue(plugin.id) || pluginNameFromResource(resource),
+      sourceSummary: pluginSourceSummary(plugin),
+      status,
+      statusLabel: status.charAt(0).toUpperCase() + status.slice(1),
+      enabled: !isPolicyDenied(configPolicies, 'plugin', resource),
+    });
+  }
+  for (const resource of deniedResources(configPolicies, 'plugin')) {
+    if (seenPlugins.has(resource)) continue;
+    seenPlugins.add(resource);
+    pluginRows.push({
+      resource,
+      name: pluginNameFromResource(resource),
+      sourceSummary: 'Disabled by config policy',
+      status: 'disabled',
+      statusLabel: 'Disabled',
+      enabled: false,
+    });
+  }
+
+  const builtinPluginRows = plugins
+    .filter((plugin) => textValue(asRecord(plugin.source).type) === 'builtin')
+    .map((plugin) => textValue(plugin.id) || 'builtin plugin');
+
+  const pluginUpdateTargets = Array.from(
+    new Set(
+      currentPlugins
+        .filter((plugin) => textValue(asRecord(plugin.source).type) !== 'builtin')
+        .map((plugin) => {
+          const source = asRecord(plugin.source);
+          if (textValue(source.type) === 'local') return '';
+          return textValue(source.target) || textValue(source.spec) || textValue(plugin.id);
+        })
+        .filter(Boolean)
+    )
+  );
+
   return (
     <div className="opencode-center-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
       <div className="opencode-center" role="dialog" aria-modal="true" aria-label="OpenCode Center">
@@ -483,11 +811,35 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
                 <h4>Server logs</h4>
                 <pre className="opencode-pre">{logs.slice(-200).join('\n') || 'No logs yet.'}</pre>
                 <h4>Configuration sources</h4>
-                <pre className="opencode-pre">
-                  {configEntries.length > 0
-                    ? JSON.stringify(configEntries, null, 2)
-                    : 'No configuration entries returned.'}
-                </pre>
+                {configEntries.length > 0 ? (
+                  <div className="opencode-list">
+                    {configEntries.map((entry, index) => {
+                      const record = asRecord(entry);
+                      const type = textValue(record.type, 'source');
+                      const path =
+                        textValue(record.path) || textValue(record.directory) || textValue(record.name);
+                      const label =
+                        type === 'document'
+                          ? 'Config file'
+                          : type === 'directory'
+                            ? 'Config directory'
+                            : type;
+                      return (
+                        <div className="opencode-row" key={`${path || type}:${index}`}>
+                          <div className="opencode-row-main">
+                            <strong>{label}</strong>
+                            <span>{path || 'Configured source'}</span>
+                          </div>
+                          {record.exists === false && (
+                            <span className="opencode-state-badge state-off">Missing</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="opencode-empty">No configuration entries returned.</div>
+                )}
               </div>
             )}
 
@@ -671,18 +1023,43 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
 
             {tab === 'skills' && status.state === 'ready' && (
               <div className="opencode-section">
+                <p className="opencode-note">
+                  Enable or disable skills for this workspace. Changes update OpenCode config and
+                  reload the server.
+                </p>
                 <div className="opencode-list">
-                  {skills.map((skill, index) => (
-                    <details className="opencode-row opencode-details" key={skill.path ?? skill.id ?? index}>
-                      <summary>
-                        <strong>{skill.name ?? skill.id ?? 'Skill'}</strong>
-                        <span>{skill.description ?? skill.path ?? ''}</span>
-                      </summary>
-                      {skill.path && <code>{skill.path}</code>}
-                      {skill.content && <pre className="opencode-pre">{skill.content}</pre>}
-                    </details>
-                  ))}
-                  {skills.length === 0 && <div className="opencode-empty">No skills found.</div>}
+                  {skillRows.map((skill) => {
+                    const key = `skill:${skill.resource}`;
+                    const pending = togglingFeature === key;
+                    return (
+                      <div className="opencode-row opencode-feature-row" key={skill.resource}>
+                        <div className="opencode-row-main">
+                          <strong>{skill.name}</strong>
+                          {skill.description && <p>{skill.description}</p>}
+                          {skill.path && <span>{skill.path}</span>}
+                        </div>
+                        <span
+                          className={`opencode-state-badge state-${
+                            pending ? 'warn' : skill.enabled ? 'on' : 'off'
+                          }`}
+                        >
+                          {pending ? 'Saving…' : skill.enabled ? 'Enabled' : 'Disabled'}
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={skill.enabled}
+                          aria-label={`${skill.enabled ? 'Disable' : 'Enable'} ${skill.name}`}
+                          className={`opencode-switch${skill.enabled ? ' on' : ''}`}
+                          disabled={togglingFeature !== null}
+                          onClick={() => void toggleFeature('skill', skill.resource, !skill.enabled)}
+                        >
+                          <span />
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {skillRows.length === 0 && <div className="opencode-empty">No skills found.</div>}
                 </div>
               </div>
             )}
@@ -812,58 +1189,95 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
             {tab === 'mcp' && status.state === 'ready' && (
               <div className="opencode-section">
                 <p className="opencode-note">
-                  Add or remove MCP servers in the OpenCode config file, then use Reload config.
+                  Enable or disable MCP servers. Connection settings still live in OpenCode config.
                 </p>
                 <h4>Servers</h4>
                 <div className="opencode-list">
-                  {mcpServers.map((server, index) => {
-                    const record = asRecord(server);
-                    const name = textValue(record.name) || textValue(record.id) || `server-${index}`;
+                  {mcpRows.map((server) => {
+                    const key = `mcp:${server.name}`;
+                    const pending = togglingFeature === key;
                     return (
-                      <div className="opencode-row opencode-row-wrap" key={name}>
+                      <div className="opencode-row opencode-feature-row" key={server.name}>
                         <div className="opencode-row-main">
-                          <strong>{name}</strong>
-                          <span>
-                            status: {textValue(record.status) || 'configured'} · type:{' '}
-                            {textValue(record.type) || 'unknown'}
-                          </span>
-                          <pre className="opencode-pre">{JSON.stringify(server, null, 2)}</pre>
+                          <strong>{server.name}</strong>
+                          {server.summary && <span>{server.summary}</span>}
+                          {server.error && <p>{server.error}</p>}
                         </div>
+                        <span
+                          className={`opencode-state-badge state-${
+                            pending ? 'warn' : statusTone(server.status)
+                          }`}
+                        >
+                          {pending ? 'Saving…' : server.statusLabel}
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={server.enabled}
+                          aria-label={`${server.enabled ? 'Disable' : 'Enable'} ${server.name}`}
+                          className={`opencode-switch${server.enabled ? ' on' : ''}`}
+                          disabled={togglingFeature !== null}
+                          onClick={() => void toggleFeature('mcp', server.name, !server.enabled)}
+                        >
+                          <span />
+                        </button>
                       </div>
                     );
                   })}
-                  {mcpServers.length === 0 && <div className="opencode-empty">No MCP servers.</div>}
+                  {mcpRows.length === 0 && <div className="opencode-empty">No MCP servers.</div>}
                 </div>
                 <h4>Resources</h4>
-                <pre className="opencode-pre">
-                  {mcpResources.length > 0
-                    ? JSON.stringify(mcpResources, null, 2)
-                    : 'No MCP resources reported.'}
-                </pre>
+                {mcpResourceRows.length > 0 ? (
+                  <div className="opencode-list">
+                    {mcpResourceRows.map((resource) => (
+                      <div className="opencode-row opencode-feature-row" key={resource.key}>
+                        <div className="opencode-row-main">
+                          <strong>{resource.name}</strong>
+                          <span>
+                            {resource.server}
+                            {resource.uri ? ` · ${resource.uri}` : ''}
+                          </span>
+                          {resource.description && <p>{resource.description}</p>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="opencode-empty">No MCP resources reported.</div>
+                )}
               </div>
             )}
 
             {tab === 'plugins' && status.state === 'ready' && (
               <div className="opencode-section">
+                <p className="opencode-note">
+                  Installed plugins can be enabled or disabled for this workspace. Built-in OpenCode
+                  plugins are always loaded.
+                </p>
                 <div className="opencode-actions">
                   <button
                     className="opencode-btn"
                     onClick={async () => {
-                      const response = await agentApi.checkPluginUpdates();
-                      setPluginUpdates(asArray<Record<string, unknown>>(response?.data));
+                      try {
+                        const response = await agentApi.checkPluginUpdates();
+                        setPluginUpdates(asArray<Record<string, unknown>>(response?.data));
+                      } catch (checkError) {
+                        setError(checkError instanceof Error ? checkError.message : String(checkError));
+                      }
                     }}
                   >
                     Check updates
                   </button>
                   <button
                     className="opencode-btn"
+                    disabled={pluginUpdateTargets.length === 0}
                     onClick={async () => {
-                      const targets = (pluginUpdates ?? plugins)
-                        .map((plugin) => textValue(plugin.id) || textValue(asRecord(plugin.source).spec) || textValue(asRecord(plugin.source).target))
-                        .filter(Boolean);
-                      if (targets.length > 0) {
-                        await agentApi.updatePlugins(targets);
+                      if (pluginUpdateTargets.length === 0) return;
+                      try {
+                        await agentApi.updatePlugins(pluginUpdateTargets);
                         await loadTab('plugins');
+                      } catch (updateError) {
+                        setError(updateError instanceof Error ? updateError.message : String(updateError));
                       }
                     }}
                   >
@@ -871,20 +1285,53 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
                   </button>
                 </div>
                 <div className="opencode-list">
-                  {(pluginUpdates ?? plugins).map((plugin, index) => (
-                    <div className="opencode-row opencode-row-wrap" key={index}>
-                      <div className="opencode-row-main">
-                        <strong>
-                          {textValue(plugin.id) || `plugin-${index + 1}`}
-                        </strong>
-                        <pre className="opencode-pre">{JSON.stringify(plugin, null, 2)}</pre>
+                  {pluginRows.map((plugin) => {
+                    const key = `plugin:${plugin.resource}`;
+                    const pending = togglingFeature === key;
+                    return (
+                      <div className="opencode-row opencode-feature-row" key={plugin.resource}>
+                        <div className="opencode-row-main">
+                          <strong>{plugin.name}</strong>
+                          <span>{plugin.sourceSummary}</span>
+                        </div>
+                        <span
+                          className={`opencode-state-badge state-${
+                            pending ? 'warn' : statusTone(plugin.status)
+                          }`}
+                        >
+                          {pending ? 'Saving…' : plugin.statusLabel}
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={plugin.enabled}
+                          aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.name}`}
+                          className={`opencode-switch${plugin.enabled ? ' on' : ''}`}
+                          disabled={togglingFeature !== null}
+                          onClick={() => void toggleFeature('plugin', plugin.resource, !plugin.enabled)}
+                        >
+                          <span />
+                        </button>
                       </div>
-                    </div>
-                  ))}
-                  {(pluginUpdates ?? plugins).length === 0 && (
-                    <div className="opencode-empty">No plugins loaded.</div>
+                    );
+                  })}
+                  {pluginRows.length === 0 && (
+                    <div className="opencode-empty">No installed plugins found.</div>
                   )}
                 </div>
+                {builtinPluginRows.length > 0 && (
+                  <details className="opencode-card opencode-builtins">
+                    <summary>Built-in plugins ({builtinPluginRows.length})</summary>
+                    <p className="opencode-note">
+                      Always loaded by OpenCode and cannot be disabled here.
+                    </p>
+                    <div className="opencode-builtin-list">
+                      {builtinPluginRows.map((name) => (
+                        <code key={name}>{name}</code>
+                      ))}
+                    </div>
+                  </details>
+                )}
               </div>
             )}
 
@@ -923,22 +1370,60 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
 
             {tab === 'config' && status.state === 'ready' && (
               <div className="opencode-section">
+                <div className="opencode-config-head">
+                  <div className="opencode-row-main">
+                    <strong>OpenCode config</strong>
+                    <span>{configSource.path || 'Config file path unavailable'}</span>
+                  </div>
+                  <span
+                    className={`opencode-state-badge ${
+                      configDraftDirty ? 'state-warn' : 'state-on'
+                    }`}
+                  >
+                    {configDraftDirty ? 'Unsaved changes' : 'Saved'}
+                  </span>
+                </div>
+                <p className="opencode-note">
+                  Edit the JSONC config source directly. Saving validates the file, writes it, and
+                  reloads OpenCode.
+                </p>
+                <textarea
+                  className="opencode-config-editor"
+                  value={configDraft}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setConfigDraft(next);
+                    setConfigDraftDirty(next !== configSource.content);
+                  }}
+                  spellCheck={false}
+                  aria-label="OpenCode config source"
+                />
                 <div className="opencode-actions">
                   <button
+                    className="opencode-btn primary"
+                    disabled={!configDraftDirty || savingConfig}
+                    onClick={() => void saveConfigDraft()}
+                  >
+                    {savingConfig ? 'Saving…' : 'Save config'}
+                  </button>
+                  <button
                     className="opencode-btn"
-                    onClick={async () => {
-                      await agentApi.reloadConfig();
-                      await loadTab('config');
+                    disabled={!configDraftDirty || savingConfig}
+                    onClick={() => {
+                      setConfigDraft(configSource.content);
+                      setConfigDraftDirty(false);
                     }}
                   >
-                    <IconRefresh size={14} /> Reload config
+                    Discard changes
+                  </button>
+                  <button
+                    className="opencode-btn"
+                    disabled={savingConfig || togglingFeature !== null}
+                    onClick={() => void reloadConfigDraft()}
+                  >
+                    <IconRefresh size={14} /> Reload from disk
                   </button>
                 </div>
-                <pre className="opencode-pre">
-                  {configEntries.length > 0
-                    ? JSON.stringify(configEntries, null, 2)
-                    : 'No configuration entries returned.'}
-                </pre>
               </div>
             )}
 

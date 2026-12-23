@@ -581,6 +581,13 @@ function openAgent() {
   showAgentSidebar();
 }
 
+function openAgentTab(tab: 'chat' | 'plan' | 'changes' | 'context') {
+  showAgentSidebar();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('mrcode://agent-tab', { detail: { tab } }));
+  }
+}
+
 async function createAgentSession() {
   showAgentSidebar();
   await ensureAgent();
@@ -696,6 +703,10 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'workbench.action.terminal.toggleTerminal': () => toggleTerminalPanel(),
   'mrcode.toggleResourceMetrics': () => dispatchWindowEvent(WindowEventName.toggleResourceMetrics),
   'mrcode.agent.center': () => openAgentCenter('overview'),
+  'mrcode.agent.chat': () => openAgentTab('chat'),
+  'mrcode.agent.planTab': () => openAgentTab('plan'),
+  'mrcode.agent.changes': () => openAgentTab('changes'),
+  'mrcode.agent.context': () => openAgentTab('context'),
   'mrcode.agent.commands': () => openAgentCenter('commands'),
   'mrcode.agent.models': () => openAgentCenter('models'),
   'mrcode.agent.agents': () => openAgentCenter('agents'),

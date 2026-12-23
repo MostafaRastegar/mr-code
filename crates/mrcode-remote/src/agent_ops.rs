@@ -176,6 +176,10 @@ pub async fn dispatch(agent: AgentManager, command: &str, args: &Value) -> Resul
         }
         "agent_get_config" => agent.get_config().await,
         "agent_reload_config" => agent.reload_config().await,
+        "agent_get_config_source" => agent.get_config_source().await,
+        "agent_save_config_source" => {
+            agent.save_config_source(arg_str(args, "content")?).await
+        }
         "agent_list_integrations" => agent.list_integrations().await,
         "agent_get_integration" => agent.get_integration(&arg_str(args, "integrationId")?).await,
         "agent_connect_integration_oauth" => {

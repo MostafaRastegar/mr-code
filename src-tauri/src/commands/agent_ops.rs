@@ -263,6 +263,18 @@ pub async fn agent_reload_config(manager: State<'_, AgentManager>) -> Result<Val
 }
 
 #[tauri::command]
+pub async fn agent_get_config_source(manager: State<'_, AgentManager>) -> Result<Value, String> {
+    manager.get_config_source().await
+}
+
+#[tauri::command]
+pub async fn agent_save_config_source(
+    content: String, manager: State<'_, AgentManager>,
+) -> Result<Value, String> {
+    manager.save_config_source(content).await
+}
+
+#[tauri::command]
 pub async fn agent_list_integrations(manager: State<'_, AgentManager>) -> Result<Value, String> {
     manager.list_integrations().await
 }
