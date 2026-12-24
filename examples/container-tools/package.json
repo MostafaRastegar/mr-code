@@ -1,0 +1,112 @@
+{
+  "name": "container-tools",
+  "displayName": "Container Tools",
+  "description": "The Container Tools extension makes it easy to build, manage, and deploy containerized applications from Visual Studio Code. It also provides one-click debugging of Node.js, Python, and .NET inside a container.",
+  "version": "1.0.0",
+  "publisher": "mrcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages",
+    "Debuggers"
+  ],
+  "keywords": [
+    "docker",
+    "containers",
+    "compose",
+    "debug",
+    "devcontainer"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onCommand:containerTools.buildImage",
+    "onCommand:containerTools.runContainer",
+    "onCommand:containerTools.listContainers",
+    "onCommand:containerTools.listImages",
+    "onCommand:containerTools.stopContainer",
+    "onCommand:containerTools.containerLogs",
+    "onCommand:containerTools.composeUp",
+    "onCommand:containerTools.composeDown",
+    "onCommand:containerTools.debugInContainer"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "containerTools.buildImage",
+        "title": "Build Image...",
+        "category": "Containers"
+      },
+      {
+        "command": "containerTools.runContainer",
+        "title": "Run Container...",
+        "category": "Containers"
+      },
+      {
+        "command": "containerTools.listContainers",
+        "title": "List Containers",
+        "category": "Containers"
+      },
+      {
+        "command": "containerTools.listImages",
+        "title": "List Images",
+        "category": "Containers"
+      },
+      {
+        "command": "containerTools.stopContainer",
+        "title": "Stop Container...",
+        "category": "Containers"
+      },
+      {
+        "command": "containerTools.containerLogs",
+        "title": "View Container Logs...",
+        "category": "Containers"
+      },
+      {
+        "command": "containerTools.composeUp",
+        "title": "Compose Up",
+        "category": "Containers"
+      },
+      {
+        "command": "containerTools.composeDown",
+        "title": "Compose Down",
+        "category": "Containers"
+      },
+      {
+        "command": "containerTools.debugInContainer",
+        "title": "Debug in Container...",
+        "category": "Containers"
+      }
+    ],
+    "configuration": {
+      "title": "Container Tools",
+      "properties": {
+        "containerTools.dockerPath": {
+          "type": "string",
+          "default": "docker",
+          "description": "Path to the Docker CLI executable."
+        },
+        "containerTools.composeCommand": {
+          "type": "string",
+          "default": "docker compose",
+          "description": "Command used to run Docker Compose (for example 'docker compose' or 'docker-compose')."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3"
+  }
+}
