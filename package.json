@@ -25,6 +25,8 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
+    "posttauri:build": "node scripts/compress-deb-xz.mjs",
+    "compress:deb": "node scripts/compress-deb-xz.mjs",
     "check": "tsc --noEmit",
     "lint": "eslint src --ext .ts,.tsx",
     "format": "prettier --write .",
