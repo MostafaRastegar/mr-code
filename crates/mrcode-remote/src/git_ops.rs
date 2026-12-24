@@ -170,7 +170,14 @@ fn git_stage_file(args: &Value, unstage: bool) -> Result<Value, String> {
             .map_err(|e| e.to_string())?;
     } else {
         let mut index = repo.index().map_err(|e| e.to_string())?;
-        index.add_path(Path::new(&file_path)).map_err(|e| e.to_string())?;
+        let workdir = repo.workdir().map(Path::to_path_buf).unwrap_or_else(|| Path::new(&repo_path).to_path_buf());
+        let full_path = workdir.join(&file_path);
+        let index_path = Path::new(&file_path);
+        if full_path.exists() {
+            index.add_path(index_path).map_err(|e| e.to_string())?;
+        } else if index.get_path(index_path, 0).is_some() {
+            index.remove_path(index_path).map_err(|e| e.to_string())?;
+        }
         index.write().map_err(|e| e.to_string())?;
     }
     Ok(Value::Null)
@@ -371,13 +378,25 @@ fn git_discard_file(args: &Value) -> Result<Value, String> {
     let file_path = arg_str(args, "filePath")?;
     validate_file_path(&file_path)?;
     let repo = Repository::discover(Path::new(&repo_path)).map_err(|e| e.to_string())?;
-    let head = repo.head().map_err(|e| e.to_string())?;
-    let commit = head.peel_to_commit().map_err(|e| e.to_string())?;
-    let tree = commit.tree().map_err(|e| e.to_string())?;
-    let mut builder = git2::build::CheckoutBuilder::new();
-    builder.path(&file_path);
-    builder.force();
-    repo.checkout_tree(tree.as_object(), Some(&mut builder)).map_err(|e| e.to_string())?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| "Cannot discard files in a bare repository".to_string())?;
+    let relative_path = Path::new(&file_path);
+    let index = repo.index().map_err(|e| e.to_string())?;
+    let tracked = index.get_path(relative_path, 0).is_some();
+    if tracked {
+        let mut builder = git2::build::CheckoutBuilder::new();
+        builder.path(relative_path);
+        builder.force();
+        repo.checkout_index(None, Some(&mut builder)).map_err(|e| e.to_string())?;
+    } else {
+        let full_path = workdir.join(relative_path);
+        if full_path.is_dir() {
+            std::fs::remove_dir_all(&full_path).map_err(|e| e.to_string())?;
+        } else if full_path.exists() {
+            std::fs::remove_file(&full_path).map_err(|e| e.to_string())?;
+        }
+    }
     Ok(Value::Null)
 }
 

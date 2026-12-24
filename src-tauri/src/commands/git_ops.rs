@@ -270,7 +270,14 @@ pub async fn git_stage_file(repo_path: String, file_path: String) -> Result<(), 
         let repo = Repository::discover(path).map_err(GitError::from)?;
 
         let mut index = repo.index().map_err(GitError::from)?;
-        index.add_path(Path::new(&file_path)).map_err(GitError::from)?;
+        let workdir = repo.workdir().map(Path::to_path_buf).unwrap_or(path.to_path_buf());
+        let full_path = workdir.join(&file_path);
+        let index_path = Path::new(&file_path);
+        if full_path.exists() {
+            index.add_path(index_path).map_err(GitError::from)?;
+        } else if index.get_path(index_path, 0).is_some() {
+            index.remove_path(index_path).map_err(GitError::from)?;
+        }
         index.write().map_err(GitError::from)?;
 
         Ok(())
@@ -699,17 +706,29 @@ pub async fn git_discard_file(repo_path: String, file_path: String) -> Result<()
     tokio::task::spawn_blocking(move || {
         let path = Path::new(&repo_path);
         let repo = Repository::discover(path).map_err(GitError::from)?;
+        let workdir = repo.workdir().ok_or_else(|| {
+            GitError::OperationFailed("Cannot discard files in a bare repository".to_string())
+        })?;
+        let relative_path = Path::new(&file_path);
 
-        let head = repo.head().map_err(GitError::from)?;
-        let commit = head.peel_to_commit().map_err(GitError::from)?;
-        let tree = commit.tree().map_err(GitError::from)?;
+        let index = repo.index().map_err(GitError::from)?;
+        let tracked = index.get_path(relative_path, 0).is_some();
 
-        let mut checkout_builder = git2::build::CheckoutBuilder::new();
-        checkout_builder.path(&file_path);
-        checkout_builder.force();
-
-        repo.checkout_tree(tree.as_object(), Some(&mut checkout_builder))
-            .map_err(GitError::from)?;
+        if tracked {
+            let mut checkout_builder = git2::build::CheckoutBuilder::new();
+            checkout_builder.path(relative_path);
+            checkout_builder.force();
+            repo.checkout_index(None, Some(&mut checkout_builder)).map_err(GitError::from)?;
+        } else {
+            let full_path = workdir.join(relative_path);
+            if full_path.is_dir() {
+                std::fs::remove_dir_all(&full_path)
+                    .map_err(|e| GitError::OperationFailed(e.to_string()))?;
+            } else if full_path.exists() {
+                std::fs::remove_file(&full_path)
+                    .map_err(|e| GitError::OperationFailed(e.to_string()))?;
+            }
+        }
 
         Ok(())
     })
