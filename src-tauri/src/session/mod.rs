@@ -1357,7 +1357,7 @@ impl SessionManager {
 
                 let active = self.get_active_extensions().await;
                 for ext in active {
-                    let _ = self.unload_extension(&ext.id).await;
+                    let _ = self.unload_extension_on_shutdown(&ext.id).await;
                 }
 
                 self.extension_watchers.lock().await.clear();

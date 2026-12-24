@@ -693,9 +693,26 @@ impl SessionManager {
     ///   TODO: Consider using a cleanup-on-best-effort pattern instead of early
     ///   return, so that status bar items are always cleaned up even if IPC fails.
     pub async fn unload_extension(&self, extension_id: &str) -> Result<(), String> {
+        self.unload_extension_internal(extension_id, true).await
+    }
+
+    pub(super) async fn unload_extension_on_shutdown(
+        &self,
+        extension_id: &str,
+    ) -> Result<(), String> {
+        self.unload_extension_internal(extension_id, false).await
+    }
+
+    async fn unload_extension_internal(
+        &self,
+        extension_id: &str,
+        disable: bool,
+    ) -> Result<(), String> {
         info!("Unloading extension: {}", extension_id);
 
-        self.set_extension_enabled(extension_id, false).await;
+        if disable {
+            self.set_extension_enabled(extension_id, false).await;
+        }
 
         let payload = json!({ "extensionId": extension_id });
         match self.ensure_extension_host_started().await {
