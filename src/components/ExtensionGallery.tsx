@@ -11,6 +11,7 @@ import {
   IconPlayerStop,
 } from '@tabler/icons-react';
 import { extensionCommands, sessionCommands } from '../lib/contracts/commands';
+import { open } from '../lib/tauri';
 import './ExtensionGallery.css';
 
 export interface ExtensionGalleryProps {
@@ -33,6 +34,7 @@ interface MarketplaceExtension {
 interface InstalledExtension {
   id: string;
   name: string;
+  displayName?: string | null;
   version: string;
   publisher: string;
   description: string | null;
@@ -52,6 +54,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
   const [togglingExt, setTogglingExt] = useState<string | null>(null);
   const [uninstallingExt, setUninstallingExt] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [installingVsix, setInstallingVsix] = useState(false);
 
   async function loadInstalledExtensions() {
     try {
@@ -152,6 +155,43 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
       console.error(message);
     } finally {
       setUninstallingExt(null);
+    }
+  }
+
+  async function installFromVsix() {
+    try {
+      const selected = await open({
+        multiple: false,
+        title: 'Install Extension from VSIX',
+        filters: [{ name: 'VSIX Extension', extensions: ['vsix'] }],
+      });
+      const vsixPath = Array.isArray(selected) ? selected[0] : selected;
+      if (!vsixPath || typeof vsixPath !== 'string') return;
+
+      setInstallingVsix(true);
+      setNotice(null);
+      const installed = await extensionCommands.installFromVsix<InstalledExtension>(vsixPath);
+      const title = installed.displayName || installed.name;
+      let activated = false;
+      try {
+        await sessionCommands.loadExtension(installed.id);
+        activated = true;
+      } catch (enableError) {
+        console.warn('Installed extension but failed to enable it:', enableError);
+      }
+      await loadInstalledExtensions();
+      setError(null);
+      setNotice(
+        activated
+          ? `Installed and enabled ${title}`
+          : `Installed ${title}. Click Enable to activate it.`
+      );
+    } catch (e) {
+      const message = `Install failed: ${e}`;
+      setError(message);
+      console.error(message);
+    } finally {
+      setInstallingVsix(false);
     }
   }
 
@@ -323,6 +363,13 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
             <div className="installed-toolbar">
               <button
                 className="btn-install"
+                onClick={() => void installFromVsix()}
+                disabled={installingVsix}
+              >
+                {installingVsix ? 'Installing...' : 'Install from VSIX...'}
+              </button>
+              <button
+                className="btn-install"
                 onClick={() => void importFromVscode()}
                 disabled={importing}
               >
@@ -332,7 +379,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
             {installedExtensions.map((ext) => (
               <div key={ext.id} className="installed-extension">
                 <div className="ext-info">
-                  <h3>{ext.name}</h3>
+                  <h3>{ext.displayName || ext.name}</h3>
                   <p className="ext-id">{ext.id}</p>
                   <p className="ext-description">{ext.description || 'No description'}</p>
                   <span className="ext-version">v{ext.version}</span>

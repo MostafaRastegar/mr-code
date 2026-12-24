@@ -535,6 +535,7 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'session_unload_extension':
     case 'session_delete_extension':
     case 'install_from_marketplace':
+    case 'install_extension':
     case 'uninstall_extension':
     case 'extension_execute_command':
     case 'trigger_extension_activation':

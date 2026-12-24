@@ -29,6 +29,7 @@ export const TauriCommandName = {
   trashPath: 'trash_path',
   restoreTrash: 'restore_trash',
   listExtensions: 'list_extensions',
+  installExtension: 'install_extension',
   searchMarketplace: 'search_marketplace',
   installFromMarketplace: 'install_from_marketplace',
   uninstallExtension: 'uninstall_extension',
@@ -92,6 +93,11 @@ export const extensionCommands = {
       publisher,
       name,
       version,
+    });
+  },
+  installFromVsix<T>(vsixPath: string) {
+    return invoke<T>(TauriCommandName.installExtension, {
+      vsixPath,
     });
   },
   uninstall(extensionId: string) {

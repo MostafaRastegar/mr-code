@@ -41,6 +41,8 @@ struct ExtensionManifest {
 pub struct InstalledExtension {
     pub id: String,
     pub name: String,
+    #[serde(rename = "displayName", default)]
+    pub display_name: Option<String>,
     pub version: String,
     pub publisher: String,
     pub description: Option<String>,
@@ -1107,6 +1109,7 @@ impl SessionManager {
         Ok(InstalledExtension {
             id: format!("{}.{}", manifest.publisher, manifest.name),
             name: manifest.name,
+            display_name: manifest.display_name,
             version: manifest.version,
             publisher: manifest.publisher,
             description: manifest.description,
@@ -2051,6 +2054,7 @@ fn install_vsix(vsix_path: String, extensions_root: PathBuf) -> Result<Installed
     Ok(InstalledExtension {
         id: extension_id,
         name: manifest.name,
+        display_name: manifest.display_name,
         version: manifest.version,
         publisher: manifest.publisher,
         description: manifest.description,
