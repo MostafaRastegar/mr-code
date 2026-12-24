@@ -1,0 +1,376 @@
+{
+  "name": "container-tools",
+  "displayName": "Container Tools",
+  "description": "Build, manage, compose, debug, and deploy containerized applications directly from MRCode and VS Code.",
+  "version": "1.0.0",
+  "publisher": "mrcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Debuggers",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "docker",
+    "containers",
+    "compose",
+    "podman",
+    "dockerfile",
+    "registry"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:containers.explorer",
+    "onLanguage:dockerfile",
+    "onLanguage:yaml",
+    "onCommand:containers.addDockerFiles",
+    "onCommand:containers.refresh",
+    "onCommand:containers.prune",
+    "onCommand:containers.pruneContainers",
+    "onCommand:containers.pruneImages",
+    "onCommand:containers.pruneVolumes",
+    "onCommand:containers.pruneNetworks",
+    "onCommand:containers.runContainer",
+    "onCommand:containers.startContainer",
+    "onCommand:containers.stopContainer",
+    "onCommand:containers.restartContainer",
+    "onCommand:containers.removeContainer",
+    "onCommand:containers.inspectContainer",
+    "onCommand:containers.viewContainerLogs",
+    "onCommand:containers.execInContainer",
+    "onCommand:containers.openPortExternal",
+    "onCommand:containers.openPortIntegrated",
+    "onCommand:containers.pullImage",
+    "onCommand:containers.pushImage",
+    "onCommand:containers.removeImage",
+    "onCommand:containers.tagImage",
+    "onCommand:containers.buildImage",
+    "onCommand:containers.inspectImage",
+    "onCommand:containers.createVolume",
+    "onCommand:containers.removeVolume",
+    "onCommand:containers.inspectVolume",
+    "onCommand:containers.createNetwork",
+    "onCommand:containers.removeNetwork",
+    "onCommand:containers.inspectNetwork",
+    "onCommand:containers.composeUp",
+    "onCommand:containers.composeUpSelectServices",
+    "onCommand:containers.composeDown",
+    "onCommand:containers.composeStart",
+    "onCommand:containers.composeStop",
+    "onCommand:containers.composeRestart",
+    "onCommand:containers.composeLogs",
+    "onCommand:containers.composePs",
+    "onCommand:containers.registryLogin",
+    "onCommand:containers.registryLogout",
+    "onCommand:containers.registrySearch",
+    "onCommand:containers.registryDelete",
+    "onCommand:containers.runAzureCli",
+    "onCommand:containers.deployToAzure"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "containers",
+          "title": "Containers",
+          "icon": "media/container.svg"
+        }
+      ]
+    },
+    "views": {
+      "containers": [
+        {
+          "id": "containers.explorer",
+          "type": "webview",
+          "name": "Containers",
+          "contextualTitle": "Container Tools"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "containers.addDockerFiles",
+        "title": "Add Docker Files to Workspace",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.refresh",
+        "title": "Refresh Explorer",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.prune",
+        "title": "Prune System",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.pruneContainers",
+        "title": "Prune Containers",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.pruneImages",
+        "title": "Prune Images",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.pruneVolumes",
+        "title": "Prune Volumes",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.pruneNetworks",
+        "title": "Prune Networks",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.runContainer",
+        "title": "Run Container",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.startContainer",
+        "title": "Start Container",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.stopContainer",
+        "title": "Stop Container",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.restartContainer",
+        "title": "Restart Container",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.removeContainer",
+        "title": "Remove Container",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.inspectContainer",
+        "title": "Inspect Container",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.viewContainerLogs",
+        "title": "View Container Logs",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.execInContainer",
+        "title": "Open Terminal in Container",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.openPortExternal",
+        "title": "Open Port in External Browser",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.openPortIntegrated",
+        "title": "Open Port in Integrated Browser",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.pullImage",
+        "title": "Pull Image",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.pushImage",
+        "title": "Push Image",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.removeImage",
+        "title": "Remove Image",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.tagImage",
+        "title": "Tag Image",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.buildImage",
+        "title": "Build Image",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.inspectImage",
+        "title": "Inspect Image",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.createVolume",
+        "title": "Create Volume",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.removeVolume",
+        "title": "Remove Volume",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.inspectVolume",
+        "title": "Inspect Volume",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.createNetwork",
+        "title": "Create Network",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.removeNetwork",
+        "title": "Remove Network",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.inspectNetwork",
+        "title": "Inspect Network",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.composeUp",
+        "title": "Compose Up",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.composeUpSelectServices",
+        "title": "Compose Up - Select Services",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.composeDown",
+        "title": "Compose Down",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.composeStart",
+        "title": "Compose Start",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.composeStop",
+        "title": "Compose Stop",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.composeRestart",
+        "title": "Compose Restart",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.composeLogs",
+        "title": "Compose Logs",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.composePs",
+        "title": "Compose PS",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.registryLogin",
+        "title": "Registry Login",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.registryLogout",
+        "title": "Registry Logout",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.registrySearch",
+        "title": "Search Docker Hub",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.registryDelete",
+        "title": "Delete Registry Image",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.runAzureCli",
+        "title": "Run Azure CLI",
+        "category": "Containers"
+      },
+      {
+        "command": "containers.deployToAzure",
+        "title": "Deploy Image to Azure App Service",
+        "category": "Containers"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "containers.refresh",
+          "when": "view == containers.explorer",
+          "group": "navigation"
+        },
+        {
+          "command": "containers.addDockerFiles",
+          "when": "view == containers.explorer",
+          "group": "navigation"
+        },
+        {
+          "command": "containers.prune",
+          "when": "view == containers.explorer",
+          "group": "1_actions"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Container Tools",
+      "properties": {
+        "containers.containerClient": {
+          "type": "string",
+          "default": "docker",
+          "description": "Container runtime CLI to use (for example docker or podman). Changing requires a restart to take effect."
+        },
+        "containers.orchestratorClient": {
+          "type": "string",
+          "default": "docker compose",
+          "description": "Compose CLI to use (for example \"docker compose\", docker-compose, \"podman compose\", or podman-compose). Changing requires a restart to take effect."
+        },
+        "containers.autoRefresh": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically refresh the Containers explorer while it is visible."
+        },
+        "containers.autoRefreshInterval": {
+          "type": "number",
+          "default": 8000,
+          "description": "Auto refresh interval in milliseconds."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository"
+  },
+  "dependencies": {
+    "@tabler/icons-react": "^3.60.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3"
+  }
+}

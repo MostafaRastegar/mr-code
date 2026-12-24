@@ -357,24 +357,41 @@ export class TextEditorEdit {
 export class TextEditorAPI {
   private editors = new Map<string, TextEditor>();
   private activeEditor: TextEditor | undefined;
+  private documentProvider?: (uri: string) => Promise<TextDocument | undefined>;
+  private pendingEditors = new Map<string, Promise<TextEditor | undefined>>();
 
   constructor(private bridge: ExtensionHostBridge) {
     this.setupListeners();
   }
 
+  setDocumentProvider(provider: (uri: string) => Promise<TextDocument | undefined>): void {
+    this.documentProvider = provider;
+  }
+
   private setupListeners(): void {
-    // Listen for editor changes from main process
     this.bridge.on('activeEditorChanged', (data: any) => {
       const editor = this.editors.get(data.uri);
       this.activeEditor = editor;
     });
 
     this.bridge.on('selectionChanged', (data: any) => {
-      const editor = this.editors.get(data.uri);
-      if (editor && data.selection) {
-        editor.selection = data.selection;
-        editor.selections = data.selections || [data.selection];
+      if (!data || typeof data.uri !== 'string' || !data.uri) {
+        return;
       }
+      const existing = this.editors.get(data.uri);
+      if (existing) {
+        this.applySelection(existing, data);
+        return;
+      }
+      void this.resolveEditor(data.uri)
+        .then((editor) => {
+          if (editor) {
+            this.applySelection(editor, data);
+          }
+        })
+        .catch((error) => {
+          console.error('[TextEditor] Failed to resolve editor for selection:', error);
+        });
     });
 
     this.bridge.on('visibleRangesChanged', (data: any) => {
@@ -382,6 +399,86 @@ export class TextEditorAPI {
       if (editor && Array.isArray(data.ranges)) {
         editor.visibleRanges = data.ranges;
       }
+    });
+  }
+
+  private async resolveEditor(uri: string): Promise<TextEditor | undefined> {
+    const existing = this.editors.get(uri);
+    if (existing) {
+      return existing;
+    }
+    const pending = this.pendingEditors.get(uri);
+    if (pending) {
+      return pending;
+    }
+    if (!this.documentProvider) {
+      return undefined;
+    }
+    const promise = this.documentProvider(uri)
+      .then((document) => {
+        if (!document) {
+          return undefined;
+        }
+        const current = this.editors.get(uri);
+        if (current) {
+          return current;
+        }
+        const editor = this.createEditor(document);
+        this.editors.set(document.uri.fsPath || uri, editor);
+        return editor;
+      })
+      .finally(() => {
+        this.pendingEditors.delete(uri);
+      });
+    this.pendingEditors.set(uri, promise);
+    return promise;
+  }
+
+  private toPosition(value: any, fallbackLine: number, fallbackCharacter: number): Position {
+    const line = typeof value?.line === 'number' ? value.line : fallbackLine;
+    const character = typeof value?.character === 'number' ? value.character : fallbackCharacter;
+    return new Position(line, character);
+  }
+
+  private toSelection(value: any): Selection | undefined {
+    if (!value || typeof value !== 'object') {
+      return undefined;
+    }
+    if (value.anchor && value.active) {
+      return new Selection(
+        this.toPosition(value.anchor, 0, 0),
+        this.toPosition(value.active, 0, 0)
+      );
+    }
+    if (value.start && value.end) {
+      const start = this.toPosition(value.start, 0, 0);
+      const end = this.toPosition(value.end, 0, 0);
+      return new Selection(start, end);
+    }
+    return undefined;
+  }
+
+  private applySelection(editor: TextEditor, data: any): void {
+    const selection = this.toSelection(data.selection);
+    if (!selection) {
+      return;
+    }
+    const selections: Selection[] = Array.isArray(data.selections)
+      ? data.selections
+          .map((item: any) => this.toSelection(item))
+          .filter((item: Selection | undefined): item is Selection => Boolean(item))
+      : [];
+    editor.selection = selection;
+    editor.selections = selections.length > 0 ? selections : [selection];
+
+    if (this.activeEditor !== editor) {
+      this.activeEditor = editor;
+      this.bridge.emit('activeTextEditorChanged', editor);
+    }
+    this.bridge.emit('textEditorSelectionChanged', {
+      textEditor: editor,
+      selections: editor.selections,
+      kind: undefined
     });
   }
 

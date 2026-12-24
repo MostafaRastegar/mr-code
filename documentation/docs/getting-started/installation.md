@@ -11,12 +11,12 @@ This guide covers building and running MRCode from source: desktop app, browser 
 
 ## Prerequisites
 
-| Dependency | Minimum Version | Purpose |
-|---|---|---|
-| **Rust** | 1.78+ | Tauri backend, Rust crates, remote server |
-| **Node.js** | 20+ | Next.js frontend tooling |
-| **npm** | 9+ | Package management |
-| **Git** | 2.30+ | Cloning and source control |
+| Dependency  | Minimum Version | Purpose                                   |
+| ----------- | --------------- | ----------------------------------------- |
+| **Rust**    | 1.78+           | Tauri backend, Rust crates, remote server |
+| **Node.js** | 20+             | Next.js frontend tooling                  |
+| **npm**     | 9+              | Package management                        |
+| **Git**     | 2.30+           | Cloning and source control                |
 
 ---
 
@@ -150,6 +150,11 @@ Build production bundles:
 
 ```bash
 npm run tauri:build
+OR
+CARGO_PROFILE_RELEASE_LTO=thin \
+CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+CARGO_PROFILE_RELEASE_INCREMENTAL=true \
+npm run tauri:build
 ```
 
 Outputs under `src-tauri/target/release/bundle/`: `.deb`/`.AppImage` on Linux, `.dmg`/`.app` on macOS, `.msi`/`.exe` on Windows.
@@ -202,12 +207,12 @@ cargo build -p mrcode-remote --release
 
 Options:
 
-| Option | Default | Description |
-|---|---|---|
-| `--host` | `127.0.0.1` | Bind interface |
-| `--port` | `7331` | TCP port |
-| `--token` | unset | Bearer token for `/rpc` and `/events` (overrides env) |
-| `--help` / `-h` | — | Show usage |
+| Option          | Default     | Description                                           |
+| --------------- | ----------- | ----------------------------------------------------- |
+| `--host`        | `127.0.0.1` | Bind interface                                        |
+| `--port`        | `7331`      | TCP port                                              |
+| `--token`       | unset       | Bearer token for `/rpc` and `/events` (overrides env) |
+| `--help` / `-h` | —           | Show usage                                            |
 
 Requirements on the server machine:
 
@@ -230,7 +235,7 @@ Security: bind to loopback unless needed, use `--token` for non-loopback access,
 ## Troubleshooting
 
 ??? tip "Rust compilation is slow on first build"
-    Use `sccache` to cache build artifacts:
+Use `sccache` to cache build artifacts:
 
     ```bash
     cargo install sccache
@@ -239,19 +244,19 @@ Security: bind to loopback unless needed, use `--token` for non-loopback access,
     ```
 
 ??? tip "Port 1420 already in use"
-    Stop the existing dev server or change the `dev` script port in `package.json` and update `build.devUrl` in `src-tauri/tauri.conf.json` to match.
+Stop the existing dev server or change the `dev` script port in `package.json` and update `build.devUrl` in `src-tauri/tauri.conf.json` to match.
 
 !!! warning "Linux WebKit2GTK mismatch"
-    Tauri 2 requires `webkit2gtk-4.1`. If only 4.0 is available, upgrade the distribution or add a repository providing 4.1.
+Tauri 2 requires `webkit2gtk-4.1`. If only 4.0 is available, upgrade the distribution or add a repository providing 4.1.
 
 !!! warning "Windows linker error"
-    Install MSVC Build Tools with the Desktop C++ workload and restart the terminal.
+Install MSVC Build Tools with the Desktop C++ workload and restart the terminal.
 
 ??? tip "Browser folder picker unavailable"
-    Use Chrome/Chromium/Edge on localhost or HTTPS. Otherwise MRCode falls back to the OPFS workspace.
+Use Chrome/Chromium/Edge on localhost or HTTPS. Otherwise MRCode falls back to the OPFS workspace.
 
 ??? tip "Remote server unreachable"
-    Check the URL/port, firewall, CORS proxy behavior, and token. If the frontend is HTTPS, use HTTPS for the server or run locally over HTTP.
+Check the URL/port, firewall, CORS proxy behavior, and token. If the frontend is HTTPS, use HTTPS for the server or run locally over HTTP.
 
 ---
 

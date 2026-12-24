@@ -1,64 +1,128 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { invoke } from '../lib/tauri';
-import { useStoreValue } from '../lib/hooks';
+import { useStoreSelector } from '../lib/hooks';
 import {
   webviewPanelsStore,
+  removeWebviewPanel,
   subscribeWebviewPanelMessages,
-  type WebviewPanelState,
 } from '../stores/webviews';
+import { editorStore, type EditorTab } from '../stores/editor';
 import { WebviewFrame } from './ExtensionWebview';
 import './ExtensionWebview.css';
 
-function ExtensionWebviewPanel({ panel }: { panel: WebviewPanelState }) {
+let syncing = false;
+const attachedPanels = new Set<string>();
+
+function syncWebviewTabs(): void {
+  if (syncing) return;
+  syncing = true;
+  try {
+    const panels = webviewPanelsStore.getState();
+    const panelIds = new Set(Object.keys(panels));
+
+    for (const tab of editorStore.getState().tabs) {
+      if (tab.kind !== 'webview' || !tab.webviewPanelId) continue;
+      if (!panelIds.has(tab.webviewPanelId)) {
+        attachedPanels.delete(tab.webviewPanelId);
+        editorStore.removeWebviewTab(tab.webviewPanelId);
+      }
+    }
+
+    const tabsByPanel = new Map<string, EditorTab>();
+    for (const tab of editorStore.getState().tabs) {
+      if (tab.kind === 'webview' && tab.webviewPanelId) {
+        tabsByPanel.set(tab.webviewPanelId, tab);
+      }
+    }
+
+    for (const panel of Object.values(panels)) {
+      const title = panel.title || panel.viewType || 'Extension Panel';
+      const tab = tabsByPanel.get(panel.panelId);
+      if (!tab) {
+        if (attachedPanels.has(panel.panelId)) {
+          attachedPanels.delete(panel.panelId);
+          removeWebviewPanel(panel.panelId);
+          void invoke('extension_webview_panel_dispose', { panelId: panel.panelId }).catch(
+            (error) => {
+              console.error('[ExtensionWebviewPanel] Failed to dispose panel:', error);
+            }
+          );
+        } else {
+          attachedPanels.add(panel.panelId);
+          editorStore.openWebviewTab({
+            panelId: panel.panelId,
+            title,
+            viewType: panel.viewType,
+          });
+        }
+      } else if (tab.label !== title) {
+        editorStore.updateWebviewTabTitle(panel.panelId, title);
+      }
+    }
+  } finally {
+    syncing = false;
+  }
+}
+
+export function EditorWebviewPanel({ panelId, title }: { panelId: string; title?: string }) {
+  const panel = useStoreSelector(webviewPanelsStore, (panels) => panels[panelId]);
+
   const subscribeMessages = useMemo(
     () => (handler: (message: unknown) => void) =>
-      subscribeWebviewPanelMessages(panel.panelId, handler),
-    [panel.panelId]
+      subscribeWebviewPanelMessages(panelId, handler),
+    [panelId]
   );
 
   const handleMessage = useMemo(
     () => (message: unknown) => {
       void invoke('extension_webview_panel_post_message', {
-        panelId: panel.panelId,
+        panelId,
         message,
       }).catch((error) => {
         console.error('[ExtensionWebviewPanel] Failed to post message:', error);
       });
     },
-    [panel.panelId]
+    [panelId]
   );
 
-  if (!panel.visible) return null;
+  if (!panel) {
+    return (
+      <div className="extension-webview-placeholder">
+        <p>Panel is closed.</p>
+      </div>
+    );
+  }
+
+  if (!panel.html) {
+    return (
+      <div className="extension-webview-placeholder">
+        <p>Loading panel...</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="extension-webview-panel-overlay" role="dialog" aria-label={panel.title}>
-      {panel.html ? (
-        <WebviewFrame
-          html={panel.html}
-          title={panel.title}
-          subscribeMessages={subscribeMessages}
-          onMessage={handleMessage}
-        />
-      ) : (
-        <div className="extension-webview-placeholder">
-          <p>Loading panel...</p>
-        </div>
-      )}
-    </div>
+    <WebviewFrame
+      html={panel.html}
+      title={title || panel.title}
+      subscribeMessages={subscribeMessages}
+      onMessage={handleMessage}
+    />
   );
 }
 
 export default function ExtensionWebviewPanels() {
-  const panels = useStoreValue(webviewPanelsStore);
-  const list = Object.values(panels);
-  if (list.length === 0) return null;
-  return (
-    <>
-      {list.map((panel) => (
-        <ExtensionWebviewPanel key={panel.panelId} panel={panel} />
-      ))}
-    </>
-  );
+  useEffect(() => {
+    const unsubscribePanels = webviewPanelsStore.subscribe(() => syncWebviewTabs());
+    const unsubscribeEditor = editorStore.subscribe(() => syncWebviewTabs());
+    syncWebviewTabs();
+    return () => {
+      unsubscribePanels();
+      unsubscribeEditor();
+    };
+  }, []);
+
+  return null;
 }

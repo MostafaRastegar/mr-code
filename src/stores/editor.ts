@@ -82,6 +82,8 @@ export interface EditorTab {
   isDirty: boolean;
   isPinned: boolean;
   groupId: string;
+  kind?: 'file' | 'webview';
+  webviewPanelId?: string;
 }
 
 export interface EditorGroup {
@@ -327,6 +329,77 @@ function createEditorStore() {
         }
         syncActiveGroup(state);
 
+        return state;
+      });
+    },
+
+    openWebviewTab: (input: { panelId: string; title: string; viewType?: string; groupId?: string }) => {
+      update((state) => {
+        const id = `webview-tab:${input.panelId}`;
+        const label = input.title || input.viewType || 'Extension Panel';
+        const existing = state.tabs.find((t) => t.id === id);
+        if (existing) {
+          existing.label = label;
+          const group = state.groups.find((item) => item.id === existing.groupId);
+          if (group) {
+            group.activeTabId = id;
+            state.activeGroupId = group.id;
+          }
+          syncActiveGroup(state);
+          return state;
+        }
+        const targetGroupId = input.groupId ?? state.activeGroupId;
+        if (!state.groups.some((item) => item.id === targetGroupId)) {
+          state.groups.push({ id: targetGroupId, tabIds: [], activeTabId: null });
+        }
+        state.tabs.push({
+          id,
+          path: id,
+          label,
+          isDirty: false,
+          isPinned: false,
+          groupId: targetGroupId,
+          kind: 'webview',
+          webviewPanelId: input.panelId,
+        });
+        const group = state.groups.find((item) => item.id === targetGroupId)!;
+        group.tabIds.push(id);
+        group.activeTabId = id;
+        state.activeGroupId = targetGroupId;
+        syncActiveGroup(state);
+        return state;
+      });
+    },
+
+    updateWebviewTabTitle: (panelId: string, title: string) => {
+      update((state) => {
+        let changed = false;
+        for (const tab of state.tabs) {
+          if (tab.kind === 'webview' && tab.webviewPanelId === panelId && tab.label !== title) {
+            tab.label = title;
+            changed = true;
+          }
+        }
+        return changed ? state : state;
+      });
+    },
+
+    removeWebviewTab: (panelId: string) => {
+      update((state) => {
+        const id = `webview-tab:${panelId}`;
+        const index = state.tabs.findIndex((t) => t.id === id);
+        if (index === -1) return state;
+        const tab = state.tabs[index];
+        state.tabs.splice(index, 1);
+        const group = state.groups.find((item) => item.id === tab.groupId);
+        if (group) {
+          const groupIndex = group.tabIds.indexOf(id);
+          if (groupIndex !== -1) group.tabIds.splice(groupIndex, 1);
+          if (group.activeTabId === id) {
+            group.activeTabId = group.tabIds[Math.max(0, groupIndex - 1)] ?? null;
+          }
+        }
+        syncActiveGroup(state);
         return state;
       });
     },

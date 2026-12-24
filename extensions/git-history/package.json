@@ -1,0 +1,201 @@
+{
+  "name": "git-history",
+  "displayName": "Git History",
+  "description": "View and search git log with graph, file history, line history, compare commits and branches, and run common git operations.",
+  "version": "1.0.0",
+  "publisher": "mrcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "keywords": [
+    "git",
+    "history",
+    "log",
+    "blame",
+    "diff",
+    "compare"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onCommand:git.viewHistory",
+    "onCommand:git.viewFileHistory",
+    "onCommand:git.viewLineHistory",
+    "onCommand:git.viewAuthorHistory",
+    "onCommand:git.compareBranches",
+    "onCommand:git.compareCommits",
+    "onCommand:git.compareFiles",
+    "onCommand:git.refresh",
+    "onCommand:git.cherryPickCommit",
+    "onCommand:git.revertCommit",
+    "onCommand:git.resetCommit",
+    "onCommand:git.createBranch",
+    "onCommand:git.createTag",
+    "onCommand:git.mergeBranch",
+    "onCommand:git.rebaseBranch",
+    "onStartupFinished",
+    "onView:git-history.explorer",
+    "onCommand:git.toggleInlineBlame"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "git.viewHistory",
+        "title": "View History (git log)",
+        "category": "Git History"
+      },
+      {
+        "command": "git.viewFileHistory",
+        "title": "View File History",
+        "category": "Git History"
+      },
+      {
+        "command": "git.viewLineHistory",
+        "title": "View Line History",
+        "category": "Git History"
+      },
+      {
+        "command": "git.viewAuthorHistory",
+        "title": "View Author History",
+        "category": "Git History"
+      },
+      {
+        "command": "git.compareBranches",
+        "title": "Compare Branches",
+        "category": "Git History"
+      },
+      {
+        "command": "git.compareCommits",
+        "title": "Compare Commits",
+        "category": "Git History"
+      },
+      {
+        "command": "git.compareFiles",
+        "title": "Compare File Across Commits",
+        "category": "Git History"
+      },
+      {
+        "command": "git.refresh",
+        "title": "Refresh History",
+        "category": "Git History"
+      },
+      {
+        "command": "git.cherryPickCommit",
+        "title": "Cherry-pick Commit",
+        "category": "Git History"
+      },
+      {
+        "command": "git.revertCommit",
+        "title": "Revert Commit",
+        "category": "Git History"
+      },
+      {
+        "command": "git.resetCommit",
+        "title": "Reset to Commit",
+        "category": "Git History"
+      },
+      {
+        "command": "git.createBranch",
+        "title": "Create Branch at Commit",
+        "category": "Git History"
+      },
+      {
+        "command": "git.createTag",
+        "title": "Create Tag at Commit",
+        "category": "Git History"
+      },
+      {
+        "command": "git.mergeBranch",
+        "title": "Merge Branch",
+        "category": "Git History"
+      },
+      {
+        "command": "git.rebaseBranch",
+        "title": "Rebase onto Branch",
+        "category": "Git History"
+      },
+      {
+        "command": "git.toggleInlineBlame",
+        "title": "Toggle Inline Blame",
+        "category": "Git History"
+      }
+    ],
+    "configuration": {
+      "title": "Git History",
+      "properties": {
+        "git-history.gitPath": {
+          "type": "string",
+          "default": "git",
+          "description": "Path to the git executable."
+        },
+        "git-history.maxEntries": {
+          "type": "number",
+          "default": 200,
+          "description": "Maximum number of commits to load in history views."
+        },
+        "git-history.showAvatars": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show author avatars in the commit list."
+        },
+        "git-history.allBranches": {
+          "type": "boolean",
+          "default": false,
+          "description": "Include commits from all branches by default in the history view."
+        },
+        "git-history.inlineBlame": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show faint inline blame (last commit and author) on the current editor line."
+        },
+        "git-history.autoRefresh": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically refresh the Git History sidebar."
+        },
+        "git-history.autoRefreshInterval": {
+          "type": "number",
+          "default": 10000,
+          "minimum": 3000,
+          "description": "Auto-refresh interval for the Git History sidebar in milliseconds."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "git-history",
+          "title": "Git History",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "git-history": [
+        {
+          "id": "git-history.explorer",
+          "type": "webview",
+          "name": "Git History",
+          "contextualTitle": "Git History"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3"
+  }
+}

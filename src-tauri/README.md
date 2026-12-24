@@ -43,6 +43,10 @@ npm run download-node:all
 npm run tauri:dev
 
 # Build for production
+npm run tauri:build OR
+CARGO_PROFILE_RELEASE_LTO=thin \
+CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+CARGO_PROFILE_RELEASE_INCREMENTAL=true \
 npm run tauri:build
 
 # Browser frontend only

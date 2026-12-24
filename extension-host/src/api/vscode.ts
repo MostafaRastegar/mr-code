@@ -232,6 +232,7 @@ export function initializeAPI(bridge: ExtensionHostBridge) {
   workspaceAPI = new WorkspaceAPI(bridge);
   textDocumentAPI = new TextDocumentAPI(bridge);
   textEditorAPI = new TextEditorAPI(bridge);
+  textEditorAPI.setDocumentProvider((uri) => textDocumentAPI.openTextDocument(uri));
   languagesAPI = new LanguagesAPI(bridge);
   uiAPI = new UIAPI(bridge);
   terminalAPI = new TerminalAPI(bridge);

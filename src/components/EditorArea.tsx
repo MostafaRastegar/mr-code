@@ -31,6 +31,7 @@ import { detectLanguageFromContent } from '../lib/languages';
 import { executeCommand as dispatchCommand } from '../lib/command-dispatcher';
 import { notifyLayoutDragEnd, notifyLayoutDragStart } from '../stores/layout';
 import ContextMenu from './ContextMenu';
+import { EditorWebviewPanel } from './ExtensionWebviewPanels';
 import { extensionCommands, systemCommands } from '../lib/contracts/commands';
 import { WindowEventName } from '../lib/contracts/events';
 import { showAlertPrompt, showConfirmPrompt } from '../stores/windowPrompt';
@@ -54,6 +55,147 @@ function getMonacoTheme(theme: string): string {
       return themeType === 'light' ? 'mrcode-light' : 'mrcode-dark';
     }
   }
+}
+
+const decorationStyleClassCache = new Map<string, string>();
+let decorationStyleClassCounter = 0;
+const DECORATION_STYLE_FIELDS: Record<string, string> = {
+  color: 'color',
+  backgroundColor: 'background-color',
+  fontStyle: 'font-style',
+  fontWeight: 'font-weight',
+  textDecoration: 'text-decoration',
+  opacity: 'opacity',
+  margin: 'margin',
+  padding: 'padding',
+  letterSpacing: 'letter-spacing',
+  lineHeight: 'line-height',
+  textShadow: 'text-shadow',
+};
+
+function appendDecorationStyleRule(style: Record<string, unknown>): string | undefined {
+  if (typeof document === 'undefined') {
+    return undefined;
+  }
+  const declarations: string[] = [];
+  for (const [key, value] of Object.entries(style)) {
+    const cssProperty = DECORATION_STYLE_FIELDS[key];
+    if (!cssProperty || value === undefined || value === null || typeof value === 'object') {
+      continue;
+    }
+    const safeValue = String(value).replace(/[;{}<>]/g, '');
+    if (safeValue) {
+      declarations.push(`${cssProperty}: ${safeValue}`);
+    }
+  }
+  if (declarations.length === 0) {
+    return undefined;
+  }
+  const ruleBody = `${declarations.join('; ')};`;
+  const cached = decorationStyleClassCache.get(ruleBody);
+  if (cached) {
+    return cached;
+  }
+  decorationStyleClassCounter += 1;
+  const className = `mrcode-decoration-${decorationStyleClassCounter}`;
+  let styleElement = document.getElementById('mrcode-decoration-styles') as HTMLStyleElement | null;
+  if (!styleElement) {
+    styleElement = document.createElement('style');
+    styleElement.id = 'mrcode-decoration-styles';
+    document.head.appendChild(styleElement);
+  }
+  styleElement.appendChild(document.createTextNode(`.${className}{${ruleBody}}`));
+  decorationStyleClassCache.set(ruleBody, className);
+  return className;
+}
+
+function toMonacoInjectedText(raw: unknown): Record<string, unknown> | undefined {
+  if (!raw || typeof raw !== 'object') {
+    return undefined;
+  }
+  const source = raw as Record<string, unknown>;
+  const content =
+    typeof source.content === 'string'
+      ? source.content
+      : typeof source.contentText === 'string'
+        ? source.contentText
+        : undefined;
+  if (!content) {
+    return undefined;
+  }
+  const inlineClassName =
+    appendDecorationStyleRule(source) ??
+    (typeof source.inlineClassName === 'string' ? source.inlineClassName : undefined);
+  const result: Record<string, unknown> = { content };
+  if (inlineClassName) {
+    result.inlineClassName = inlineClassName;
+  }
+  if (source.inlineClassNameAffectsLetterSpacing === true) {
+    result.inlineClassNameAffectsLetterSpacing = true;
+  }
+  if (typeof source.cursorStops === 'number') {
+    result.cursorStops = source.cursorStops;
+  }
+  return result;
+}
+
+function normalizeDecorationHover(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => normalizeDecorationHover(item))
+      .filter((item) => item !== undefined);
+  }
+  if (typeof value === 'string') {
+    return { value };
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    if (typeof record.value === 'string') {
+      const normalized: Record<string, unknown> = { value: record.value };
+      if (record.supportThemeIcons === true) normalized.supportThemeIcons = true;
+      if (record.supportHtml === true) normalized.supportHtml = true;
+      if (record.isTrusted !== undefined) normalized.isTrusted = record.isTrusted;
+      if (record.baseUri !== undefined) normalized.baseUri = record.baseUri;
+      return normalized;
+    }
+  }
+  return undefined;
+}
+
+function toMonacoDecorationOptions(raw: unknown, hoverMessage?: unknown): Record<string, unknown> {
+  const source =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  const options: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (key === 'after' || key === 'before' || key in DECORATION_STYLE_FIELDS) {
+      continue;
+    }
+    options[key] = value;
+  }
+  const rangeClassName = appendDecorationStyleRule(source);
+  if (rangeClassName) {
+    options.className =
+      typeof options.className === 'string' && options.className
+        ? `${options.className} ${rangeClassName}`
+        : rangeClassName;
+  }
+  const after = toMonacoInjectedText(source.after);
+  if (after) {
+    options.after = after;
+  }
+  const before = toMonacoInjectedText(source.before);
+  if (before) {
+    options.before = before;
+  }
+  if (hoverMessage !== undefined && hoverMessage !== null && options.hoverMessage === undefined) {
+    const normalized = normalizeDecorationHover(hoverMessage);
+    if (normalized !== undefined) {
+      options.hoverMessage = normalized;
+    }
+  }
+  return options;
 }
 
 function buildTokenColorRules(extra: Record<string, unknown>) {
@@ -325,8 +467,11 @@ export default function EditorArea({
   const tabs = editorState.tabs.filter((tab) => tab.groupId === groupId);
   const activeTabId = group?.activeTabId ?? null;
   const activeTab = tabs.find((t) => t.id === activeTabId);
-  const activeFile = activeTab ? editorState.openFiles.get(activeTab.path) : null;
-  const breadcrumbs = activeTab ? activeTab.path.split('/').filter(Boolean) : [];
+  const activeIsWebview = activeTab?.kind === 'webview';
+  const activeFile =
+    activeTab && !activeIsWebview ? editorState.openFiles.get(activeTab.path) : null;
+  const breadcrumbs =
+    activeTab && !activeIsWebview ? activeTab.path.split('/').filter(Boolean) : [];
 
   useEffect(() => {
     const language = activeFile?.language;
@@ -361,7 +506,7 @@ export default function EditorArea({
   const documentVersionsRef = useRef<Record<string, number>>({});
 
   const [monacoLoading, setMonacoLoading] = useState(true);
-  const hasOpenDocuments = tabs.length > 0;
+  const hasOpenDocuments = tabs.some((tab) => tab.kind !== 'webview');
 
   const [contextMenuVisible, setContextMenuVisible] = useState(false);
   const [contextMenuX, setContextMenuX] = useState(0);
@@ -571,7 +716,10 @@ export default function EditorArea({
         if (!rangeData || !rangeData.start || !rangeData.end) {
           return null;
         }
-        const options = entry.renderOptions ?? entry.options ?? {};
+        const options = toMonacoDecorationOptions(
+          entry.renderOptions ?? entry.options ?? {},
+          entry.hoverMessage
+        );
         return {
           range: new monaco.Range(
             rangeData.start.line + 1,
@@ -1082,6 +1230,9 @@ export default function EditorArea({
       if (cached) {
         editor.restoreViewState(cached);
       }
+      const selection = editor.getSelection() ?? new monaco.Selection(1, 1, 1, 1);
+      emitSelectionChanged({ selection, secondarySelections: [] });
+      emitVisibleRangesChanged();
     }
     if (currentModel) {
       disposeModelIfOrphaned(currentModel);
@@ -1144,7 +1295,7 @@ export default function EditorArea({
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor || monacoLoading) return;
-    const currentPath = activeTab?.path ?? null;
+    const currentPath = activeIsWebview ? null : activeTab?.path ?? null;
     if (currentPath !== lastActivePathRef.current) {
       lastActivePathRef.current = currentPath;
       if (currentPath) {
@@ -1152,7 +1303,7 @@ export default function EditorArea({
         applyBreakpointsForPath(currentPath);
       }
     }
-  }, [activeTab?.path, monacoLoading]);
+  }, [activeTab?.path, activeIsWebview, monacoLoading]);
 
   useEffect(() => {
     if (!activeTabId || !editorTabsContainerRef.current) return;
@@ -1186,7 +1337,7 @@ export default function EditorArea({
             </div>
           ) : (
             tabs.map((tab) => {
-              const Icon = getFileIcon(tab.label);
+              const Icon = tab.kind === 'webview' ? IconFileText : getFileIcon(tab.label);
               return (
                 <div
                   key={tab.id}
@@ -1256,7 +1407,11 @@ export default function EditorArea({
           </div>
         )}
 
-        <div className="editor-container" ref={editorContainerRef}>
+        <div
+          className="editor-container"
+          ref={editorContainerRef}
+          style={activeIsWebview ? { display: 'none' } : undefined}
+        >
           {monacoLoading && hasOpenDocuments && (
             <div className="editor-loading">
               <div className="loading-spinner"></div>
@@ -1264,6 +1419,15 @@ export default function EditorArea({
             </div>
           )}
         </div>
+
+        {activeIsWebview && activeTab?.webviewPanelId && (
+          <div className="editor-webview-container">
+            <EditorWebviewPanel
+              panelId={activeTab.webviewPanelId}
+              title={activeTab.label}
+            />
+          </div>
+        )}
 
         {activeFile && isDocumentDirty(activeFile.state) && (
           <div className="save-indicator">Unsaved changes - Press Ctrl+S to save</div>
