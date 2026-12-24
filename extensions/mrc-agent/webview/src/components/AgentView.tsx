@@ -93,6 +93,7 @@ import {
   agentApi,
   type AgentForm,
   type AgentFormField,
+  type AgentModelRef,
   type OpenCodeModel,
   type OpenCodeSkill,
 } from '../lib/agent/api';
@@ -123,6 +124,100 @@ import './AgentView.css';
 const COMPOSER_HEIGHT_DEFAULT = 64;
 const COMPOSER_HEIGHT_MIN = 48;
 const COMPOSER_HEIGHT_MAX = 320;
+const RESOLVED_CHANGES_STORAGE_KEY = 'forge-agent-resolved-changes';
+const TAB_PROFILES_STORAGE_KEY = 'forge-agent-tab-profiles';
+const DRAFT_SESSION_KEY = '__draft__';
+
+type AgentProfileTab = 'chat' | 'plan';
+
+interface AgentProfile {
+  agent: string;
+  model: AgentModelRef | null;
+}
+
+interface SessionAgentProfiles {
+  chat: AgentProfile;
+  plan: AgentProfile;
+}
+
+function cloneModelRef(model: AgentModelRef | null | undefined): AgentModelRef | null {
+  if (!model || typeof model.id !== 'string' || !model.id) return null;
+  if (typeof model.providerID !== 'string' || !model.providerID) return null;
+  return model.variant
+    ? { id: model.id, providerID: model.providerID, variant: model.variant }
+    : { id: model.id, providerID: model.providerID };
+}
+
+function sameModelRef(
+  left: AgentModelRef | null | undefined,
+  right: AgentModelRef | null | undefined
+): boolean {
+  if (!left && !right) return true;
+  if (!left || !right) return false;
+  return (
+    left.providerID === right.providerID &&
+    left.id === right.id &&
+    (left.variant ?? '') === (right.variant ?? '')
+  );
+}
+
+function modelRefFromOpenCodeModel(model: OpenCodeModel | null | undefined): AgentModelRef | null {
+  if (!model) return null;
+  const providerID =
+    model.providerID ?? (model.id.includes('/') ? model.id.split('/')[0] : '');
+  const id = model.modelID ?? model.id;
+  return cloneModelRef({ id, providerID });
+}
+
+function normalizeStoredModel(value: unknown): AgentModelRef | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  return cloneModelRef({
+    id: typeof record.id === 'string' ? record.id : '',
+    providerID: typeof record.providerID === 'string' ? record.providerID : '',
+    variant: typeof record.variant === 'string' ? record.variant : undefined,
+  });
+}
+
+function normalizeStoredProfile(value: unknown, fallbackAgent: string): AgentProfile {
+  const record =
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  return {
+    agent: typeof record.agent === 'string' && record.agent ? record.agent : fallbackAgent,
+    model: normalizeStoredModel(record.model),
+  };
+}
+
+function cloneSessionProfiles(profiles: SessionAgentProfiles): SessionAgentProfiles {
+  return {
+    chat: { agent: profiles.chat.agent, model: cloneModelRef(profiles.chat.model) },
+    plan: { agent: profiles.plan.agent, model: cloneModelRef(profiles.plan.model) },
+  };
+}
+
+function readStoredTabProfiles(): Record<string, SessionAgentProfiles> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(TAB_PROFILES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const result: Record<string, SessionAgentProfiles> = {};
+    for (const [sessionId, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!sessionId || !value || typeof value !== 'object' || Array.isArray(value)) continue;
+      const entry = value as Record<string, unknown>;
+      result[sessionId] = {
+        chat: normalizeStoredProfile(entry.chat, 'build'),
+        plan: normalizeStoredProfile(entry.plan, 'plan'),
+      };
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
 
 function clampComposerHeight(value: number): number {
   const viewportMax =
@@ -275,9 +370,11 @@ function comparablePath(path: string): string {
 function PermissionCard({
   permission,
   activeSessionId,
+  onResolved,
 }: {
   permission: AgentPermission;
   activeSessionId: string | null;
+  onResolved?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [activeFileIndex, setActiveFileIndex] = useState(0);
@@ -327,7 +424,8 @@ function PermissionCard({
   async function decide(decision: 'once' | 'always' | 'reject') {
     if (!sessionId || busy) return;
     setBusy(true);
-    await respondPermission(sessionId, permission.id, decision);
+    const ok = await respondPermission(sessionId, permission.id, decision);
+    if (ok) onResolved?.();
     setBusy(false);
   }
 
@@ -443,6 +541,50 @@ function PermissionCard({
       </div>
     </div>
   );
+}
+
+function deriveSessionAttachmentInfo(messages: AgentMessage[]): {
+  files: string[];
+  skills: string[];
+} {
+  const files = new Set<string>();
+  const skills = new Set<string>();
+  for (const message of messages) {
+    if (messageRole(message) !== 'user') continue;
+    const record = message as Record<string, unknown>;
+    const rawFiles = Array.isArray(record.files) ? record.files : [];
+    for (const entry of rawFiles) {
+      if (typeof entry === 'string') {
+        if (entry) files.add(entry);
+        continue;
+      }
+      const file = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
+      const uri = typeof file.uri === 'string' ? file.uri.replace(/^file:\/\//, '') : '';
+      const name =
+        typeof file.name === 'string' && file.name
+          ? file.name
+          : uri
+            ? fileNameFromPath(uri)
+            : '';
+      if (name) files.add(name);
+    }
+    const rawSkills = Array.isArray(record.skills) ? record.skills : [];
+    for (const entry of rawSkills) {
+      if (typeof entry === 'string') {
+        if (entry) skills.add(entry);
+        continue;
+      }
+      const skill = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
+      const name =
+        typeof skill.name === 'string' && skill.name
+          ? skill.name
+          : typeof skill.id === 'string'
+            ? skill.id
+            : '';
+      if (name) skills.add(name);
+    }
+  }
+  return { files: Array.from(files), skills: Array.from(skills) };
 }
 
 function toolContentText(part: AgentMessagePart): string {
@@ -1438,28 +1580,90 @@ export default function AgentView() {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AgentTabId>('chat');
   const [autoContext, setAutoContext] = useState(() => {
-    if (typeof window === 'undefined')
-      return { openTabs: true, gitChanges: true, terminalOutput: false, relatedFiles: true };
+    if (typeof window === 'undefined') return { openTabs: true, gitChanges: true };
     try {
       const raw = window.localStorage.getItem('forge-agent-auto-context');
-      if (!raw)
-        return { openTabs: true, gitChanges: true, terminalOutput: false, relatedFiles: true };
+      if (!raw) return { openTabs: true, gitChanges: true };
       const parsed = JSON.parse(raw) as Record<string, unknown>;
       return {
         openTabs: parsed.openTabs !== false,
         gitChanges: parsed.gitChanges !== false,
-        terminalOutput: parsed.terminalOutput === true,
-        relatedFiles: parsed.relatedFiles !== false,
       };
     } catch {
-      return { openTabs: true, gitChanges: true, terminalOutput: false, relatedFiles: true };
+      return { openTabs: true, gitChanges: true };
     }
   });
+  const [resolvedChangeKeys, setResolvedChangeKeys] = useState<Record<string, string[]>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = window.localStorage.getItem(RESOLVED_CHANGES_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      const result: Record<string, string[]> = {};
+      for (const [sessionId, keys] of Object.entries(parsed as Record<string, unknown>)) {
+        if (!Array.isArray(keys)) continue;
+        const clean = keys.filter((key): key is string => typeof key === 'string' && key.length > 0);
+        if (clean.length > 0) result[sessionId] = Array.from(new Set(clean));
+      }
+      return result;
+    } catch {
+      return {};
+    }
+  });
+  const [resolvingChangeIds, setResolvingChangeIds] = useState<string[]>([]);
+  const [bulkResolving, setBulkResolving] = useState(false);
+  const [gitChangePaths, setGitChangePaths] = useState<string[]>([]);
+  const [tabProfiles, setTabProfiles] = useState<Record<string, SessionAgentProfiles>>(
+    readStoredTabProfiles
+  );
+  const profileTabRef = useRef<AgentProfileTab>('chat');
+  const lastAppliedProfileSessionRef = useRef<string | null>(null);
+  const profileApplyChainRef = useRef<Promise<void>>(Promise.resolve());
+  const toggleAgentProfileRef = useRef<() => void>(() => {});
+  const pendingNewSessionProfilesRef = useRef<{
+    tab: AgentProfileTab;
+    profile: AgentProfile;
+    base: SessionAgentProfiles;
+  } | null>(null);
 
   const activeSession = useMemo(
     () => sessions.find((session) => session.id === activeSessionId),
     [sessions, activeSessionId]
   );
+  const activeProfileTab: AgentProfileTab = activeTab === 'plan' ? 'plan' : 'chat';
+  const activeProfileKey = activeSessionId ?? DRAFT_SESSION_KEY;
+
+  function defaultProfiles(): SessionAgentProfiles {
+    const baseModel =
+      cloneModelRef(activeSession?.model) ?? modelRefFromOpenCodeModel(defaultModel);
+    const sessionAgent =
+      activeSession?.agent && activeSession.agent !== 'plan' ? activeSession.agent : '';
+    const storeAgent = selectedAgent && selectedAgent !== 'plan' ? selectedAgent : '';
+    const chatAgent = sessionAgent || storeAgent || 'build';
+    return {
+      chat: {
+        agent: chatAgent,
+        model: baseModel ? cloneModelRef(baseModel) : null,
+      },
+      plan: {
+        agent: 'plan',
+        model: baseModel ? cloneModelRef(baseModel) : null,
+      },
+    };
+  }
+
+  const activeSessionProfiles = tabProfiles[activeProfileKey] ?? defaultProfiles();
+  const activeProfile = activeSessionProfiles[activeProfileTab];
+  const activeModel =
+    cloneModelRef(activeProfile.model) ??
+    cloneModelRef(activeSession?.model) ??
+    modelRefFromOpenCodeModel(defaultModel);
+
+  toggleAgentProfileRef.current = () => {
+    const nextAgent = activeProfile.agent === 'plan' ? 'build' : 'plan';
+    void updateActiveTabProfile({ agent: nextAgent });
+  };
 
   useEffect(() => {
     setSelectedMessageId(null);
@@ -1490,7 +1694,6 @@ export default function AgentView() {
     [forms, activeSessionId]
   );
   const visibleSessions = sessionSearch.trim() && searchResults ? searchResults : sessions;
-  const activeModel = activeSession?.model;
   const modelOptions = useMemo(() => {
     if (
       defaultModel &&
@@ -1622,6 +1825,74 @@ export default function AgentView() {
   }, [status.state]);
 
   useEffect(() => {
+    if (activeTab !== 'context' || !autoContext.gitChanges) return;
+    let cancelled = false;
+    void fetchGitChangePaths().then((paths) => {
+      if (!cancelled) setGitChangePaths(paths);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, autoContext.gitChanges, rootPath]);
+
+  useEffect(() => {
+    const key = activeSessionId ?? DRAFT_SESSION_KEY;
+    setTabProfiles((current) => {
+      if (current[key]) return current;
+      if (activeSessionId && pendingNewSessionProfilesRef.current) {
+        const pending = pendingNewSessionProfilesRef.current;
+        return {
+          ...current,
+          [key]: profilesWithTabProfile(pending.base, pending.tab, pending.profile),
+        };
+      }
+      return { ...current, [key]: defaultProfiles() };
+    });
+  }, [activeSessionId, activeSession?.agent, activeSession?.model, defaultModel, selectedAgent]);
+
+  useEffect(() => {
+    const key = activeSessionId ?? DRAFT_SESSION_KEY;
+    const fallback =
+      cloneModelRef(activeSession?.model) ?? modelRefFromOpenCodeModel(defaultModel);
+    if (!fallback) return;
+    setTabProfiles((current) => {
+      const existing = current[key];
+      if (!existing) return current;
+      if (existing.chat.model && existing.plan.model) return current;
+      return {
+        ...current,
+        [key]: {
+          chat: {
+            ...existing.chat,
+            model: existing.chat.model ?? cloneModelRef(fallback),
+          },
+          plan: {
+            ...existing.plan,
+            model: existing.plan.model ?? cloneModelRef(fallback),
+          },
+        },
+      };
+    });
+  }, [activeSessionId, activeSession?.model, defaultModel]);
+
+  useEffect(() => {
+    const previous = profileTabRef.current;
+    profileTabRef.current = activeProfileTab;
+    if (previous === activeProfileTab) return;
+    const profiles = tabProfiles[activeSessionId ?? DRAFT_SESSION_KEY] ?? defaultProfiles();
+    void applyProfileToSession(profiles[activeProfileTab]);
+  }, [activeProfileTab, activeSessionId, status.state]);
+
+  useEffect(() => {
+    if (!activeSessionId || status.state !== 'ready') return;
+    if (lastAppliedProfileSessionRef.current === activeSessionId) return;
+    const profiles = tabProfiles[activeSessionId];
+    if (!profiles) return;
+    lastAppliedProfileSessionRef.current = activeSessionId;
+    void applyProfileToSession(profiles[activeProfileTab]);
+  }, [activeSessionId, status.state, tabProfiles, activeProfileTab]);
+
+  useEffect(() => {
     if (!activeForm && activeForms.length > 0) {
       setActiveForm(activeForms[0]);
     }
@@ -1714,6 +1985,154 @@ export default function AgentView() {
     return null;
   }
 
+  async function fetchGitChangePaths(): Promise<string[]> {
+    if (!rootPath) return [];
+    try {
+      const response = await invoke<{ changes?: Array<{ path?: string; status?: string }> }>(
+        'host_git_changes',
+        {}
+      );
+      const unique = new Set<string>();
+      for (const change of response?.changes ?? []) {
+        const path = typeof change?.path === 'string' ? change.path.trim() : '';
+        if (!path || change.status === 'deleted') continue;
+        unique.add(path);
+      }
+      return Array.from(unique);
+    } catch {
+      return [];
+    }
+  }
+
+  function resolveWorkspaceFilePath(path: string): string {
+    if (!path) return path;
+    if (path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)) return path;
+    return rootPath ? `${rootPath.replace(/[\\/]+$/, '')}/${path.replace(/^[\\/]+/, '')}` : path;
+  }
+
+  async function collectAutoContextFiles(): Promise<Array<{ uri: string; name: string }>> {
+    const files: Array<{ uri: string; name: string }> = [];
+    const seen = new Set<string>();
+    const add = (absolutePath: string, displayPath = absolutePath) => {
+      if (!absolutePath) return;
+      const uri = pathToFileUri(absolutePath);
+      if (seen.has(uri)) return;
+      seen.add(uri);
+      files.push({ uri, name: fileNameFromPath(displayPath) });
+    };
+    if (autoContext.openTabs) {
+      for (const file of editorState.openFiles.values()) {
+        if (file.path && file.state !== 'Closed') add(resolveWorkspaceFilePath(file.path));
+      }
+    }
+    if (autoContext.gitChanges) {
+      const changed = await fetchGitChangePaths();
+      setGitChangePaths(changed);
+      for (const path of changed) add(resolveWorkspaceFilePath(path), path);
+    }
+    return files;
+  }
+
+  function profilesWithTabProfile(
+    base: SessionAgentProfiles,
+    tab: AgentProfileTab,
+    profile: AgentProfile
+  ): SessionAgentProfiles {
+    const next = cloneSessionProfiles(base);
+    next[tab] = { agent: profile.agent, model: cloneModelRef(profile.model) };
+    return next;
+  }
+
+  function seedProfilesForCreatedSession(
+    sessionId: string,
+    profile: AgentProfile,
+    tab: AgentProfileTab,
+    base: SessionAgentProfiles
+  ) {
+    setTabProfiles((current) => ({
+      ...current,
+      [sessionId]: profilesWithTabProfile(base, tab, profile),
+    }));
+  }
+
+  async function applyProfileNow(profile: AgentProfile, expectedSessionId: string | null) {
+    let state = agentStore.getState();
+    if (expectedSessionId && state.activeSessionId !== expectedSessionId) return;
+    const targetAgent = profile.agent || 'build';
+    if (!expectedSessionId) {
+      if (state.selectedAgent !== targetAgent) await setSelectedAgent(targetAgent);
+      return;
+    }
+    const session = state.sessions.find((item) => item.id === expectedSessionId);
+    if (state.status.state === 'ready') {
+      if (session?.agent !== targetAgent || state.selectedAgent !== targetAgent) {
+        await setSelectedAgent(targetAgent);
+        if (agentStore.getState().selectedAgent !== targetAgent) return;
+      }
+    } else if (state.selectedAgent !== targetAgent) {
+      await setSelectedAgent(targetAgent);
+    }
+    const model = cloneModelRef(profile.model);
+    if (!model) return;
+    state = agentStore.getState();
+    if (state.activeSessionId !== expectedSessionId || state.status.state !== 'ready') return;
+    const latestSession = state.sessions.find((item) => item.id === expectedSessionId);
+    if (!sameModelRef(latestSession?.model, model)) {
+      await setSelectedModel(model);
+    }
+  }
+
+  function applyProfileToSession(profile: AgentProfile): Promise<void> {
+    const expectedSessionId = agentStore.getState().activeSessionId;
+    const run = profileApplyChainRef.current.then(() =>
+      applyProfileNow(profile, expectedSessionId)
+    );
+    profileApplyChainRef.current = run.catch(() => {});
+    return run;
+  }
+
+  async function updateActiveTabProfile(update: Partial<AgentProfile>) {
+    const tab = activeProfileTab;
+    const key = activeProfileKey;
+    const nextProfile: AgentProfile = {
+      agent: update.agent !== undefined ? update.agent : activeProfile.agent,
+      model:
+        update.model !== undefined
+          ? cloneModelRef(update.model)
+          : cloneModelRef(activeProfile.model),
+    };
+    setTabProfiles((current) => {
+      const existing = current[key] ?? activeSessionProfiles;
+      return {
+        ...current,
+        [key]: {
+          ...existing,
+          [tab]: nextProfile,
+        },
+      };
+    });
+    await applyProfileToSession(nextProfile);
+  }
+
+  async function createSessionForProfile(
+    profile: AgentProfile,
+    tab: AgentProfileTab,
+    base: SessionAgentProfiles
+  ): Promise<AgentSession | null> {
+    const model = cloneModelRef(profile.model);
+    const clonedBase = cloneSessionProfiles(base);
+    pendingNewSessionProfilesRef.current = { tab, profile, base: clonedBase };
+    const created = await createSession(profile.agent, model ? { model } : {});
+    if (created?.id) {
+      pendingNewSessionProfilesRef.current = null;
+      seedProfilesForCreatedSession(created.id, profile, tab, clonedBase);
+      lastAppliedProfileSessionRef.current = created.id;
+    } else {
+      pendingNewSessionProfilesRef.current = null;
+    }
+    return created;
+  }
+
   async function handleSend() {
     const text = composer;
     if (!text.trim() || sending) return;
@@ -1742,15 +2161,20 @@ export default function AgentView() {
       return;
     }
     setSending(true);
+    const autoFiles = await collectAutoContextFiles();
+    const mergedFiles = [...attachFiles];
+    for (const file of autoFiles) {
+      if (!mergedFiles.some((existing) => existing.uri === file.uri)) mergedFiles.push(file);
+    }
     const extra = {
-      files: attachFiles.map((file) => ({ uri: file.uri, name: file.name })),
+      files: mergedFiles.map((file) => ({ uri: file.uri, name: file.name })),
       agents: attachAgents.map((name) => ({ name })),
       skills: attachSkills.map((skill) => ({
         id: skill.id ?? skill.name,
         name: skill.name,
       })),
     };
-    const hasExtra = attachFiles.length > 0 || attachAgents.length > 0 || attachSkills.length > 0;
+    const hasExtra = mergedFiles.length > 0 || attachAgents.length > 0 || attachSkills.length > 0;
     const clearComposer = () => {
       setComposer('');
       setComposerTrigger(null);
@@ -1772,9 +2196,10 @@ export default function AgentView() {
       if (commands.some((command) => command.name === name)) {
         let sessionId = activeSessionId;
         if (!sessionId) {
-          const created = await createSession(
-            selectedAgent,
-            activeModel ? { model: activeModel } : {}
+          const created = await createSessionForProfile(
+            activeProfile,
+            activeProfileTab,
+            activeSessionProfiles
           );
           sessionId = created?.id ?? null;
         }
@@ -1791,6 +2216,19 @@ export default function AgentView() {
         return;
       }
     }
+    if (!agentStore.getState().activeSessionId) {
+      const created = await createSessionForProfile(
+        activeProfile,
+        activeProfileTab,
+        activeSessionProfiles
+      );
+      if (!created) {
+        setSending(false);
+        return;
+      }
+    } else {
+      await applyProfileToSession(activeProfile);
+    }
     const ok = await sendPrompt(text, hasExtra ? extra : undefined);
     if (ok) {
       lastPromptRef.current = {
@@ -1804,7 +2242,7 @@ export default function AgentView() {
 
   async function handleNewSession() {
     setSessionBusyId('new');
-    await createSession(selectedAgent, activeModel ? { model: activeModel } : {});
+    await createSessionForProfile(activeProfile, activeProfileTab, activeSessionProfiles);
     setSessionBusyId(null);
     setSessionMenuOpen(false);
   }
@@ -1864,15 +2302,26 @@ export default function AgentView() {
       (activeModel?.variant && variantIds.includes(activeModel.variant)
         ? activeModel.variant
         : variantIds[0]);
-    const ref = { providerID: providerId, id: modelId, ...(variant ? { variant } : {}) };
+    const ref: AgentModelRef = {
+      providerID: providerId,
+      id: modelId,
+      ...(variant ? { variant } : {}),
+    };
     setModelMenuOpen(false);
     setVariantMenuOpen(false);
     setModelSearch('');
-    if (activeSessionId) {
-      await setSelectedModel(ref);
-    } else {
-      await createSession(selectedAgent, { model: ref });
+    if (agentStore.getState().activeSessionId) {
+      await updateActiveTabProfile({ model: ref });
+      return;
     }
+    const nextProfile: AgentProfile = { ...activeProfile, model: ref };
+    const nextProfiles = profilesWithTabProfile(
+      activeSessionProfiles,
+      activeProfileTab,
+      nextProfile
+    );
+    setTabProfiles((current) => ({ ...current, [activeProfileKey]: nextProfiles }));
+    await createSessionForProfile(nextProfile, activeProfileTab, nextProfiles);
   }
 
   async function handleSelectVariant(variant: string) {
@@ -1882,14 +2331,21 @@ export default function AgentView() {
       (currentModel?.id.includes('/') ? currentModel.id.split('/')[0] : '');
     const modelId = activeModel?.id ?? currentModel?.modelID ?? currentModel?.id;
     if (!providerId || !modelId) return;
-    const ref = { providerID: providerId, id: modelId, variant };
+    const ref: AgentModelRef = { providerID: providerId, id: modelId, variant };
     setVariantMenuOpen(false);
     setModelMenuOpen(false);
-    if (activeSessionId) {
-      await setSelectedModel(ref);
-    } else {
-      await createSession(selectedAgent, { model: ref });
+    if (agentStore.getState().activeSessionId) {
+      await updateActiveTabProfile({ model: ref });
+      return;
     }
+    const nextProfile: AgentProfile = { ...activeProfile, model: ref };
+    const nextProfiles = profilesWithTabProfile(
+      activeSessionProfiles,
+      activeProfileTab,
+      nextProfile
+    );
+    setTabProfiles((current) => ({ ...current, [activeProfileKey]: nextProfiles }));
+    await createSessionForProfile(nextProfile, activeProfileTab, nextProfiles);
   }
 
   function handleComposerKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -2125,7 +2581,7 @@ export default function AgentView() {
 
   const isReady = status.state === 'ready';
   const hasWorkspace = Boolean(rootPath);
-  const modeLabel = agents.find((agent) => agent.id === selectedAgent)?.name ?? selectedAgent;
+  const modeLabel = agents.find((agent) => agent.id === activeProfile.agent)?.name ?? activeProfile.agent;
   const sessionPermissions = permissions.filter((permission) => {
     const id = permissionSessionId(permission);
     return !id || !activeSessionId || id === activeSessionId;
@@ -2133,7 +2589,15 @@ export default function AgentView() {
   const hasRevert = Boolean(activeSession && (activeSession as { revert?: unknown }).revert);
   const planSteps = derivePlanSteps(displayMessages);
   const planDone = planSteps.filter((step) => step.status === 'done').length;
-  const changeItems = deriveChanges(displayMessages, sessionPermissions, activeSessionId, rootPath);
+  const resolvedKeys = new Set(
+    activeSessionId ? resolvedChangeKeys[activeSessionId] ?? [] : []
+  );
+  const changeItems = deriveChanges(
+    displayMessages,
+    sessionPermissions,
+    activeSessionId,
+    rootPath
+  ).filter((item) => !item.sourceKeys.some((key) => resolvedKeys.has(key)));
   const changeTotals = changeItems.reduce(
     (acc, item) => {
       acc.additions += item.additions ?? 0;
@@ -2164,6 +2628,14 @@ export default function AgentView() {
     ? `Input ${contextUsage.input} · Output ${contextUsage.output} · Reasoning ${contextUsage.reasoning} · Cache read ${contextUsage.cacheRead} · Cache write ${contextUsage.cacheWrite}`
     : 'No assistant token usage recorded yet.';
   const visibleChangeItems = changeItems.slice(0, 30);
+  const sessionAttachmentInfo = deriveSessionAttachmentInfo(displayMessages);
+  const contextFileNames = Array.from(
+    new Set([...sessionAttachmentInfo.files, ...attachFiles.map((file) => file.name)])
+  );
+  const contextSkillNames = Array.from(
+    new Set([...sessionAttachmentInfo.skills, ...attachSkills.map((skill) => skill.name)])
+  );
+  const pendingRequestCount = sessionPermissions.length + activeForms.length;
   const conversationMessageCount = displayMessages.filter((message) => {
     const type = String(message.type ?? message.role ?? '').toLowerCase();
     return type === 'user' || type === 'assistant' || type === 'model';
@@ -2192,18 +2664,96 @@ export default function AgentView() {
   function openOpenCodeCenter(tab: string) {
     dispatchWindowDetailEvent(WindowEventName.openOpenCodeCenter, { tab });
   }
+  function handleSelectTab(tab: AgentTabId) {
+    setActiveTab(tab);
+    if (tab === 'context' && autoContext.gitChanges) {
+      void fetchGitChangePaths().then(setGitChangePaths);
+    }
+  }
+  function markChangeKeysResolved(keys: string[]) {
+    if (!activeSessionId || keys.length === 0) return;
+    setResolvedChangeKeys((current) => {
+      const existing = current[activeSessionId] ?? [];
+      const next = Array.from(new Set([...existing, ...keys]));
+      return { ...current, [activeSessionId]: next };
+    });
+  }
+  function markPermissionChangesResolved(permissionId: string) {
+    const keys = changeItems
+      .filter(
+        (item) =>
+          item.permissionId === permissionId || item.sourceKeys.includes(`perm:${permissionId}`)
+      )
+      .flatMap((item) => item.sourceKeys);
+    markChangeKeysResolved(keys);
+  }
+  async function handleAcceptChange(item: ChangeItem) {
+    if (resolvingChangeIds.includes(item.id)) return;
+    setResolvingChangeIds((current) => [...current, item.id]);
+    try {
+      if (item.permissionId && item.sessionId) {
+        const ok = await respondPermission(item.sessionId, item.permissionId, 'once');
+        if (!ok) return;
+      }
+      markChangeKeysResolved(item.sourceKeys);
+    } finally {
+      setResolvingChangeIds((current) => current.filter((id) => id !== item.id));
+    }
+  }
+  async function handleRejectChange(item: ChangeItem) {
+    if (!item.permissionId || !item.sessionId || resolvingChangeIds.includes(item.id)) return;
+    setResolvingChangeIds((current) => [...current, item.id]);
+    try {
+      const ok = await respondPermission(item.sessionId, item.permissionId, 'reject');
+      if (ok) markChangeKeysResolved(item.sourceKeys);
+    } finally {
+      setResolvingChangeIds((current) => current.filter((id) => id !== item.id));
+    }
+  }
   async function handleAcceptAllChanges() {
-    for (const permission of sessionPermissions) {
-      const sessionId = permissionSessionId(permission) || activeSessionId;
-      if (!sessionId) continue;
-      await respondPermission(sessionId, permission.id, 'once');
+    if (bulkResolving) return;
+    const items = changeItems;
+    if (items.length === 0 && sessionPermissions.length === 0) return;
+    setBulkResolving(true);
+    try {
+      const succeeded = new Set<string>();
+      for (const permission of sessionPermissions) {
+        const sessionId = permissionSessionId(permission) || activeSessionId;
+        if (!sessionId) continue;
+        if (await respondPermission(sessionId, permission.id, 'once')) {
+          succeeded.add(permission.id);
+        }
+      }
+      const keys: string[] = [];
+      for (const item of items) {
+        if (item.permissionId && !succeeded.has(item.permissionId)) continue;
+        keys.push(...item.sourceKeys);
+      }
+      markChangeKeysResolved(keys);
+    } finally {
+      setBulkResolving(false);
     }
   }
   async function handleRejectAllChanges() {
-    for (const permission of sessionPermissions) {
-      const sessionId = permissionSessionId(permission) || activeSessionId;
-      if (!sessionId) continue;
-      await respondPermission(sessionId, permission.id, 'reject');
+    if (bulkResolving) return;
+    const items = changeItems;
+    if (sessionPermissions.length === 0) return;
+    setBulkResolving(true);
+    try {
+      const succeeded = new Set<string>();
+      for (const permission of sessionPermissions) {
+        const sessionId = permissionSessionId(permission) || activeSessionId;
+        if (!sessionId) continue;
+        if (await respondPermission(sessionId, permission.id, 'reject')) {
+          succeeded.add(permission.id);
+        }
+      }
+      const keys = items
+        .filter((item) => item.permissionId && succeeded.has(item.permissionId))
+        .flatMap((item) => item.sourceKeys);
+      markChangeKeysResolved(keys);
+    } finally {
+      setBulkResolving(false);
     }
   }
   function handleExplainChanges() {
@@ -2222,6 +2772,32 @@ export default function AgentView() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
+      window.localStorage.setItem(
+        RESOLVED_CHANGES_STORAGE_KEY,
+        JSON.stringify(resolvedChangeKeys)
+      );
+    } catch {
+      return;
+    }
+  }, [resolvedChangeKeys]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const persistable: Record<string, SessionAgentProfiles> = {};
+      for (const [sessionId, profiles] of Object.entries(tabProfiles)) {
+        if (sessionId === DRAFT_SESSION_KEY) continue;
+        persistable[sessionId] = cloneSessionProfiles(profiles);
+      }
+      window.localStorage.setItem(TAB_PROFILES_STORAGE_KEY, JSON.stringify(persistable));
+    } catch {
+      return;
+    }
+  }, [tabProfiles]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
       window.localStorage.setItem('forge-agent-composer-height', String(composerHeight));
     } catch {
       // Ignore storage failures (private mode, quota).
@@ -2236,8 +2812,13 @@ export default function AgentView() {
         setActiveTab(tab);
       }
     };
+    const toggleHandler = () => toggleAgentProfileRef.current();
     window.addEventListener('mrcode://agent-tab', handler);
-    return () => window.removeEventListener('mrcode://agent-tab', handler);
+    window.addEventListener('mrcode://agent-toggle-mode', toggleHandler);
+    return () => {
+      window.removeEventListener('mrcode://agent-tab', handler);
+      window.removeEventListener('mrcode://agent-toggle-mode', toggleHandler);
+    };
   }, []);
 
   useEffect(() => {
@@ -2326,7 +2907,7 @@ export default function AgentView() {
     let diskContent: string | null = null;
     if (absolutePath) {
       try {
-        diskContent = await invoke<string>('read_file', { path: absolutePath });
+        diskContent = await invoke<string>('host_read_file', { path: absolutePath });
       } catch {
         diskContent = null;
       }
@@ -2384,7 +2965,11 @@ export default function AgentView() {
   }
 
   return (
-    <div className={`agent-view forge-agent${fullscreen ? ' agent-view-fullscreen' : ''}`}>
+    <div
+      className={`agent-view forge-agent${fullscreen ? ' agent-view-fullscreen' : ''}${
+        activeProfile.agent === 'plan' ? ' mode-plan' : ''
+      }`}
+    >
       <nav className="forge-tabs" aria-label="Agent workspace tabs">
         <div className="forge-tabs-list">
           {(
@@ -2404,7 +2989,7 @@ export default function AgentView() {
               key={tab.id}
               type="button"
               className={`forge-tab${activeTab === tab.id ? ' active' : ''}`}
-              onClick={() => setActiveTab(tab.id as AgentTabId)}
+              onClick={() => handleSelectTab(tab.id as AgentTabId)}
             >
               <span>{tab.label}</span>
               {'count' in tab && tab.count > 0 && (
@@ -2943,6 +3528,7 @@ export default function AgentView() {
                       key={permission.id}
                       permission={permission}
                       activeSessionId={activeSessionId}
+                      onResolved={() => markPermissionChangesResolved(permission.id)}
                     />
                   ))}
                 </div>
@@ -3144,27 +3730,27 @@ export default function AgentView() {
                       >
                         Open diff
                       </button>
+                      <button
+                        className="agent-link-btn"
+                        disabled={resolvingChangeIds.includes(item.id)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void handleAcceptChange(item);
+                        }}
+                      >
+                        {item.permissionId ? 'Accept file' : 'Accept'}
+                      </button>
                       {item.permissionId && item.sessionId && (
-                        <>
-                          <button
-                            className="agent-link-btn"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void respondPermission(item.sessionId!, item.permissionId!, 'once');
-                            }}
-                          >
-                            Accept file
-                          </button>
-                          <button
-                            className="agent-link-btn danger"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void respondPermission(item.sessionId!, item.permissionId!, 'reject');
-                            }}
-                          >
-                            Revert
-                          </button>
-                        </>
+                        <button
+                          className="agent-link-btn danger"
+                          disabled={resolvingChangeIds.includes(item.id)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void handleRejectChange(item);
+                          }}
+                        >
+                          Revert
+                        </button>
                       )}
                     </div>
                   </article>
@@ -3174,14 +3760,16 @@ export default function AgentView() {
                 <button
                   className="agent-btn secondary"
                   onClick={() => void handleRejectAllChanges()}
-                  disabled={sessionPermissions.length === 0}
+                  disabled={sessionPermissions.length === 0 || bulkResolving}
                 >
                   Revert all
                 </button>
                 <button
                   className="agent-btn primary"
                   onClick={() => void handleAcceptAllChanges()}
-                  disabled={sessionPermissions.length === 0}
+                  disabled={
+                    (changeItems.length === 0 && sessionPermissions.length === 0) || bulkResolving
+                  }
                 >
                   Accept all changes
                 </button>
@@ -3262,34 +3850,49 @@ export default function AgentView() {
                     <div className="forge-source-main">
                       <span>Attached files</span>
                       <small>
-                        {attachFiles.length > 0
-                          ? attachFiles.map((f) => f.name).join(', ')
+                        {contextFileNames.length > 0
+                          ? contextFileNames.join(', ')
                           : 'No files attached'}
                       </small>
                     </div>
-                    <span className="forge-source-meta">{attachFiles.length}</span>
+                    <span className="forge-source-meta">{contextFileNames.length}</span>
                   </div>
                   <div className="forge-source-item">
                     <IconTool size={15} />
                     <div className="forge-source-main">
                       <span>Skills</span>
                       <small>
-                        {attachSkills.length > 0
-                          ? attachSkills.map((s) => s.name).join(', ')
-                          : 'No skills attached'}
+                        {contextSkillNames.length > 0
+                          ? contextSkillNames.join(', ')
+                          : skills.length > 0
+                            ? `${skills.length} available · type @ in prompt to attach`
+                            : 'No skills available'}
                       </small>
                     </div>
-                    <span className="forge-source-meta">{attachSkills.length}</span>
+                    <span className="forge-source-meta">{contextSkillNames.length}</span>
                   </div>
                   <div className="forge-source-item">
                     <IconHistory size={15} />
                     <div className="forge-source-main">
                       <span>Permissions / forms</span>
-                      <small>Pending requests in this session</small>
+                      <small>
+                        {pendingRequestCount > 0
+                          ? `${sessionPermissions.length} permission${
+                              sessionPermissions.length === 1 ? '' : 's'
+                            } · ${activeForms.length} form${activeForms.length === 1 ? '' : 's'} pending`
+                          : 'No pending requests in this session'}
+                      </small>
                     </div>
-                    <span className="forge-source-meta">
-                      {sessionPermissions.length + activeForms.length}
-                    </span>
+                    {pendingRequestCount > 0 ? (
+                      <button
+                        className="forge-source-action"
+                        onClick={() => setActiveTab('chat')}
+                      >
+                        Review
+                      </button>
+                    ) : (
+                      <span className="forge-source-meta">0</span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -3298,7 +3901,7 @@ export default function AgentView() {
                   <span>Automatic context</span>
                 </div>
                 <label className="forge-toggle-row">
-                  <span>Open editor tabs</span>
+                  <span>Open editor tabs ({editorState.openFiles.size})</span>
                   <input
                     type="checkbox"
                     checked={autoContext.openTabs}
@@ -3306,7 +3909,7 @@ export default function AgentView() {
                   />
                 </label>
                 <label className="forge-toggle-row">
-                  <span>Git changes</span>
+                  <span>Git changes ({gitChangePaths.length})</span>
                   <input
                     type="checkbox"
                     checked={autoContext.gitChanges}
@@ -3315,26 +3918,9 @@ export default function AgentView() {
                     }
                   />
                 </label>
-                <label className="forge-toggle-row">
-                  <span>Terminal output</span>
-                  <input
-                    type="checkbox"
-                    checked={autoContext.terminalOutput}
-                    onChange={(e) =>
-                      setAutoContext((c) => ({ ...c, terminalOutput: e.target.checked }))
-                    }
-                  />
-                </label>
-                <label className="forge-toggle-row">
-                  <span>Related files</span>
-                  <input
-                    type="checkbox"
-                    checked={autoContext.relatedFiles}
-                    onChange={(e) =>
-                      setAutoContext((c) => ({ ...c, relatedFiles: e.target.checked }))
-                    }
-                  />
-                </label>
+                <p className="forge-context-note">
+                  Enabled sources are attached to each prompt automatically as files.
+                </p>
               </div>
             </div>
           )}
@@ -3436,7 +4022,9 @@ export default function AgentView() {
                 placeholder={
                   shellMode
                     ? 'Run a shell command in the workspace…'
-                    : 'Ask MRC to build, debug, refactor... (type / for commands, @ to mention)'
+                    : activeProfile.agent === 'plan'
+                      ? 'Describe the plan before changes are made... (type / for commands, @ to mention)'
+                      : 'Ask MRC to build, debug, refactor... (type / for commands, @ to mention)'
                 }
                 rows={2}
                 style={{ height: `${composerHeight}px` }}
@@ -3674,9 +4262,9 @@ export default function AgentView() {
                       ).map((agent) => (
                         <button
                           key={agent.id}
-                          className={`agent-menu-item${agent.id === selectedAgent ? ' active' : ''}`}
+                          className={`agent-menu-item${agent.id === activeProfile.agent ? ' active' : ''}`}
                           onClick={() => {
-                            void setSelectedAgent(agent.id);
+                            void updateActiveTabProfile({ agent: agent.id });
                             setAgentMenuOpen(false);
                           }}
                         >

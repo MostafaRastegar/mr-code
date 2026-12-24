@@ -25,6 +25,7 @@ export interface ChangeItem {
   permissionId?: string;
   sessionId?: string;
   patch?: string;
+  sourceKeys: string[];
 }
 
 export interface TokenUsage {
@@ -171,6 +172,10 @@ function synthesizeEditPatch(input: Record<string, unknown>): string | undefined
   return lines.length > 1 ? lines.join('\n') : undefined;
 }
 
+function mergeSourceKeys(existing: string[], next: string[]): string[] {
+  return Array.from(new Set([...existing, ...next]));
+}
+
 export function deriveChanges(
   messages: AgentMessage[],
   permissions: AgentPermission[],
@@ -191,6 +196,7 @@ export function deriveChanges(
       order.push(key);
       return;
     }
+    const sourceKeys = mergeSourceKeys(existing.sourceKeys, normalized.sourceKeys);
     if (existing.kind === 'permission' && normalized.kind === 'edit') {
       const permissionId = existing.permissionId;
       const sessionId = existing.sessionId;
@@ -200,16 +206,19 @@ export function deriveChanges(
         permissionId: permissionId ?? normalized.permissionId,
         sessionId: sessionId ?? normalized.sessionId,
         patch: mergePatch(existing.patch, normalized.patch),
+        sourceKeys,
       });
       return;
     }
     if (existing.kind === 'edit' && normalized.kind === 'permission') {
+      existing.sourceKeys = sourceKeys;
       if (!existing.permissionId) existing.permissionId = normalized.permissionId;
       if (!existing.sessionId) existing.sessionId = normalized.sessionId;
       existing.patch = mergePatch(existing.patch, normalized.patch);
       return;
     }
     if (existing.kind === 'edit' && normalized.kind === 'edit') {
+      existing.sourceKeys = sourceKeys;
       if (normalized.additions !== undefined) {
         existing.additions = (existing.additions ?? 0) + normalized.additions;
       }
@@ -220,6 +229,7 @@ export function deriveChanges(
       existing.patch = mergePatch(existing.patch, normalized.patch);
       return;
     }
+    existing.sourceKeys = sourceKeys;
     if (normalized.additions !== undefined) existing.additions = normalized.additions;
     if (normalized.deletions !== undefined) existing.deletions = normalized.deletions;
     existing.status = normalized.status ?? existing.status;
@@ -231,6 +241,7 @@ export function deriveChanges(
   for (const permission of permissions) {
     const sessionId = permissionSessionId(permission) || activeSessionId || undefined;
     if (activeSessionId && sessionId && sessionId !== activeSessionId) continue;
+    const permissionSourceKey = `perm:${permission.id}`;
     const files = getPermissionFiles(permission);
     if (files.length > 0) {
       for (const file of files) {
@@ -245,6 +256,7 @@ export function deriveChanges(
             permissionId: permission.id,
             sessionId,
             patch: file.patch,
+            sourceKeys: [permissionSourceKey],
           },
           permission.id
         );
@@ -260,6 +272,7 @@ export function deriveChanges(
           kind: 'permission',
           permissionId: permission.id,
           sessionId,
+          sourceKeys: [permissionSourceKey],
         },
         permission.id
       );
@@ -291,14 +304,16 @@ export function deriveChanges(
 
       if (files.length > 0) {
         for (const file of files) {
+          const sourceId = `tool:${part.id ?? message.id}:${file.file}`;
           addChange({
-            id: `tool:${part.id ?? message.id}:${file.file}`,
+            id: sourceId,
             path: file.file,
             additions: file.additions,
             deletions: file.deletions,
             status: file.status ?? fallbackStatus,
             kind: 'edit',
             patch: file.patch,
+            sourceKeys: [sourceId],
           });
         }
         continue;
@@ -342,14 +357,16 @@ export function deriveChanges(
         }
       }
 
+      const sourceId = `tool:${part.id ?? message.id}:${path}`;
       addChange({
-        id: `tool:${part.id ?? message.id}:${path}`,
+        id: sourceId,
         path,
         additions,
         deletions,
         status,
         kind: 'edit',
         patch,
+        sourceKeys: [sourceId],
       });
     }
   }

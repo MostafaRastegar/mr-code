@@ -9,8 +9,6 @@ import { bootstrapConfig, listenHost, postReady, request } from './vscode';
 import { applyHostSettings } from './lib/settings-store';
 import { workspaceStore } from './stores/workspace';
 import { editorStore } from './stores/editor';
-import { agentStore } from './stores/agent';
-import { get } from './lib/store';
 import {
   abortCurrentSession,
   createSession,
@@ -18,7 +16,6 @@ import {
   initializeAgent,
   refreshCatalogs,
   refreshSessions,
-  setSelectedAgent,
 } from './lib/agent/controller';
 
 function applyHostConfig(config: {
@@ -58,8 +55,7 @@ listenHost<{ action?: string }>('host/action', (payload) => {
   } else if (action === 'abort') {
     void abortCurrentSession();
   } else if (action === 'toggle-mode') {
-    const selected = get(agentStore).selectedAgent === 'plan' ? 'build' : 'plan';
-    void setSelectedAgent(selected);
+    window.dispatchEvent(new CustomEvent('mrcode://agent-toggle-mode'));
   } else if (action === 'refresh') {
     void refreshSessions();
     void refreshCatalogs();

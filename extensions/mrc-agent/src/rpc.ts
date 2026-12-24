@@ -1,4 +1,5 @@
 import type { AgentManager } from './opencode/manager';
+import { detectGitChanges } from './git-commit';
 
 export interface HostConfig {
   workspaceRoot: string | null;
@@ -272,6 +273,13 @@ export async function handleRpcRequest(
       return null;
     case 'host_get_config':
       return deps.getHostConfig();
+    case 'host_git_changes': {
+      const workspaceRoot = deps.getWorkspaceRoot();
+      if (!workspaceRoot) {
+        return { repoPath: '', branch: '', changes: [] };
+      }
+      return detectGitChanges(workspaceRoot);
+    }
     default:
       throw new Error(`Unknown host method: ${method}`);
   }
