@@ -1470,7 +1470,7 @@ export async function abortCurrentSession(): Promise<void> {
 export async function respondPermission(
   sessionId: string, requestId: string, decision: 'once' | 'always' | 'reject',
   message?: string
-): Promise<void> {
+): Promise<boolean> {
   try {
     await agentApi.respondPermission(sessionId, requestId, decision, message);
     removePermission(requestId);
@@ -1480,14 +1480,17 @@ export async function respondPermission(
         dispatchWorkspaceRefresh();
       }, 400);
     }
+    return true;
   } catch (error) {
     updateAgentStore((state) => {
       state.error = errorMessage(error);
     });
+    return false;
   }
 }
 
 export async function setSelectedAgent(agent: string): Promise<void> {
+  const previous = get(agentStore).selectedAgent;
   updateAgentStore((state) => {
     state.selectedAgent = agent;
   });
@@ -1501,6 +1504,7 @@ export async function setSelectedAgent(agent: string): Promise<void> {
     });
   } catch (error) {
     updateAgentStore((state) => {
+      if (state.selectedAgent === agent) state.selectedAgent = previous;
       state.error = errorMessage(error);
     });
   }
@@ -1508,15 +1512,21 @@ export async function setSelectedAgent(agent: string): Promise<void> {
 
 export async function setSelectedModel(model: AgentModelRef): Promise<void> {
   const sessionId = get(agentStore).activeSessionId;
+  let previous: AgentModelRef | undefined;
   updateAgentStore((state) => {
     const session = state.sessions.find((item) => item.id === sessionId);
-    if (session) session.model = model;
+    if (session) {
+      previous = session.model;
+      session.model = model;
+    }
   });
   if (!sessionId || get(agentStore).status.state !== 'ready') return;
   try {
     await agentApi.setModel(sessionId, model);
   } catch (error) {
     updateAgentStore((state) => {
+      const session = state.sessions.find((item) => item.id === sessionId);
+      if (session && session.model === model) session.model = previous;
       state.error = errorMessage(error);
     });
   }
