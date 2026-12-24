@@ -1782,7 +1782,6 @@ summary.agent-message-role::-webkit-details-marker,
   border-color: var(--color-accent);
 }
 
-
 .agent-view-fullscreen {
   position: fixed;
   inset: 0;
@@ -1801,7 +1800,7 @@ summary.agent-message-role::-webkit-details-marker,
   text-align: left;
 }
 
-/* Forge Agent Workspace */
+/* MRC Agent Workspace */
 .agent-view.forge-agent {
   --forge-bg: #101318;
   --forge-panel: #171b22;
@@ -1850,7 +1849,12 @@ summary.agent-message-role::-webkit-details-marker,
 
   background: var(--forge-panel);
   color: var(--forge-text);
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
   font-size: 13px;
   overflow: hidden;
   box-shadow: var(--forge-shadow);
