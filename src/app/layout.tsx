@@ -92,7 +92,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <span className="loading-title-mr">MR</span>
               <span className="loading-title-code">Code</span>
             </h1>
-            <p className="loading-version">v0.3.0</p>
+            <p className="loading-version">{`v${process.env.NEXT_PUBLIC_APP_VERSION}`}</p>
             <div className="loading-spinner">
               <div className="loading-spinner-ring"></div>
             </div>

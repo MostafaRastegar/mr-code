@@ -191,13 +191,6 @@ if [[ "$DRY_RUN" == "false" ]]; then
         bump_files+=("src-tauri/tauri.conf.json")
     fi
 
-    # Update index.html loading screen version
-    if command -v sed >/dev/null 2>&1; then
-        sed -i '' "s/v[0-9]\+\.[0-9]\+\.[0-9]\+/v${VERSION}/g" index.html 2>/dev/null || \
-            sed -i "s/v[0-9]\+\.[0-9]\+\.[0-9]\+/v${VERSION}/g" index.html
-        bump_files+=("index.html")
-    fi
-
     # Update Python pyproject.toml versions
     for pyproject in "crates/mrcode-core/python/pyproject.toml" "packages/pypi/pyproject.toml"; do
         if [[ -f "$pyproject" ]] && command -v sed >/dev/null 2>&1; then
@@ -228,7 +221,6 @@ else
     echo "    - packages/pypi/pyproject.toml"
     echo "    - packages/npm/package.json"
     echo "    - src-tauri/tauri.conf.json"
-    echo "    - index.html (loading screen version)"
     echo "    - package-lock.json (regenerated)"
     echo "    - extension-host/package-lock.json (regenerated)"
 fi
