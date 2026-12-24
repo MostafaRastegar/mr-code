@@ -160,6 +160,7 @@ impl SessionManager {
 
         if added {
             self.emit_event(SessionEvent::WorkspaceFolderAdded { path });
+            self.notify_extension_host_workspace_folders_changed().await;
         }
         let state = self.get_state().await;
         self.emit_event(SessionEvent::StateChanged { state });
@@ -190,10 +191,27 @@ impl SessionManager {
         self.persist_workspace_state().await;
 
         self.emit_event(SessionEvent::WorkspaceFolderRemoved { path: path.clone() });
+        self.notify_extension_host_workspace_folders_changed().await;
         let state = self.get_state().await;
         self.emit_event(SessionEvent::StateChanged { state });
 
         Ok(())
+    }
+
+    async fn notify_extension_host_workspace_folders_changed(&self) {
+        if !self.ipc_manager.is_connected("main").await {
+            return;
+        }
+        if let Err(err) = self
+            .ipc_manager
+            .request("main", "workspace-folders-changed", serde_json::json!({}))
+            .await
+        {
+            warn!(
+                "[SessionManager] Failed to notify extension host of workspace folder change: {}",
+                err
+            );
+        }
     }
 
     pub async fn remove_recent_project(&self, path: &Path) -> Result<(), String> {

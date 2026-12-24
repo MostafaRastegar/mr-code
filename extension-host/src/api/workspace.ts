@@ -73,6 +73,7 @@ export class WorkspaceAPI {
   private workspaceFolders: WorkspaceFolder[] = [];
   private configurationData: Record<string, unknown> = {};
   private fileWatchers = new Map<string, FileSystemWatcherImpl>();
+  private initialLoad: Promise<void>;
 
   // Event emitters
   private _onDidChangeTextDocument = new EventEmitter<TextDocumentChangeEvent>();
@@ -98,10 +99,16 @@ export class WorkspaceAPI {
   readonly isTrusted: boolean = true;
 
   constructor(private bridge: ExtensionHostBridge) {
-    // Request workspace folders from main app
-    this.loadWorkspaceFolders();
-    this.loadConfiguration();
     this.setupEventListeners();
+    // Request workspace folders from main app
+    this.initialLoad = Promise.all([
+      this.loadWorkspaceFolders(),
+      this.loadConfiguration(),
+    ]).then(() => undefined);
+  }
+
+  async ready(): Promise<void> {
+    await this.initialLoad;
   }
 
   private setupEventListeners(): void {
@@ -125,8 +132,8 @@ export class WorkspaceAPI {
       this._onDidCloseTextDocument.fire(data);
     });
 
-    this.bridge.on('workspaceFoldersChanged', (data: WorkspaceFoldersChangeEvent) => {
-      this._onDidChangeWorkspaceFolders.fire(data);
+    this.bridge.on('workspaceFoldersChanged', async () => {
+      await this.reloadWorkspaceFolders();
     });
 
     this.bridge.on('configurationChanged', (data: { section?: string; key?: string }) => {
@@ -182,6 +189,18 @@ export class WorkspaceAPI {
       console.error('[Workspace] Failed to load workspace folders:', error);
       this.workspaceFolders = [];
     }
+  }
+
+  private async reloadWorkspaceFolders() {
+    const previous = this.workspaceFolders;
+    await this.loadWorkspaceFolders();
+    const previousRoots = new Set(previous.map((folder) => folder.uri.fsPath));
+    const nextRoots = new Set(this.workspaceFolders.map((folder) => folder.uri.fsPath));
+    const event: WorkspaceFoldersChangeEvent = {
+      added: this.workspaceFolders.filter((folder) => !previousRoots.has(folder.uri.fsPath)),
+      removed: previous.filter((folder) => !nextRoots.has(folder.uri.fsPath)),
+    };
+    this._onDidChangeWorkspaceFolders.fire(event);
   }
 
   /**

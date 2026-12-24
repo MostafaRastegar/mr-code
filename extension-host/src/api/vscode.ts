@@ -219,6 +219,12 @@ let bridgeRef: ExtensionHostBridge | null = null;
 /**
  * Initialize the vscode API with the bridge
  */
+export async function waitForAPIReady(): Promise<void> {
+  if (workspaceAPI) {
+    await workspaceAPI.ready();
+  }
+}
+
 export function initializeAPI(bridge: ExtensionHostBridge) {
   bridgeRef = bridge;
   windowAPI = new WindowAPI(bridge);

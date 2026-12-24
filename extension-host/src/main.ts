@@ -7,6 +7,7 @@
 
 import { ExtensionHostBridge } from './bridge';
 import { ExtensionManager } from './extensions/manager';
+import { waitForAPIReady } from './api/vscode';
 
 class ExtensionHost {
   private bridge: ExtensionHostBridge;
@@ -26,6 +27,9 @@ class ExtensionHost {
     // Now create the ExtensionManager after bridge is connected
     this.extensionManager = new ExtensionManager(this.bridge);
     console.error('[ExtensionHost] Extension manager initialized');
+
+    await waitForAPIReady();
+    console.error('[ExtensionHost] VS Code API initialized');
 
     // Set up message handlers
     this.setupMessageHandlers();

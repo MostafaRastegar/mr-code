@@ -383,6 +383,12 @@ export class ExtensionHostBridge extends EventEmitter {
       });
     });
 
+    this.ipc.on('workspace-folders-changed', async (payload: unknown) => {
+      const validatedPayload = InputValidator.validatePayload(payload);
+      await this.emitAsync('workspaceFoldersChanged', validatedPayload);
+      return { success: true };
+    });
+
     this.ipc.on('fsWatcher:event', async (payload: unknown) => {
       const validatedPayload = InputValidator.validatePayload(payload);
       return new Promise((resolve) => {
