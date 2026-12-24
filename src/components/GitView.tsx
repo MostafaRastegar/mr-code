@@ -72,6 +72,7 @@ export default function GitView() {
   const loadError = useStoreSelector(gitStatusStore, (s) => s.error);
   const [commitMessage, setCommitMessage] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [remoteAction, setRemoteAction] = useState<'pull' | 'push' | 'sync' | null>(null);
   const [branchSwitcherVisible, setBranchSwitcherVisible] = useState(false);
   const [commitSuggestions, setCommitSuggestions] = useState<CommitSuggestionItem[]>([]);
   const [generating, setGenerating] = useState(false);
@@ -88,6 +89,8 @@ export default function GitView() {
 
   const stagedChanges = gitStatus?.changes.filter((c) => c.staged) || [];
   const unstagedChanges = gitStatus?.changes.filter((c) => !c.staged) || [];
+  const aheadCount = gitStatus?.ahead ?? 0;
+  const behindCount = gitStatus?.behind ?? 0;
 
   const loadGitStatus = async () => {
     setActionError(null);
@@ -228,8 +231,9 @@ export default function GitView() {
 
   async function handlePush() {
     const repoPath = rootPathRef.current;
-    if (!repoPath) return;
+    if (!repoPath || remoteAction) return;
 
+    setRemoteAction('push');
     try {
       const result = await invoke<string>('git_push', {
         repoPath,
@@ -239,13 +243,16 @@ export default function GitView() {
     } catch (e) {
       console.error('[Git] Push failed:', e);
       setActionError(`Push failed: ${e}`);
+    } finally {
+      setRemoteAction(null);
     }
   }
 
   async function handlePull() {
     const repoPath = rootPathRef.current;
-    if (!repoPath) return;
+    if (!repoPath || remoteAction) return;
 
+    setRemoteAction('pull');
     try {
       const result = await invoke<string>('git_pull', {
         repoPath,
@@ -255,13 +262,32 @@ export default function GitView() {
     } catch (e) {
       console.error('[Git] Pull failed:', e);
       setActionError(`Pull failed: ${e}`);
+    } finally {
+      setRemoteAction(null);
     }
   }
 
   async function handleSync() {
-    // Pull then push
-    await handlePull();
-    await handlePush();
+    const repoPath = rootPathRef.current;
+    if (!repoPath || remoteAction) return;
+
+    setRemoteAction('sync');
+    try {
+      const pullResult = await invoke<string>('git_pull', {
+        repoPath,
+      });
+      console.log('[Git] Pull:', pullResult);
+      const pushResult = await invoke<string>('git_push', {
+        repoPath,
+      });
+      console.log('[Git] Push:', pushResult);
+      await loadGitStatusRef.current();
+    } catch (e) {
+      console.error('[Git] Sync failed:', e);
+      setActionError(`Sync failed: ${e}`);
+    } finally {
+      setRemoteAction(null);
+    }
   }
 
   async function discardFile(filePath: string) {
@@ -554,34 +580,70 @@ export default function GitView() {
                   <IconChevronDown size={12} />
                 </button>
                 <div className="branch-actions">
-                  {gitStatus.ahead > 0 || gitStatus.behind > 0 ? (
-                    <div className="sync-status">
-                      {gitStatus.ahead > 0 && (
-                        <span className="ahead">
-                          <IconArrowUp size={11} />
-                          {gitStatus.ahead}
-                        </span>
-                      )}
-                      {gitStatus.behind > 0 && (
-                        <span className="behind">
-                          <IconArrowDown size={11} />
-                          {gitStatus.behind}
-                        </span>
-                      )}
-                    </div>
-                  ) : null}
                   <button
                     className="action-btn"
-                    onClick={handleSync}
-                    title="Sync (Pull & Push)"
+                    onClick={() => void handleSync()}
+                    title={
+                      remoteAction === 'sync'
+                        ? 'Syncing...'
+                        : `Sync (Pull ${behindCount}, Push ${aheadCount})`
+                    }
+                    disabled={remoteAction !== null}
+                    aria-busy={remoteAction === 'sync'}
                   >
-                    <IconArrowsUpDown size={14} />
+                    {remoteAction === 'sync' ? (
+                      <IconLoader2 size={14} className="action-btn-spinner" />
+                    ) : (
+                      <IconArrowsUpDown size={14} />
+                    )}
                   </button>
-                  <button className="action-btn" onClick={handlePull} title="Pull">
-                    <IconArrowDown size={14} />
+                  <button
+                    className="action-btn"
+                    onClick={() => void handlePull()}
+                    title={
+                      remoteAction === 'pull'
+                        ? 'Pulling...'
+                        : behindCount > 0
+                          ? `Pull (${behindCount} behind)`
+                          : 'Pull'
+                    }
+                    disabled={remoteAction !== null}
+                    aria-busy={remoteAction === 'pull'}
+                  >
+                    {remoteAction === 'pull' ? (
+                      <IconLoader2 size={14} className="action-btn-spinner" />
+                    ) : (
+                      <IconArrowDown size={14} />
+                    )}
+                    {behindCount > 0 && (
+                      <span className="action-btn-count behind" aria-label={`${behindCount} to pull`}>
+                        {behindCount}
+                      </span>
+                    )}
                   </button>
-                  <button className="action-btn" onClick={handlePush} title="Push">
-                    <IconArrowUp size={14} />
+                  <button
+                    className="action-btn"
+                    onClick={() => void handlePush()}
+                    title={
+                      remoteAction === 'push'
+                        ? 'Pushing...'
+                        : aheadCount > 0
+                          ? `Push (${aheadCount} ahead)`
+                          : 'Push'
+                    }
+                    disabled={remoteAction !== null}
+                    aria-busy={remoteAction === 'push'}
+                  >
+                    {remoteAction === 'push' ? (
+                      <IconLoader2 size={14} className="action-btn-spinner" />
+                    ) : (
+                      <IconArrowUp size={14} />
+                    )}
+                    {aheadCount > 0 && (
+                      <span className="action-btn-count ahead" aria-label={`${aheadCount} to push`}>
+                        {aheadCount}
+                      </span>
+                    )}
                   </button>
                 </div>
               </div>
