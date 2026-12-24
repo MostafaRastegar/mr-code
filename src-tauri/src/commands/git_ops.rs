@@ -1,12 +1,17 @@
-use git2::{BranchType, DiffOptions, IndexAddOption, Repository, Signature, Status, StatusOptions};
+use git2::{
+    BranchType, Config, Cred, CredentialType, DiffOptions, FetchOptions, IndexAddOption, PushOptions,
+    RemoteCallbacks, Repository, Signature, Status, StatusOptions,
+};
 use serde::{Deserialize, Serialize};
-use std::path::{Component, Path};
+use std::cell::RefCell;
+use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
 use thiserror::Error;
 
 /// Git operation errors with proper context
 #[derive(Error, Debug)]
 pub enum GitError {
-    #[error("Not a git repository: {0}")]
+    #[error("Git error: {0}")]
     NotARepository(#[from] git2::Error),
 
     #[error("Invalid file path: {reason}")]
@@ -111,6 +116,77 @@ fn validate_branch_name(name: &str) -> Result<(), GitError> {
 /// Gets the git signature, returning an error if not configured
 fn get_signature(repo: &Repository) -> Result<Signature<'static>, GitError> {
     repo.signature().map_err(|_| GitError::IdentityNotConfigured)
+}
+
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+}
+
+fn remote_callbacks<'a>() -> RemoteCallbacks<'a> {
+    let mut callbacks = RemoteCallbacks::new();
+    let mut ssh_attempt = 0usize;
+    let mut credential_helper_attempted = false;
+
+    callbacks.credentials(move |url, username_from_url, allowed_types| {
+        if allowed_types.contains(CredentialType::SSH_KEY) {
+            let username = username_from_url.unwrap_or("git");
+            while ssh_attempt < 4 {
+                let attempt = ssh_attempt;
+                ssh_attempt += 1;
+
+                if attempt == 0 {
+                    if let Ok(cred) = Cred::ssh_key_from_agent(username) {
+                        return Ok(cred);
+                    }
+                    continue;
+                }
+
+                let key_names = ["id_ed25519", "id_ecdsa", "id_rsa"];
+                let Some(name) = key_names.get(attempt - 1) else {
+                    break;
+                };
+                let Some(home) = home_dir() else {
+                    break;
+                };
+                let private_key = home.join(".ssh").join(name);
+                if !private_key.exists() {
+                    continue;
+                }
+                let public_key = private_key.with_extension("pub");
+                let public = public_key.exists().then_some(public_key.as_path());
+                if let Ok(cred) = Cred::ssh_key(username, public, &private_key, None) {
+                    return Ok(cred);
+                }
+            }
+        }
+
+        if allowed_types.contains(CredentialType::USER_PASS_PLAINTEXT)
+            && !credential_helper_attempted
+        {
+            credential_helper_attempted = true;
+            if let Ok(config) = Config::open_default() {
+                if let Ok(cred) = Cred::credential_helper(&config, url, username_from_url) {
+                    return Ok(cred);
+                }
+            }
+        }
+
+        if allowed_types.contains(CredentialType::USERNAME) {
+            return Cred::username(username_from_url.unwrap_or("git"));
+        }
+
+        if allowed_types.contains(CredentialType::DEFAULT) {
+            return Cred::default();
+        }
+
+        Err(git2::Error::from_str(
+            "Authentication failed: no supported credentials available for remote",
+        ))
+    });
+
+    callbacks
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -394,8 +470,26 @@ pub async fn git_push(repo_path: String) -> Result<String, String> {
 
         let mut remote = repo.find_remote("origin").map_err(GitError::from)?;
 
-        let refspec = format!("refs/heads/{}", branch_name);
-        remote.push(&[&refspec], None).map_err(GitError::from)?;
+        let refspec = format!("refs/heads/{0}:refs/heads/{0}", branch_name);
+        let push_rejection = Rc::new(RefCell::new(None));
+        let rejection_for_callback = Rc::clone(&push_rejection);
+        let mut callbacks = remote_callbacks();
+        callbacks.push_update_reference(move |refname, status| {
+            if let Some(status) = status {
+                *rejection_for_callback.borrow_mut() = Some(format!(
+                    "Remote rejected {}: {}",
+                    refname, status
+                ));
+            }
+            Ok(())
+        });
+        let mut push_options = PushOptions::new();
+        push_options.remote_callbacks(callbacks);
+        remote.push(&[&refspec], Some(&mut push_options)).map_err(GitError::from)?;
+
+        if let Some(rejection) = push_rejection.borrow().as_ref() {
+            return Err(GitError::OperationFailed(rejection.clone()).into());
+        }
 
         Ok(format!("Pushed to origin/{}", branch_name))
     })
@@ -409,15 +503,57 @@ pub async fn git_pull(repo_path: String) -> Result<String, String> {
         let path = Path::new(&repo_path);
         let repo = Repository::discover(path).map_err(GitError::from)?;
 
-        // Fetch first
-        let mut remote = repo.find_remote("origin").map_err(GitError::from)?;
+        let head = repo.head().map_err(GitError::from)?;
+        let branch_name = head
+            .shorthand()
+            .ok_or_else(|| GitError::OperationFailed("Failed to get branch name".to_string()))?
+            .to_string();
+        let head_ref_name = head
+            .name()
+            .ok_or_else(|| GitError::OperationFailed("Failed to get branch ref".to_string()))?
+            .to_string();
+        let remote_name = repo
+            .branch_upstream_remote(&head_ref_name)
+            .ok()
+            .and_then(|name| name.as_str().map(|value| value.to_string()))
+            .unwrap_or_else(|| "origin".to_string());
 
-        remote.fetch(&[] as &[&str], None, None).map_err(GitError::from)?;
+        // Fetch first
+        let mut remote = repo.find_remote(&remote_name).map_err(GitError::from)?;
+        let mut fetch_options = FetchOptions::new();
+        fetch_options.remote_callbacks(remote_callbacks());
+        remote
+            .fetch(&[] as &[&str], Some(&mut fetch_options), None)
+            .map_err(GitError::from)?;
 
         // Then merge
-        let fetch_head = repo.find_reference("FETCH_HEAD").map_err(GitError::from)?;
-        let fetch_commit =
-            repo.reference_to_annotated_commit(&fetch_head).map_err(GitError::from)?;
+        let fetch_commit = {
+            let local_branch =
+                repo.find_branch(&branch_name, BranchType::Local).map_err(GitError::from)?;
+            let upstream_oid = local_branch
+                .upstream()
+                .ok()
+                .and_then(|branch| branch.get().target());
+            let target_oid = match upstream_oid {
+                Some(oid) => oid,
+                None => {
+                    let remote_ref = format!("refs/remotes/{}/{}", remote_name, branch_name);
+                    if let Ok(reference) = repo.find_reference(&remote_ref) {
+                        reference.target().ok_or_else(|| {
+                            GitError::OperationFailed(
+                                "Remote branch has no target".to_string(),
+                            )
+                        })?
+                    } else {
+                        let fetch_head = repo.find_reference("FETCH_HEAD").map_err(GitError::from)?;
+                        fetch_head.target().ok_or_else(|| {
+                            GitError::OperationFailed("FETCH_HEAD has no target".to_string())
+                        })?
+                    }
+                }
+            };
+            repo.find_annotated_commit(target_oid).map_err(GitError::from)?
+        };
 
         let analysis = repo.merge_analysis(&[&fetch_commit]).map_err(GitError::from)?;
 
@@ -425,10 +561,7 @@ pub async fn git_pull(repo_path: String) -> Result<String, String> {
             Ok("Already up to date".to_string())
         } else if analysis.0.is_fast_forward() {
             // Fast-forward merge
-            let refname = format!(
-                "refs/heads/{}",
-                repo.head().map_err(GitError::from)?.shorthand().unwrap_or("master")
-            );
+            let refname = format!("refs/heads/{}", branch_name);
             let mut reference = repo.find_reference(&refname).map_err(GitError::from)?;
             reference
                 .set_target(fetch_commit.id(), "Fast-forward merge")
@@ -437,9 +570,45 @@ pub async fn git_pull(repo_path: String) -> Result<String, String> {
             repo.checkout_head(Some(git2::build::CheckoutBuilder::default().force()))
                 .map_err(GitError::from)?;
             Ok("Fast-forwarded".to_string())
+        } else if analysis.0.is_normal() {
+            let head_commit = repo
+                .head()
+                .map_err(GitError::from)?
+                .peel_to_commit()
+                .map_err(GitError::from)?;
+            let fetch_commit_obj = repo
+                .find_commit(fetch_commit.id())
+                .map_err(GitError::from)?;
+            let mut index = repo
+                .merge_commits(&head_commit, &fetch_commit_obj, None)
+                .map_err(GitError::from)?;
+            if index.has_conflicts() {
+                return Err(GitError::OperationFailed(
+                    "Merge conflicts detected - resolve them manually".to_string(),
+                )
+                .into());
+            }
+            let tree_oid = index.write_tree_to(&repo).map_err(GitError::from)?;
+            let tree = repo.find_tree(tree_oid).map_err(GitError::from)?;
+            let sig = get_signature(&repo)?;
+            let message = format!(
+                "Merge remote-tracking branch '{}/{}'",
+                remote_name, branch_name
+            );
+            repo.commit(
+                Some("HEAD"),
+                &sig,
+                &sig,
+                &message,
+                &tree,
+                &[&head_commit, &fetch_commit_obj],
+            )
+            .map_err(GitError::from)?;
+            index.write().map_err(GitError::from)?;
+            repo.checkout_tree(&tree.as_object(), None).map_err(GitError::from)?;
+            Ok("Merged".to_string())
         } else {
-            Err(GitError::OperationFailed("Merge required - not yet implemented".to_string())
-                .into())
+            Err(GitError::OperationFailed("Unsupported merge state".to_string()).into())
         }
     })
     .await
@@ -453,8 +622,11 @@ pub async fn git_fetch(repo_path: String) -> Result<String, String> {
         let repo = Repository::discover(path).map_err(GitError::from)?;
 
         let mut remote = repo.find_remote("origin").map_err(GitError::from)?;
-
-        remote.fetch(&[] as &[&str], None, None).map_err(GitError::from)?;
+        let mut fetch_options = FetchOptions::new();
+        fetch_options.remote_callbacks(remote_callbacks());
+        remote
+            .fetch(&[] as &[&str], Some(&mut fetch_options), None)
+            .map_err(GitError::from)?;
 
         Ok("Fetched from origin".to_string())
     })
