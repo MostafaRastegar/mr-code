@@ -308,6 +308,38 @@ impl KeybindingRegistry {
             },
             // Navigation
             Keybinding {
+                command: "workbench.action.nextEditor".to_string(),
+                key: "Ctrl+Tab".to_string(),
+                when: None,
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
+            Keybinding {
+                command: "workbench.action.previousEditor".to_string(),
+                key: "Ctrl+Shift+Tab".to_string(),
+                when: None,
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
+            Keybinding {
+                command: "workbench.action.nextEditor".to_string(),
+                key: format!("{}+PageDown", modifier),
+                when: None,
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
+            Keybinding {
+                command: "workbench.action.previousEditor".to_string(),
+                key: format!("{}+PageUp", modifier),
+                when: None,
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
+            Keybinding {
                 command: "workbench.action.navigateBack".to_string(),
                 key: format!("{}+Alt+Left", modifier),
                 when: None,

@@ -29,6 +29,8 @@ const INPUT_ALLOWED_COMMANDS = new Set([
   'workbench.action.showCommands',
   'workbench.action.quickOpen',
   'workbench.action.openSettings',
+  'workbench.action.nextEditor',
+  'workbench.action.previousEditor',
 ]);
 
 export class KeybindingManager {
@@ -188,6 +190,9 @@ export class KeybindingManager {
 
   private keyFromEvent(event: KeyboardEvent): string | null {
     const code = event.code;
+    if (code === 'Tab') {
+      return 'Tab';
+    }
     if (code.startsWith('Key')) {
       return code.slice(3);
     }
@@ -224,6 +229,7 @@ export class KeybindingManager {
       Escape: 'Escape',
       Enter: 'Enter',
       Tab: 'Tab',
+      ISO_Left_Tab: 'Tab',
       Backspace: 'Backspace',
       Delete: 'Delete',
       Insert: 'Insert',

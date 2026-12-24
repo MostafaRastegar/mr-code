@@ -250,6 +250,22 @@ impl CommandRegistry {
                 when: None,
             },
             CommandInfo {
+                id: "workbench.action.nextEditor".to_string(),
+                label: "View: Open Next Editor".to_string(),
+                category: Some("View".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: Some("Ctrl+Tab".to_string()),
+                when: None,
+            },
+            CommandInfo {
+                id: "workbench.action.previousEditor".to_string(),
+                label: "View: Open Previous Editor".to_string(),
+                category: Some("View".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: Some("Ctrl+Shift+Tab".to_string()),
+                when: None,
+            },
+            CommandInfo {
                 id: "workbench.action.navigateBack".to_string(),
                 label: "Go: Navigate Back".to_string(),
                 category: Some("Go".to_string()),

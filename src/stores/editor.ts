@@ -298,6 +298,23 @@ function createEditorStore() {
       });
     },
 
+    cycleTab: (delta: number) => {
+      update((state) => {
+        const group =
+          state.groups.find((item) => item.id === state.activeGroupId) ?? state.groups[0];
+        if (!group || group.tabIds.length === 0) return state;
+        const currentIndex = group.activeTabId ? group.tabIds.indexOf(group.activeTabId) : -1;
+        const nextIndex =
+          currentIndex === -1
+            ? 0
+            : (currentIndex + delta + group.tabIds.length) % group.tabIds.length;
+        group.activeTabId = group.tabIds[nextIndex];
+        state.activeGroupId = group.id;
+        syncActiveGroup(state);
+        return state;
+      });
+    },
+
     switchTab: (tabId: string) => {
       update((state) => {
         const tab = state.tabs.find((t) => t.id === tabId);
