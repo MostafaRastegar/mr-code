@@ -80,7 +80,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
-  background: var(--bg-secondary);
+  background: color-mix(in srgb, var(--color-accent) 4%, var(--bg-secondary));
   border-bottom: 1px solid var(--border-color);
 }
 
@@ -99,9 +99,18 @@
   transition: all 0.1s;
 }
 
+.branch-name {
+  color: var(--text-primary);
+}
+
+.branch-name svg:first-child {
+  color: var(--tint-green);
+}
+
 .branch-name:hover {
   background: var(--bg-hover);
   border-color: var(--accent-color);
+  color: var(--tint-green);
 }
 
 .branch-actions {
@@ -146,6 +155,7 @@
 .commit-section {
   padding: 8px 12px;
   border-bottom: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--color-accent) 3%, transparent);
 }
 
 .commit-message {
@@ -173,20 +183,289 @@
   background: var(--accent-color);
   color: var(--color-text-on-accent);
   border: none;
-  border-radius: 3px;
+  border-radius: 6px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: opacity 0.1s;
+  transition:
+    opacity 0.1s,
+    background 0.1s;
 }
 
 .commit-btn:hover:not(:disabled) {
-  opacity: 0.9;
+  background: var(--color-accent-hover);
 }
 
 .commit-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.generate-commit-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 40%, var(--border-color));
+  border-radius: 6px;
+  color: var(--tint-green);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.generate-commit-btn:hover {
+  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.commit-generation-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  margin-bottom: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 32%, var(--border-color));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.commit-generation-spinner {
+  color: var(--tint-green);
+  animation: git-generation-spin 0.9s linear infinite;
+  flex-shrink: 0;
+}
+
+.commit-generation-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.commit-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--color-error) 45%, var(--border-color));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color-error) 12%, transparent);
+  color: var(--color-error);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.commit-stop-btn:hover {
+  background: color-mix(in srgb, var(--color-error) 22%, transparent);
+  border-color: var(--color-error);
+}
+
+.commit-generation-error,
+.commit-suggestion-error {
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-error) 35%, var(--border-color));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
+  color: var(--color-error);
+  font-size: 11px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.commit-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.commit-suggestion {
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  border-left: 2px solid var(--tint-green);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-accent) 4%, var(--bg-primary));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.commit-suggestion-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.commit-suggestion-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--tint-green);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.commit-suggestion-count {
+  flex: 1;
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+
+.commit-suggestion-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.commit-suggestion-dismiss:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--color-error);
+}
+
+.commit-suggestion-message {
+  width: 100%;
+  min-height: 62px;
+  padding: 7px 8px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.commit-suggestion-message:focus {
+  outline: none;
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 25%, transparent);
+}
+
+.commit-suggestion-message:disabled {
+  opacity: 0.6;
+}
+
+.commit-suggestion-files {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.commit-suggestion-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit-suggestion-file-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.commit-suggestion-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.commit-suggestion-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.commit-suggestion-btn.secondary {
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.commit-suggestion-btn.secondary:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, var(--border-color));
+  color: var(--text-primary);
+}
+
+.commit-suggestion-btn.primary {
+  border: 1px solid var(--accent-color);
+  background: var(--accent-color);
+  color: var(--color-text-on-accent);
+}
+
+.commit-suggestion-btn.primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+
+.commit-suggestion-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.commit-suggestions-hint,
+.commit-empty-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+
+.commit-empty-hint {
+  margin-top: 8px;
+}
+
+@keyframes git-generation-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .changes-container {
@@ -202,9 +481,10 @@
   align-items: center;
   justify-content: space-between;
   padding: 6px 12px;
-  background: var(--bg-secondary);
+  background: color-mix(in srgb, var(--color-accent) 5%, var(--bg-secondary));
   border-top: 1px solid var(--border-color);
   border-bottom: 1px solid var(--border-color);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-accent) 60%, transparent);
 }
 
 .section-title {
@@ -248,7 +528,7 @@
 }
 
 .change-item:hover {
-  background: var(--bg-hover);
+  background: color-mix(in srgb, var(--color-accent) 7%, transparent);
 }
 
 .change-item:hover .file-actions {

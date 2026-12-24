@@ -1,14 +1,22 @@
 'use client';
-import { invoke, listen } from '../lib/tauri';
+import { invoke } from '../lib/tauri';
 
 import { useEffect, useRef, useState } from 'react';
 
 
 import { workspaceStore } from '../stores/workspace';
 import { useStoreSelector } from '../lib/hooks';
+import { get } from '../lib/store';
 import { showConfirmPrompt } from '../stores/windowPrompt';
 import { showDiff } from '../stores/diffViewer';
 import { WindowEventName } from '../lib/contracts/events';
+import { gitStatusStore, refreshGitStatus } from '../stores/git';
+import {
+  generateCommitSuggestions,
+  type CommitGenerationHandle,
+  type CommitGenerationPhase,
+  type CommitSuggestion,
+} from '../lib/git-commit-generation';
 import BranchSwitcher from './BranchSwitcher';
 import {
   IconAlertTriangle,
@@ -21,136 +29,93 @@ import {
   IconCircleFilled,
   IconFileDiff,
   IconGitBranch,
+  IconGitCommit,
+  IconLoader2,
   IconMinus,
+  IconPlayerStop,
   IconPlus,
   IconQuestionMark,
   IconRefresh,
+  IconSparkles,
   IconTrash,
+  IconX,
 } from '@tabler/icons-react';
 import './GitView.css';
 
-interface GitChange {
-  path: string;
-  status: string;
-  staged: boolean;
+interface CommitSuggestionItem extends CommitSuggestion {
+  id: string;
+  busy: 'stage' | 'commit' | null;
+  error: string | null;
 }
 
-interface GitStatus {
-  branch: string;
-  changes: GitChange[];
-  ahead: number;
-  behind: number;
-}
+const GENERATION_PHASE_LABELS: Record<CommitGenerationPhase, string> = {
+  preparing: 'Preparing changes...',
+  'starting-agent': 'Starting agent...',
+  thinking: 'Thinking about semantic commits...',
+  finishing: 'Finalizing commit plan...',
+};
 
 export default function GitView() {
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const rootPathRef = useRef(rootPath);
   rootPathRef.current = rootPath;
 
-  const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
+  const gitStatus = useStoreSelector(gitStatusStore, (s) => s.status);
+  const loading = useStoreSelector(gitStatusStore, (s) => s.loading);
+  const loadError = useStoreSelector(gitStatusStore, (s) => s.error);
   const [commitMessage, setCommitMessage] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [branchSwitcherVisible, setBranchSwitcherVisible] = useState(false);
+  const [commitSuggestions, setCommitSuggestions] = useState<CommitSuggestionItem[]>([]);
+  const [generating, setGenerating] = useState(false);
+  const [generationPhase, setGenerationPhase] = useState<CommitGenerationPhase | null>(
+    null
+  );
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const generationRef = useRef<CommitGenerationHandle | null>(null);
+  const generationRequestRef = useRef(0);
+  const suggestionCounterRef = useRef(0);
+  const error = actionError ?? loadError;
 
-  const fileChangeUnlistenRef = useRef<(() => void) | null>(null);
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadGitStatusRef = useRef<() => Promise<void>>(async () => {});
-
-  // Debounce time for file change events (ms)
-  const DEBOUNCE_MS = 500;
 
   const stagedChanges = gitStatus?.changes.filter((c) => c.staged) || [];
   const unstagedChanges = gitStatus?.changes.filter((c) => !c.staged) || [];
 
   const loadGitStatus = async () => {
-    const repoPath = rootPathRef.current;
-    if (!repoPath) {
-      setError('No workspace folder opened');
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-      const status = await invoke<GitStatus>('git_status', { repoPath });
-      setGitStatus(status);
-    } catch (e) {
-      setError(String(e));
-      setGitStatus(null);
-    } finally {
-      setLoading(false);
-    }
+    setActionError(null);
+    await refreshGitStatus(rootPathRef.current);
   };
   loadGitStatusRef.current = loadGitStatus;
 
-  // Debounced refresh to avoid too many updates
-  function debouncedRefresh() {
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-    debounceTimerRef.current = setTimeout(() => {
-      loadGitStatusRef.current();
-      debounceTimerRef.current = null;
-    }, DEBOUNCE_MS);
-  }
-
   useEffect(() => {
+    generationRef.current?.stop();
+    generationRef.current = null;
+    generationRequestRef.current += 1;
+    setGenerating(false);
+    setGenerationPhase(null);
+    setGenerationError(null);
+    setCommitSuggestions([]);
     if (rootPath) {
-      loadGitStatusRef.current();
+      void loadGitStatusRef.current();
     }
   }, [rootPath]);
 
-  useEffect(() => {
-    loadGitStatusRef.current();
+  useEffect(
+    () => () => {
+      generationRef.current?.stop();
+      generationRef.current = null;
+    },
+    []
+  );
 
-    let cancelled = false;
-    let pollInterval: ReturnType<typeof setInterval> | null = null;
+  useEffect(() => {
     const handleRefreshWorkspace = () => {
-      debouncedRefresh();
+      void loadGitStatusRef.current();
     };
     window.addEventListener(WindowEventName.refreshWorkspace, handleRefreshWorkspace);
-
-    // Listen for file changes instead of polling
-    listen('file-changed', (event: any) => {
-      const { path } = event.payload;
-      // Refresh on any file change, or specifically on .git changes
-      if (path && (path.includes('.git') || !path.includes('node_modules'))) {
-        debouncedRefresh();
-      }
-    })
-      .then((unlisten) => {
-        if (cancelled) {
-          unlisten();
-        } else {
-          fileChangeUnlistenRef.current = unlisten;
-        }
-      })
-      .catch((e) => {
-        console.error('[GitView] Failed to set up file watcher:', e);
-        // Fallback to polling if file watching fails
-        pollInterval = setInterval(() => loadGitStatusRef.current(), 5000);
-        fileChangeUnlistenRef.current = () => {
-          if (pollInterval) clearInterval(pollInterval);
-        };
-      });
-
     return () => {
-      cancelled = true;
       window.removeEventListener(WindowEventName.refreshWorkspace, handleRefreshWorkspace);
-      // Clean up event listener
-      if (fileChangeUnlistenRef.current) {
-        fileChangeUnlistenRef.current();
-        fileChangeUnlistenRef.current = null;
-      }
-      if (pollInterval) {
-        clearInterval(pollInterval);
-      }
-      // Clear any pending debounce
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
     };
   }, []);
 
@@ -203,7 +168,7 @@ export default function GitView() {
       await loadGitStatusRef.current();
     } catch (e) {
       console.error('[Git] Commit failed:', e);
-      setError(`Commit failed: ${e}`);
+      setActionError(`Commit failed: ${e}`);
     }
   }
 
@@ -219,7 +184,7 @@ export default function GitView() {
       await loadGitStatusRef.current();
     } catch (e) {
       console.error('[Git] Stage failed:', e);
-      setError(`Stage failed: ${e}`);
+      setActionError(`Stage failed: ${e}`);
     }
   }
 
@@ -235,7 +200,7 @@ export default function GitView() {
       await loadGitStatusRef.current();
     } catch (e) {
       console.error('[Git] Unstage failed:', e);
-      setError(`Unstage failed: ${e}`);
+      setActionError(`Unstage failed: ${e}`);
     }
   }
 
@@ -250,7 +215,7 @@ export default function GitView() {
       await loadGitStatusRef.current();
     } catch (e) {
       console.error('[Git] Stage all failed:', e);
-      setError(`Stage all failed: ${e}`);
+      setActionError(`Stage all failed: ${e}`);
     }
   }
 
@@ -266,7 +231,7 @@ export default function GitView() {
       await loadGitStatusRef.current();
     } catch (e) {
       console.error('[Git] Push failed:', e);
-      setError(`Push failed: ${e}`);
+      setActionError(`Push failed: ${e}`);
     }
   }
 
@@ -282,7 +247,7 @@ export default function GitView() {
       await loadGitStatusRef.current();
     } catch (e) {
       console.error('[Git] Pull failed:', e);
-      setError(`Pull failed: ${e}`);
+      setActionError(`Pull failed: ${e}`);
     }
   }
 
@@ -311,7 +276,7 @@ export default function GitView() {
       await loadGitStatusRef.current();
     } catch (e) {
       console.error('[Git] Discard failed:', e);
-      setError(`Discard failed: ${e}`);
+      setActionError(`Discard failed: ${e}`);
     }
   }
 
@@ -383,7 +348,157 @@ export default function GitView() {
       });
     } catch (e) {
       console.error('[Git] Get diff failed:', e);
-      setError(`Get diff failed: ${e}`);
+      setActionError(`Get diff failed: ${e}`);
+    }
+  }
+
+  async function generateCommitMessages() {
+    const repoPath = rootPathRef.current;
+    const status = get(gitStatusStore).status;
+    if (!repoPath || !status || status.changes.length === 0 || generationRef.current) return;
+    const requestId = generationRequestRef.current + 1;
+    generationRequestRef.current = requestId;
+    setGenerationError(null);
+    setActionError(null);
+    setGenerating(true);
+    setGenerationPhase('preparing');
+    setCommitSuggestions([]);
+
+    const handle = generateCommitSuggestions(
+      {
+        repoPath,
+        branch: status.branch,
+        changes: status.changes.map((change) => ({
+          path: change.path,
+          status: change.status,
+          staged: change.staged,
+        })),
+      },
+      (phase) => {
+        if (generationRequestRef.current === requestId) {
+          setGenerationPhase(phase);
+        }
+      }
+    );
+    generationRef.current = handle;
+
+    try {
+      const result = await handle.promise;
+      if (generationRef.current !== handle) return;
+      if (result) {
+        setCommitSuggestions(
+          result.map((suggestion) => ({
+            ...suggestion,
+            id: `suggestion-${++suggestionCounterRef.current}`,
+            busy: null,
+            error: null,
+          }))
+        );
+      }
+    } catch (e) {
+      if (generationRef.current !== handle) return;
+      const message = e instanceof Error ? e.message : String(e);
+      if (!/stopped/i.test(message)) {
+        setGenerationError(`Could not generate commit messages: ${message}`);
+      }
+    } finally {
+      if (generationRef.current === handle) {
+        generationRef.current = null;
+        setGenerating(false);
+        setGenerationPhase(null);
+      }
+    }
+  }
+
+  function stopCommitGeneration() {
+    const handle = generationRef.current;
+    generationRef.current = null;
+    generationRequestRef.current += 1;
+    handle?.stop();
+    setGenerating(false);
+    setGenerationPhase(null);
+  }
+
+  async function stageChangedFiles(repoPath: string, files: string[]): Promise<string[]> {
+    const current = get(gitStatusStore).status;
+    const existingPaths = new Set((current?.changes ?? []).map((change) => change.path));
+    const filtered = files.filter((file) => existingPaths.has(file));
+    if (filtered.length === 0) return [];
+    const group = new Set(filtered);
+    for (const change of current?.changes ?? []) {
+      if (change.staged && !group.has(change.path)) {
+        await invoke('git_unstage_file', {
+          repoPath,
+          filePath: change.path,
+        });
+      }
+    }
+    for (const file of filtered) {
+      await invoke('git_stage_file', {
+        repoPath,
+        filePath: file,
+      });
+    }
+    await refreshGitStatus(repoPath);
+    return filtered;
+  }
+
+  function updateSuggestion(id: string, patch: Partial<CommitSuggestionItem>) {
+    setCommitSuggestions((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+    );
+  }
+
+  function dismissSuggestion(id: string) {
+    setCommitSuggestions((prev) => prev.filter((item) => item.id !== id));
+  }
+
+  async function stageSuggestion(id: string) {
+    const repoPath = rootPathRef.current;
+    const suggestion = commitSuggestions.find((item) => item.id === id);
+    if (!repoPath || !suggestion || suggestion.busy) return;
+    updateSuggestion(id, { busy: 'stage', error: null });
+    try {
+      const staged = await stageChangedFiles(repoPath, suggestion.files);
+      if (staged.length === 0) {
+        throw new Error('No remaining changes match this suggestion');
+      }
+      setCommitSuggestions((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, files: staged, busy: null, error: null } : item
+        )
+      );
+      setCommitMessage(suggestion.message);
+    } catch (e) {
+      updateSuggestion(id, {
+        busy: null,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
+  async function commitSuggestion(id: string) {
+    const repoPath = rootPathRef.current;
+    const suggestion = commitSuggestions.find((item) => item.id === id);
+    if (!repoPath || !suggestion || suggestion.busy || !suggestion.message.trim()) return;
+    updateSuggestion(id, { busy: 'commit', error: null });
+    try {
+      const staged = await stageChangedFiles(repoPath, suggestion.files);
+      if (staged.length === 0) {
+        throw new Error('No remaining changes match this suggestion');
+      }
+      await invoke<string>('git_commit', {
+        repoPath,
+        message: suggestion.message.trim(),
+      });
+      setCommitMessage('');
+      setCommitSuggestions((prev) => prev.filter((item) => item.id !== id));
+      await refreshGitStatus(repoPath);
+    } catch (e) {
+      updateSuggestion(id, {
+        busy: null,
+        error: e instanceof Error ? e.message : String(e),
+      });
     }
   }
 
@@ -461,29 +576,178 @@ export default function GitView() {
               </div>
 
               {/* Commit Message */}
-              {stagedChanges.length > 0 && (
-                <div className="commit-section">
-                  <textarea
-                    value={commitMessage}
-                    onChange={(e) => setCommitMessage(e.target.value)}
-                    placeholder="Commit message (Ctrl+Enter to commit)"
-                    className="commit-message"
-                    rows={3}
-                    onKeyDown={(e) => {
-                      if (e.ctrlKey && e.key === 'Enter') {
-                        handleCommit();
-                      }
-                    }}
-                  />
+              <div className="commit-section">
+                {generating && (
+                  <div className="commit-generation-status" role="status" aria-live="polite">
+                    <IconLoader2 size={14} className="commit-generation-spinner" />
+                    <span className="commit-generation-text">
+                      {GENERATION_PHASE_LABELS[generationPhase ?? 'thinking']}
+                    </span>
+                    <button
+                      className="commit-stop-btn"
+                      type="button"
+                      onClick={stopCommitGeneration}
+                      title="Stop generating commit messages"
+                    >
+                      <IconPlayerStop size={12} />
+                      Stop
+                    </button>
+                  </div>
+                )}
+
+                {generationError && (
+                  <div className="commit-generation-error" role="alert">
+                    {generationError}
+                  </div>
+                )}
+
+                {!generating && (
                   <button
-                    className="commit-btn"
-                    disabled={!commitMessage.trim()}
-                    onClick={handleCommit}
+                    className="generate-commit-btn"
+                    type="button"
+                    onClick={() => void generateCommitMessages()}
+                    title="Ask the agent to split changes into semantic commits"
                   >
-                    Commit ({stagedChanges.length})
+                    <IconSparkles size={14} />
+                    {commitSuggestions.length > 0
+                      ? 'Regenerate Commit Messages'
+                      : 'Generate Commit Messages'}
                   </button>
-                </div>
-              )}
+                )}
+
+                {commitSuggestions.length > 0 && (
+                  <div className="commit-suggestions" role="list" aria-label="Suggested commits">
+                    {commitSuggestions.map((suggestion, index) => (
+                      <div className="commit-suggestion" key={suggestion.id} role="listitem">
+                        <div className="commit-suggestion-header">
+                          <span className="commit-suggestion-title">
+                            <IconGitCommit size={13} />
+                            Commit {index + 1}
+                          </span>
+                          <span className="commit-suggestion-count">
+                            {suggestion.files.length}{' '}
+                            {suggestion.files.length === 1 ? 'file' : 'files'}
+                          </span>
+                          <button
+                            className="commit-suggestion-dismiss"
+                            type="button"
+                            onClick={() => dismissSuggestion(suggestion.id)}
+                            disabled={Boolean(suggestion.busy)}
+                            title="Dismiss suggestion"
+                          >
+                            <IconX size={12} />
+                          </button>
+                        </div>
+                        <textarea
+                          className="commit-suggestion-message"
+                          value={suggestion.message}
+                          onChange={(e) =>
+                            updateSuggestion(suggestion.id, { message: e.target.value })
+                          }
+                          disabled={Boolean(suggestion.busy)}
+                          rows={3}
+                          placeholder="Commit message"
+                        />
+                        <div className="commit-suggestion-files">
+                          {suggestion.files.map((file) => {
+                            const change = gitStatus.changes.find(
+                              (item) => item.path === file
+                            );
+                            return (
+                              <span
+                                className="commit-suggestion-file"
+                                key={file}
+                                title={file}
+                              >
+                                <span
+                                  className="commit-suggestion-file-dot"
+                                  style={{
+                                    background: change
+                                      ? getStatusColor(change.status)
+                                      : 'var(--text-secondary)',
+                                  }}
+                                />
+                                {file}
+                              </span>
+                            );
+                          })}
+                        </div>
+                        {suggestion.error && (
+                          <div className="commit-suggestion-error" role="alert">
+                            {suggestion.error}
+                          </div>
+                        )}
+                        <div className="commit-suggestion-actions">
+                          <button
+                            className="commit-suggestion-btn secondary"
+                            type="button"
+                            onClick={() => void stageSuggestion(suggestion.id)}
+                            disabled={Boolean(suggestion.busy) || !suggestion.message.trim()}
+                            title="Stage these files using this commit message"
+                          >
+                            {suggestion.busy === 'stage' ? (
+                              <IconLoader2 size={12} className="commit-generation-spinner" />
+                            ) : (
+                              <IconPlus size={12} />
+                            )}
+                            Stage files
+                          </button>
+                          <button
+                            className="commit-suggestion-btn primary"
+                            type="button"
+                            onClick={() => void commitSuggestion(suggestion.id)}
+                            disabled={Boolean(suggestion.busy) || !suggestion.message.trim()}
+                            title="Stage these files and create this commit"
+                          >
+                            {suggestion.busy === 'commit' ? (
+                              <IconLoader2 size={12} className="commit-generation-spinner" />
+                            ) : (
+                              <IconCheck size={12} />
+                            )}
+                            Stage &amp; Commit
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    <p className="commit-suggestions-hint">
+                      Nothing is committed automatically. Review and edit each message, then
+                      choose Stage files or Stage &amp; Commit.
+                    </p>
+                  </div>
+                )}
+
+                {stagedChanges.length > 0 && (
+                  <>
+                    <textarea
+                      value={commitMessage}
+                      onChange={(e) => setCommitMessage(e.target.value)}
+                      placeholder="Commit message (Ctrl+Enter to commit)"
+                      className="commit-message"
+                      rows={3}
+                      onKeyDown={(e) => {
+                        if (e.ctrlKey && e.key === 'Enter') {
+                          handleCommit();
+                        }
+                      }}
+                    />
+                    <button
+                      className="commit-btn"
+                      disabled={!commitMessage.trim()}
+                      onClick={handleCommit}
+                    >
+                      Commit ({stagedChanges.length})
+                    </button>
+                  </>
+                )}
+
+                {stagedChanges.length === 0 &&
+                  !generating &&
+                  commitSuggestions.length === 0 && (
+                    <p className="commit-empty-hint">
+                      Stage files or generate semantic commit suggestions.
+                    </p>
+                  )}
+              </div>
 
               {/* Changes */}
               <div className="changes-container">
