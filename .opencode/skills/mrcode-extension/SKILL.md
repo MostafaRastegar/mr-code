@@ -46,8 +46,9 @@ MRCode (the `dscode` app) runs VS Code-compatible extensions in a Node.js extens
 - `engines.vscode` above `1.93.0` logs an incompatibility warning (shim version is `1.93.0`).
 - The extension host is Node.js, so Node built-ins work; keep the bundle self-contained
   (or ship `node_modules`) and never bundle the `vscode` module.
-- `contributes.viewsContainers` is not wired to the Activity Bar; contribute commands,
-  terminals, status bar items, webviews or tree views (`contributes.views`) instead.
+- `contributes.viewsContainers.activitybar` + `views` type `webview` are supported; use
+  standard `window.registerWebviewViewProvider` for sidebar views and `createWebviewPanel` for
+  panels. See `references/webviews.md`; keep extensions standard so they work in VS Code too.
 - `showQuickPick` with string items returns the picked string; with object items returns the
   picked object. Always handle `undefined` (user cancelled).
 - No comments in app source code per project conventions; extension sources follow the same
@@ -57,6 +58,7 @@ MRCode (the `dscode` app) runs VS Code-compatible extensions in a Node.js extens
 
 - `references/manifest.md` — manifest fields, activation events, supported contributions.
 - `references/api-shim.md` — available `vscode` APIs and common patterns.
+- `references/webviews.md` — Sidebar webviews, webview panels, CSP/resources, VS Code compatibility.
 - `references/packaging-and-install.md` — build, VSIX validation, install paths, state files,
   troubleshooting.
 - `scripts/create-extension.mjs` — scaffolds a new extension from `assets/template/`.

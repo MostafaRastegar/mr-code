@@ -60,6 +60,7 @@ pub struct InstalledExtension {
 pub struct ExtensionContribution {
     pub extension_id: String,
     pub extension_name: String,
+    pub extension_path: String,
     pub contributes: Option<ExtensionContributes>,
 }
 
@@ -805,6 +806,16 @@ impl SessionManager {
         self.publish_command_list().await;
         self.remove_extension_status_bar_items(extension_id).await;
 
+        let storage_dir = self.app_dirs.storage_dir.clone();
+        let extension_id_owned = extension_id.to_string();
+        let _ = tokio::task::spawn_blocking(move || {
+            let mut enabled_state = read_extension_enabled_state(&storage_dir);
+            if enabled_state.remove(&extension_id_owned).is_some() {
+                write_extension_enabled_state(&storage_dir, &enabled_state);
+            }
+        })
+        .await;
+
         self.emit_event(SessionEvent::ExtensionDeleted { extension_id: extension_id.to_string() });
         self.emit_event(SessionEvent::ExtensionsChanged { extensions });
 
@@ -948,6 +959,7 @@ impl SessionManager {
                 Some(ExtensionContribution {
                     extension_id: ext.id,
                     extension_name: ext.name,
+                    extension_path: ext.path,
                     contributes: Some(contributes),
                 })
             })

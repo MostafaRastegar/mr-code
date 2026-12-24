@@ -82,3 +82,16 @@
 .spacer {
   flex: 1;
 }
+
+.activity-item .icon .extension-activity-icon {
+  display: block;
+  width: 21px;
+  height: 21px;
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}

@@ -32,6 +32,8 @@ pub struct ExtensionContributes {
     #[serde(default)]
     pub views: HashMap<String, Vec<ViewContribution>>,
     #[serde(default)]
+    pub views_containers: HashMap<String, Vec<ViewContainerContribution>>,
+    #[serde(default)]
     pub views_welcome: Vec<ViewsWelcomeContribution>,
     #[serde(default)]
     pub terminal_profiles: Vec<TerminalProfileContribution>,
@@ -210,13 +212,28 @@ pub struct BreakpointContribution {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ViewContainerContribution {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ViewContribution {
     pub id: String,
+    #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    pub r#type: Option<String>,
     #[serde(default)]
     pub when: Option<String>,
     #[serde(default)]
     pub icon: Option<String>,
+    #[serde(default)]
+    pub contextual_title: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

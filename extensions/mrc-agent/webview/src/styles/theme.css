@@ -1,0 +1,426 @@
+:root {
+  /* Modal/Overlay */
+  --modal-overlay-bg: rgba(5, 7, 10, 0.66);
+  --modal-bg: var(--color-bg-secondary);
+  --modal-border: var(--color-border);
+
+  /* Layout constants */
+  --status-bar-height: 24px;
+  --activity-bar-width: 52px;
+  --panel-header-height: 36px;
+  --editor-tab-height: 36px;
+
+  /* Typography */
+  --font-sans: 'Droid Sans Mono', 'Vazirmatn', monospace;
+  --font-mono: 'Droid Sans Mono', 'Vazirmatn', monospace;
+}
+
+/* Dark Theme (Default) */
+:root,
+.theme-dark {
+  color-scheme: dark;
+  --color-bg: #0f1318;
+  --color-bg-secondary: #151a21;
+  --color-bg-tertiary: #1c232c;
+  --color-border: #2a323e;
+  --color-text: #e7ebf1;
+  --color-text-secondary: #8b96a7;
+  --color-accent: #22c55e;
+  --color-accent-hover: #4ade80;
+
+  --tint-green: #4ade80;
+  --tint-emerald: #34d399;
+  --tint-teal: #2dd4bf;
+  --tint-sky: #38bdf8;
+  --tint-amber: #fbbf24;
+  --tint-orange: #fb923c;
+  --tint-rose: #fb7185;
+  --tint-violet: #a78bfa;
+
+  --border-color: var(--color-border);
+  --bg-primary: var(--color-bg);
+  --bg-secondary: var(--color-bg-secondary);
+  --bg-tertiary: var(--color-bg-tertiary);
+  --bg-hover: var(--color-bg-tertiary);
+  --bg-active: #1b3327;
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-secondary);
+  --text-tertiary: var(--color-text-secondary);
+  --accent-color: var(--color-accent);
+
+  --activity-bar-bg: #0b0f14;
+  --activity-bar-item-hover: rgba(52, 211, 153, 0.09);
+
+  --editor-bg: var(--color-bg-secondary);
+  --editor-fg: #e7ebf1;
+  --editor-selection: #1f3a2a;
+  --editor-line-number: #556173;
+
+  --color-error: #fb7185;
+  --color-error-bg: rgba(251, 113, 133, 0.1);
+  --color-warning: #fbbf24;
+  --color-warning-bg: rgba(251, 191, 36, 0.09);
+  --color-info: #38bdf8;
+  --color-success: #34d399;
+  --color-success-bg: rgba(52, 211, 153, 0.1);
+
+  --color-toast-error: #fb7185;
+  --color-toast-success: #34d399;
+  --color-toast-warning: #fbbf24;
+  --color-toast-info: #38bdf8;
+
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 24px 64px rgba(0, 0, 0, 0.58);
+
+  --color-surface-hover: rgba(148, 163, 184, 0.09);
+  --color-surface-focus: rgba(52, 211, 153, 0.055);
+  --color-modal-overlay: rgba(5, 7, 10, 0.66);
+
+  --color-btn-primary-bg: rgba(34, 197, 94, 0.16);
+  --color-btn-secondary-bg: rgba(255, 196, 0, 0.14);
+  --color-btn-danger-bg: rgba(248, 113, 113, 0.14);
+
+  --color-badge-error: #f87171;
+  --color-badge-muted: #7b8494;
+
+  --color-debug-link: #5eead4;
+  --color-debug-variable: #f0abfc;
+
+  --terminal-bg-dark: #0e1116;
+  --terminal-fg-dark: #d5dae3;
+  --terminal-cursor-dark: #22c55e;
+  --terminal-selection-dark: #1f3a2a;
+  --terminal-bg-light: #ffffff;
+  --terminal-fg-light: #1f2328;
+  --terminal-cursor-light: #3f5be0;
+  --terminal-selection-light: #cfd8ff;
+  --terminal-bg-hc: #000000;
+  --terminal-fg-hc: #ffffff;
+  --terminal-cursor-hc: #ffffff;
+  --terminal-selection-hc: #660000;
+
+  --chart-series-1: #34d399;
+  --chart-series-1-bg: rgba(52, 211, 153, 0.12);
+  --chart-series-2: #38bdf8;
+  --chart-series-2-bg: rgba(56, 189, 248, 0.12);
+  --chart-series-3: #fbbf24;
+  --chart-series-3-bg: rgba(251, 191, 36, 0.12);
+  --chart-axis: #2a323e;
+  --chart-tick: #8b96a7;
+  --chart-label: #cbd5e1;
+
+  --color-text-on-accent: #04140a;
+  --color-text-on-error: #1f070b;
+  --color-text-on-warning: #1b1608;
+  --color-text-on-success: #04140a;
+
+  --color-git-added: #34d399;
+  --color-git-modified: #fbbf24;
+  --color-git-deleted: #fb7185;
+  --color-git-untracked: #38bdf8;
+  --color-git-conflict: #fb7185;
+
+  --color-selection-bg: rgba(34, 197, 94, 0.16);
+  --color-selection: #1f3a2a;
+  --color-selection-foreground: #e6e9ef;
+  --modal-overlay-bg: rgba(5, 7, 10, 0.66);
+}
+
+/* Light Theme */
+.theme-light {
+  color-scheme: light;
+  --color-bg: #ffffff;
+  --color-bg-secondary: #f7f9f8;
+  --color-bg-tertiary: #edf3ef;
+  --color-border: #dfe7e2;
+  --color-text: #18201b;
+  --color-text-secondary: #66756c;
+  --color-accent: #16a34a;
+  --color-accent-hover: #15803d;
+
+  --tint-green: #16a34a;
+  --tint-emerald: #059669;
+  --tint-teal: #0d9488;
+  --tint-sky: #0284c7;
+  --tint-amber: #d97706;
+  --tint-orange: #ea580c;
+  --tint-rose: #e11d48;
+  --tint-violet: #7c3aed;
+
+  --border-color: var(--color-border);
+  --bg-primary: var(--color-bg);
+  --bg-secondary: var(--color-bg-secondary);
+  --bg-tertiary: var(--color-bg-tertiary);
+  --bg-hover: var(--color-bg-tertiary);
+  --bg-active: #dcf1e5;
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-secondary);
+  --text-tertiary: var(--color-text-secondary);
+  --accent-color: var(--color-accent);
+
+  --activity-bar-bg: #f1f5f2;
+  --activity-bar-item-hover: rgba(22, 163, 74, 0.1);
+
+  --editor-bg: var(--color-bg-secondary);
+  --editor-fg: #18201b;
+  --editor-selection: #c8ecd9;
+  --editor-line-number: #93a39a;
+
+  --color-error: #dc2626;
+  --color-error-bg: rgba(220, 38, 38, 0.08);
+  --color-warning: #d97706;
+  --color-warning-bg: rgba(217, 119, 6, 0.09);
+  --color-info: #0284c7;
+  --color-success: #16a34a;
+  --color-success-bg: rgba(22, 163, 74, 0.09);
+
+  --color-toast-error: #dc2626;
+  --color-toast-success: #16a34a;
+  --color-toast-warning: #d97706;
+  --color-toast-info: #0284c7;
+
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 18px 48px rgba(15, 23, 42, 0.14);
+  --shadow-xl: 0 24px 64px rgba(15, 23, 42, 0.18);
+
+  --color-surface-hover: rgba(22, 163, 74, 0.07);
+  --color-surface-focus: rgba(22, 163, 74, 0.04);
+  --color-modal-overlay: rgba(15, 23, 42, 0.42);
+
+  --color-btn-primary-bg: rgba(22, 163, 74, 0.12);
+  --color-btn-secondary-bg: rgba(217, 119, 6, 0.12);
+  --color-btn-danger-bg: rgba(220, 38, 38, 0.1);
+
+  --color-badge-error: #dc2626;
+  --color-badge-muted: #98a2b3;
+
+  --color-debug-link: #0f766e;
+  --color-debug-variable: #a21caf;
+
+  --chart-series-1: #16a34a;
+  --chart-series-1-bg: rgba(22, 163, 74, 0.1);
+  --chart-series-2: #0284c7;
+  --chart-series-2-bg: rgba(2, 132, 199, 0.1);
+  --chart-series-3: #d97706;
+  --chart-series-3-bg: rgba(217, 119, 6, 0.1);
+  --chart-axis: #dfe7e2;
+  --chart-tick: #66756c;
+  --chart-label: #34443a;
+
+  --color-text-on-accent: #ffffff;
+  --color-text-on-error: #ffffff;
+  --color-text-on-warning: #1b1608;
+  --color-text-on-success: #ffffff;
+
+  --color-git-added: #16a34a;
+  --color-git-modified: #d97706;
+  --color-git-deleted: #dc2626;
+  --color-git-untracked: #0284c7;
+  --color-git-conflict: #be123c;
+
+  --color-selection-bg: rgba(22, 163, 74, 0.13);
+  --color-selection: #d3efdf;
+  --color-selection-foreground: #181c22;
+  --modal-overlay-bg: rgba(15, 23, 42, 0.42);
+}
+
+/* High Contrast Theme */
+.theme-high-contrast {
+  color-scheme: dark;
+  --color-bg: #000000;
+  --color-bg-secondary: #050505;
+  --color-bg-tertiary: #111111;
+  --color-border: #6fc3df;
+  --color-text: #ffffff;
+  --color-text-secondary: #f0f0f0;
+  --color-accent: #69f0ae;
+  --color-accent-hover: #9cf7c9;
+
+  --tint-green: #69f0ae;
+  --tint-emerald: #69f0ae;
+  --tint-teal: #64ffda;
+  --tint-sky: #82b1ff;
+  --tint-amber: #ffd54f;
+  --tint-orange: #ffab91;
+  --tint-rose: #ff80ab;
+  --tint-violet: #d1b3ff;
+
+  --border-color: var(--color-border);
+  --bg-primary: var(--color-bg);
+  --bg-secondary: var(--color-bg-secondary);
+  --bg-tertiary: var(--color-bg-tertiary);
+  --bg-hover: var(--color-bg-tertiary);
+  --bg-active: #1a2230;
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-secondary);
+  --text-tertiary: var(--color-text-secondary);
+  --accent-color: var(--color-accent);
+
+  --activity-bar-bg: #000000;
+  --activity-bar-item-hover: #1a1a1a;
+
+  --editor-bg: var(--color-bg-secondary);
+  --editor-fg: #ffffff;
+  --editor-selection: #334e88;
+  --editor-line-number: #ffffff;
+
+  --color-error: #ff8a80;
+  --color-error-bg: rgba(255, 138, 128, 0.16);
+  --color-warning: #ffd54f;
+  --color-warning-bg: rgba(255, 213, 79, 0.16);
+  --color-info: #82b1ff;
+  --color-success: #69f0ae;
+  --color-success-bg: rgba(105, 240, 174, 0.16);
+
+  --color-toast-error: #ff8a80;
+  --color-toast-success: #69f0ae;
+  --color-toast-warning: #ffd54f;
+  --color-toast-info: #82b1ff;
+
+  --shadow-md: 0 4px 12px rgba(255, 255, 255, 0.12);
+  --shadow-lg: 0 8px 32px rgba(255, 255, 255, 0.16);
+  --shadow-xl: 0 20px 25px rgba(255, 255, 255, 0.14);
+
+  --color-surface-hover: rgba(255, 255, 255, 0.14);
+  --color-surface-focus: rgba(255, 255, 255, 0.1);
+  --color-modal-overlay: rgba(0, 0, 0, 0.9);
+
+  --color-btn-primary-bg: rgba(122, 167, 255, 0.22);
+  --color-btn-secondary-bg: rgba(255, 213, 79, 0.2);
+  --color-btn-danger-bg: rgba(255, 138, 128, 0.2);
+
+  --color-badge-error: #ff5252;
+  --color-badge-muted: #cccccc;
+
+  --color-debug-link: #64ffda;
+  --color-debug-variable: #ffab91;
+
+  --color-text-on-accent: #000000;
+  --color-text-on-error: #000000;
+  --color-text-on-warning: #000000;
+  --color-text-on-success: #000000;
+
+  --color-git-added: #69f0ae;
+  --color-git-modified: #ffd54f;
+  --color-git-deleted: #ff8a80;
+  --color-git-untracked: #82b1ff;
+  --color-git-conflict: #ff80ab;
+
+  --color-selection-bg: rgba(122, 167, 255, 0.3);
+  --color-selection: #33498a;
+  --color-selection-foreground: #ffffff;
+  --modal-overlay-bg: rgba(0, 0, 0, 0.9);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  overflow: hidden;
+  height: 100vh;
+}
+
+#app {
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Scrollbar styling (VS Code like) */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-bg-tertiary);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-secondary);
+}
+
+/* Git decorations in editor gutter */
+.git-line-added {
+  background: var(--color-success-bg);
+  border-left: 3px solid var(--color-git-added);
+}
+
+.git-line-modified {
+  background: var(--color-warning-bg);
+  border-left: 3px solid var(--color-git-modified);
+}
+
+.git-line-deleted {
+  border-left: 3px solid var(--color-git-deleted);
+  position: relative;
+}
+
+.git-line-deleted::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 0;
+  border-top: 2px solid var(--color-git-deleted);
+}
+
+.app-bootstrap-shell {
+  width: 100%;
+  height: 100%;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.agent-view,
+.opencode-center,
+.agent-form-modal {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+select {
+  color-scheme: inherit;
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font-family: inherit;
+}
+
+select option,
+select optgroup {
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text);
+}
+
+select:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+select option:disabled {
+  color: var(--color-text-secondary);
+}

@@ -816,26 +816,31 @@ export class ExtensionManager {
    */
   async uninstallExtension(extensionId: string): Promise<void> {
     const extension = this.extensions.get(extensionId);
-    if (!extension) {
-      throw new Error(`Extension ${extensionId} not found`);
-    }
 
     // Deactivate if active
-    if (extension.state === 'Active') {
+    if (extension?.state === 'Active') {
       await this.deactivateExtension(extensionId);
     }
 
     // Unregister from activation manager
     this.activationManager.unregisterExtension(extensionId);
 
-    // Remove from filesystem
-    const fs = require('fs');
-    const path = require('path');
+    let extensionPath = extension?.extensionPath;
+    if (!extensionPath) {
+      if (!this.extensionsDir) {
+        this.extensionsDir = (await this.bridge.request('get-extensions-dir', {})) as string;
+      }
+      if (this.extensionsDir) {
+        extensionPath = path.join(this.extensionsDir, extensionId);
+      }
+    }
 
     try {
-      // Remove extension directory
-      await fs.promises.rm(extension.extensionPath, { recursive: true, force: true });
-      console.error(`[ExtensionManager] Removed extension directory: ${extension.extensionPath}`);
+      if (extensionPath) {
+        // Remove extension directory
+        await fs.promises.rm(extensionPath, { recursive: true, force: true });
+        console.error(`[ExtensionManager] Removed extension directory: ${extensionPath}`);
+      }
 
       // Remove from loaded extensions map
       this.extensions.delete(extensionId);

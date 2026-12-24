@@ -45,11 +45,15 @@ Messages use a length-prefixed JSON protocol: 4-byte big-endian length header fo
 
 The sandbox module applies platform-specific process isolation:
 
-- **Linux**: Uses `bubblewrap` (bwrap) if available for full namespace isolation (mount, PID, network, UTS). Falls back to `setrlimit` for memory constraints
+- **Linux**: Uses `bubblewrap` (bwrap) if available for mount, PID and UTS namespace isolation (network isolation when `allow_network` is false). Falls back to `setrlimit` for memory constraints
 - **macOS**: Sets `NODE_ENV=production` and applies `setrlimit` for memory limits
 - **Windows**: No-op (future: Job Object API)
 
 Default sandbox config: network disabled, file write disabled, 512MB memory limit, 50% CPU limit.
+The extension host manager enables `allow_network` and `allow_file_write` for the spawned host so
+VS Code-compatible extensions can run local servers, download dependencies and write caches or
+workspace files. On Linux this binds `$HOME` and `/tmp` read-write while keeping the rest of the
+filesystem read-only.
 
 ### Permissions
 

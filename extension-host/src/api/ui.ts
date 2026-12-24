@@ -314,49 +314,125 @@ export interface WebviewPanelOptions {
   retainContextWhenHidden?: boolean;
 }
 
+export interface WebviewView {
+  readonly viewType: string;
+  readonly webview: Webview;
+  readonly onDidChangeVisibility: Event<boolean>;
+  readonly onDidDispose: Event<void>;
+  readonly visible: boolean;
+  readonly title?: string;
+  readonly description?: string;
+  readonly badge?: unknown;
+  show?(preserveFocus?: boolean): void;
+}
+
+export interface WebviewViewResolveContext {
+  state: unknown;
+}
+
+export interface WebviewViewProvider {
+  resolveWebviewView(
+    webviewView: WebviewView,
+    context: WebviewViewResolveContext,
+    token?: unknown
+  ): unknown;
+}
+
+export interface WebviewViewProviderOptions {
+  readonly webviewOptions?: WebviewOptions;
+}
+
+const webviewViews = new Map<string, WebviewViewImpl>();
+const webviewPanels = new Map<string, WebviewPanelImpl>();
+
+function webviewResourceUrl(fsPath: string): Uri {
+  const encoded = Buffer.from(fsPath, 'utf8').toString('base64url');
+  const isWindows = process.platform === 'win32';
+  return Uri.from({
+    scheme: isWindows ? 'http' : 'mrcode-ext',
+    authority: isWindows ? 'mrcode-ext.localhost' : 'localhost',
+    path: `/file/${encoded}`,
+  });
+}
+
 class WebviewImpl implements Webview {
   private _html = '';
+  private _options: WebviewOptions;
   private _onDidReceiveMessage = new EventEmitter<unknown>();
 
   readonly onDidReceiveMessage = this._onDidReceiveMessage.event;
-  readonly cspSource = 'vscode-resource:';
+  readonly cspSource = 'mrcode-ext: http://mrcode-ext.localhost';
 
   constructor(
     private bridge: ExtensionHostBridge,
-    private panelId: string,
-    public options: WebviewOptions
-  ) {}
+    private kind: 'view' | 'panel',
+    private targetId: string,
+    private owner: string,
+    initialOptions: WebviewOptions = {}
+  ) {
+    this._options = initialOptions;
+  }
 
   get html(): string {
     return this._html;
   }
 
   set html(value: string) {
-    this._html = value;
-    this.bridge.send('updateWebviewHtml', {
-      panelId: this.panelId,
-      html: value,
-    });
+    this._html = typeof value === 'string' ? value : String(value ?? '');
+    this.send('updateHtml', { html: this._html });
+  }
+
+  get options(): WebviewOptions {
+    return this._options;
+  }
+
+  set options(value: WebviewOptions) {
+    this._options = value ?? {};
+    this.send('updateOptions', { options: this._options });
   }
 
   async postMessage(message: unknown): Promise<boolean> {
-    this.bridge.send('webviewPostMessage', {
-      panelId: this.panelId,
-      message,
-    });
-    return true;
+    try {
+      await this.send('postMessage', { message });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   asWebviewUri(localResource: Uri): Uri {
-    return Uri.from({ scheme: 'vscode-resource', path: localResource.path });
+    return webviewResourceUrl(localResource.fsPath ?? localResource.path);
+  }
+
+  fireMessage(message: unknown): void {
+    this._onDidReceiveMessage.fire(message);
+  }
+
+  dispose(): void {
+    this._onDidReceiveMessage.dispose();
+  }
+
+  private send(action: string, payload: Record<string, unknown>): Promise<unknown> {
+    const idKey = this.kind === 'view' ? 'viewId' : 'panelId';
+    const type = this.kind === 'view' ? `webviewView:${action}` : `webviewPanel:${action}`;
+    return this.bridge
+      .send(type, {
+        ...payload,
+        [idKey]: this.targetId,
+        owner: this.owner,
+      })
+      .catch((error) => {
+        console.error(`[Webview] Failed to send ${type}:`, error);
+      });
   }
 }
 
 class WebviewPanelImpl implements WebviewPanel {
   private _webview: WebviewImpl;
-  private _title = '';
+  private _title: string;
   private _active = true;
   private _visible = true;
+  private _disposed = false;
   private _onDidChangeViewState = new EventEmitter<{ webviewPanel: WebviewPanel }>();
   private _onDidDispose = new EventEmitter<void>();
 
@@ -365,15 +441,16 @@ class WebviewPanelImpl implements WebviewPanel {
 
   constructor(
     private bridge: ExtensionHostBridge,
-    private panelId: string,
+    public readonly panelId: string,
     public readonly viewType: string,
     title: string,
     public readonly viewColumn: number | undefined,
     public readonly options: WebviewPanelOptions,
-    webviewOptions: WebviewOptions
+    webviewOptions: WebviewOptions,
+    private owner: string
   ) {
     this._title = title;
-    this._webview = new WebviewImpl(bridge, panelId, webviewOptions);
+    this._webview = new WebviewImpl(bridge, 'panel', panelId, owner, webviewOptions);
   }
 
   get webview(): Webview {
@@ -385,11 +462,14 @@ class WebviewPanelImpl implements WebviewPanel {
   }
 
   set title(value: string) {
-    this._title = value;
-    this.bridge.send('updateWebviewTitle', {
-      panelId: this.panelId,
-      title: value,
-    });
+    this._title = String(value ?? '');
+    void this.bridge
+      .send('webviewPanel:updateTitle', {
+        panelId: this.panelId,
+        title: this._title,
+        owner: this.owner,
+      })
+      .catch(() => {});
   }
 
   get active(): boolean {
@@ -401,18 +481,119 @@ class WebviewPanelImpl implements WebviewPanel {
   }
 
   reveal(viewColumn?: number, preserveFocus?: boolean): void {
-    this.bridge.send('revealWebview', {
-      panelId: this.panelId,
-      viewColumn,
-      preserveFocus,
-    });
+    void this.bridge
+      .send('webviewPanel:reveal', {
+        panelId: this.panelId,
+        viewColumn,
+        preserveFocus,
+        owner: this.owner,
+      })
+      .catch(() => {});
   }
 
   dispose(): void {
+    this.disposeInternal(true);
+  }
+
+  fireMessage(message: unknown): void {
+    this._webview.fireMessage(message);
+  }
+
+  setVisibility(visible: boolean): void {
+    this._visible = visible;
+    this._active = visible;
+    this._onDidChangeViewState.fire({ webviewPanel: this });
+  }
+
+  disposeFromHost(): void {
+    this.disposeInternal(false);
+  }
+
+  private disposeInternal(notifyHost: boolean): void {
+    if (this._disposed) return;
+    this._disposed = true;
     this._onDidDispose.fire();
-    this._onDidChangeViewState.dispose();
     this._onDidDispose.dispose();
-    this.bridge.send('disposeWebview', { panelId: this.panelId });
+    this._onDidChangeViewState.dispose();
+    this._webview.dispose();
+    webviewPanels.delete(this.panelId);
+    if (notifyHost) {
+      void this.bridge
+        .send('webviewPanel:dispose', { panelId: this.panelId, owner: this.owner })
+        .catch(() => {});
+    }
+  }
+}
+
+class WebviewViewImpl implements WebviewView {
+  private _webview: WebviewImpl;
+  private _visible = true;
+  private _disposed = false;
+  private _onDidChangeVisibility = new EventEmitter<boolean>();
+  private _onDidDispose = new EventEmitter<void>();
+  private _title?: string;
+  private _description?: string;
+
+  readonly onDidChangeVisibility = this._onDidChangeVisibility.event;
+  readonly onDidDispose = this._onDidDispose.event;
+
+  constructor(
+    private bridge: ExtensionHostBridge,
+    private owner: string,
+    public readonly viewId: string,
+    webviewOptions: WebviewOptions
+  ) {
+    this._webview = new WebviewImpl(bridge, 'view', viewId, owner, webviewOptions);
+  }
+
+  get viewType(): string {
+    return this.viewId;
+  }
+
+  get webview(): Webview {
+    return this._webview;
+  }
+
+  get visible(): boolean {
+    return this._visible;
+  }
+
+  get title(): string | undefined {
+    return this._title;
+  }
+
+  set title(value: string | undefined) {
+    this._title = value;
+  }
+
+  get description(): string | undefined {
+    return this._description;
+  }
+
+  set description(value: string | undefined) {
+    this._description = value;
+  }
+
+  show(_preserveFocus?: boolean): void {}
+
+  fireMessage(message: unknown): void {
+    this._webview.fireMessage(message);
+  }
+
+  setVisible(visible: boolean): void {
+    if (this._visible === visible) return;
+    this._visible = visible;
+    this._onDidChangeVisibility.fire(visible);
+  }
+
+  disposeFromHost(): void {
+    if (this._disposed) return;
+    this._disposed = true;
+    this._onDidDispose.fire();
+    this._onDidDispose.dispose();
+    this._onDidChangeVisibility.dispose();
+    this._webview.dispose();
+    webviewViews.delete(this.viewId);
   }
 }
 
@@ -426,8 +607,71 @@ type TreeProviderEntry<T = unknown> = {
 export class UIAPI {
   private currentExtensionId = '__core__';
   private treeProviders = new Map<string, TreeProviderEntry>();
+  private webviewViewProviders = new Map<
+    string,
+    { provider: WebviewViewProvider; owner: string; options: WebviewOptions }
+  >();
 
   constructor(private bridge: ExtensionHostBridge) {
+    this.bridge.on('webviewView:resolve', async (payload: Record<string, unknown>, respond?: (response: unknown) => void) => {
+      const viewId = String(payload?.viewId ?? '');
+      const entry = this.webviewViewProviders.get(viewId);
+      if (!entry) {
+        respond?.({
+          success: false,
+          error: `No webview view provider registered for view: ${viewId}`,
+        });
+        return;
+      }
+      try {
+        let view = webviewViews.get(viewId);
+        if (!view) {
+          view = new WebviewViewImpl(this.bridge, entry.owner, viewId, entry.options);
+          webviewViews.set(viewId, view);
+        } else {
+          view.setVisible(true);
+        }
+        await this.runWithExtension(entry.owner, async () => {
+          await Promise.resolve(
+            entry.provider.resolveWebviewView(
+              view as WebviewView,
+              { state: undefined },
+              {
+                isCancellationRequested: false,
+                onCancellationRequested: () => ({ dispose: () => {} }),
+              }
+            )
+          );
+        });
+        respond?.({ success: true });
+      } catch (error) {
+        respond?.({
+          success: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    });
+
+    this.bridge.on('webviewView:message', (payload: Record<string, unknown>) => {
+      const view = webviewViews.get(String(payload?.viewId ?? ''));
+      view?.fireMessage(payload?.message);
+    });
+
+    this.bridge.on('webviewView:visibility', (payload: Record<string, unknown>) => {
+      webviewViews.get(String(payload?.viewId ?? ''))?.setVisible(Boolean(payload?.visible));
+    });
+
+    this.bridge.on('webviewView:dispose', (payload: Record<string, unknown>) => {
+      webviewViews.get(String(payload?.viewId ?? ''))?.disposeFromHost();
+    });
+
+    this.bridge.on('webviewPanel:message', (payload: Record<string, unknown>) => {
+      webviewPanels.get(String(payload?.panelId ?? ''))?.fireMessage(payload?.message);
+    });
+
+    this.bridge.on('webviewPanel:dispose', (payload: Record<string, unknown>) => {
+      webviewPanels.get(String(payload?.panelId ?? ''))?.disposeFromHost();
+    });
     this.bridge.on(
       'treeView:getChildren',
       async (payload: Record<string, unknown>, respond: (response: unknown) => void) => {
@@ -571,15 +815,39 @@ export class UIAPI {
     };
   }
 
+  registerWebviewViewProvider(
+    viewId: string,
+    provider: WebviewViewProvider,
+    options?: WebviewViewProviderOptions
+  ): Disposable {
+    const owner = this.currentOwner();
+    const webviewOptions = options?.webviewOptions ?? {};
+    this.webviewViewProviders.set(viewId, { provider, owner, options: webviewOptions });
+    void this.bridge
+      .send('registerWebviewViewProvider', { viewId, owner, options: webviewOptions })
+      .catch(() => {});
+    return {
+      dispose: () => {
+        this.webviewViewProviders.delete(viewId);
+        webviewViews.get(viewId)?.disposeFromHost();
+        void this.bridge.send('unregisterWebviewViewProvider', { viewId, owner }).catch(() => {});
+      },
+    };
+  }
+
   createWebviewPanel(
     viewType: string,
     title: string,
     showOptions: number | { viewColumn: number; preserveFocus?: boolean },
     options?: WebviewPanelOptions & { enableScripts?: boolean; localResourceRoots?: Uri[] }
   ): WebviewPanel {
-    const panelId = `webview_${Date.now()}_${Math.random()}`;
+    const panelId = `webview_panel_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const viewColumn = typeof showOptions === 'number' ? showOptions : showOptions.viewColumn;
-
+    const owner = this.currentOwner();
+    const webviewOptions: WebviewOptions = {
+      enableScripts: options?.enableScripts,
+      localResourceRoots: options?.localResourceRoots,
+    };
     const panel = new WebviewPanelImpl(
       this.bridge,
       panelId,
@@ -587,19 +855,22 @@ export class UIAPI {
       title,
       viewColumn,
       options || {},
-      {
-        enableScripts: options?.enableScripts,
-        localResourceRoots: options?.localResourceRoots,
-      }
+      webviewOptions,
+      owner
     );
+    webviewPanels.set(panelId, panel);
 
-    this.bridge.send('createWebviewPanel', {
-      panelId,
-      viewType,
-      title,
-      viewColumn,
-      options,
-    });
+    void this.bridge
+      .send('webviewPanel:create', {
+        panelId,
+        viewType,
+        title,
+        viewColumn,
+        options: options || {},
+        webviewOptions,
+        owner,
+      })
+      .catch(() => {});
 
     return panel;
   }

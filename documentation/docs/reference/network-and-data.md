@@ -105,16 +105,16 @@ No update endpoint is set, no public key is configured, and the updater plugin i
 
 Installed extensions run in a separate Node.js process, the extension host, and they can open sockets with the full Node.js `http`/`https`/`net` APIs. What MRCode does about that depends on the platform.
 
-`SandboxConfig` defaults to `allow_network: false` (`crates/mrcode-extension-host/src/sandbox.rs:34`, `:43`) and the host process is spawned with `SandboxConfig::default()` (`crates/mrcode-extension-host/src/manager.rs:253`). How that flag is enforced is platform-specific:
+`SandboxConfig` defaults to `allow_network: false` (`crates/mrcode-extension-host/src/sandbox.rs:34`, `:43`), but `ExtensionHostManager::start` builds the spawn config with `allow_network: true` and `allow_file_write: true` (`crates/mrcode-extension-host/src/manager.rs:263-267`) so standard VS Code extensions can run local servers, download dependencies and write caches/workspace files. On Linux with `bwrap`, the extension host therefore has network access and writable `$HOME` and `/tmp` while the rest of the filesystem is read-only; `--unshare-net` is only added when `allow_network` is false (`crates/mrcode-extension-host/src/sandbox.rs:160-162`).
 
 | Platform | Network restriction on the extension host |
 |---|---|
-| Linux with `bwrap` available | Enforced: `bwrap --unshare-net` is added when `allow_network` is false (`crates/mrcode-extension-host/src/sandbox.rs:121-123`). |
-| Linux without `bwrap` | Not enforced — the fallback applies `RLIMIT_AS` only (`sandbox.rs:65-71`, `:142`). |
-| macOS | Not enforced. `apply_macos_sandbox` sets `NODE_ENV` and an address-space rlimit and nothing else (`sandbox.rs:168-198`). |
-| Windows | Not enforced. The Job Object sets memory and CPU limits (`sandbox.rs:201-217`); it has no network component. |
+| Linux with `bwrap` available | Not enforced by default: the host is spawned with `allow_network: true` (`sandbox.rs:160-162` adds `--unshare-net` only when false). |
+| Linux without `bwrap` | Not enforced — the fallback applies no limits (`sandbox.rs:181-189`). |
+| macOS | Not enforced. `apply_macos_sandbox` sets `NODE_ENV` and resource limits and nothing else (`sandbox.rs:192-204`). |
+| Windows | Not enforced. The Job Object sets memory and CPU limits (`sandbox.rs:207-223`); it has no network component. |
 
-So on macOS and Windows — and on Linux without bubblewrap — an installed extension can contact any host it likes, and MRCode neither proxies nor logs that traffic. Extensions are third-party code; a data-handling assessment has to treat them as such. To contain them, use per-process firewall rules on the extension host executable (the bundled `bin/node` running `extension-host/dist`), or run MRCode in a network-restricted container.
+So an installed extension can contact any host it likes on every platform, and MRCode neither proxies nor logs that traffic. Extensions are third-party code; a data-handling assessment has to treat them as such. To contain them, use per-process firewall rules on the extension host executable (the bundled `bin/node` running `extension-host/dist`), or run MRCode in a network-restricted container.
 
 Language servers and debug adapters are ordinary child processes started from your configuration. MRCode's LSP and DAP crates contain no HTTP client at all (no `reqwest`, `ureq` or `fetch` usage in `crates/mrcode-lsp/` or `crates/mrcode-dap/`), so any traffic they generate is their own — typically update checks or telemetry in the server itself, which is outside MRCode's control.
 

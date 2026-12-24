@@ -11,6 +11,10 @@ import { workspaceStore } from '../stores/workspace';
 import { gitStatusStore, refreshGitStatus } from '../stores/git';
 import { IconSettings } from '@tabler/icons-react';
 import { resolveAppIcon } from '../lib/app-icons';
+import {
+  EXTENSION_CONTRIBUTIONS_CHANGED_EVENT,
+  loadExtensionViewLayout,
+} from '../lib/extension-contributions';
 import './ActivityBar.css';
 
 export interface ActivityBarProps {
@@ -35,6 +39,7 @@ export default function ActivityBar({
   onSidebarVisibleChange,
 }: ActivityBarProps) {
   const [activities, setActivities] = useState<ActivityBarItem[]>([]);
+  const [extensionActivities, setExtensionActivities] = useState<ActivityBarItem[]>([]);
   const currentActivity: ActivityId = useStoreValue(activeActivity);
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const gitChangeCount = useStoreSelector(
@@ -62,6 +67,39 @@ export default function ActivityBar({
       console.error('[ActivityBar] Failed to load items:', error);
     }
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadExtensionItems = async () => {
+      try {
+        const layout = await loadExtensionViewLayout();
+        if (cancelled) return;
+        setExtensionActivities(
+          layout.containers.map((container) => ({
+            id: container.key,
+            owner: container.extensionId,
+            title: container.title,
+            icon_path: container.iconPath,
+            priority: container.priority,
+            visible: true,
+          }))
+        );
+      } catch (error) {
+        console.error('[ActivityBar] Failed to load extension containers:', error);
+      }
+    };
+    void loadExtensionItems();
+    const handleChanged = () => void loadExtensionItems();
+    window.addEventListener(EXTENSION_CONTRIBUTIONS_CHANGED_EVENT, handleChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(EXTENSION_CONTRIBUTIONS_CHANGED_EVENT, handleChanged);
+    };
+  }, []);
+
+  const allActivities = [...activities, ...extensionActivities]
+    .filter((item) => item.visible !== false)
+    .sort((left, right) => (right.priority ?? 0) - (left.priority ?? 0));
 
   useEffect(() => {
     if (gitBadgeCountRef.current === gitChangeCount) return;
@@ -160,7 +198,7 @@ export default function ActivityBar({
 
   return (
     <div className="activity-bar" role="navigation" aria-label="Activity bar">
-      {activities.map((activity) => {
+      {allActivities.map((activity) => {
         const ActivityIcon = resolveAppIcon(activity.icon);
         return (
         <button
@@ -172,7 +210,17 @@ export default function ActivityBar({
           aria-pressed={currentActivity === activity.id}
         >
           <span className="icon">
-            <ActivityIcon size={21} stroke={1.7} />
+            {activity.icon_path ? (
+              <span
+                className="extension-activity-icon"
+                style={{
+                  WebkitMaskImage: `url("${activity.icon_path}")`,
+                  maskImage: `url("${activity.icon_path}")`,
+                }}
+              />
+            ) : (
+              <ActivityIcon size={21} stroke={1.7} />
+            )}
           </span>
           {(activity.badge_count || activity.badge_text) && (
             <span className="badge">

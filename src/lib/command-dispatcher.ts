@@ -11,20 +11,7 @@ import { activeActivity, requestExplorerFocus } from './activity-store';
 import { resetZoom, zoomIn, zoomOut } from './zoom';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
-import { agentStore } from '../stores/agent';
 import { resolveLanguageForFile } from './language-resolver';
-import {
-  abortCurrentSession,
-  compactSession,
-  createSession,
-  deleteSession,
-  ensureAgent,
-  forkSession,
-  refreshSessions,
-  renameSession,
-  setSelectedAgent,
-  stopAgent,
-} from './agent/controller';
 import { showConfirmPrompt, showLocalInputBox } from '../stores/windowPrompt';
 import { toastStore } from './error-handler';
 import {
@@ -36,7 +23,6 @@ import {
 import { extensionCommands, systemCommands } from './contracts/commands';
 import {
   WindowEventName,
-  dispatchWindowDetailEvent,
   dispatchWindowEvent,
 } from './contracts/events';
 
@@ -904,78 +890,6 @@ async function duplicateExplorerItems(args: any[] = []) {
   refreshWorkspace();
 }
 
-function showAgentSidebar() {
-  activeActivity.set('agent');
-  dispatchWindowEvent(WindowEventName.focusAgent);
-}
-
-function openAgent() {
-  showAgentSidebar();
-}
-
-function openAgentTab(tab: 'chat' | 'plan' | 'changes' | 'context') {
-  showAgentSidebar();
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('mrcode://agent-tab', { detail: { tab } }));
-  }
-}
-
-async function createAgentSession() {
-  showAgentSidebar();
-  await ensureAgent();
-  if (get(agentStore).status.state === 'ready') {
-    await createSession();
-  }
-}
-
-async function toggleAgentMode() {
-  const current = get(agentStore).selectedAgent;
-  await setSelectedAgent(current === 'plan' ? 'build' : 'plan');
-}
-
-async function startAgentFromCommand() {
-  showAgentSidebar();
-  await ensureAgent();
-}
-
-async function refreshAgent() {
-  showAgentSidebar();
-  await ensureAgent();
-  if (get(agentStore).status.state === 'ready') {
-    await refreshSessions();
-  }
-}
-
-function openAgentCenter(tab: string) {
-  dispatchWindowDetailEvent(WindowEventName.openOpenCodeCenter, { tab });
-}
-
-async function renameAgentSession() {
-  const state = get(agentStore);
-  const sessionId = state.activeSessionId;
-  if (!sessionId) return;
-  const session = state.sessions.find((item) => item.id === sessionId);
-  const title = await showLocalInputBox('Rename session', {
-    value: session?.title ?? '',
-    placeholder: 'Session title',
-  });
-  if (!title?.trim()) return;
-  await renameSession(sessionId, title.trim());
-}
-
-async function deleteAgentSession() {
-  const state = get(agentStore);
-  const sessionId = state.activeSessionId;
-  if (!sessionId) return;
-  const session = state.sessions.find((item) => item.id === sessionId);
-  const confirmed = await showConfirmPrompt(
-    `Delete session "${session?.title ?? sessionId}"?`,
-    { level: 'warning', confirmLabel: 'Delete', cancelLabel: 'Cancel' }
-  );
-  if (!confirmed) return;
-  await deleteSession(sessionId);
-}
-
 const builtinCommandHandlers: Record<string, CommandHandler> = {
   'explorer.newFile': (args) => createExplorerFile(args),
   'explorer.newFolder': (args) => createExplorerFolder(args),
@@ -988,7 +902,6 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'mrcode.layout.two': () => layoutStore.applyPreset('two'),
   'mrcode.layout.three': () => layoutStore.applyPreset('three'),
   'mrcode.layout.reset': () => layoutStore.applyPreset('reset'),
-  'mrcode.agent.togglePane': () => layoutStore.toggleAgentPane(),
   'file.saveAll': () => saveAllFiles(),
   'file.rename': (args) => renameExplorerPath(args),
   'file.delete': (args) => deleteExplorerPath(args),
@@ -1056,13 +969,6 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'workbench.view.scm': () => focusActivity('scm'),
   'workbench.view.extensions': () => dispatchWindowEvent(WindowEventName.openExtensions),
   'workbench.action.openSettings': () => dispatchWindowEvent(WindowEventName.openSettings),
-  'mrcode.agent.open': () => openAgent(),
-  'mrcode.agent.newSession': () => createAgentSession(),
-  'mrcode.agent.toggleMode': () => toggleAgentMode(),
-  'mrcode.agent.start': () => startAgentFromCommand(),
-  'mrcode.agent.stop': () => stopAgent(),
-  'mrcode.agent.abort': () => abortCurrentSession(),
-  'mrcode.agent.refresh': () => refreshAgent(),
   'workbench.action.reloadWindow': () => window.location.reload(),
   'workbench.action.nextEditor': () => editorStore.cycleTab(1),
   'workbench.action.previousEditor': () => editorStore.cycleTab(-1),
@@ -1070,28 +976,6 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'workbench.action.navigateForward': () => navigateHistory(1),
   'workbench.action.terminal.toggleTerminal': () => toggleTerminalPanel(),
   'mrcode.toggleResourceMetrics': () => dispatchWindowEvent(WindowEventName.toggleResourceMetrics),
-  'mrcode.agent.center': () => openAgentCenter('overview'),
-  'mrcode.agent.chat': () => openAgentTab('chat'),
-  'mrcode.agent.planTab': () => openAgentTab('plan'),
-  'mrcode.agent.changes': () => openAgentTab('changes'),
-  'mrcode.agent.context': () => openAgentTab('context'),
-  'mrcode.agent.commands': () => openAgentCenter('commands'),
-  'mrcode.agent.models': () => openAgentCenter('models'),
-  'mrcode.agent.agents': () => openAgentCenter('agents'),
-  'mrcode.agent.integrations': () => openAgentCenter('integrations'),
-  'mrcode.agent.mcp': () => openAgentCenter('mcp'),
-  'mrcode.agent.plugins': () => openAgentCenter('plugins'),
-  'mrcode.agent.permissions': () => openAgentCenter('permissions'),
-  'mrcode.agent.skills': () => openAgentCenter('skills'),
-  'mrcode.agent.config': () => openAgentCenter('config'),
-  'mrcode.agent.compact': () => compactSession(),
-  'mrcode.agent.fork': async () => {
-    showAgentSidebar();
-    await ensureAgent();
-    await forkSession();
-  },
-  'mrcode.agent.renameSession': () => renameAgentSession(),
-  'mrcode.agent.deleteSession': () => deleteAgentSession(),
   'workbench.action.zoomIn': () => zoomIn(),
   'workbench.action.zoomOut': () => zoomOut(),
   'workbench.action.zoomReset': () => resetZoom(),

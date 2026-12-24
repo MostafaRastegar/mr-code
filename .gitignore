@@ -31,7 +31,8 @@ pnpm-debug.log*
 monaco-wasm/target/
 
 # Extension data (user-installed extensions, not the extension-host source)
-extensions/
+extensions/*
+!/extensions/mrc-agent/
 !/extension-host/
 
 # Bundled Node.js binaries (but track the hash list for integrity checks)

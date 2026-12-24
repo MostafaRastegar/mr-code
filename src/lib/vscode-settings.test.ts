@@ -21,7 +21,6 @@ describe('vscode settings conversion', () => {
       theme: { colorTheme: 'dark' },
       terminal: { fontSize: 14, fontFamily: "'Droid Sans Mono', monospace" },
       git: { autoFetch: false, confirmSync: true },
-      agent: { binaryPath: '', readPermissionPolicy: 'ask', prewarm: true },
       'workbench.colorTheme': 'Dark+',
       'editor.fontWeight': '600',
       'editor.tabSize': 2,
@@ -131,7 +130,6 @@ describe('vscode settings conversion', () => {
       'files.exclude': { '**/.git': true },
       'tailwindCSS.includeLanguages': { plaintext: 'html' },
       '[python]': { 'editor.tabSize': 4 },
-      'mrcode.agent.prewarm': false,
     });
 
     const flat = settingsToVscodeJson(settings);
@@ -143,7 +141,6 @@ describe('vscode settings conversion', () => {
     expect(flat['files.exclude']).toEqual({ '**/.git': true });
     expect(flat['tailwindCSS.includeLanguages']).toEqual({ plaintext: 'html' });
     expect(flat['[python]']).toEqual({ 'editor.tabSize': 4 });
-    expect(flat['mrcode.agent.prewarm']).toBe(false);
     expect(flat).not.toHaveProperty('editor');
     expect(flat).not.toHaveProperty('theme');
     expect(flat).not.toHaveProperty('terminal');

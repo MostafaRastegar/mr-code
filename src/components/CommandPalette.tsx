@@ -9,10 +9,6 @@ import { keybindingManager } from '../lib/keybinding-manager';
 import { executeCommand as dispatchCommand } from '../lib/command-dispatcher';
 import { registryCommands } from '../lib/contracts/commands';
 import { evaluateWhenClause } from '../lib/when-clause';
-import { agentStore } from '../stores/agent';
-import { agentApi } from '../lib/agent/api';
-import { runVisualCommand } from '../lib/agent/controller';
-import { showLocalInputBox } from '../stores/windowPrompt';
 import { toastStore } from '../lib/error-handler';
 import { focusTrap } from '../lib/focus-trap';
 import './CommandPalette.css';
@@ -74,31 +70,7 @@ export default function CommandPalette({ visible = false, onClose }: CommandPale
         })
       );
 
-      let opencodeCommands: Command[] = [];
-      if (get(agentStore).status.state === 'ready') {
-        try {
-          const response = await agentApi.listCommands();
-          opencodeCommands = (response?.data ?? []).map((command) => ({
-            id: `opencode.command.${command.name}`,
-            label: `/${command.name}`,
-            category: 'OpenCode',
-            action: async () => {
-              const args = await showLocalInputBox(`Arguments for /${command.name}`, {
-                placeholder: command.description ?? 'optional arguments',
-              });
-              if (args === null) return;
-              const ok = await runVisualCommand(command.name, args);
-              if (!ok) {
-                throw new Error(`OpenCode command /${command.name} failed to start`);
-              }
-            },
-          }));
-        } catch {
-          opencodeCommands = [];
-        }
-      }
-
-      setAllCommands([...commands, ...opencodeCommands]);
+      setAllCommands(commands);
     } catch (error) {
       console.error('[CommandPalette] Failed to load commands:', error);
       toastStore.show({

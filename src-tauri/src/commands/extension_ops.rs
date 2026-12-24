@@ -208,3 +208,59 @@ pub async fn extension_tree_notify_event(
 ) -> Result<(), String> {
     session.notify_extension_tree_event(view_id, event, element, selection, visible).await
 }
+
+#[tauri::command]
+pub async fn extension_webview_view_resolve(
+    session: State<'_, Arc<SessionManager>>, view_id: String,
+) -> Result<(), String> {
+    session.resolve_extension_webview_view(view_id).await
+}
+
+#[tauri::command]
+pub async fn extension_webview_view_state(
+    session: State<'_, Arc<SessionManager>>, view_id: String,
+) -> Result<Option<Value>, String> {
+    session.webview_view_state(&view_id).await
+}
+
+#[tauri::command]
+pub async fn extension_webview_view_post_message(
+    session: State<'_, Arc<SessionManager>>, view_id: String, message: Value,
+) -> Result<(), String> {
+    session.webview_view_post_message(view_id, message).await
+}
+
+#[tauri::command]
+pub async fn extension_webview_view_set_visible(
+    session: State<'_, Arc<SessionManager>>, view_id: String, visible: bool,
+) -> Result<(), String> {
+    session.webview_view_set_visible(view_id, visible).await
+}
+
+#[tauri::command]
+pub async fn extension_webview_view_dispose(
+    session: State<'_, Arc<SessionManager>>, view_id: String,
+) -> Result<(), String> {
+    session.webview_view_dispose(view_id).await
+}
+
+#[tauri::command]
+pub async fn extension_webview_panel_state(
+    session: State<'_, Arc<SessionManager>>, panel_id: String,
+) -> Result<Option<Value>, String> {
+    session.webview_panel_state(&panel_id).await
+}
+
+#[tauri::command]
+pub async fn extension_webview_panel_post_message(
+    session: State<'_, Arc<SessionManager>>, panel_id: String, message: Value,
+) -> Result<(), String> {
+    session.webview_panel_post_message(panel_id, message).await
+}
+
+#[tauri::command]
+pub async fn extension_webview_panel_dispose(
+    session: State<'_, Arc<SessionManager>>, panel_id: String,
+) -> Result<(), String> {
+    session.webview_panel_dispose(panel_id).await
+}

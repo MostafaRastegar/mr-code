@@ -6,7 +6,6 @@ export const WindowEventName = {
   focusExplorer: 'focusExplorer',
   focusSearch: 'focusSearch',
   focusGit: 'focusGit',
-  focusAgent: 'focusAgent',
   closeAllEditors: 'closeAllEditors',
   toggleSidebar: 'toggleSidebar',
   openRecent: 'openRecent',
@@ -23,7 +22,6 @@ export const WindowEventName = {
   extensionTreeReveal: 'extensionTreeReveal',
   editorDecorations: 'editor-decorations',
   openDiff: 'openDiff',
-  openOpenCodeCenter: 'openOpenCodeCenter',
   themeApplied: 'themeApplied',
 } as const;
 

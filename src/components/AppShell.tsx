@@ -29,7 +29,6 @@ import {
   type AppShellState,
 } from '../lib/app-shell/controller';
 import { workspaceStore } from '../stores/workspace';
-import { disposeAgentController, ensureAgent, initializeAgent } from '../lib/agent/controller';
 import { initializeEditorFileSync } from '../lib/editor-file-sync';
 
 import { startupPhase } from '../stores/startup';
@@ -50,7 +49,7 @@ const InputBoxModal = lazy(() => import('./InputBoxModal'));
 const LocalInputBoxModal = lazy(() => import('./LocalInputBoxModal'));
 const DiffViewerOverlay = lazy(() => import('./DiffViewerOverlay'));
 const ErrorOverlay = lazy(() => import('./ErrorOverlay'));
-const AgentCenter = lazy(() => import('./AgentCenter'));
+const ExtensionWebviewPanels = lazy(() => import('./ExtensionWebviewPanels'));
 
 export default function AppShell() {
   const theme = useStoreSelector(settingsStore, (s) => s.theme.colorTheme);
@@ -67,8 +66,6 @@ export default function AppShell() {
   const inputBox = useStoreValue(inputBoxStore);
   const appError = useStoreValue(appErrorStore);
   const phase = useStoreValue(startupPhase);
-  const agentPrewarm = useStoreSelector(settingsStore, (s) => s.agent?.prewarm ?? true);
-  const agentBinaryPath = useStoreSelector(settingsStore, (s) => s.agent?.binaryPath ?? '');
 
   const [shellState, setShellState] = useState<AppShellState>(createDefaultAppShellState);
   const shellStateRef = useRef(shellState);
@@ -143,15 +140,6 @@ export default function AppShell() {
   }, []);
 
   useEffect(() => {
-    void initializeAgent();
-    if (!agentPrewarm || !rootPath) return;
-    const timer = window.setTimeout(() => {
-      void ensureAgent();
-    }, 600);
-    return () => window.clearTimeout(timer);
-  }, [rootPath, agentPrewarm, agentBinaryPath]);
-
-  useEffect(() => {
     const phase = startupPhase.getState();
     if (phase === 'Booting' || phase === 'Mounted' || phase === 'ShellReady') {
       startupController.markMounted();
@@ -201,7 +189,6 @@ export default function AppShell() {
     return () => {
       window.removeEventListener('error', handleWindowError);
       window.removeEventListener('unhandledrejection', handleUnhandledRejection);
-      disposeAgentController();
       appShellController.destroy();
     };
   }, [appShellController]);
@@ -302,15 +289,6 @@ export default function AppShell() {
             onClose={() => appShellController.setOverlayVisibility('settingsVisible', false)}
           />
         )}
-        {shellState.opencodeCenterVisible && (
-          <AgentCenter
-            visible
-            initialTab={shellState.opencodeCenterTab}
-            onClose={() =>
-              appShellController.setOverlayVisibility('opencodeCenterVisible', false)
-            }
-          />
-        )}
         {shellState.metricsVisible && (
           <ResourceMetrics
             visible
@@ -319,6 +297,7 @@ export default function AppShell() {
             }
           />
         )}
+        <ExtensionWebviewPanels />
       </Suspense>
     </main>
   );

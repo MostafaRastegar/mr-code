@@ -1,0 +1,157 @@
+{
+  "name": "mrc-agent",
+  "displayName": "MRCode Agent",
+  "description": "OpenCode agent sidebar and Agent Center for MRCode and VS Code.",
+  "version": "1.0.0",
+  "publisher": "mrcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Machine Learning",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "opencode",
+    "agent",
+    "ai",
+    "mrcode"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:mrc-agent.view",
+    "onCommand:mrc-agent.openView",
+    "onCommand:mrc-agent.openCenter",
+    "onCommand:mrc-agent.newSession",
+    "onCommand:mrc-agent.abortRun",
+    "onCommand:mrc-agent.toggleMode",
+    "onCommand:mrc-agent.startServer",
+    "onCommand:mrc-agent.stopServer",
+    "onCommand:mrc-agent.refresh",
+    "onCommand:mrc-agent.generateCommitMessages",
+    "onCommand:mrc-agent.stopCommitGeneration"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "mrc-agent",
+          "title": "MRCode Agent",
+          "icon": "media/agent.svg"
+        }
+      ]
+    },
+    "views": {
+      "mrc-agent": [
+        {
+          "id": "mrc-agent.view",
+          "type": "webview",
+          "name": "Agent",
+          "contextualTitle": "MRCode Agent"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "mrc-agent.openView",
+        "title": "Open Agent",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.openCenter",
+        "title": "Open Agent Center",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.newSession",
+        "title": "New Session",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.abortRun",
+        "title": "Stop Current Run",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.toggleMode",
+        "title": "Toggle Build/Plan Mode",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.startServer",
+        "title": "Start Server",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.stopServer",
+        "title": "Stop Server",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.refresh",
+        "title": "Refresh Sessions",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.generateCommitMessages",
+        "title": "Generate Commit Messages",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.stopCommitGeneration",
+        "title": "Stop Commit Message Generation",
+        "category": "MRCode Agent"
+      }
+    ],
+    "configuration": {
+      "title": "MRCode Agent",
+      "properties": {
+        "mrc-agent.binaryPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to the OpenCode binary. Leave empty to auto-detect (requires OpenCode >= 2.6.0)."
+        },
+        "mrc-agent.readPermissionPolicy": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "allow"
+          ],
+          "default": "ask",
+          "description": "How file-read permissions requested by OpenCode are handled."
+        },
+        "mrc-agent.prewarm": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start OpenCode automatically for the open workspace."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository"
+  },
+  "dependencies": {
+    "@tabler/icons-react": "^3.60.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3"
+  }
+}

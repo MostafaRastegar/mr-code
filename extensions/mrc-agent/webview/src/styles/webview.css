@@ -1,0 +1,33 @@
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+body {
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+.agent-view,
+.opencode-center {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html.webview-center,
+html.webview-center body,
+html.webview-center #root {
+  background: transparent !important;
+  color-scheme: normal !important;
+}
+
+html.webview-center .opencode-center-overlay {
+  background: transparent;
+  backdrop-filter: none;
+}

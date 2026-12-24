@@ -23,7 +23,6 @@ const STRUCTURED_KEYS = new Set([
   'theme',
   'terminal',
   'git',
-  'agent',
   'workbench',
   'files',
   'search',
@@ -343,15 +342,6 @@ function applyFlatKey(
     case 'json.validate.enable':
       if (typeof value === 'boolean') settings.json.validate = value;
       return true;
-    case 'mrcode.agent.binaryPath':
-      if (typeof value === 'string') settings.agent.binaryPath = value;
-      return true;
-    case 'mrcode.agent.readPermissionPolicy':
-      if (value === 'ask' || value === 'allow') settings.agent.readPermissionPolicy = value;
-      return true;
-    case 'mrcode.agent.prewarm':
-      if (typeof value === 'boolean') settings.agent.prewarm = value;
-      return true;
     default:
       return false;
   }
@@ -388,13 +378,6 @@ function applyLegacySettings(settings: Settings, raw: JsonRecord): void {
   if (isRecord(raw.git)) {
     if (typeof raw.git.autoFetch === 'boolean') settings.git.autoFetch = raw.git.autoFetch;
     if (typeof raw.git.confirmSync === 'boolean') settings.git.confirmSync = raw.git.confirmSync;
-  }
-  if (isRecord(raw.agent)) {
-    if (typeof raw.agent.binaryPath === 'string') settings.agent.binaryPath = raw.agent.binaryPath;
-    if (raw.agent.readPermissionPolicy === 'ask' || raw.agent.readPermissionPolicy === 'allow') {
-      settings.agent.readPermissionPolicy = raw.agent.readPermissionPolicy;
-    }
-    if (typeof raw.agent.prewarm === 'boolean') settings.agent.prewarm = raw.agent.prewarm;
   }
   if (isRecord(raw.workbench)) {
     if (
@@ -529,10 +512,6 @@ export function settingsToVscodeJson(settings: Settings): Record<string, unknown
   raw['files.trimTrailingWhitespace'] = settings.files.trimTrailingWhitespace;
   raw['search.exclude'] = { ...settings.search.exclude };
   raw['json.validate.enable'] = settings.json.validate;
-
-  raw['mrcode.agent.binaryPath'] = settings.agent.binaryPath;
-  raw['mrcode.agent.readPermissionPolicy'] = settings.agent.readPermissionPolicy;
-  raw['mrcode.agent.prewarm'] = settings.agent.prewarm;
 
   for (const [scope, overrides] of Object.entries(settings.languageOverrides)) {
     raw[`[${scope}]`] = cloneRecord(overrides);

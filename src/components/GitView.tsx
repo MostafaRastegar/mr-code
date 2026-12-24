@@ -11,12 +11,19 @@ import { showConfirmPrompt } from '../stores/windowPrompt';
 import { showDiff } from '../stores/diffViewer';
 import { WindowEventName } from '../lib/contracts/events';
 import { gitStatusStore, refreshGitStatus } from '../stores/git';
-import {
-  generateCommitSuggestions,
-  type CommitGenerationHandle,
-  type CommitGenerationPhase,
-  type CommitSuggestion,
-} from '../lib/git-commit-generation';
+import { extensionCommands } from '../lib/contracts/commands';
+
+export interface CommitSuggestion {
+  message: string;
+  files: string[];
+}
+
+type CommitGenerationPhase = 'preparing' | 'starting-agent' | 'thinking' | 'finishing';
+
+interface CommitGenerationHandle {
+  promise: Promise<CommitSuggestion[] | null>;
+  stop: () => void;
+}
 import BranchSwitcher from './BranchSwitcher';
 import {
   IconAlertTriangle,
@@ -361,25 +368,29 @@ export default function GitView() {
     setGenerationError(null);
     setActionError(null);
     setGenerating(true);
-    setGenerationPhase('preparing');
+    setGenerationPhase('thinking');
     setCommitSuggestions([]);
 
-    const handle = generateCommitSuggestions(
-      {
-        repoPath,
-        branch: status.branch,
-        changes: status.changes.map((change) => ({
-          path: change.path,
-          status: change.status,
-          staged: change.staged,
-        })),
+    const handle: CommitGenerationHandle = {
+      promise: extensionCommands
+        .executeCommand<CommitSuggestion[]>('mrc-agent.generateCommitMessages', [
+          {
+            repoPath,
+            branch: status.branch,
+            changes: status.changes.map((change) => ({
+              path: change.path,
+              status: change.status,
+              staged: change.staged,
+            })),
+          },
+        ])
+        .then((result) => (Array.isArray(result) ? result : [])),
+      stop: () => {
+        void extensionCommands
+          .executeCommand('mrc-agent.stopCommitGeneration')
+          .catch(() => {});
       },
-      (phase) => {
-        if (generationRequestRef.current === requestId) {
-          setGenerationPhase(phase);
-        }
-      }
-    );
+    };
     generationRef.current = handle;
 
     try {

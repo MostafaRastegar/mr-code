@@ -1,0 +1,75 @@
+.diff-viewer {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.diff-header {
+  padding: 7px 12px;
+  background: var(--color-bg-secondary);
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.file-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono, monospace);
+}
+
+.diff-lines {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.diff-line {
+  display: flex;
+  gap: 8px;
+  padding: 0 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  direction: ltr;
+}
+
+.diff-line.added {
+  background: rgba(52, 211, 153, 0.12);
+}
+
+.diff-line.removed {
+  background: rgba(251, 113, 133, 0.12);
+}
+
+.diff-sign {
+  width: 12px;
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+}
+
+.diff-line.added .diff-sign {
+  color: var(--color-success);
+}
+
+.diff-line.removed .diff-sign {
+  color: var(--color-error);
+}
+
+.diff-text {
+  min-width: 0;
+  white-space: pre-wrap;
+}

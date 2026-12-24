@@ -260,7 +260,11 @@ impl ExtensionHostManager {
             }
         }
 
-        let sandbox_config = SandboxConfig::default();
+        let sandbox_config = SandboxConfig {
+            allow_network: true,
+            allow_file_write: true,
+            ..SandboxConfig::default()
+        };
         if let Err(e) = apply_sandbox(&mut cmd, &sandbox_config) {
             let _ = self.transition(ExtensionHostState::Crashed);
             return Err(e);

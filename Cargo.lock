@@ -3131,7 +3131,6 @@ dependencies = [
  "keyring",
  "libc",
  "mimalloc",
- "mrcode-agent",
  "mrcode-core",
  "mrcode-dap",
  "mrcode-extension-host",

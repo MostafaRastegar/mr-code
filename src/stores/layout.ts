@@ -1,7 +1,7 @@
 import { get, writable } from '../lib/store';
 import { editorStore } from './editor';
 
-export type LayoutPaneType = 'editor' | 'agent' | 'panel';
+export type LayoutPaneType = 'editor' | 'panel';
 
 export interface LayoutPane {
   id: string;
@@ -66,7 +66,7 @@ function sanitizeLayout(input: unknown): WorkspaceLayout {
       if (!rawPane || typeof rawPane !== 'object') continue;
       const pane = rawPane as { id?: unknown; type?: unknown; height?: unknown };
       if (typeof pane.id !== 'string' || seen.has(pane.id)) continue;
-      if (pane.type !== 'editor' && pane.type !== 'agent' && pane.type !== 'panel') continue;
+      if (pane.type !== 'editor' && pane.type !== 'panel') continue;
       seen.add(pane.id);
       const normalized: LayoutPane = { id: pane.id, type: pane.type };
       if (typeof pane.height === 'number' && Number.isFinite(pane.height)) {
@@ -259,7 +259,6 @@ function createLayoutStore() {
           for (const pane of panes) {
             if (seen.has(pane.id)) continue;
             if (pane.type === 'panel' && unique.some((item) => item.type === 'panel')) continue;
-            if (pane.type === 'agent' && unique.some((item) => item.type === 'agent')) continue;
             seen.add(pane.id);
             unique.push(pane);
           }
@@ -284,40 +283,6 @@ function createLayoutStore() {
 
     splitActiveEditor: () => splitActiveEditor('right'),
     splitActiveEditorDown: () => splitActiveEditor('down'),
-
-    openAgentPane: () => {
-      mutate((layout) => {
-        if (layout.columns.some((column) => column.panes.some((pane) => pane.type === 'agent'))) {
-          return layout;
-        }
-        const target = layout.columns[layout.columns.length - 1];
-        target.panes.push({ id: nextId('agent'), type: 'agent' });
-        return layout;
-      });
-    },
-
-    toggleAgentPane: () => {
-      const state = getState();
-      const existing = state.columns.flatMap((column) => column.panes).find((pane) => pane.type === 'agent');
-      if (existing) {
-        mutate((layout) => {
-          const found = findPane(layout, existing.id);
-          if (!found) return layout;
-          found.column.panes.splice(found.index, 1);
-          if (found.column.panes.length === 0) {
-            layout.columns = layout.columns.filter((column) => column.id !== found.column.id);
-          }
-          ensureColumnNotEmpty(layout);
-          return layout;
-        });
-      } else {
-        mutate((layout) => {
-          const target = layout.columns[layout.columns.length - 1];
-          target.panes.push({ id: nextId('agent'), type: 'agent' });
-          return layout;
-        });
-      }
-    },
 
     togglePanelPane: () => {
       const state = getState();

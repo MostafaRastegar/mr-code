@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { detectLanguageFromContent, languageFromPath } from './languages';
-import { languageForPath } from './agent/permissions';
 
 describe('languageFromPath', () => {
   it('detects Dockerfile variants', () => {
@@ -30,11 +29,6 @@ describe('languageFromPath', () => {
     expect(languageFromPath('/repo/script.pyw')).toBe('python');
   });
 
-  it('agent permissions uses the shared language mapping', () => {
-    expect(languageForPath('/repo/Dockerfile')).toBe('dockerfile');
-    expect(languageForPath('/repo/main.h')).toBe('c');
-    expect(languageForPath('/repo/main.hpp')).toBe('cpp');
-  });
 });
 
 describe('detectLanguageFromContent', () => {

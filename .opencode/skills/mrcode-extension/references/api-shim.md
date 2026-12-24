@@ -10,7 +10,7 @@ The extension host injects a `vscode` module (`extension-host/src/api/vscode.ts`
   `showInputBox`, `showQuickPick`, `showOpenDialog`, `showSaveDialog`, `showWorkspaceFolderPick`,
   `createOutputChannel`, `createStatusBarItem`, `setStatusBarMessage`, `createTerminal`,
   `terminals`, `activeTerminal`, `createTreeView`, `registerTreeDataProvider`,
-  `createWebviewPanel`, `registerWebviewPanelSerializer`, `registerUriHandler`,
+  `createWebviewPanel`, `registerWebviewViewProvider`, `registerWebviewPanelSerializer`, `registerUriHandler`,
   `createTextEditorDecorationType`, `withProgress`, `createQuickPick`, `createInputBox`,
   `activeTextEditor`, `visibleTextEditors`, `activeColorTheme`, terminal/editor/window events.
 - `workspace` — `workspaceFolders`, `name`, `rootPath`, `textDocuments`, `getConfiguration`,
@@ -93,6 +93,9 @@ export function deactivate() {}
 - `createTerminal` and its follow-up requests (`terminalShow`, `terminalSendText`, ...) exist in
   the shim, but the current Rust IPC layer does not implement them. For CLI integrations use
   Node's `child_process` (`spawn`/`execFile`) and write results to an OutputChannel instead.
+- Webview views/panels use standard `vscode` APIs; MRCode renders them in the Sidebar / overlay
+  and injects an `acquireVsCodeApi()` shim. See `references/webviews.md` for CSP, resources, and
+  message passing.
 - Node built-ins (`fs`, `path`, `child_process`, ...) are available because the extension host
   is a Node.js process. Prefer `vscode` APIs for user-facing UI.
 - Avoid top-level side effects; set up everything in `activate` and dispose via

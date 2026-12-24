@@ -286,6 +286,8 @@ impl SessionManager {
             extension_host_entry: Arc::clone(&self.extension_host_entry),
             extension_host_start_lock: Arc::clone(&self.extension_host_start_lock),
             auto_start_loaded: Arc::clone(&self.auto_start_loaded),
+            webview_views: Arc::clone(&self.webview_views),
+            webview_panels: Arc::clone(&self.webview_panels),
         })
     }
 
@@ -432,6 +434,10 @@ impl SessionManager {
             }
         }
 
+        if let Some(result) = self.handle_webview_incoming(msg_type, payload.clone()).await {
+            return result;
+        }
+
         match msg_type {
             "extension-host-ready" => {
                 info!("[SessionManager] Extension host ready signal received");
@@ -500,6 +506,9 @@ impl SessionManager {
                 }))
             }
             "registerTreeDataProvider" => Ok(json!({ "success": true })),
+            "registerWebviewViewProvider" | "unregisterWebviewViewProvider" => {
+                Ok(json!({ "success": true }))
+            }
             "updateStatusBarItem" => {
                 let id = payload
                     .get("id")
@@ -685,6 +694,10 @@ impl SessionManager {
                 if let Some(id) = payload.get("id").and_then(|v| v.as_str()) {
                     self.clear_status_bar_message(id).await?;
                 }
+                Ok(json!({"success": true}))
+            }
+            "openSettings" | "openSettingsJson" => {
+                self.emit_event(SessionEvent::OpenSettings);
                 Ok(json!({"success": true}))
             }
             "openTextDocument" => {
@@ -1070,11 +1083,20 @@ impl SessionManager {
             }
             "workspace-get-folders" => {
                 let state = self.state.read().await;
-                let folders: Vec<String> = state
-                    .workspace_folders
+                let mut folders: Vec<String> = Vec::new();
+                if let Some(active) = state
+                    .recent_projects
                     .iter()
-                    .map(|p| p.to_string_lossy().to_string())
-                    .collect();
+                    .find(|project| state.workspace_folders.contains(project))
+                {
+                    folders.push(active.to_string_lossy().to_string());
+                }
+                for folder in &state.workspace_folders {
+                    let value = folder.to_string_lossy().to_string();
+                    if !folders.contains(&value) {
+                        folders.push(value);
+                    }
+                }
                 Ok(json!(folders))
             }
             "secretGet" => {

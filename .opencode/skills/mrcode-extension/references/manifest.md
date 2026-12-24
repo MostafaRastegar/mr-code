@@ -52,14 +52,16 @@ Parsed into `ExtensionContributes` (`src-tauri/src/session/contributions.rs`):
   "enum", "scope" } } }`.
 - `languages` — language contribution (`id`, `extensions`, `filenames`, `aliases`, ...).
 - `grammars`, `snippets`, `themes`, `iconThemes`.
-- `views` — map of view container id to `[{ "id", "name", "when", "icon" }]`. The Sidebar
-  renders a tree view for a view when activity matches its id.
+- `viewsContainers` — `{ "activitybar": [{ "id", "title", "icon" }] }` containers are
+  registered in the Activity Bar. Each container key maps to a list of views.
+- `views` — map of view container id to `[{ "id", "name", "type": "webview" | "tree",
+  "when", "icon", "contextualTitle" }]`. `webview` views use
+  `window.registerWebviewViewProvider`; omit `type` (or use `tree`) for tree views.
 - `viewsWelcome`, `terminalProfiles`, `debuggers`, `breakpoints`.
 - `debuggers` entries (`type`, `label`, `program`, `runtime`, `languages`, ...).
 
-Not read from the manifest at runtime: `viewsContainers` (the Activity Bar only shows
-built-in/registered items), arbitrary custom contribution keys. Use commands, terminals,
-status bar items (`window.createStatusBarItem`), webviews, or tree views for UI.
+Not read from the manifest at runtime: arbitrary custom contribution keys. Use commands,
+terminals, status bar items (`window.createStatusBarItem`), webviews, or tree views for UI.
 
 ## VSIX Manifest Matching
 

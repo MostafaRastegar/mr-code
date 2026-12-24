@@ -14,6 +14,7 @@ mod documents;
 mod extensions;
 pub(crate) mod ipc;
 mod ipc_providers;
+pub(crate) mod webview;
 mod workspace;
 
 pub use contributions::ExtensionContributes;
@@ -380,6 +381,30 @@ pub enum SessionEvent {
     /// Tree view reveal request from extension host
     TreeViewReveal { view_id: String, element: Value, options: Value },
 
+    /// Webview sidebar view state updated
+    WebviewViewUpdated { view_id: String, state: Value },
+
+    /// Webview sidebar view disposed
+    WebviewViewDisposed { view_id: String },
+
+    /// Message from extension to a webview sidebar view
+    WebviewViewMessage { view_id: String, message: Value },
+
+    /// Webview panel created
+    WebviewPanelCreated { panel_id: String, state: Value },
+
+    /// Webview panel state updated
+    WebviewPanelUpdated { panel_id: String, state: Value },
+
+    /// Webview panel disposed
+    WebviewPanelDisposed { panel_id: String },
+
+    /// Message from extension to a webview panel
+    WebviewPanelMessage { panel_id: String, message: Value },
+
+    /// Request to open the settings UI
+    OpenSettings,
+
     /// Configuration changed
     ConfigurationChanged { section: Option<String>, key: Option<String> },
 
@@ -487,6 +512,8 @@ pub struct SessionManager {
     extension_host_entry: Arc<RwLock<Option<String>>>,
     extension_host_start_lock: Arc<tokio::sync::Mutex<()>>,
     auto_start_loaded: Arc<AtomicBool>,
+    webview_views: Arc<RwLock<HashMap<String, webview::WebviewViewState>>>,
+    webview_panels: Arc<RwLock<HashMap<String, webview::WebviewPanelState>>>,
 }
 
 type PendingRequest<T> = (oneshot::Sender<T>, tokio::time::Instant);
@@ -563,6 +590,8 @@ impl SessionManager {
             extension_host_entry: Arc::new(RwLock::new(None)),
             extension_host_start_lock: Arc::new(tokio::sync::Mutex::new(())),
             auto_start_loaded: Arc::new(AtomicBool::new(false)),
+            webview_views: Arc::new(RwLock::new(HashMap::new())),
+            webview_panels: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 

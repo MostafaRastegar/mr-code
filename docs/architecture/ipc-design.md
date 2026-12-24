@@ -181,12 +181,13 @@ All filesystem operations through IPC are validated by `PathValidator`:
 
 ### Sandbox Integration
 
-The extension host process runs in a deny-by-default sandbox:
+The extension host process runs in a platform-specific sandbox:
 
-- **macOS**: `sandbox-exec` with dynamically generated Seatbelt profiles
-- **Linux**: `bwrap` (bubblewrap) with minimal read-write binds
-- **Network**: Denied by default unless extension explicitly requires it
-- **Filesystem**: Only `~/.mrcode` and workspace directories writable
+- **macOS**: `NODE_ENV=production` and resource limits
+- **Linux**: `bwrap` (bubblewrap) with the root filesystem read-only and `$HOME` / `/tmp` read-write
+- **Windows**: Job Object memory and CPU limits
+- **Network**: Allowed for the extension host so VS Code-compatible extensions can run local servers and package managers
+- **Filesystem**: On Linux, `$HOME` and `/tmp` are writable while system paths stay read-only
 
 ## Error Handling
 

@@ -69,11 +69,6 @@ export interface Settings {
     autoFetch: boolean;
     confirmSync: boolean;
   };
-  agent: {
-    binaryPath: string;
-    readPermissionPolicy: 'ask' | 'allow';
-    prewarm: boolean;
-  };
   workbench: {
     treeIndent: number;
     sideBarLocation: 'left' | 'right';
@@ -144,11 +139,6 @@ export const defaultSettings: Settings = {
     autoFetch: false,
     confirmSync: true,
   },
-  agent: {
-    binaryPath: '',
-    readPermissionPolicy: 'ask',
-    prewarm: true,
-  },
   workbench: {
     treeIndent: 8,
     sideBarLocation: 'left',
@@ -184,7 +174,6 @@ export function cloneDefaults(): Settings {
     theme: { ...defaultSettings.theme },
     terminal: { ...defaultSettings.terminal },
     git: { ...defaultSettings.git },
-    agent: { ...defaultSettings.agent },
     workbench: {
       ...defaultSettings.workbench,
       colorCustomizations: {},

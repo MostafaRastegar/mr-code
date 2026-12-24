@@ -1,0 +1,13 @@
+webview/**
+src/**
+scripts/**
+build.mjs
+tsconfig.json
+tsconfig.webview.json
+package-lock.json
+.vscodeignore
+node_modules/**
+**/*.ts
+**/*.tsx
+**/*.map
+*.vsix

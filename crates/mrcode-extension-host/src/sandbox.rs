@@ -143,26 +143,17 @@ fn apply_bubblewrap_sandbox(
 
     let mut bwrap = Command::new("bwrap");
 
-    bwrap.args(&["--ro-bind", "/usr", "/usr"]);
-    bwrap.args(&["--ro-bind", "/lib", "/lib"]);
-    bwrap.args(&["--ro-bind", "/lib64", "/lib64"]);
-    bwrap.args(&["--ro-bind", "/bin", "/bin"]);
-    bwrap.args(&["--ro-bind", "/sbin", "/sbin"]);
+    bwrap.args(&["--ro-bind", "/", "/"]);
     bwrap.args(&["--proc", "/proc"]);
     bwrap.args(&["--dev", "/dev"]);
     bwrap.args(&["--bind", "/tmp", "/tmp"]);
 
     if let Some(home) = std::env::var_os("HOME") {
         let home_str = home.to_string_lossy();
-        bwrap.args(&["--ro-bind", &*home_str, &*home_str]);
-
         if config.allow_file_write {
-            let mrcode_dir = format!("{}/.mrcode", home_str);
-            let local_share = format!("{}/.local/share", home_str);
-            let _ = std::fs::create_dir_all(&mrcode_dir);
-            let _ = std::fs::create_dir_all(&local_share);
-            bwrap.args(&["--bind", &mrcode_dir, &mrcode_dir]);
-            bwrap.args(&["--bind", &local_share, &local_share]);
+            bwrap.args(&["--bind", &*home_str, &*home_str]);
+        } else {
+            bwrap.args(&["--ro-bind", &*home_str, &*home_str]);
         }
     }
 

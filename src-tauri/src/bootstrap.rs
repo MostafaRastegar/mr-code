@@ -1,4 +1,3 @@
-use mrcode_agent::{AgentManager, EventEmitter};
 use crate::commands::{
     ActivityBarRegistry, CommandRegistry, ConfigurationRegistry, DebugConfigurationRegistry,
     FileSystemRegistry, KeybindingRegistry, LanguageFeaturesRegistry, MarketplaceUIRegistry,
@@ -31,6 +30,9 @@ pub fn configure_builder(
 ) -> tauri::Builder<Wry> {
     builder
         .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol("mrcode-ext", |_ctx, request| {
+            crate::session::webview::handle_extension_resource_protocol(request)
+        })
         .manage(FileWatcherState::new())
         .manage(ResourceMonitor::new())
         .manage(Arc::new(tokio::sync::Mutex::new(lsp_manager)))
@@ -45,13 +47,6 @@ fn setup_app(app: &mut tauri::App<Wry>) -> SetupResult {
     }
     let app_dirs = register_app_directories(app)?;
     build_tray(app)?;
-
-    let app_handle = app.handle().clone();
-    let agent_manager = AgentManager::new(EventEmitter::new(move |event, payload| {
-        use tauri::Emitter;
-        let _ = app_handle.emit(event, payload);
-    }));
-    app.manage(agent_manager.clone());
 
     let path_validator = create_path_validator(&app_dirs);
     app.manage(path_validator.clone());
@@ -75,14 +70,11 @@ fn setup_app(app: &mut tauri::App<Wry>) -> SetupResult {
         crate::webkit_memory::configure_and_attach_window(&window);
 
         let sm = session_manager;
-        let am = agent_manager;
         window.on_window_event(move |event| {
             if let tauri::WindowEvent::Destroyed = event {
                 let sm = sm.clone();
-                let am = am.clone();
                 tauri::async_runtime::spawn(async move {
                     info!("[App] Main window destroyed, shutting down session");
-                    am.shutdown().await;
                     if let Err(e) = sm.shutdown().await {
                         error!("[App] Session shutdown error: {e}");
                     }

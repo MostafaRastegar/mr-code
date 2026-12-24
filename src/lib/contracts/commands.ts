@@ -105,11 +105,18 @@ export const extensionCommands = {
       extensionId,
     });
   },
-  executeCommand<T = unknown>(command: string, args: any[] = []) {
-    return invoke<T>(TauriCommandName.extensionExecuteCommand, {
+  async executeCommand<T = unknown>(command: string, args: any[] = []): Promise<T> {
+    const response = await invoke<any>(TauriCommandName.extensionExecuteCommand, {
       command,
       args,
     });
+    if (response && typeof response === 'object' && 'success' in response) {
+      if (!response.success) {
+        throw new Error(response.error || `Command failed: ${command}`);
+      }
+      return response.result as T;
+    }
+    return response as T;
   },
   triggerActivation(event: string, value?: string) {
     return invoke<void>(TauriCommandName.triggerExtensionActivation, {

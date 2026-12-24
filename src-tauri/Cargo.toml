@@ -33,7 +33,6 @@ mrcode-lsp = { path = "../crates/mrcode-lsp", version = "0.4.0" }
 mrcode-dap = { path = "../crates/mrcode-dap", version = "0.4.0" }
 mrcode-extension-host = { path = "../crates/mrcode-extension-host", version = "0.4.0", features = ["tauri"] }
 mrcode-terminal = { path = "../crates/mrcode-terminal", version = "0.4.0", features = ["tauri"] }
-mrcode-agent = { path = "../crates/mrcode-agent", version = "0.4.0" }
 
 # Git
 git2 = "0.18"

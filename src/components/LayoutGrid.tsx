@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { IconGripVertical, IconX } from '@tabler/icons-react';
 import {
   LAYOUT_DRAG_EVENT,
@@ -18,8 +18,6 @@ import EditorArea from './EditorArea';
 import PanelArea from './PanelArea';
 import ResizeHandle from './ResizeHandle';
 import './LayoutGrid.css';
-
-const AgentView = lazy(() => import('./AgentView'));
 
 export default function LayoutGrid() {
   const layout = useStoreValue(layoutStore);
@@ -209,7 +207,7 @@ export default function LayoutGrid() {
                         <span className="pane-drag-handle">
                           <IconGripVertical size={13} />
                         </span>
-                        <span className="pane-title">{pane.type === 'agent' ? 'Agent' : 'Panel'}</span>
+                        <span className="pane-title">Panel</span>
                         <button
                           className="pane-close-btn"
                           title="Close pane"
@@ -222,13 +220,7 @@ export default function LayoutGrid() {
                         className="layout-pane-body"
                         data-command-focus={pane.type === 'panel' ? 'panel' : undefined}
                       >
-                        {pane.type === 'agent' ? (
-                          <Suspense fallback={<div className="pane-loader">Loading...</div>}>
-                            <AgentView />
-                          </Suspense>
-                        ) : (
-                          <PanelArea paneId={pane.id} />
-                        )}
+                        <PanelArea paneId={pane.id} />
                       </div>
                     </>
                   )}

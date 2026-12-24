@@ -43,6 +43,10 @@ import {
   Webview,
   WebviewOptions,
   WebviewPanelOptions,
+  WebviewView,
+  WebviewViewProvider,
+  WebviewViewResolveContext,
+  WebviewViewProviderOptions,
 } from './ui';
 import {
   TerminalAPI,
@@ -377,6 +381,9 @@ export const window = {
   },
   get createWebviewPanel() {
     return uiAPI.createWebviewPanel.bind(uiAPI);
+  },
+  get registerWebviewViewProvider() {
+    return uiAPI.registerWebviewViewProvider.bind(uiAPI);
   },
   get registerWebviewPanelSerializer() {
     return uiAPI.registerWebviewPanelSerializer.bind(uiAPI);
@@ -934,6 +941,10 @@ export {
   Webview,
   WebviewOptions,
   WebviewPanelOptions,
+  WebviewView,
+  WebviewViewProvider,
+  WebviewViewResolveContext,
+  WebviewViewProviderOptions,
   // Document/Editor types
   TextDocument,
   TextEditor,

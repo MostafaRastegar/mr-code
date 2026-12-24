@@ -33,6 +33,14 @@ import {
   disposeOutputChannel,
   setOutputChannelVisibility,
 } from './outputChannels';
+import {
+  updateWebviewView,
+  removeWebviewView,
+  updateWebviewPanel,
+  removeWebviewPanel,
+  dispatchWebviewViewMessage,
+  dispatchWebviewPanelMessage,
+} from './webviews';
 
 export interface ExtensionInfo {
   id: string;
@@ -291,6 +299,49 @@ export async function initializeSession() {
         case 'TreeViewReveal':
           if (typeof window !== 'undefined') {
             dispatchWindowDetailEvent(WindowEventName.extensionTreeReveal, data);
+          }
+          break;
+
+        case 'WebviewViewUpdated':
+          if (data?.view_id && data?.state) {
+            updateWebviewView(data.view_id, data.state);
+          }
+          break;
+
+        case 'WebviewViewDisposed':
+          if (data?.view_id) {
+            removeWebviewView(data.view_id);
+          }
+          break;
+
+        case 'WebviewViewMessage':
+          if (data?.view_id) {
+            dispatchWebviewViewMessage(data.view_id, data.message);
+          }
+          break;
+
+        case 'WebviewPanelCreated':
+        case 'WebviewPanelUpdated':
+          if (data?.panel_id && data?.state) {
+            updateWebviewPanel(data.panel_id, data.state);
+          }
+          break;
+
+        case 'WebviewPanelDisposed':
+          if (data?.panel_id) {
+            removeWebviewPanel(data.panel_id);
+          }
+          break;
+
+        case 'WebviewPanelMessage':
+          if (data?.panel_id) {
+            dispatchWebviewPanelMessage(data.panel_id, data.message);
+          }
+          break;
+
+        case 'OpenSettings':
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent(WindowEventName.openSettings));
           }
           break;
 

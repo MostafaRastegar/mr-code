@@ -294,6 +294,32 @@ export class ExtensionHostBridge extends EventEmitter {
       });
     });
 
+    // Webview view/panel requests
+    this.ipc.on('webviewView:resolve', async (payload: unknown) => {
+      const validatedPayload = InputValidator.validatePayload(payload);
+      if (validatedPayload.viewId !== undefined) {
+        InputValidator.validateViewId(validatedPayload.viewId);
+      }
+      return new Promise((resolve) => {
+        this.emit('webviewView:resolve', validatedPayload, (response: unknown) => {
+          resolve(response ?? { success: false, error: 'No webview provider response' });
+        });
+      });
+    });
+
+    const webviewHostEvent = (type: string) => {
+      this.ipc.on(type, async (payload: unknown) => {
+        const validatedPayload = InputValidator.validatePayload(payload);
+        await this.emitAsync(type, validatedPayload);
+        return { success: true };
+      });
+    };
+    webviewHostEvent('webviewView:message');
+    webviewHostEvent('webviewView:visibility');
+    webviewHostEvent('webviewView:dispose');
+    webviewHostEvent('webviewPanel:message');
+    webviewHostEvent('webviewPanel:dispose');
+
     // Handle tree view requests
     this.ipc.on('treeView:getChildren', async (payload: unknown) => {
       const validatedPayload = InputValidator.validatePayload(payload);

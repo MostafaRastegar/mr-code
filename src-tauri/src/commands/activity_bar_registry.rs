@@ -52,17 +52,6 @@ impl ActivityBarRegistry {
                 visible: true,
             },
             ActivityBarItem {
-                id: "agent".to_string(),
-                owner: "__core__".to_string(),
-                title: "Agent".to_string(),
-                icon: Some("robot".to_string()),
-                icon_path: None,
-                priority: 950,
-                badge_count: None,
-                badge_text: None,
-                visible: true,
-            },
-            ActivityBarItem {
                 id: "search".to_string(),
                 owner: "__core__".to_string(),
                 title: "Search".to_string(),

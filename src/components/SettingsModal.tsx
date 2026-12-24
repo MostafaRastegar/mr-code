@@ -11,9 +11,9 @@ import { importVscodeSettings } from '../lib/settings-import';
 import { settingsToVscodeJson, vscodeJsonToSettings } from '../lib/vscode-settings';
 import './SettingsModal.css';
 
-type SettingsTab = 'editor' | 'theme' | 'terminal' | 'git' | 'agent' | 'json';
+type SettingsTab = 'editor' | 'theme' | 'terminal' | 'git' | 'json';
 
-const tabKeys: SettingsTab[] = ['editor', 'theme', 'terminal', 'git', 'agent', 'json'];
+const tabKeys: SettingsTab[] = ['editor', 'theme', 'terminal', 'git', 'json'];
 
 export interface SettingsModalProps {
   visible?: boolean;
@@ -219,15 +219,6 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
               onClick={() => setActiveTab('git')}
             >
               Git
-            </button>
-            <button
-              className={`tab-btn${activeTab === 'agent' ? ' active' : ''}`}
-              role="tab"
-              aria-selected={activeTab === 'agent'}
-              tabIndex={activeTab === 'agent' ? 0 : -1}
-              onClick={() => setActiveTab('agent')}
-            >
-              Agent
             </button>
             <button
               className={`tab-btn${activeTab === 'json' ? ' active' : ''}`}
@@ -513,68 +504,6 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
               </>
             )}
 
-            {activeTab === 'agent' && (
-              <>
-                <h3>Agent Settings</h3>
-
-                <div className="setting-group">
-                  <label>
-                    <span className="label">OpenCode Binary Path</span>
-                    <input
-                      type="text"
-                      value={settings.agent.binaryPath}
-                      placeholder="Auto-detect (opencode on PATH)"
-                      onChange={(e) =>
-                        updateSettings((draft) => {
-                          draft.agent.binaryPath = e.target.value;
-                        })
-                      }
-                    />
-                  </label>
-                </div>
-
-                <div className="setting-group">
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={settings.agent.prewarm}
-                      onChange={(e) =>
-                        updateSettings((draft) => {
-                          draft.agent.prewarm = e.target.checked;
-                        })
-                      }
-                    />
-                    <span className="label">Start OpenCode in background when a project opens</span>
-                  </label>
-                </div>
-
-                <div className="setting-group">
-                  <label>
-                    <span className="label">Read File Permission</span>
-                    <select
-                      value={settings.agent.readPermissionPolicy}
-                      onChange={(e) =>
-                        updateSettings((draft) => {
-                          draft.agent.readPermissionPolicy = e.target
-                            .value as Settings['agent']['readPermissionPolicy'];
-                        })
-                      }
-                    >
-                      <option value="ask">Ask before reading files</option>
-                      <option value="allow">Allow reads automatically</option>
-                    </select>
-                  </label>
-                </div>
-
-                <p className="settings-hint">
-                  The binary path overrides <code>OPENCODE_BINARY</code> and PATH detection.
-                  OpenCode requires version 2.6 or newer. Configure providers and models in
-                  OpenCode (for example with <code>opencode auth login</code>) before starting
-                  the agent.
-                </p>
-              </>
-            )}
-
             {activeTab === 'json' && (
               <>
                 <h3>Settings JSON</h3>
@@ -603,9 +532,9 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
                   <code>files.associations</code>, <code>files.trimTrailingWhitespace</code>,{' '}
                   <code>search.exclude</code>, <code>git.autofetch</code>,{' '}
                   <code>git.confirmSync</code>, <code>json.validate.enable</code>, and{' '}
-                  <code>[language]</code> overrides. MRCode keys use{' '}
-                  <code>mrcode.agent.*</code>. Other keys are preserved. Edit the settings as JSON
-                  and click Save to apply.
+                  <code>[language]</code> overrides. Extension settings such as{' '}
+                  <code>mrc-agent.*</code> are preserved. Edit the settings as JSON and click Save
+                  to apply.
                 </p>
               </>
             )}

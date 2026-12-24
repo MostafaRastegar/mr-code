@@ -59,7 +59,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: https://asset.localhost; font-src 'self' data:; connect-src 'self' ipc: https://ipc.localhost ws://localhost:1420; worker-src 'self' blob:",
+      "csp": "default-src 'self' mrcode-ext: http://mrcode-ext.localhost; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' mrcode-ext: http://mrcode-ext.localhost; style-src 'self' 'unsafe-inline' mrcode-ext: http://mrcode-ext.localhost; img-src 'self' asset: data: https://asset.localhost mrcode-ext: http://mrcode-ext.localhost; font-src 'self' data: mrcode-ext: http://mrcode-ext.localhost; connect-src 'self' ipc: https://ipc.localhost ws://localhost:1420 mrcode-ext: http://mrcode-ext.localhost; frame-src 'self' data: blob: mrcode-ext: http://mrcode-ext.localhost; worker-src 'self' blob:",
       "capabilities": [
         {
           "identifier": "main-capability",

@@ -65,12 +65,15 @@ const DebugView = lazy(() => import('./DebugView'));
 const GitView = lazy(() => import('./GitView'));
 const SearchView = lazy(() => import('./SearchView'));
 const ExtensionView = lazy(() => import('./ExtensionView'));
-const AgentView = lazy(() => import('./AgentView'));
+const ExtensionWebviewView = lazy(() => import('./ExtensionWebview'));
 
-interface ExtensionViewInfo {
-  id: string;
-  title: string;
-}
+import {
+  EXTENSION_CONTRIBUTIONS_CHANGED_EVENT,
+  loadExtensionViewLayout,
+  type ExtensionViewContainerInstance,
+  type ExtensionViewInstance,
+} from '../lib/extension-contributions';
+import { extensionCommands } from '../lib/contracts/commands';
 
 type ExplorerTransferItem = { path: string; resourceType: 'file' | 'directory' };
 
@@ -206,15 +209,23 @@ export default function Sidebar() {
   const expandedPathsRef = useRef(expandedPaths);
   expandedPathsRef.current = expandedPaths;
 
-  const [extensionViews, setExtensionViews] = useState<ExtensionViewInfo[]>([]);
-  const activeExtensionViewId = extensionViews.find((extView) => extView.id === currentActivity)?.id;
+  const [extensionContainers, setExtensionContainers] = useState<
+    ExtensionViewContainerInstance[]
+  >([]);
+  const [extensionViews, setExtensionViews] = useState<ExtensionViewInstance[]>([]);
+  const activeExtensionContainer = useMemo(
+    () => extensionContainers.find((container) => container.key === currentActivity),
+    [extensionContainers, currentActivity]
+  );
+  const activeContainerKey = activeExtensionContainer?.key;
+  const activeContainerViewKey = activeExtensionContainer?.views.map((view) => view.id).join('|');
 
   useEffect(() => {
-    if (!activeExtensionViewId) return;
-    void import('../lib/contracts/commands').then(({ extensionCommands }) =>
-      extensionCommands.triggerActivation('onView', activeExtensionViewId).catch(() => {})
-    );
-  }, [activeExtensionViewId]);
+    if (!activeExtensionContainer) return;
+    for (const view of activeExtensionContainer.views) {
+      void extensionCommands.triggerActivation('onView', view.id).catch(() => {});
+    }
+  }, [activeContainerKey, activeContainerViewKey]);
   const [browserMode, setBrowserMode] = useState(false);
 
   useEffect(() => {
@@ -251,26 +262,9 @@ export default function Sidebar() {
 
   async function loadExtensionViews() {
     try {
-      const contributions = await invoke<any[]>('get_extension_contributions');
-      const views: ExtensionViewInfo[] = [];
-
-      for (const contrib of contributions) {
-        const contributes = contrib.contributes;
-        if (!contributes) continue;
-
-        if (contributes.views && typeof contributes.views === 'object') {
-          for (const [, contribViews] of Object.entries(contributes.views)) {
-            for (const view of contribViews as any[]) {
-              views.push({
-                id: view.id,
-                title: view.name || contrib.extension_name,
-              });
-            }
-          }
-        }
-      }
-
-      setExtensionViews(views);
+      const layout = await loadExtensionViewLayout();
+      setExtensionContainers(layout.containers);
+      setExtensionViews(layout.views);
     } catch (error) {
       console.error('Failed to load extension views:', error);
     }
@@ -359,13 +353,24 @@ export default function Sidebar() {
       setExpandedPaths(next);
     };
 
+    const handleExtensionContributionsChanged = () => {
+      void loadExtensionViews();
+    };
     window.addEventListener(WindowEventName.refreshWorkspace, handleRefreshWorkspace);
     window.addEventListener(WindowEventName.collapseAllExplorer, handleCollapseAll);
+    window.addEventListener(
+      EXTENSION_CONTRIBUTIONS_CHANGED_EVENT,
+      handleExtensionContributionsChanged
+    );
     void loadExtensionViews();
 
     return () => {
       window.removeEventListener(WindowEventName.refreshWorkspace, handleRefreshWorkspace);
       window.removeEventListener(WindowEventName.collapseAllExplorer, handleCollapseAll);
+      window.removeEventListener(
+        EXTENSION_CONTRIBUTIONS_CHANGED_EVENT,
+        handleExtensionContributionsChanged
+      );
     };
   }, []);
 
@@ -1447,14 +1452,22 @@ export default function Sidebar() {
         ) : (
           <PanelErrorBoundary key={currentActivity}>
             <Suspense fallback={<div className="panel-loader">Loading...</div>}>
-              {currentActivity === 'agent' ? (
-                <AgentView />
-              ) : currentActivity === 'debug' ? (
+              {currentActivity === 'debug' ? (
                 <DebugView />
               ) : currentActivity === 'scm' ? (
                 <GitView />
               ) : currentActivity === 'search' ? (
                 <SearchView />
+              ) : activeExtensionContainer ? (
+                <div className="extension-container-views">
+                  {activeExtensionContainer.views.map((view) =>
+                    view.type === 'webview' ? (
+                      <ExtensionWebviewView key={view.id} viewId={view.id} title={view.title} />
+                    ) : (
+                      <ExtensionView key={view.id} viewId={view.id} title={view.title} />
+                    )
+                  )}
+                </div>
               ) : activeExtensionView ? (
                 <ExtensionView
                   viewId={activeExtensionView.id}
