@@ -1,0 +1,13 @@
+src/**
+webview/**
+scripts/**
+test/**
+plans/**
+tsconfig.json
+vitest.config.ts
+package-lock.json
+.gitignore
+build.mjs
+**/*.test.ts
+**/*.tsbuildinfo
+node_modules/**
