@@ -263,6 +263,12 @@ impl TerminalManager {
             env_vars.insert(key, value);
         }
 
+        #[cfg(not(target_os = "windows"))]
+        {
+            env_vars.entry("TERM".to_string()).or_insert_with(|| "xterm-256color".to_string());
+            env_vars.entry("COLORTERM".to_string()).or_insert_with(|| "truecolor".to_string());
+        }
+
         // Determine working directory (options > profile > current)
         let working_dir = options.cwd.or(profile_cwd).unwrap_or_else(|| {
             std::env::current_dir()
