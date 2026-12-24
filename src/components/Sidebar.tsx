@@ -53,6 +53,7 @@ import {
 import { WindowEventName } from '../lib/contracts/events';
 import { executeCommand } from '../lib/command-dispatcher';
 import { resolveLanguageForFile } from '../lib/language-resolver';
+import { getFileTone } from '../lib/file-tone';
 import { settingsStore } from '../lib/settings-store';
 import { isExcludedByRules } from '../lib/glob';
 import { explorerClipboardStore } from '../lib/explorer-clipboard';
@@ -1275,6 +1276,7 @@ export default function Sidebar() {
                     {(row: VirtualTreeRow, rowIndex: number) => {
                       const Icon = getIconComponent(row.node, expandedPaths);
                       const isDirectory = row.node.node_type === 'directory';
+                      const tone = isDirectory ? 'folder' : getFileTone(row.node.name);
                       const isSelected = selectedPaths.has(row.node.path);
                       const isActive =
                         !isDirectory && activeFilePath === row.node.path;
@@ -1293,11 +1295,11 @@ export default function Sidebar() {
                       return (
                         <div
                           key={row.id}
-                          className={`tree-row${isSelected ? ' selected' : ''}${
-                            isActive ? ' active' : ''
-                          }${isDropTarget ? ' drop-target' : ''}${
-                            isDragging ? ' dragging' : ''
-                          }`}
+                          className={`tree-row${isDirectory ? ' directory' : ''}${
+                            isSelected ? ' selected' : ''
+                          }${isActive ? ' active' : ''}${
+                            isDropTarget ? ' drop-target' : ''
+                          }${isDragging ? ' dragging' : ''}`}
                           style={{ paddingLeft: `${row.depth * treeIndent + 8}px` }}
                           role="treeitem"
                           aria-selected={isSelected || isActive}
@@ -1315,6 +1317,14 @@ export default function Sidebar() {
                           onDrop={(e) => handleRowDrop(e, row)}
                           onContextMenu={(e) => handleRowContextMenu(e, row)}
                         >
+                          {Array.from({ length: row.depth }).map((_, guideIndex) => (
+                            <span
+                              key={guideIndex}
+                              className="tree-guide"
+                              aria-hidden="true"
+                              style={{ left: `${guideIndex * treeIndent + 12}px` }}
+                            />
+                          ))}
                           <button
                             className="tree-row-main"
                             data-row-index={rowIndex}
@@ -1339,7 +1349,7 @@ export default function Sidebar() {
                             ) : (
                               <span className="tree-toggle tree-toggle-file"></span>
                             )}
-                            <span className="tree-icon">
+                            <span className={`tree-icon tone-${tone}`}>
                               <Icon size={16} />
                             </span>
                             <span className="tree-name">{row.node.name}</span>

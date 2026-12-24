@@ -33,9 +33,14 @@
   color: var(--color-text);
 }
 
+.activity-item:hover svg {
+  color: var(--tint-green);
+}
+
 .activity-item.active {
-  color: var(--color-text);
+  color: var(--tint-green);
   background-color: var(--activity-bar-item-hover);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint-green) 16%, transparent);
 }
 
 .activity-item.active::before {
@@ -60,8 +65,8 @@
   position: absolute;
   top: 3px;
   right: 3px;
-  background-color: var(--color-accent);
-  color: var(--color-text-on-accent);
+  background-color: var(--tint-amber);
+  color: var(--color-text-on-warning);
   font-size: 9px;
   font-weight: 600;
   min-width: 15px;

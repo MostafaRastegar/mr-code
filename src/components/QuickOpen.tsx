@@ -7,6 +7,7 @@ import { useStoreSelector } from '../lib/hooks';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
 import { resolveLanguageForFile } from '../lib/language-resolver';
+import { getFileTone } from '../lib/file-tone';
 import { focusTrap } from '../lib/focus-trap';
 import {
   IconBraces,
@@ -229,6 +230,7 @@ export default function QuickOpen({ visible = false, onClose }: QuickOpenProps) 
           ) : (
             filteredFiles.map((file, index) => {
               const FileIcon = getFileIcon(file.name);
+              const tone = getFileTone(file.name);
               return (
                 <button
                   key={file.path}
@@ -238,7 +240,7 @@ export default function QuickOpen({ visible = false, onClose }: QuickOpenProps) 
                   role="option"
                   aria-selected={index === selectedIndex}
                 >
-                  <span className="file-icon">
+                  <span className={`file-icon tone-${tone}`}>
                     <FileIcon size={16} />
                   </span>
                   <div className="file-info">

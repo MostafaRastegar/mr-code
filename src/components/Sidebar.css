@@ -25,6 +25,18 @@
   letter-spacing: 0.8px;
 }
 
+.sidebar-header h3::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--tint-green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tint-green) 18%, transparent);
+  vertical-align: middle;
+}
+
 .open-folder-btn {
   background: none;
   border: none;
@@ -134,10 +146,11 @@
 }
 
 .tree-row {
+  position: relative;
   display: flex;
   align-items: center;
   width: 100%;
-  height: 25px;
+  height: 26px;
   padding: 0 4px 0 8px;
   background: none;
   border: none;
@@ -148,7 +161,19 @@
   font-size: 13px;
   font-family: inherit;
   box-sizing: border-box;
-  transition: background-color 0.12s ease;
+  transition:
+    background-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.tree-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--color-border);
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .tree-row-main {
@@ -172,12 +197,17 @@
   background-color: var(--list-hover-bg, var(--color-surface-hover));
 }
 
+.tree-row:hover .tree-guide {
+  opacity: 0.9;
+}
+
 .tree-row.selected {
   background-color: var(--list-active-bg, var(--bg-active, var(--color-selection-bg)));
+  box-shadow: inset 2px 0 0 var(--color-accent);
 }
 
 .tree-row.active:not(.selected) {
-  background-color: transparent;
+  background-color: color-mix(in srgb, var(--color-accent) 6%, transparent);
   box-shadow: inset 2px 0 0 var(--color-accent);
 }
 
@@ -257,7 +287,46 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  margin-right: 4px;
+  margin-right: 5px;
+  color: var(--color-text-secondary);
+  transition: color 0.12s ease;
+}
+
+.tree-icon.tone-folder {
+  color: var(--tint-amber);
+}
+
+.tree-icon.tone-code {
+  color: var(--tint-green);
+}
+
+.tree-icon.tone-config {
+  color: var(--tint-sky);
+}
+
+.tree-icon.tone-docs {
+  color: var(--tint-teal);
+}
+
+.tree-icon.tone-style {
+  color: var(--tint-violet);
+}
+
+.tree-icon.tone-markup {
+  color: var(--tint-orange);
+}
+
+.tree-icon.tone-image {
+  color: var(--tint-rose);
+}
+
+.tree-icon.tone-test {
+  color: var(--tint-rose);
+}
+
+.tree-row:hover .tree-icon.tone-code,
+.tree-row.selected .tree-icon.tone-code {
+  filter: brightness(1.12);
 }
 
 .tree-name {
@@ -265,6 +334,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   flex: 1;
+}
+
+.tree-row.directory .tree-name {
+  font-weight: 500;
+}
+
+.tree-row .tree-toggle {
+  color: var(--color-text-secondary);
+}
+
+.tree-row:hover .tree-toggle,
+.tree-row.selected .tree-toggle {
+  color: var(--tint-green);
 }
 
 .sidebar .spinning {

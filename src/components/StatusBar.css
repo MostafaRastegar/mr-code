@@ -63,6 +63,19 @@
   flex-shrink: 0;
 }
 
+.status-item.branch-item svg {
+  color: var(--tint-green);
+}
+
+.status-item.branch-item {
+  color: var(--color-text);
+}
+
+.status-item.branch-item:hover {
+  background: var(--color-selection-bg);
+  color: var(--tint-green);
+}
+
 .status-zoom {
   display: flex;
   align-items: center;

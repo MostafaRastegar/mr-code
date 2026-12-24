@@ -21,6 +21,18 @@
   letter-spacing: 0.5px;
 }
 
+.search-header h3::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--tint-green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tint-green) 18%, transparent);
+  vertical-align: middle;
+}
+
 .toggle-replace-btn {
   background: transparent;
   border: 1px solid var(--border-color);

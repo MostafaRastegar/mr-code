@@ -94,7 +94,9 @@
 .tab.active {
   background-color: var(--tab-active-bg, var(--editor-bg));
   color: var(--tab-active-fg, var(--color-text));
-  box-shadow: inset 0 2px 0 var(--color-accent);
+  box-shadow:
+    inset 0 2px 0 var(--color-accent),
+    inset 0 1px 0 color-mix(in srgb, var(--color-accent) 22%, transparent);
 }
 
 .tab:hover {
@@ -114,7 +116,7 @@
 }
 
 .tab.active .tab-icon {
-  color: var(--color-accent);
+  color: var(--tint-green);
 }
 
 .tab-label {
@@ -128,7 +130,7 @@
 .dirty-indicator {
   display: inline-flex;
   align-items: center;
-  color: var(--color-accent);
+  color: var(--tint-amber);
   line-height: 1;
 }
 

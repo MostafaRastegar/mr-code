@@ -243,7 +243,7 @@ export default function StatusBar() {
         ))}
 
         {branch && (
-          <button className="status-item" title="Source Control">
+          <button className="status-item branch-item" title="Source Control">
             <IconGitBranch size={13} stroke={1.75} />
             {branch}
           </button>

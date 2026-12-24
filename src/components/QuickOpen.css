@@ -25,6 +25,11 @@
 .search-container {
   padding: 4px 6px;
   border-bottom: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-accent) 4%, transparent);
+}
+
+.search-input:focus {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 35%, transparent);
 }
 
 .search-input {
@@ -64,9 +69,17 @@
   font-family: inherit;
 }
 
-.file-item:hover,
-.file-item.selected {
+.file-item:hover {
   background-color: var(--color-bg-tertiary);
+}
+
+.file-item.selected {
+  background-color: var(--color-selection-bg);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.file-item.selected .file-name {
+  color: var(--color-accent);
 }
 
 .file-icon {
@@ -74,6 +87,31 @@
   align-items: center;
   color: var(--color-text-secondary);
   flex-shrink: 0;
+}
+
+.file-icon.tone-code {
+  color: var(--tint-green);
+}
+
+.file-icon.tone-config {
+  color: var(--tint-sky);
+}
+
+.file-icon.tone-docs {
+  color: var(--tint-teal);
+}
+
+.file-icon.tone-style {
+  color: var(--tint-violet);
+}
+
+.file-icon.tone-markup {
+  color: var(--tint-orange);
+}
+
+.file-icon.tone-image,
+.file-icon.tone-test {
+  color: var(--tint-rose);
 }
 
 .file-info {
