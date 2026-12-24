@@ -137,6 +137,21 @@
   border-color: var(--text-tertiary);
 }
 
+.action-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.action-btn:disabled:hover {
+  background: transparent;
+  color: var(--text-secondary);
+  border-color: var(--border-color);
+}
+
+.action-btn-spinner {
+  animation: git-generation-spin 0.9s linear infinite;
+}
+
 .sync-status {
   display: flex;
   gap: 8px;
