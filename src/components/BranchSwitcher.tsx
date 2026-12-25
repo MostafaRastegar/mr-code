@@ -27,6 +27,7 @@ export default function BranchSwitcher({ visible, onClose, onVisibleChange }: Br
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [newBranchName, setNewBranchName] = useState('');
+  const [createFromBranch, setCreateFromBranch] = useState('');
   const [showCreateForm, setShowCreateForm] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const branchNameInputRef = useRef<HTMLInputElement | null>(null);
@@ -74,6 +75,12 @@ export default function BranchSwitcher({ visible, onClose, onVisibleChange }: Br
     return () => window.clearTimeout(timer);
   }, [visible]);
 
+  useEffect(() => {
+    if (!visible) return;
+    const head = branches.find((b) => b.is_head);
+    if (head) setCreateFromBranch(head.name);
+  }, [visible, branches]);
+
   async function switchBranch(branchName: string) {
     const rootPath = get(workspaceStore).rootPath;
     if (!rootPath) return;
@@ -100,6 +107,7 @@ export default function BranchSwitcher({ visible, onClose, onVisibleChange }: Br
       await invoke('git_create_branch', {
         repoPath: rootPath,
         branchName: newBranchName.trim(),
+        ...(createFromBranch ? { fromBranch: createFromBranch } : {}),
       });
       await invoke('git_checkout_branch', {
         repoPath: rootPath,
@@ -206,6 +214,20 @@ export default function BranchSwitcher({ visible, onClose, onVisibleChange }: Br
                 className="branch-name-input"
                 onKeyDown={(e) => e.key === 'Enter' && createBranch()}
               />
+              <div className="form-row">
+                <label className="form-label">Create from branch</label>
+                <select
+                  value={createFromBranch}
+                  onChange={(e) => setCreateFromBranch(e.target.value)}
+                  className="branch-select"
+                >
+                  {branches.map((b) => (
+                    <option key={b.name} value={b.name}>
+                      {b.name} {b.is_head && ' (current)'}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="form-actions">
                 <button className="btn btn-primary" onClick={createBranch}>
                   Create
