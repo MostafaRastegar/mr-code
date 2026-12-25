@@ -145,6 +145,16 @@ impl ExtensionIpc {
     }
 
     pub async fn request(&self, msg_type: &str, payload: Value) -> Result<Value, String> {
+        self.request_with_timeout(msg_type, payload, std::time::Duration::from_secs(30))
+            .await
+    }
+
+    pub async fn request_with_timeout(
+        &self,
+        msg_type: &str,
+        payload: Value,
+        timeout: std::time::Duration,
+    ) -> Result<Value, String> {
         if !self.alive.load(std::sync::atomic::Ordering::Relaxed) {
             return Err("IPC connection is not alive".to_string());
         }
@@ -172,7 +182,7 @@ impl ExtensionIpc {
             write_message(&mut *writer, &message).await?;
         }
 
-        match tokio::time::timeout(std::time::Duration::from_secs(30), rx).await {
+        match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => {
                 let mut pending = self.pending_requests.lock().await;
@@ -182,7 +192,11 @@ impl ExtensionIpc {
             Err(_) => {
                 let mut pending = self.pending_requests.lock().await;
                 pending.remove(&id);
-                Err(format!("IPC request '{}' timed out after 30s", msg_type))
+                Err(format!(
+                    "IPC request '{}' timed out after {}s",
+                    msg_type,
+                    timeout.as_secs()
+                ))
             }
         }
     }
@@ -216,6 +230,15 @@ impl ExtensionIpc {
     }
 
     pub async fn request(&self, _msg_type: &str, _payload: Value) -> Result<Value, String> {
+        Err("IPC not supported on this platform".to_string())
+    }
+
+    pub async fn request_with_timeout(
+        &self,
+        _msg_type: &str,
+        _payload: Value,
+        _timeout: std::time::Duration,
+    ) -> Result<Value, String> {
         Err("IPC not supported on this platform".to_string())
     }
 
@@ -514,6 +537,20 @@ impl IpcManager {
             .await
             .ok_or_else(|| format!("Extension host '{}' not connected", id))?;
         ipc.request(msg_type, payload).await
+    }
+
+    pub async fn request_with_timeout(
+        &self,
+        id: &str,
+        msg_type: &str,
+        payload: Value,
+        timeout: std::time::Duration,
+    ) -> Result<Value, String> {
+        let ipc = self
+            .get_outgoing(id)
+            .await
+            .ok_or_else(|| format!("Extension host '{}' not connected", id))?;
+        ipc.request_with_timeout(msg_type, payload, timeout).await
     }
 
     pub async fn get_outgoing(&self, id: &str) -> Option<Arc<ExtensionIpc>> {

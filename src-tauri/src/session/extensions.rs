@@ -1069,13 +1069,14 @@ impl SessionManager {
         self.ensure_extension_host_started().await?;
         self.ensure_command_ready(&command).await?;
         self.ipc_manager
-            .request(
+            .request_with_timeout(
                 "main",
                 "executeCommand",
                 json!({
                     "command": command,
                     "args": args,
                 }),
+                std::time::Duration::from_secs(300),
             )
             .await
     }
