@@ -837,6 +837,98 @@ impl SessionManager {
 
                 Ok(json!({"success": true}))
             }
+            "window-show-open-dialog" => {
+                use tauri_plugin_dialog::DialogExt;
+                let can_select_folders = payload
+                    .get("canSelectFolders")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let can_select_many = payload
+                    .get("canSelectMany")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let title = payload
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                let app_handle = self.app_handle.clone();
+                let uris: Vec<String> = tokio::task::spawn_blocking(move || {
+                    let mut builder = app_handle.dialog().file();
+                    if let Some(title) = title {
+                        builder = builder.set_title(title);
+                    }
+                    let mut picked_paths: Vec<String> = Vec::new();
+                    if can_select_folders {
+                        if can_select_many {
+                            if let Some(folders) = builder.blocking_pick_folders() {
+                                for folder in folders {
+                                    if let Ok(path) = folder.into_path() {
+                                        picked_paths.push(path.to_string_lossy().to_string());
+                                    }
+                                }
+                            }
+                        } else if let Some(folder) = builder.blocking_pick_folder() {
+                            if let Ok(path) = folder.into_path() {
+                                picked_paths.push(path.to_string_lossy().to_string());
+                            }
+                        }
+                    } else if can_select_many {
+                        if let Some(files) = builder.blocking_pick_files() {
+                            for file in files {
+                                if let Ok(path) = file.into_path() {
+                                    picked_paths.push(path.to_string_lossy().to_string());
+                                }
+                            }
+                        }
+                    } else if let Some(file) = builder.blocking_pick_file() {
+                        if let Ok(path) = file.into_path() {
+                            picked_paths.push(path.to_string_lossy().to_string());
+                        }
+                    }
+                    picked_paths
+                })
+                .await
+                .unwrap_or_default();
+
+                if uris.is_empty() {
+                    Ok(Value::Null)
+                } else {
+                    Ok(json!({ "uris": uris }))
+                }
+            }
+            "window-show-save-dialog" => {
+                use tauri_plugin_dialog::DialogExt;
+                let title = payload
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                let default_name = payload
+                    .get("defaultUri")
+                    .and_then(|v| v.as_str())
+                    .and_then(|uri| uri.rsplit('/').next())
+                    .filter(|name| !name.is_empty() && !name.contains(':'))
+                    .map(|name| name.to_string());
+                let app_handle = self.app_handle.clone();
+                let picked = tokio::task::spawn_blocking(move || {
+                    let mut builder = app_handle.dialog().file();
+                    if let Some(title) = title {
+                        builder = builder.set_title(title);
+                    }
+                    if let Some(name) = default_name {
+                        builder = builder.set_file_name(name);
+                    }
+                    builder
+                        .blocking_save_file()
+                        .and_then(|file| file.into_path().ok())
+                })
+                .await
+                .unwrap_or(None);
+
+                match picked {
+                    Some(path) => Ok(json!({ "uri": path.to_string_lossy().to_string() })),
+                    None => Ok(Value::Null),
+                }
+            }
             "window-show-quick-pick" => {
                 let items =
                     payload.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
