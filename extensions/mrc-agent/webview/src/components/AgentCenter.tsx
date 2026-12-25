@@ -32,6 +32,7 @@ import {
   type ConfigFeatureKind,
 } from '../lib/agent/jsonc';
 import { agentStore } from '../stores/agent';
+import { request } from '../vscode';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import { outputChannels } from '../stores/outputChannels';
 import { showConfirmPrompt, showLocalInputBox } from '../stores/windowPrompt';
@@ -807,6 +808,12 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
                   </button>
                   <button className="opencode-btn" onClick={() => void ensureAgent()}>
                     <IconRefresh size={14} /> Refresh
+                  </button>
+                  <button
+                    className="opencode-btn"
+                    onClick={() => void request('host_reload_window').catch(() => {})}
+                  >
+                    <IconRefresh size={14} /> Reload window
                   </button>
                   <button
                     className="opencode-btn"

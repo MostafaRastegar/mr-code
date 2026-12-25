@@ -27,10 +27,10 @@
     "onCommand:mrc-agent.openCenter",
     "onCommand:mrc-agent.newSession",
     "onCommand:mrc-agent.abortRun",
-    "onCommand:mrc-agent.toggleMode",
     "onCommand:mrc-agent.startServer",
     "onCommand:mrc-agent.stopServer",
     "onCommand:mrc-agent.refresh",
+    "onCommand:mrc-agent.reloadWindow",
     "onCommand:mrc-agent.generateCommitMessages",
     "onCommand:mrc-agent.stopCommitGeneration"
   ],
@@ -76,11 +76,6 @@
         "category": "MRCode Agent"
       },
       {
-        "command": "mrc-agent.toggleMode",
-        "title": "Toggle Build/Plan Mode",
-        "category": "MRCode Agent"
-      },
-      {
         "command": "mrc-agent.startServer",
         "title": "Start Server",
         "category": "MRCode Agent"
@@ -93,6 +88,11 @@
       {
         "command": "mrc-agent.refresh",
         "title": "Refresh Sessions",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.reloadWindow",
+        "title": "Reload Window",
         "category": "MRCode Agent"
       },
       {

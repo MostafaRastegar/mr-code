@@ -13,6 +13,7 @@ export interface HostDeps {
   getHostConfig(): HostConfig;
   openFileDialog(multiple: boolean, title?: string): Promise<string[] | null>;
   openSettings(): Promise<void>;
+  reloadWindow(): Promise<void>;
   openCenter(tab?: string): Promise<void>;
   closeCenter(): Promise<void>;
   confirm(
@@ -89,6 +90,14 @@ export async function handleRpcRequest(
       return manager.forkSession(args.sessionId, value(args, 'before'));
     case 'agent_compact_session':
       return manager.compactSession(args.sessionId);
+    case 'agent_get_context_usage':
+      return manager.getContextUsage(args.sessionId);
+    case 'agent_generate_from_session':
+      return manager.generateFromSession(
+        args.sessionId,
+        String(args.prompt ?? ''),
+        value(args, 'extra')
+      );
     case 'agent_revert_stage':
       return manager.revertStage(args.sessionId, args.messageId, value(args, 'files'));
     case 'agent_revert_commit':
@@ -252,6 +261,9 @@ export async function handleRpcRequest(
       return deps.openFileDialog(Boolean(args.multiple), args.title);
     case 'host_open_settings':
       await deps.openSettings();
+      return null;
+    case 'host_reload_window':
+      await deps.reloadWindow();
       return null;
     case 'host_open_center':
       await deps.openCenter(args.tab ?? 'overview');

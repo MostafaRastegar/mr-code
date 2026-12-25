@@ -302,7 +302,10 @@ export function registerBuiltinCommands(
    */
   registerCommand('workbench.action.reloadWindow', async () => {
     console.log('[BuiltinCommands] workbench.action.reloadWindow');
-    await bridge.send('reloadWindow', {});
+    await bridge.request('executeCommandRequest', {
+      command: 'workbench.action.reloadWindow',
+      args: [],
+    });
   });
 
   /**

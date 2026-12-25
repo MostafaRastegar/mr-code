@@ -166,10 +166,10 @@ class ExtensionController implements vscode.Disposable {
       ['mrc-agent.openCenter', async () => this.openCenter('overview')],
       ['mrc-agent.newSession', () => this.dispatchAction('new-session')],
       ['mrc-agent.abortRun', () => this.dispatchAction('abort')],
-      ['mrc-agent.toggleMode', () => this.dispatchAction('toggle-mode')],
       ['mrc-agent.refresh', () => this.dispatchAction('refresh')],
       ['mrc-agent.startServer', async () => this.startServerFromCommand()],
       ['mrc-agent.stopServer', async () => this.stopServerFromCommand()],
+      ['mrc-agent.reloadWindow', async () => this.reloadWindowFromCommand()],
       ['mrc-agent.generateCommitMessages', (arg?: unknown) => this.generateCommitMessages(arg)],
       ['mrc-agent.stopCommitGeneration', () => stopActiveCommitGenerations()],
     ];
@@ -196,6 +196,7 @@ class ExtensionController implements vscode.Disposable {
     context.subscriptions.push(this);
     this.scheduleEditorsSync();
     this.schedulePrewarm();
+    void this.broadcastEvent('host/config', this.getHostConfig());
   }
 
   dispose(): void {
@@ -296,6 +297,9 @@ class ExtensionController implements vscode.Disposable {
           );
           console.warn('[mrc-agent] Failed to open settings:', errorMessage(error));
         }
+      },
+      reloadWindow: async () => {
+        await vscode.commands.executeCommand('workbench.action.reloadWindow');
       },
       openCenter: async (tab) => {
         await this.openCenter(tab ?? 'overview');
@@ -436,6 +440,14 @@ class ExtensionController implements vscode.Disposable {
   private async stopServerFromCommand(): Promise<void> {
     try {
       await this.manager.stopServer();
+    } catch (error) {
+      void vscode.window.showErrorMessage(`MRCode Agent: ${errorMessage(error)}`);
+    }
+  }
+
+  private async reloadWindowFromCommand(): Promise<void> {
+    try {
+      await vscode.commands.executeCommand('workbench.action.reloadWindow');
     } catch (error) {
       void vscode.window.showErrorMessage(`MRCode Agent: ${errorMessage(error)}`);
     }

@@ -54,8 +54,6 @@ listenHost<{ action?: string }>('host/action', (payload) => {
     void ensureAgent().then(() => createSession());
   } else if (action === 'abort') {
     void abortCurrentSession();
-  } else if (action === 'toggle-mode') {
-    window.dispatchEvent(new CustomEvent('mrcode://agent-toggle-mode'));
   } else if (action === 'refresh') {
     void refreshSessions();
     void refreshCatalogs();
@@ -77,9 +75,35 @@ window.addEventListener('openOpenCodeCenter', (event) => {
   void request('host_open_center', { tab }).catch(() => {});
 });
 
+function syncHostConfig(attempt = 0): void {
+  void request<{
+    workspaceRoot?: string | null;
+    binaryPath?: string;
+    readPermissionPolicy?: string;
+  }>('host_get_config')
+    .then((config) => {
+      if (!config || typeof config !== 'object') return;
+      const nextRoot = config.workspaceRoot ?? null;
+      const currentRoot = workspaceStore.getState().rootPath;
+      if (nextRoot || !currentRoot) applyHostConfig(config);
+      else
+        applyHostSettings({
+          binaryPath: config.binaryPath ?? '',
+          readPermissionPolicy: config.readPermissionPolicy ?? 'ask',
+        });
+      if (!nextRoot && !currentRoot && attempt < 5) {
+        setTimeout(() => syncHostConfig(attempt + 1), 400 * (attempt + 1));
+      }
+    })
+    .catch(() => {
+      if (attempt < 5) setTimeout(() => syncHostConfig(attempt + 1), 400 * (attempt + 1));
+    });
+}
+
 postReady();
 void initializeAgent();
 void ensureAgent();
+syncHostConfig();
 
 function App() {
   if (bootstrapConfig.kind === 'center') {
