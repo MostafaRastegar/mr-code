@@ -1,8 +1,8 @@
 use crate::commands::{
     ActivityBarRegistry, CommandRegistry, ConfigurationRegistry, DebugConfigurationRegistry,
     FileSystemRegistry, KeybindingRegistry, LanguageFeaturesRegistry, MarketplaceUIRegistry,
-    MenuRegistry, SettingsUIRegistry, StatusBarRegistry, TaskRegistry, TestRunnerRegistry,
-    TextDocumentRegistry, ThemeRegistry,
+    MenuRegistry, RemoteTunnelManager, SettingsUIRegistry, StatusBarRegistry, TaskRegistry,
+    TestRunnerRegistry, TextDocumentRegistry, ThemeRegistry,
 };
 use crate::monitoring::ResourceMonitor;
 use crate::session::SessionManager;
@@ -35,6 +35,7 @@ pub fn configure_builder(
         })
         .manage(FileWatcherState::new())
         .manage(ResourceMonitor::new())
+        .manage(Arc::new(RemoteTunnelManager::new()))
         .manage(Arc::new(tokio::sync::Mutex::new(lsp_manager)))
         .setup(setup_app)
 }

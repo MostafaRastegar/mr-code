@@ -393,6 +393,9 @@ fn main() {
             secret_store,
             secret_delete,
             secret_has,
+            remote_start_ssh_tunnel,
+            remote_stop_ssh_tunnel,
+            remote_list_ssh_tunnels,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
