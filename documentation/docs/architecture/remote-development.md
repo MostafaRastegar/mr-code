@@ -5,12 +5,16 @@ description: Local browser editing with the File System Access API and remote te
 
 # Browser Mode and Remote Backend
 
-MRCode can run in the browser using the same Next.js/React frontend as the desktop application. Browser mode combines two independent capabilities:
+MRCode can run in the browser using the same Next.js/React frontend as the desktop application. It also supports remote workspaces from the desktop app via the built-in Remote/SSH dialog.
+
+Remote development combines two capabilities:
 
 1. **Local browser editing** — open and edit real local files from the browser.
 2. **Remote backend** — connect to `mrcode-server` for a real PTY terminal, Git, the OpenCode Agent, remote workspaces, search, and file operations.
 
-The desktop application remains unchanged and continues to use Tauri IPC.
+The desktop application uses Tauri IPC for local workspaces, and can route remote-workspace operations to a connected `mrcode-server` (Direct URL or built-in SSH tunnel).
+
+See also: [Remote SSH / Remote Server Guide](../guides/remote-ssh.md).
 
 ---
 
@@ -242,6 +246,8 @@ All `agent_*` commands used by the frontend, including status/detection, start/s
 
 ---
 
-## Design history note
+## Desktop SSH tunnel
 
-Earlier revisions of this repository described planned SSH, WSL, and container integrations that were never implemented. Those design notes have been replaced by the browser + `mrcode-server` implementation above. SSH/container usage is now an operational choice: run `mrcode-server` on the remote machine/container and connect through an SSH tunnel or exposed port. Bundled remote-host orchestration is not part of the current release.
+The desktop app includes a built-in SSH tunnel mode (Remote / SSH dialog). It uses your local `ssh` client to forward a local port to `mrcode-server` on the remote host, then connects MRCode to the forwarded local URL. For Docker, publish the `mrcode-server` port and use Direct URL, or SSH to the Docker host.
+
+See the [Remote SSH / Remote Server Guide](../guides/remote-ssh.md) for install/run/test steps.
