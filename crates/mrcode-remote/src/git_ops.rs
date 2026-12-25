@@ -310,9 +310,14 @@ fn git_create_branch(args: &Value) -> Result<Value, String> {
     let branch_name = arg_str(args, "branchName")?;
     validate_branch_name(&branch_name)?;
     let repo = Repository::discover(Path::new(&repo_path)).map_err(|e| e.to_string())?;
-    let head = repo.head().map_err(|e| e.to_string())?;
-    let head_commit = head.peel_to_commit().map_err(|e| e.to_string())?;
-    repo.branch(&branch_name, &head_commit, false).map_err(|e| e.to_string())?;
+    let source_commit = if let Some(from) = args.get("fromBranch").and_then(|v| v.as_str()) {
+        let (object, _) = repo.revparse_ext(from).map_err(|e| e.to_string())?;
+        object.peel_to_commit().map_err(|e| e.to_string())?
+    } else {
+        let head = repo.head().map_err(|e| e.to_string())?;
+        head.peel_to_commit().map_err(|e| e.to_string())?
+    };
+    repo.branch(&branch_name, &source_commit, false).map_err(|e| e.to_string())?;
     Ok(Value::Null)
 }
 

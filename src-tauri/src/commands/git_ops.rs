@@ -671,19 +671,32 @@ pub async fn git_list_branches(repo_path: String) -> Result<Vec<GitBranch>, Stri
     .map_err(|e| GitError::TaskFailed(e.to_string()))?
 }
 
+#[derive(Deserialize)]
+pub struct CreateBranchArgs {
+    repo_path: String,
+    branch_name: String,
+    #[serde(default)]
+    from_branch: Option<String>,
+}
+
 #[tauri::command]
-pub async fn git_create_branch(repo_path: String, branch_name: String) -> Result<(), String> {
+pub async fn git_create_branch(args: CreateBranchArgs) -> Result<(), String> {
     // Validate branch name before any git operations
-    validate_branch_name(&branch_name)?;
+    validate_branch_name(&args.branch_name)?;
 
     tokio::task::spawn_blocking(move || {
-        let path = Path::new(&repo_path);
+        let path = Path::new(&args.repo_path);
         let repo = Repository::discover(path).map_err(GitError::from)?;
 
-        let head = repo.head().map_err(GitError::from)?;
-        let head_commit = head.peel_to_commit().map_err(GitError::from)?;
+        let source_commit = if let Some(from) = &args.from_branch {
+            let (object, _) = repo.revparse_ext(from).map_err(GitError::from)?;
+            object.peel_to_commit().map_err(GitError::from)?
+        } else {
+            let head = repo.head().map_err(GitError::from)?;
+            head.peel_to_commit().map_err(GitError::from)?
+        };
 
-        repo.branch(&branch_name, &head_commit, false).map_err(GitError::from)?;
+        repo.branch(&args.branch_name, &source_commit, false).map_err(GitError::from)?;
 
         Ok(())
     })
