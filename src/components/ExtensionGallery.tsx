@@ -242,12 +242,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
   if (!visible) return null;
 
   return (
-    <div
-      className="gallery-overlay"
-      onClick={handleOverlayClick}
-      role="presentation"
-      tabIndex={-1}
-    >
+    <div className="gallery-overlay" onClick={handleOverlayClick} role="presentation" tabIndex={-1}>
       <div
         className="extension-gallery"
         role="dialog"
@@ -369,7 +364,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
                 {installingVsix ? 'Installing...' : 'Install from VSIX...'}
               </button>
               <button
-                className="btn-install"
+                className="btn-installed"
                 onClick={() => void importFromVscode()}
                 disabled={importing}
               >
