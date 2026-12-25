@@ -29,22 +29,35 @@ function loadSettings(): Settings {
 
 function createSettingsStore() {
   const { subscribe, set, update, getState } = writable<Settings>(loadSettings());
+  let applyingBackendConfiguration = false;
+
+  const saveLocal = (value: Settings) => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('mrcode-settings', JSON.stringify(value));
+    }
+  };
 
   return {
     subscribe,
     getState,
     set: (value: Settings) => {
       set(value);
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('mrcode-settings', JSON.stringify(value));
+      saveLocal(value);
+    },
+    setFromBackend: (value: Settings) => {
+      applyingBackendConfiguration = true;
+      try {
+        set(value);
+        saveLocal(value);
+      } finally {
+        applyingBackendConfiguration = false;
       }
     },
+    isApplyingBackendSettings: () => applyingBackendConfiguration,
     update: (fn: (value: Settings) => Settings) => {
       update((current) => {
         const updated = fn(current);
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('mrcode-settings', JSON.stringify(updated));
-        }
+        saveLocal(updated);
         return updated;
       });
     },

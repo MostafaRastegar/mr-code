@@ -321,6 +321,16 @@ function applyFlatKey(
     case 'workbench.sideBar.location':
       if (value === 'left' || value === 'right') settings.workbench.sideBarLocation = value;
       return true;
+    case 'workbench.activityBar.location':
+      if (value === 'default' || value === 'top' || value === 'bottom' || value === 'hidden' || value === 'side') {
+        settings.workbench.activityBarLocation = value === 'side' ? 'default' : (value as Settings['workbench']['activityBarLocation']);
+      }
+      return true;
+    case 'workbench.activityBar.visible':
+      if (typeof value === 'boolean') {
+        settings.workbench.activityBarLocation = value ? 'default' : 'hidden';
+      }
+      return true;
     case 'workbench.editor.wrapTabs':
       if (typeof value === 'boolean') settings.workbench.wrapTabs = value;
       return true;
@@ -390,6 +400,14 @@ function applyLegacySettings(settings: Settings, raw: JsonRecord): void {
     if (raw.workbench.sideBarLocation === 'left' || raw.workbench.sideBarLocation === 'right') {
       settings.workbench.sideBarLocation = raw.workbench.sideBarLocation;
     }
+    if (
+      raw.workbench.activityBarLocation === 'default' ||
+      raw.workbench.activityBarLocation === 'top' ||
+      raw.workbench.activityBarLocation === 'bottom' ||
+      raw.workbench.activityBarLocation === 'hidden'
+    ) {
+      settings.workbench.activityBarLocation = raw.workbench.activityBarLocation;
+    }
     if (typeof raw.workbench.wrapTabs === 'boolean') {
       settings.workbench.wrapTabs = raw.workbench.wrapTabs;
     }
@@ -426,7 +444,8 @@ function applyLegacySettings(settings: Settings, raw: JsonRecord): void {
 
 export function vscodeJsonToSettings(
   raw: unknown,
-  themes: ThemeReference[] = []
+  themes: ThemeReference[] = [],
+  options: { includeUnknown?: boolean } = {}
 ): Settings {
   const settings = cloneDefaults();
   if (!isRecord(raw)) return settings;
@@ -446,7 +465,7 @@ export function vscodeJsonToSettings(
     if (STRUCTURED_KEYS.has(key) || key === 'extra') continue;
     if (key.startsWith('[') && key.endsWith(']')) continue;
     if (applyFlatKey(settings, key, value, themes)) continue;
-    settings.extra[key] = value;
+    if (options.includeUnknown !== false) settings.extra[key] = value;
   }
 
   return settings;
@@ -504,6 +523,7 @@ export function settingsToVscodeJson(settings: Settings): Record<string, unknown
   raw['workbench.colorTheme'] = themeToVscodeValue(settings.theme.colorTheme);
   raw['workbench.tree.indent'] = settings.workbench.treeIndent;
   raw['workbench.sideBar.location'] = settings.workbench.sideBarLocation;
+  raw['workbench.activityBar.location'] = settings.workbench.activityBarLocation;
   raw['workbench.editor.wrapTabs'] = settings.workbench.wrapTabs;
   raw['workbench.colorCustomizations'] = { ...settings.workbench.colorCustomizations };
 

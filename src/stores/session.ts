@@ -347,6 +347,9 @@ export async function initializeSession() {
 
         case 'ConfigurationChanged':
           console.log('[Session] Configuration changed:', data.section, data.key);
+          void import('../lib/settings-sync').then(({ refreshSettingsFromBackend }) =>
+            refreshSettingsFromBackend()
+          );
           break;
 
         case 'ContextChanged':
@@ -484,6 +487,9 @@ export async function initializeSession() {
     });
 
     console.log('[Session] Session initialized and listening for events');
+    void import('../lib/settings-sync').then(({ refreshSettingsFromBackend }) =>
+      refreshSettingsFromBackend()
+    );
   } catch (error) {
     console.error('[Session] Failed to initialize:', error);
     sessionError.set(error instanceof Error ? error.message : String(error));

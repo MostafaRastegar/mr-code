@@ -72,6 +72,7 @@ export interface Settings {
   workbench: {
     treeIndent: number;
     sideBarLocation: 'left' | 'right';
+    activityBarLocation: 'default' | 'top' | 'bottom' | 'hidden';
     wrapTabs: boolean;
     colorCustomizations: Record<string, string>;
   };
@@ -142,6 +143,7 @@ export const defaultSettings: Settings = {
   workbench: {
     treeIndent: 8,
     sideBarLocation: 'left',
+    activityBarLocation: 'default',
     wrapTabs: false,
     colorCustomizations: {},
   },
@@ -176,7 +178,7 @@ export function cloneDefaults(): Settings {
     git: { ...defaultSettings.git },
     workbench: {
       ...defaultSettings.workbench,
-      colorCustomizations: {},
+      colorCustomizations: { ...defaultSettings.workbench.colorCustomizations },
     },
     files: {
       ...defaultSettings.files,

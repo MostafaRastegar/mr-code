@@ -38,6 +38,7 @@ describe('vscode settings conversion', () => {
       'git.autofetch': true,
       'workbench.tree.indent': 8,
       'workbench.sideBar.location': 'right',
+      'workbench.activityBar.location': 'top',
       'workbench.editor.wrapTabs': true,
       'workbench.colorCustomizations': {
         'editor.background': '#242738',
@@ -74,6 +75,7 @@ describe('vscode settings conversion', () => {
     expect(settings.theme.colorTheme).toBe('dark');
     expect(settings.workbench.treeIndent).toBe(8);
     expect(settings.workbench.sideBarLocation).toBe('right');
+    expect(settings.workbench.activityBarLocation).toBe('top');
     expect(settings.workbench.wrapTabs).toBe(true);
     expect(settings.workbench.colorCustomizations).toEqual({
       'editor.background': '#242738',
@@ -138,6 +140,7 @@ describe('vscode settings conversion', () => {
     expect(flat['editor.tabSize']).toBe(4);
     expect(flat['workbench.colorTheme']).toBe('Default Light+');
     expect(flat['workbench.sideBar.location']).toBe('right');
+    expect(flat['workbench.activityBar.location']).toBe('default');
     expect(flat['files.exclude']).toEqual({ '**/.git': true });
     expect(flat['tailwindCSS.includeLanguages']).toEqual({ plaintext: 'html' });
     expect(flat['[python]']).toEqual({ 'editor.tabSize': 4 });

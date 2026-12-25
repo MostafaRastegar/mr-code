@@ -542,6 +542,7 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'import_vscode_extensions':
     case 'import_vscode_settings':
     case 'sync_vscode_settings':
+    case 'get_session_configuration':
     case 'extension_tree_notify_event':
     case 'extension_tree_get_item':
     case 'window_message_action':
