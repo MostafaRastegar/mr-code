@@ -6,14 +6,7 @@ import {
   permissionSessionId,
 } from '../../lib/agent/permissions';
 
-export type AgentTabId = 'chat' | 'plan' | 'changes' | 'context';
-
-export interface PlanStep {
-  id: string;
-  title: string;
-  detail?: string;
-  status: 'done' | 'running' | 'pending';
-}
+export type AgentTabId = 'chat' | 'btw' | 'changes' | 'context';
 
 export interface ChangeItem {
   id: string;
@@ -72,15 +65,6 @@ function contentText(value: unknown): string {
   return typeof record?.text === 'string' ? record.text : '';
 }
 
-function normalizeStatus(value: unknown): PlanStep['status'] {
-  const status = String(value ?? '').toLowerCase();
-  if (['completed', 'done', 'success', 'ok', 'cancelled', 'canceled'].includes(status)) return 'done';
-  if (['running', 'in_progress', 'in-progress', 'pending_running', 'working'].includes(status)) {
-    return 'running';
-  }
-  return 'pending';
-}
-
 function inputPath(input: Record<string, unknown> | null): string | null {
   if (!input) return null;
   for (const key of ['filePath', 'file_path', 'path', 'file']) {
@@ -88,47 +72,6 @@ function inputPath(input: Record<string, unknown> | null): string | null {
     if (typeof value === 'string' && value.trim()) return value.trim();
   }
   return null;
-}
-
-export function derivePlanSteps(messages: AgentMessage[]): PlanStep[] {
-  let latest: PlanStep[] = [];
-
-  for (const message of messages) {
-    const parts = Array.isArray(message.content) ? message.content : [];
-    for (const part of parts) {
-      if (!part || typeof part !== 'object' || part.type !== 'tool') continue;
-      const name = String(part.name ?? '').toLowerCase();
-      if (!name.includes('todo')) continue;
-      const state = asRecord(part.state) ?? {};
-      const metadata = asRecord(state.metadata) ?? {};
-      const input = asRecord(state.input) ?? {};
-      const rawTodos = Array.isArray(metadata.todos)
-        ? metadata.todos
-        : Array.isArray(input.todos)
-          ? input.todos
-          : null;
-      if (!rawTodos) continue;
-      const steps: PlanStep[] = [];
-      rawTodos.forEach((item, index) => {
-        const record = asRecord(item);
-        const title = record
-          ? String(record.content ?? record.title ?? record.text ?? '').trim()
-          : typeof item === 'string'
-            ? item.trim()
-            : '';
-        if (!title) return;
-        steps.push({
-          id: `${part.id ?? message.id}-${index}`,
-          title,
-          detail: typeof record?.priority === 'string' ? record.priority : undefined,
-          status: normalizeStatus(record?.status),
-        });
-      });
-      latest = steps;
-    }
-  }
-
-  return latest;
 }
 
 function shortenPath(path: string, rootPath?: string | null): string {

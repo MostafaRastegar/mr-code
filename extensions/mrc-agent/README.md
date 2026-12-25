@@ -5,6 +5,7 @@ MRCode Agent brings the OpenCode agent experience to MRCode and Visual Studio Co
 ## Features
 
 - Activity Bar sidebar with the Agent workspace: sessions, streaming chat, tool calls, permission reviews, diffs, forms, attachments, skills, and model selection.
+- `Ask` side-question mode (`/btw`): type `/btw` in the isolated bottom composer to ask quick questions from the current session context, then return to the Chat tab to resume the normal conversation.
 - Agent Center panel: overview, models, agents, commands, skills, integrations, MCP, plugins, permissions, and configuration.
 - Automatic OpenCode discovery across `PATH`, nvm, `~/.opencode/bin`, `~/.local/bin`, volta, asdf, bun, pnpm, fnm, `/usr/local/bin`, and `/usr/bin`.
 - Command Palette commands under **MRCode Agent**.
@@ -28,7 +29,7 @@ MRCode Agent brings the OpenCode agent experience to MRCode and Visual Studio Co
 - `mrc-agent.openCenter`: Open the Agent Center panel.
 - `mrc-agent.newSession`: Start a new agent session.
 - `mrc-agent.abortRun`: Stop the current run.
-- `mrc-agent.toggleMode`: Toggle Build/Plan mode.
 - `mrc-agent.startServer` / `mrc-agent.stopServer`: Control the OpenCode server.
 - `mrc-agent.refresh`: Refresh sessions.
+- `mrc-agent.reloadWindow`: Reload the application window.
 - `mrc-agent.generateCommitMessages`: Generate semantic commit messages for current git changes.

@@ -1419,6 +1419,18 @@ summary.agent-message-role::-webkit-details-marker,
   gap: 4px;
 }
 
+.agent-form-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.agent-form-custom-row input[type='text'] {
+  flex: 1;
+  min-width: 0;
+}
+
 .agent-checkbox-label {
   display: flex !important;
   flex-direction: row !important;
@@ -2798,121 +2810,108 @@ summary.agent-message-role::-webkit-details-marker,
   font-size: 11px;
 }
 
-/* Plan panel */
-.forge-agent .forge-plan-list {
+/* /btw side-question panel */
+.forge-agent .forge-btw-panel {
+  gap: 12px;
+  overflow: hidden;
+}
+
+.forge-agent .forge-btw-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.forge-agent .forge-btw-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px dashed var(--forge-border);
+  border-radius: 10px;
+  background: rgba(29, 35, 44, 0.45);
+  color: var(--forge-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.forge-agent .forge-btw-hint code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.16);
+  color: var(--forge-text);
+  font-size: 10.5px;
+}
+
+.forge-agent .forge-btw-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 10px;
+  padding-right: 2px;
 }
 
-.forge-agent .forge-plan-item {
+.forge-agent .forge-btw-entry {
   display: flex;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
   padding: 12px;
   border-radius: 12px;
-  border: 1px solid transparent;
-}
-
-.forge-agent .forge-plan-item:hover {
+  border: 1px solid var(--forge-border);
   background: rgba(29, 35, 44, 0.6);
 }
 
-.forge-agent .forge-plan-item.running {
-  background: rgba(14, 165, 233, 0.05);
-  border-color: rgba(14, 165, 233, 0.2);
-}
-
-.forge-agent .forge-plan-item.pending {
-  opacity: 0.7;
-}
-
-.forge-agent .forge-plan-marker {
-  width: 24px;
-  height: 24px;
-  margin-top: 2px;
-  border-radius: 999px;
-  flex-shrink: 0;
+.forge-agent .forge-btw-question,
+.forge-agent .forge-btw-answer {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.forge-agent .forge-btw-role {
+  flex: none;
+  min-width: 34px;
+  padding-top: 2px;
   font-size: 10px;
-  background: transparent;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--forge-muted);
 }
 
-.forge-agent .forge-plan-item.done .forge-plan-marker {
-  background: rgba(34, 197, 94, 0.15);
-  color: #34d399;
-}
-
-.forge-agent .forge-plan-item.running .forge-plan-marker {
-  background: rgba(14, 165, 233, 0.15);
-  color: var(--forge-sky-light);
-}
-
-.forge-agent .forge-plan-item.pending .forge-plan-marker {
-  border: 1px solid var(--forge-border);
-}
-
-.forge-agent .forge-plan-body {
+.forge-agent .forge-btw-question > div,
+.forge-agent .forge-btw-answer > div {
   flex: 1;
   min-width: 0;
 }
 
-.forge-agent .forge-plan-title {
-  font-size: 12px;
-  font-weight: 500;
+.forge-agent .forge-btw-question > div {
   color: var(--forge-text);
-}
-
-.forge-agent .forge-plan-detail {
-  margin-top: 4px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--forge-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
   word-break: break-word;
 }
 
-.forge-agent .forge-plan-status {
-  margin-top: 8px;
-  font-size: 10px;
-  color: var(--forge-muted);
+.forge-agent .forge-btw-answer {
+  padding-top: 8px;
+  border-top: 1px solid rgba(128, 128, 128, 0.16);
 }
 
-.forge-agent .forge-plan-item.done .forge-plan-status {
-  color: #34d399;
-}
-
-.forge-agent .forge-plan-item.running .forge-plan-status {
-  color: var(--forge-sky-light);
-}
-
-.forge-agent .forge-note-card {
-  padding: 12px;
-  border-radius: 12px;
-  border: 1px solid var(--forge-border);
-  background: rgba(29, 35, 44, 0.6);
-}
-
-.forge-agent .forge-note-title {
-  display: flex;
+.forge-agent .forge-btw-loading {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--forge-text);
-}
-
-.forge-agent .forge-note-title svg {
-  color: var(--forge-amber);
-}
-
-.forge-agent .forge-note-card p {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.5;
   color: var(--forge-muted);
+  font-size: 12px;
+}
+
+.forge-agent .forge-composer-box.btw-isolated {
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.35);
 }
 
 /* Changes panel */
@@ -3910,26 +3909,6 @@ summary.agent-message-role::-webkit-details-marker,
 .forge-agent .forge-composer-box:focus-within {
   border-color: rgba(34, 197, 94, 0.5);
   box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.1);
-}
-
-.forge-agent.mode-plan .forge-composer-box {
-  border-color: rgba(167, 139, 250, 0.65);
-  box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.12);
-}
-
-.forge-agent.mode-plan .forge-composer-box:focus-within {
-  border-color: var(--forge-violet);
-  box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.18);
-}
-
-.forge-agent.mode-plan .forge-mode-btn {
-  border-color: rgba(167, 139, 250, 0.55);
-  color: #c4b5fd;
-}
-
-.forge-agent.mode-plan .forge-mode-btn:hover {
-  border-color: var(--forge-violet);
-  color: #ddd6fe;
 }
 
 .forge-agent .agent-composer textarea {

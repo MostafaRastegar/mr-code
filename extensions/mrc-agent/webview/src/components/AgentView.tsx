@@ -9,7 +9,6 @@ import {
   IconArrowUp,
   IconAt,
   IconBolt,
-  IconBulb,
   IconCheck,
   IconChevronDown,
   IconChevronRight,
@@ -24,7 +23,6 @@ import {
   IconMaximize,
   IconMinimize,
   IconPaperclip,
-  IconPencil,
   IconPlayerPlay,
   IconPlayerStop,
   IconPlus,
@@ -40,6 +38,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { invoke, open as openFileDialog } from '../lib/tauri';
+import { request } from '../vscode';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import { workspaceStore } from '../stores/workspace';
 import { editorStore, isDocumentDirty } from '../stores/editor';
@@ -68,6 +67,7 @@ import {
   deleteSession,
   ensureAgent,
   forkSession,
+  generateSideQuestion,
   listSkills,
   loadMoreSessions,
   refreshCatalogs,
@@ -114,7 +114,6 @@ import VirtualMessageList from './VirtualMessageList';
 import {
   deriveChanges,
   deriveContextUsage,
-  derivePlanSteps,
   formatTokenCount,
   type AgentTabId,
   type ChangeItem,
@@ -128,16 +127,18 @@ const RESOLVED_CHANGES_STORAGE_KEY = 'forge-agent-resolved-changes';
 const TAB_PROFILES_STORAGE_KEY = 'forge-agent-tab-profiles';
 const DRAFT_SESSION_KEY = '__draft__';
 
-type AgentProfileTab = 'chat' | 'plan';
-
 interface AgentProfile {
   agent: string;
   model: AgentModelRef | null;
 }
 
-interface SessionAgentProfiles {
-  chat: AgentProfile;
-  plan: AgentProfile;
+interface BtwEntry {
+  id: string;
+  question: string;
+  answer?: string;
+  error?: string;
+  loading: boolean;
+  createdAt: number;
 }
 
 function cloneModelRef(model: AgentModelRef | null | undefined): AgentModelRef | null {
@@ -184,34 +185,36 @@ function normalizeStoredProfile(value: unknown, fallbackAgent: string): AgentPro
     value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
+  const storedAgent =
+    typeof record.agent === 'string' && record.agent && record.agent !== 'plan'
+      ? record.agent
+      : fallbackAgent;
   return {
-    agent: typeof record.agent === 'string' && record.agent ? record.agent : fallbackAgent,
+    agent: storedAgent,
     model: normalizeStoredModel(record.model),
   };
 }
 
-function cloneSessionProfiles(profiles: SessionAgentProfiles): SessionAgentProfiles {
-  return {
-    chat: { agent: profiles.chat.agent, model: cloneModelRef(profiles.chat.model) },
-    plan: { agent: profiles.plan.agent, model: cloneModelRef(profiles.plan.model) },
-  };
+function cloneAgentProfile(profile: AgentProfile): AgentProfile {
+  return { agent: profile.agent, model: cloneModelRef(profile.model) };
 }
 
-function readStoredTabProfiles(): Record<string, SessionAgentProfiles> {
+function readStoredTabProfiles(): Record<string, AgentProfile> {
   if (typeof window === 'undefined') return {};
   try {
     const raw = window.localStorage.getItem(TAB_PROFILES_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const result: Record<string, SessionAgentProfiles> = {};
+    const result: Record<string, AgentProfile> = {};
     for (const [sessionId, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (!sessionId || !value || typeof value !== 'object' || Array.isArray(value)) continue;
       const entry = value as Record<string, unknown>;
-      result[sessionId] = {
-        chat: normalizeStoredProfile(entry.chat, 'build'),
-        plan: normalizeStoredProfile(entry.plan, 'plan'),
-      };
+      const legacy =
+        entry.chat && typeof entry.chat === 'object' && !Array.isArray(entry.chat)
+          ? entry.chat
+          : entry;
+      result[sessionId] = normalizeStoredProfile(legacy, 'build');
     }
     return result;
   } catch {
@@ -701,15 +704,29 @@ function FormModal({ form, onClose }: { form: AgentForm; onClose: () => void }) 
     return values;
   }, [fields]);
   const [values, setValues] = useState<Record<string, unknown>>(initialValues);
+  const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setValues(initialValues);
+    setCustomValues({});
   }, [initialValues]);
 
   function setValue(key: string, value: unknown) {
     setValues((current) => ({ ...current, [key]: value }));
+  }
+
+  function setCustomValue(key: string, value: string) {
+    setCustomValues((current) => ({ ...current, [key]: value }));
+  }
+
+  function addCustomMultiValue(field: AgentFormField) {
+    const text = (customValues[field.key] ?? '').trim();
+    if (!text) return;
+    const selected = Array.isArray(values[field.key]) ? (values[field.key] as string[]) : [];
+    if (!selected.includes(text)) setValue(field.key, [...selected, text]);
+    setCustomValue(field.key, '');
   }
 
   function optionsFor(field: AgentFormField): Array<{ value: string; label: string }> {
@@ -736,24 +753,43 @@ function FormModal({ form, onClose }: { form: AgentForm; onClose: () => void }) 
     const answer: Record<string, unknown> = {};
     for (const field of visibleFields) {
       const raw = values[field.key];
+      const options = optionsFor(field);
+      const customText = (customValues[field.key] ?? '').trim();
+      let resolved: unknown;
+      if (field.type === 'number' || field.type === 'integer') {
+        if (raw === '' || raw === undefined || raw === null) {
+          resolved = undefined;
+        } else {
+          const parsed = Number(raw);
+          resolved = field.type === 'integer' ? Math.trunc(parsed) : parsed;
+        }
+      } else if (field.type === 'boolean') {
+        resolved = Boolean(raw);
+      } else if (field.type === 'multiselect') {
+        const selected = Array.isArray(raw) ? raw.map((item) => String(item)) : [];
+        resolved =
+          customText && !selected.includes(customText)
+            ? [...selected, customText]
+            : selected;
+      } else if (field.type === 'external') {
+        resolved = typeof raw === 'string' ? raw : String(raw ?? '');
+      } else if (options.length > 0 && field.custom) {
+        resolved = customText || (typeof raw === 'string' ? raw : String(raw ?? ''));
+      } else {
+        resolved = typeof raw === 'string' ? raw : String(raw ?? '');
+      }
       if (field.required) {
-        const missing = raw === undefined || raw === '' || (Array.isArray(raw) && raw.length === 0);
+        const missing =
+          resolved === undefined ||
+          resolved === '' ||
+          (Array.isArray(resolved) && resolved.length === 0);
         if (missing) {
           setError(`${field.title ?? field.key} is required`);
           return;
         }
       }
-      if (field.type === 'number' || field.type === 'integer') {
-        if (raw === '' || raw === undefined || raw === null) continue;
-        const parsed = Number(raw);
-        answer[field.key] = field.type === 'integer' ? Math.trunc(parsed) : parsed;
-      } else if (field.type === 'boolean') {
-        answer[field.key] = Boolean(raw);
-      } else if (field.type === 'multiselect') {
-        answer[field.key] = Array.isArray(raw) ? raw : [];
-      } else {
-        answer[field.key] = typeof raw === 'string' ? raw : String(raw ?? '');
-      }
+      if (resolved === undefined) continue;
+      answer[field.key] = resolved;
     }
     setBusy(true);
     await replyAgentForm(form, answer);
@@ -790,6 +826,8 @@ function FormModal({ form, onClose }: { form: AgentForm; onClose: () => void }) 
           {visibleFields.map((field) => {
             const value = values[field.key];
             const options = optionsFor(field);
+            const customValue = customValues[field.key] ?? '';
+            const selectedValues = Array.isArray(value) ? (value as string[]) : [];
             return (
               <div className="agent-form-field" key={field.key}>
                 <label>
@@ -810,28 +848,69 @@ function FormModal({ form, onClose }: { form: AgentForm; onClose: () => void }) 
                       <span>{field.title ?? field.key}</span>
                     </label>
                   ) : field.type === 'multiselect' ? (
-                    <div className="agent-form-options">
-                      {options.map((option) => {
-                        const selected = Array.isArray(value) ? (value as string[]) : [];
-                        return (
+                    <>
+                      <div className="agent-form-options">
+                        {options.map((option) => (
                           <label className="agent-checkbox-label" key={option.value}>
                             <input
                               type="checkbox"
-                              checked={selected.includes(option.value)}
+                              checked={selectedValues.includes(option.value)}
                               onChange={(event) =>
                                 setValue(
                                   field.key,
                                   event.target.checked
-                                    ? [...selected, option.value]
-                                    : selected.filter((item) => item !== option.value)
+                                    ? [...selectedValues, option.value]
+                                    : selectedValues.filter((item) => item !== option.value)
                                 )
                               }
                             />
                             <span>{option.label}</span>
                           </label>
-                        );
-                      })}
-                    </div>
+                        ))}
+                        {field.custom &&
+                          selectedValues
+                            .filter((item) => !options.some((option) => option.value === item))
+                            .map((item) => (
+                              <label className="agent-checkbox-label" key={`custom-${item}`}>
+                                <input
+                                  type="checkbox"
+                                  checked
+                                  onChange={() =>
+                                    setValue(
+                                      field.key,
+                                      selectedValues.filter((entry) => entry !== item)
+                                    )
+                                  }
+                                />
+                                <span>{item}</span>
+                              </label>
+                            ))}
+                      </div>
+                      {field.custom && (
+                        <div className="agent-form-custom-row">
+                          <input
+                            type="text"
+                            value={customValue}
+                            placeholder="Add a custom answer…"
+                            onChange={(event) => setCustomValue(field.key, event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') {
+                                event.preventDefault();
+                                addCustomMultiValue(field);
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="agent-btn secondary small"
+                            disabled={!customValue.trim()}
+                            onClick={() => addCustomMultiValue(field)}
+                          >
+                            Add
+                          </button>
+                        </div>
+                      )}
+                    </>
                   ) : field.type === 'external' ? (
                     <div className="agent-form-external">
                       {field.url && (
@@ -847,17 +926,44 @@ function FormModal({ form, onClose }: { form: AgentForm; onClose: () => void }) 
                       />
                     </div>
                   ) : options.length > 0 ? (
-                    <select
-                      value={typeof value === 'string' ? value : ''}
-                      onChange={(event) => setValue(field.key, event.target.value)}
-                    >
-                      <option value="">Select…</option>
-                      {options.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                    <>
+                      <select
+                        value={typeof value === 'string' ? value : ''}
+                        onChange={(event) => {
+                          setValue(field.key, event.target.value);
+                          if (field.custom) setCustomValue(field.key, '');
+                        }}
+                      >
+                        <option value="">Select…</option>
+                        {options.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                      {field.custom && (
+                        <div className="agent-form-custom-row">
+                          <input
+                            type="text"
+                            value={customValue}
+                            placeholder="Or type a custom answer…"
+                            onChange={(event) => setCustomValue(field.key, event.target.value)}
+                          />
+                          {customValue.trim() && (
+                            <button
+                              type="button"
+                              className="agent-btn secondary small"
+                              onClick={() => {
+                                setCustomValue(field.key, '');
+                                setValue(field.key, '');
+                              }}
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <input
                       type={field.type === 'number' || field.type === 'integer' ? 'number' : 'text'}
@@ -1472,6 +1578,7 @@ function MessageView({
 
 const BUILTIN_COMMANDS = [
   { name: 'new', label: 'New session', description: 'Start a new agent session' },
+  { name: 'btw', label: 'Ask (/btw)', description: 'Ask a quick side question without changing the conversation' },
   { name: 'compact', label: 'Compact session', description: 'Compact the current session context' },
   { name: 'fork', label: 'Fork session', description: 'Create a copy of the current session' },
   { name: 'abort', label: 'Stop run', description: 'Stop the current agent run' },
@@ -1518,7 +1625,9 @@ export default function AgentView() {
   const selectedAgent = useStoreSelector(agentStore, (s) => s.selectedAgent);
   const hasMoreSessions = useStoreSelector(agentStore, (s) => s.hasMoreSessions);
   const resyncing = useStoreSelector(agentStore, (s) => s.resyncing);
-  const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
+  const storeRootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
+  const rootPath = storeRootPath ?? status.workspace ?? null;
+  const contextUsage = useStoreSelector(agentStore, (s) => s.contextUsage);
   const editorState = useStoreValue(editorStore);
   const binaryPath = useStoreSelector(settingsStore, (s) => s.agent?.binaryPath ?? '');
 
@@ -1535,6 +1644,7 @@ export default function AgentView() {
     }
   });
   const [sending, setSending] = useState(false);
+  const [btwAsking, setBtwAsking] = useState(false);
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
   const [sessionSearch, setSessionSearch] = useState('');
   const [searchResults, setSearchResults] = useState<AgentSession[] | null>(null);
@@ -1574,6 +1684,8 @@ export default function AgentView() {
     id?: string;
   } | null>(null);
   const [activeForm, setActiveForm] = useState<AgentForm | null>(null);
+  const [btwEntries, setBtwEntries] = useState<Record<string, BtwEntry[]>>({});
+  const btwListRef = useRef<HTMLDivElement | null>(null);
   const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -1614,56 +1726,36 @@ export default function AgentView() {
   const [resolvingChangeIds, setResolvingChangeIds] = useState<string[]>([]);
   const [bulkResolving, setBulkResolving] = useState(false);
   const [gitChangePaths, setGitChangePaths] = useState<string[]>([]);
-  const [tabProfiles, setTabProfiles] = useState<Record<string, SessionAgentProfiles>>(
+  const [sessionProfiles, setSessionProfiles] = useState<Record<string, AgentProfile>>(
     readStoredTabProfiles
   );
-  const profileTabRef = useRef<AgentProfileTab>('chat');
   const lastAppliedProfileSessionRef = useRef<string | null>(null);
   const profileApplyChainRef = useRef<Promise<void>>(Promise.resolve());
-  const toggleAgentProfileRef = useRef<() => void>(() => {});
-  const pendingNewSessionProfilesRef = useRef<{
-    tab: AgentProfileTab;
-    profile: AgentProfile;
-    base: SessionAgentProfiles;
-  } | null>(null);
+  const pendingNewSessionProfileRef = useRef<AgentProfile | null>(null);
 
   const activeSession = useMemo(
     () => sessions.find((session) => session.id === activeSessionId),
     [sessions, activeSessionId]
   );
-  const activeProfileTab: AgentProfileTab = activeTab === 'plan' ? 'plan' : 'chat';
   const activeProfileKey = activeSessionId ?? DRAFT_SESSION_KEY;
 
-  function defaultProfiles(): SessionAgentProfiles {
+  function defaultProfile(): AgentProfile {
     const baseModel =
       cloneModelRef(activeSession?.model) ?? modelRefFromOpenCodeModel(defaultModel);
     const sessionAgent =
       activeSession?.agent && activeSession.agent !== 'plan' ? activeSession.agent : '';
     const storeAgent = selectedAgent && selectedAgent !== 'plan' ? selectedAgent : '';
-    const chatAgent = sessionAgent || storeAgent || 'build';
     return {
-      chat: {
-        agent: chatAgent,
-        model: baseModel ? cloneModelRef(baseModel) : null,
-      },
-      plan: {
-        agent: 'plan',
-        model: baseModel ? cloneModelRef(baseModel) : null,
-      },
+      agent: sessionAgent || storeAgent || 'build',
+      model: baseModel ? cloneModelRef(baseModel) : null,
     };
   }
 
-  const activeSessionProfiles = tabProfiles[activeProfileKey] ?? defaultProfiles();
-  const activeProfile = activeSessionProfiles[activeProfileTab];
+  const activeProfile = sessionProfiles[activeProfileKey] ?? defaultProfile();
   const activeModel =
     cloneModelRef(activeProfile.model) ??
     cloneModelRef(activeSession?.model) ??
     modelRefFromOpenCodeModel(defaultModel);
-
-  toggleAgentProfileRef.current = () => {
-    const nextAgent = activeProfile.agent === 'plan' ? 'build' : 'plan';
-    void updateActiveTabProfile({ agent: nextAgent });
-  };
 
   useEffect(() => {
     setSelectedMessageId(null);
@@ -1693,6 +1785,7 @@ export default function AgentView() {
       ),
     [forms, activeSessionId]
   );
+  const activeBtwEntries = activeSessionId ? btwEntries[activeSessionId] ?? [] : [];
   const visibleSessions = sessionSearch.trim() && searchResults ? searchResults : sessions;
   const modelOptions = useMemo(() => {
     if (
@@ -1737,23 +1830,30 @@ export default function AgentView() {
     activeModel?.variant ?? modelVariants[0]?.id ?? modelVariants[0]?.name ?? '';
 
   const composerSuggestions = useMemo<ComposerSuggestion[]>(() => {
-    if (!composerTrigger || shellMode) return [];
+    const btwActive = activeTab === 'btw';
+    if (!composerTrigger || (shellMode && !btwActive)) return [];
     const query = composerTrigger.query.trim().toLowerCase();
     const matches = (value: string | undefined) =>
       !query || (value ?? '').toLowerCase().includes(query);
     if (composerTrigger.kind === 'command') {
-      const builtins: ComposerSuggestion[] = BUILTIN_COMMANDS.filter(
-        (command) => matches(command.name) || matches(command.label) || matches(command.description)
-      ).map((command) => ({
-        key: `builtin:${command.name}`,
-        group: 'Actions',
-        kind: 'builtin',
-        name: command.name,
-        label: `/${command.name}`,
-        description: command.description,
-      }));
-      const builtinNames = new Set<string>(BUILTIN_COMMANDS.map((command) => command.name));
-      const opencode: ComposerSuggestion[] = commands
+      const availableBuiltins = btwActive
+        ? BUILTIN_COMMANDS.filter((command) => command.name === 'btw')
+        : BUILTIN_COMMANDS;
+      const builtins: ComposerSuggestion[] = availableBuiltins
+        .filter(
+          (command) =>
+            matches(command.name) || matches(command.label) || matches(command.description)
+        )
+        .map((command) => ({
+          key: `builtin:${command.name}`,
+          group: 'Actions',
+          kind: 'builtin',
+          name: command.name,
+          label: `/${command.name}`,
+          description: command.description,
+        }));
+      const builtinNames = new Set<string>(availableBuiltins.map((command) => command.name));
+      const opencode: ComposerSuggestion[] = (btwActive ? [] : commands)
         .filter(
           (command) =>
             !builtinNames.has(command.name) &&
@@ -1769,13 +1869,11 @@ export default function AgentView() {
         }));
       return [...builtins, ...opencode];
     }
+    if (btwActive) return [];
     const mentionAgents = (
       agents.length > 0
-        ? agents.filter((agent) => !agent.hidden)
-        : [
-            { id: 'build', name: 'Build' },
-            { id: 'plan', name: 'Plan' },
-          ]
+        ? agents.filter((agent) => !agent.hidden && agent.id !== 'plan')
+        : [{ id: 'build', name: 'Build' }]
     )
       .filter((agent) => matches(agent.id) || matches(agent.name) || matches(agent.description))
       .map<ComposerSuggestion>((agent) => ({
@@ -1807,7 +1905,7 @@ export default function AgentView() {
       path,
     }));
     return [...mentionAgents, ...mentionSkills, ...mentionFileItems];
-  }, [composerTrigger, shellMode, commands, agents, skills, mentionFiles]);
+  }, [composerTrigger, shellMode, activeTab, commands, agents, skills, mentionFiles]);
 
   useEffect(() => {
     void ensureAgent();
@@ -1837,16 +1935,12 @@ export default function AgentView() {
 
   useEffect(() => {
     const key = activeSessionId ?? DRAFT_SESSION_KEY;
-    setTabProfiles((current) => {
+    setSessionProfiles((current) => {
       if (current[key]) return current;
-      if (activeSessionId && pendingNewSessionProfilesRef.current) {
-        const pending = pendingNewSessionProfilesRef.current;
-        return {
-          ...current,
-          [key]: profilesWithTabProfile(pending.base, pending.tab, pending.profile),
-        };
+      if (activeSessionId && pendingNewSessionProfileRef.current) {
+        return { ...current, [key]: cloneAgentProfile(pendingNewSessionProfileRef.current) };
       }
-      return { ...current, [key]: defaultProfiles() };
+      return { ...current, [key]: defaultProfile() };
     });
   }, [activeSessionId, activeSession?.agent, activeSession?.model, defaultModel, selectedAgent]);
 
@@ -1855,48 +1949,32 @@ export default function AgentView() {
     const fallback =
       cloneModelRef(activeSession?.model) ?? modelRefFromOpenCodeModel(defaultModel);
     if (!fallback) return;
-    setTabProfiles((current) => {
+    setSessionProfiles((current) => {
       const existing = current[key];
-      if (!existing) return current;
-      if (existing.chat.model && existing.plan.model) return current;
-      return {
-        ...current,
-        [key]: {
-          chat: {
-            ...existing.chat,
-            model: existing.chat.model ?? cloneModelRef(fallback),
-          },
-          plan: {
-            ...existing.plan,
-            model: existing.plan.model ?? cloneModelRef(fallback),
-          },
-        },
-      };
+      if (!existing || existing.model) return current;
+      return { ...current, [key]: { ...existing, model: cloneModelRef(fallback) } };
     });
   }, [activeSessionId, activeSession?.model, defaultModel]);
 
   useEffect(() => {
-    const previous = profileTabRef.current;
-    profileTabRef.current = activeProfileTab;
-    if (previous === activeProfileTab) return;
-    const profiles = tabProfiles[activeSessionId ?? DRAFT_SESSION_KEY] ?? defaultProfiles();
-    void applyProfileToSession(profiles[activeProfileTab]);
-  }, [activeProfileTab, activeSessionId, status.state]);
-
-  useEffect(() => {
     if (!activeSessionId || status.state !== 'ready') return;
     if (lastAppliedProfileSessionRef.current === activeSessionId) return;
-    const profiles = tabProfiles[activeSessionId];
-    if (!profiles) return;
+    const profile = sessionProfiles[activeSessionId];
+    if (!profile) return;
     lastAppliedProfileSessionRef.current = activeSessionId;
-    void applyProfileToSession(profiles[activeProfileTab]);
-  }, [activeSessionId, status.state, tabProfiles, activeProfileTab]);
+    void applyProfileToSession(profile);
+  }, [activeSessionId, status.state, sessionProfiles]);
 
   useEffect(() => {
     if (!activeForm && activeForms.length > 0) {
       setActiveForm(activeForms[0]);
     }
   }, [activeForms, activeForm]);
+
+  useEffect(() => {
+    const node = btwListRef.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [activeSessionId, activeBtwEntries.length]);
 
   useEffect(() => {
     if (activeForm && !forms.some((form) => form.id === activeForm.id)) {
@@ -2033,25 +2111,10 @@ export default function AgentView() {
     return files;
   }
 
-  function profilesWithTabProfile(
-    base: SessionAgentProfiles,
-    tab: AgentProfileTab,
-    profile: AgentProfile
-  ): SessionAgentProfiles {
-    const next = cloneSessionProfiles(base);
-    next[tab] = { agent: profile.agent, model: cloneModelRef(profile.model) };
-    return next;
-  }
-
-  function seedProfilesForCreatedSession(
-    sessionId: string,
-    profile: AgentProfile,
-    tab: AgentProfileTab,
-    base: SessionAgentProfiles
-  ) {
-    setTabProfiles((current) => ({
+  function seedProfileForCreatedSession(sessionId: string, profile: AgentProfile) {
+    setSessionProfiles((current) => ({
       ...current,
-      [sessionId]: profilesWithTabProfile(base, tab, profile),
+      [sessionId]: cloneAgentProfile(profile),
     }));
   }
 
@@ -2091,8 +2154,7 @@ export default function AgentView() {
     return run;
   }
 
-  async function updateActiveTabProfile(update: Partial<AgentProfile>) {
-    const tab = activeProfileTab;
+  async function updateActiveProfile(update: Partial<AgentProfile>) {
     const key = activeProfileKey;
     const nextProfile: AgentProfile = {
       agent: update.agent !== undefined ? update.agent : activeProfile.agent,
@@ -2101,34 +2163,23 @@ export default function AgentView() {
           ? cloneModelRef(update.model)
           : cloneModelRef(activeProfile.model),
     };
-    setTabProfiles((current) => {
-      const existing = current[key] ?? activeSessionProfiles;
-      return {
-        ...current,
-        [key]: {
-          ...existing,
-          [tab]: nextProfile,
-        },
-      };
-    });
+    setSessionProfiles((current) => ({
+      ...current,
+      [key]: nextProfile,
+    }));
     await applyProfileToSession(nextProfile);
   }
 
-  async function createSessionForProfile(
-    profile: AgentProfile,
-    tab: AgentProfileTab,
-    base: SessionAgentProfiles
-  ): Promise<AgentSession | null> {
+  async function createSessionForProfile(profile: AgentProfile): Promise<AgentSession | null> {
     const model = cloneModelRef(profile.model);
-    const clonedBase = cloneSessionProfiles(base);
-    pendingNewSessionProfilesRef.current = { tab, profile, base: clonedBase };
+    pendingNewSessionProfileRef.current = cloneAgentProfile(profile);
     const created = await createSession(profile.agent, model ? { model } : {});
     if (created?.id) {
-      pendingNewSessionProfilesRef.current = null;
-      seedProfilesForCreatedSession(created.id, profile, tab, clonedBase);
+      pendingNewSessionProfileRef.current = null;
+      seedProfileForCreatedSession(created.id, profile);
       lastAppliedProfileSessionRef.current = created.id;
     } else {
-      pendingNewSessionProfilesRef.current = null;
+      pendingNewSessionProfileRef.current = null;
     }
     return created;
   }
@@ -2136,6 +2187,26 @@ export default function AgentView() {
   async function handleSend() {
     const text = composer;
     if (!text.trim() || sending) return;
+    if (activeTab === 'btw') {
+      if (btwAsking) return;
+      const trimmed = text.trim();
+      const btwMatch = trimmed.match(/^\/btw(?:\s+([\s\S]*))?$/);
+      const question = btwMatch ? (btwMatch[1] ?? '').trim() : trimmed;
+      setComposer('');
+      setComposerTrigger(null);
+      if (!question) {
+        focusComposer();
+        return;
+      }
+      setBtwAsking(true);
+      try {
+        await askBtw(question);
+      } finally {
+        setBtwAsking(false);
+        focusComposer();
+      }
+      return;
+    }
     if (shellMode) {
       setSending(true);
       const result = await runShellCommand(text);
@@ -2190,17 +2261,13 @@ export default function AgentView() {
       if (builtin) {
         clearComposer();
         setSending(false);
-        await executeBuiltin(builtin.name);
+        await executeBuiltin(builtin.name, args);
         return;
       }
       if (commands.some((command) => command.name === name)) {
         let sessionId = activeSessionId;
         if (!sessionId) {
-          const created = await createSessionForProfile(
-            activeProfile,
-            activeProfileTab,
-            activeSessionProfiles
-          );
+          const created = await createSessionForProfile(activeProfile);
           sessionId = created?.id ?? null;
         }
         if (!sessionId) {
@@ -2217,11 +2284,7 @@ export default function AgentView() {
       }
     }
     if (!agentStore.getState().activeSessionId) {
-      const created = await createSessionForProfile(
-        activeProfile,
-        activeProfileTab,
-        activeSessionProfiles
-      );
+      const created = await createSessionForProfile(activeProfile);
       if (!created) {
         setSending(false);
         return;
@@ -2242,9 +2305,56 @@ export default function AgentView() {
 
   async function handleNewSession() {
     setSessionBusyId('new');
-    await createSessionForProfile(activeProfile, activeProfileTab, activeSessionProfiles);
+    await createSessionForProfile(activeProfile);
     setSessionBusyId(null);
     setSessionMenuOpen(false);
+  }
+
+  function focusComposer() {
+    window.requestAnimationFrame(() => composerInputRef.current?.focus());
+  }
+
+  async function askBtw(questionArg: string) {
+    const question = questionArg.trim();
+    if (!question) return;
+    setActiveTab('btw');
+    let target = activeSessionId ?? agentStore.getState().activeSessionId;
+    if (!target) {
+      const created = await createSession();
+      target = created?.id ?? agentStore.getState().activeSessionId;
+    }
+    if (!target) return;
+    const resolvedTarget = target;
+    const id = `btw-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    setBtwEntries((current) => ({
+      ...current,
+      [resolvedTarget]: [
+        ...(current[resolvedTarget] ?? []),
+        { id, question, loading: true, createdAt: Date.now() },
+      ],
+    }));
+    try {
+      const result = await generateSideQuestion(question, resolvedTarget);
+      setBtwEntries((current) => ({
+        ...current,
+        [resolvedTarget]: (current[resolvedTarget] ?? []).map((entry) =>
+          entry.id === id ? { ...entry, loading: false, answer: result.text } : entry
+        ),
+      }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setBtwEntries((current) => ({
+        ...current,
+        [resolvedTarget]: (current[resolvedTarget] ?? []).map((entry) =>
+          entry.id === id ? { ...entry, loading: false, error: message } : entry
+        ),
+      }));
+    }
+  }
+
+  function clearBtwChat() {
+    if (!activeSessionId) return;
+    setBtwEntries((current) => ({ ...current, [activeSessionId]: [] }));
   }
 
   function handleToggleMessageActions(message: AgentMessage) {
@@ -2311,17 +2421,12 @@ export default function AgentView() {
     setVariantMenuOpen(false);
     setModelSearch('');
     if (agentStore.getState().activeSessionId) {
-      await updateActiveTabProfile({ model: ref });
+      await updateActiveProfile({ model: ref });
       return;
     }
     const nextProfile: AgentProfile = { ...activeProfile, model: ref };
-    const nextProfiles = profilesWithTabProfile(
-      activeSessionProfiles,
-      activeProfileTab,
-      nextProfile
-    );
-    setTabProfiles((current) => ({ ...current, [activeProfileKey]: nextProfiles }));
-    await createSessionForProfile(nextProfile, activeProfileTab, nextProfiles);
+    setSessionProfiles((current) => ({ ...current, [activeProfileKey]: nextProfile }));
+    await createSessionForProfile(nextProfile);
   }
 
   async function handleSelectVariant(variant: string) {
@@ -2335,22 +2440,17 @@ export default function AgentView() {
     setVariantMenuOpen(false);
     setModelMenuOpen(false);
     if (agentStore.getState().activeSessionId) {
-      await updateActiveTabProfile({ model: ref });
+      await updateActiveProfile({ model: ref });
       return;
     }
     const nextProfile: AgentProfile = { ...activeProfile, model: ref };
-    const nextProfiles = profilesWithTabProfile(
-      activeSessionProfiles,
-      activeProfileTab,
-      nextProfile
-    );
-    setTabProfiles((current) => ({ ...current, [activeProfileKey]: nextProfiles }));
-    await createSessionForProfile(nextProfile, activeProfileTab, nextProfiles);
+    setSessionProfiles((current) => ({ ...current, [activeProfileKey]: nextProfile }));
+    await createSessionForProfile(nextProfile);
   }
 
   function handleComposerKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return;
-    if (composerTrigger && !shellMode) {
+    if (composerTrigger && (activeTab === 'btw' || !shellMode)) {
       if (event.key === 'Escape') {
         event.preventDefault();
         setComposerTrigger(null);
@@ -2381,6 +2481,7 @@ export default function AgentView() {
     if (
       event.key === 'ArrowUp' &&
       !shellMode &&
+      activeTab !== 'btw' &&
       !event.shiftKey &&
       !event.altKey &&
       !event.ctrlKey &&
@@ -2478,11 +2579,13 @@ export default function AgentView() {
   }
 
   function detectComposerTrigger(value: string, cursor: number): ComposerTrigger | null {
-    if (shellMode) return null;
+    const btwActive = activeTab === 'btw';
+    if (shellMode && !btwActive) return null;
     const before = value.slice(0, cursor);
     const match = /(^|\s)([/@][^\s]*)$/.exec(before);
     if (!match) return null;
     const token = match[2];
+    if (btwActive && token[0] === '@') return null;
     return {
       kind: token[0] === '/' ? 'command' : 'mention',
       query: token.slice(1),
@@ -2496,7 +2599,8 @@ export default function AgentView() {
   }
 
   function insertComposerTrigger(symbol: '/' | '@') {
-    if (shellMode) return;
+    if (activeTab !== 'btw' && shellMode) return;
+    if (activeTab === 'btw' && symbol === '@') return;
     const input = composerInputRef.current;
     const start = input?.selectionStart ?? composer.length;
     const end = input?.selectionEnd ?? composer.length;
@@ -2571,8 +2675,20 @@ export default function AgentView() {
     }
   }
 
-  async function executeBuiltin(name: (typeof BUILTIN_COMMANDS)[number]['name']) {
+  async function executeBuiltin(
+    name: (typeof BUILTIN_COMMANDS)[number]['name'],
+    args = ''
+  ) {
     if (name === 'new') return handleNewSession();
+    if (name === 'btw') {
+      setActiveTab('btw');
+      setComposerTrigger(null);
+      if (args.trim()) {
+        await askBtw(args.trim());
+      }
+      focusComposer();
+      return;
+    }
     if (name === 'compact') return compactSession();
     if (name === 'fork') return void (await forkSession());
     if (name === 'abort') return abortCurrentSession();
@@ -2581,14 +2697,15 @@ export default function AgentView() {
 
   const isReady = status.state === 'ready';
   const hasWorkspace = Boolean(rootPath);
+  const btwActive = activeTab === 'btw';
+  const activeSessionBusy = Boolean(activeSession && isSessionBusy(activeSession));
+  const showStopButton = !btwActive && !shellMode && (streaming || sending || activeSessionBusy);
   const modeLabel = agents.find((agent) => agent.id === activeProfile.agent)?.name ?? activeProfile.agent;
   const sessionPermissions = permissions.filter((permission) => {
     const id = permissionSessionId(permission);
     return !id || !activeSessionId || id === activeSessionId;
   });
   const hasRevert = Boolean(activeSession && (activeSession as { revert?: unknown }).revert);
-  const planSteps = derivePlanSteps(displayMessages);
-  const planDone = planSteps.filter((step) => step.status === 'done').length;
   const resolvedKeys = new Set(
     activeSessionId ? resolvedChangeKeys[activeSessionId] ?? [] : []
   );
@@ -2609,9 +2726,15 @@ export default function AgentView() {
   const hasChangeStats = changeItems.some(
     (item) => item.additions !== undefined || item.deletions !== undefined
   );
-  const contextUsage = deriveContextUsage(displayMessages);
-  const usedTokens = contextUsage?.total ?? 0;
-  const contextLimit = currentModel?.limit?.context ?? null;
+  const fallbackContextUsage = deriveContextUsage(displayMessages);
+  const activeContextUsage =
+    contextUsage && (!activeSessionId || contextUsage.sessionID === activeSessionId)
+      ? contextUsage
+      : null;
+  const usedTokens =
+    activeContextUsage?.usedTokens ?? fallbackContextUsage?.total ?? 0;
+  const contextLimit =
+    activeContextUsage?.limit ?? currentModel?.limit?.context ?? null;
   const contextPercent =
     contextLimit && contextLimit > 0 ? Math.min(100, (usedTokens / contextLimit) * 100) : null;
   const contextPercentLabel =
@@ -2624,9 +2747,11 @@ export default function AgentView() {
         : contextPercent >= 75
           ? { label: 'High', tone: 'warn' }
           : { label: 'Healthy', tone: 'ok' };
-  const contextBreakdown = contextUsage
-    ? `Input ${contextUsage.input} · Output ${contextUsage.output} · Reasoning ${contextUsage.reasoning} · Cache read ${contextUsage.cacheRead} · Cache write ${contextUsage.cacheWrite}`
-    : 'No assistant token usage recorded yet.';
+  const contextBreakdown = activeContextUsage
+    ? `Estimated ${activeContextUsage.estimatedTotal} · Measured ${activeContextUsage.measured} · Compacted ${activeContextUsage.compacted ? 'yes' : 'no'} (${activeContextUsage.compactionCount})`
+    : fallbackContextUsage
+      ? `Input ${fallbackContextUsage.input} · Output ${fallbackContextUsage.output} · Reasoning ${fallbackContextUsage.reasoning} · Cache read ${fallbackContextUsage.cacheRead} · Cache write ${fallbackContextUsage.cacheWrite}`
+      : 'No context usage recorded yet.';
   const visibleChangeItems = changeItems.slice(0, 30);
   const sessionAttachmentInfo = deriveSessionAttachmentInfo(displayMessages);
   const contextFileNames = Array.from(
@@ -2666,6 +2791,14 @@ export default function AgentView() {
   }
   function handleSelectTab(tab: AgentTabId) {
     setActiveTab(tab);
+    setComposerTrigger(null);
+    if (tab === 'btw') {
+      setModelMenuOpen(false);
+      setVariantMenuOpen(false);
+      setAgentMenuOpen(false);
+      setMoreMenuOpen(false);
+      focusComposer();
+    }
     if (tab === 'context' && autoContext.gitChanges) {
       void fetchGitChangePaths().then(setGitChangePaths);
     }
@@ -2784,16 +2917,16 @@ export default function AgentView() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      const persistable: Record<string, SessionAgentProfiles> = {};
-      for (const [sessionId, profiles] of Object.entries(tabProfiles)) {
+      const persistable: Record<string, AgentProfile> = {};
+      for (const [sessionId, profile] of Object.entries(sessionProfiles)) {
         if (sessionId === DRAFT_SESSION_KEY) continue;
-        persistable[sessionId] = cloneSessionProfiles(profiles);
+        persistable[sessionId] = cloneAgentProfile(profile);
       }
       window.localStorage.setItem(TAB_PROFILES_STORAGE_KEY, JSON.stringify(persistable));
     } catch {
       return;
     }
-  }, [tabProfiles]);
+  }, [sessionProfiles]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -2808,16 +2941,13 @@ export default function AgentView() {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ tab?: AgentTabId }>).detail;
       const tab = detail?.tab;
-      if (tab === 'chat' || tab === 'plan' || tab === 'changes' || tab === 'context') {
+      if (tab === 'chat' || tab === 'btw' || tab === 'changes' || tab === 'context') {
         setActiveTab(tab);
       }
     };
-    const toggleHandler = () => toggleAgentProfileRef.current();
     window.addEventListener('mrcode://agent-tab', handler);
-    window.addEventListener('mrcode://agent-toggle-mode', toggleHandler);
     return () => {
       window.removeEventListener('mrcode://agent-tab', handler);
-      window.removeEventListener('mrcode://agent-toggle-mode', toggleHandler);
     };
   }, []);
 
@@ -2966,16 +3096,14 @@ export default function AgentView() {
 
   return (
     <div
-      className={`agent-view forge-agent${fullscreen ? ' agent-view-fullscreen' : ''}${
-        activeProfile.agent === 'plan' ? ' mode-plan' : ''
-      }`}
+      className={`agent-view forge-agent${fullscreen ? ' agent-view-fullscreen' : ''}`}
     >
       <nav className="forge-tabs" aria-label="Agent workspace tabs">
         <div className="forge-tabs-list">
           {(
             [
               { id: 'chat', label: 'Chat' },
-              { id: 'plan', label: 'Plan', count: planSteps.length },
+              { id: 'btw', label: 'Ask' },
               {
                 id: 'changes',
                 label: 'Changes',
@@ -3052,6 +3180,24 @@ export default function AgentView() {
               >
                 <IconRefresh size={14} />
                 <span>Refresh sessions</span>
+              </button>
+              <button
+                className="agent-menu-item forge-menu-row"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  void request('host_reload_window').catch((error) => {
+                    toastStore.show({
+                      type: 'error',
+                      message: `Could not reload window: ${
+                        error instanceof Error ? error.message : String(error)
+                      }`,
+                      duration: 4000,
+                    });
+                  });
+                }}
+              >
+                <IconRefresh size={14} />
+                <span>Reload window</span>
               </button>
               <button
                 className="agent-menu-item forge-menu-row"
@@ -3323,54 +3469,6 @@ export default function AgentView() {
 
           {activeTab === 'chat' && (
             <div className="forge-tab-panel forge-chat-panel">
-              <details className="forge-summary-card forge-summary-collapsible">
-                <summary className="forge-summary-head">
-                  <span className="forge-summary-title">
-                    <IconListCheck size={15} /> Execution summary
-                  </span>
-                  <span className="forge-summary-count">
-                    {planSteps.length > 0
-                      ? `${Math.min(planDone, planSteps.length)}/${planSteps.length}`
-                      : '0'}
-                  </span>
-                  <IconChevronRight size={13} className="forge-summary-chevron" />
-                </summary>
-                <div className="forge-summary-body">
-                  <div className="forge-summary-meta">
-                    {planSteps.length > 0
-                      ? `${Math.min(planDone, planSteps.length)} of ${planSteps.length} steps complete`
-                      : 'No plan recorded'}
-                  </div>
-                  {planSteps.length > 0 ? (
-                    <>
-                      <div className="forge-progress">
-                        <div
-                          className="forge-progress-bar"
-                          style={{ width: `${Math.round((planDone / planSteps.length) * 100)}%` }}
-                        />
-                      </div>
-                      <div className="forge-step-chips">
-                        {planSteps.map((step) => (
-                          <span key={step.id} className={`forge-step-chip ${step.status}`}>
-                            {step.status === 'done' ? (
-                              <IconCheck size={11} />
-                            ) : step.status === 'running' ? (
-                              <IconLoader2 size={11} className="forge-spin" />
-                            ) : (
-                              <span className="forge-step-dot" />
-                            )}
-                            {step.title}
-                          </span>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <p className="forge-summary-empty">
-                      No plan steps recorded for this session yet.
-                    </p>
-                  )}
-                </div>
-              </details>
               {!hasWorkspace && (
                 <div className="agent-workspace-hint">
                   Open a workspace folder to scope agent sessions to a project.
@@ -3579,63 +3677,65 @@ export default function AgentView() {
             </div>
           )}
 
-          {activeTab === 'plan' && (
-            <div className="forge-tab-panel">
+          {activeTab === 'btw' && (
+            <div className="forge-tab-panel forge-btw-panel">
               <div className="forge-panel-head">
                 <div>
-                  <h2 className="forge-panel-title">Execution plan</h2>
-                  <p className="forge-panel-sub">{activeSession?.title || 'Current session'}</p>
+                  <h2 className="forge-panel-title">Ask</h2>
+                  <p className="forge-panel-sub">
+                    Ask a quick question from this session's context without changing the
+                    conversation. Use the composer below — it is isolated until you return to
+                    Chat.
+                  </p>
                 </div>
-                <button
-                  className="agent-btn secondary"
-                  onClick={() => {
-                    setComposer('Update the plan for this task:\n1. ');
-                    setActiveTab('chat');
-                  }}
-                >
-                  <IconPencil size={12} /> Edit plan
-                </button>
+                <div className="forge-btw-head-actions">
+                  <button
+                    className="agent-btn secondary"
+                    onClick={clearBtwChat}
+                    disabled={activeBtwEntries.length === 0}
+                    title="Clear side-question chat"
+                  >
+                    <IconTrash size={12} /> Clear chat
+                  </button>
+                </div>
               </div>
-              <div className="forge-plan-list">
-                {planSteps.length === 0 && (
+              <div className="forge-btw-hint">
+                <IconCommand size={13} />
+                <span>
+                  Type your question below or start with <code>/btw</code>. Press Enter to ask.
+                </span>
+              </div>
+              <div className="forge-btw-list" ref={btwListRef}>
+                {activeBtwEntries.length === 0 && (
                   <div className="agent-placeholder">
-                    No plan steps recorded yet. The agent adds steps here when it records a todo
-                    list.
+                    Type a quick question in the composer below and press Enter. The answer is
+                    generated from this session's context only and is not added to the main chat.
+                    Switch back to the Chat tab to resume normally.
                   </div>
                 )}
-                {planSteps.map((step, index) => (
-                  <div key={step.id} className={`forge-plan-item ${step.status}`}>
-                    <div className="forge-plan-marker">
-                      {step.status === 'done' ? (
-                        <IconCheck size={13} />
-                      ) : step.status === 'running' ? (
-                        <IconLoader2 size={13} className="forge-spin" />
+                {activeBtwEntries.map((entry) => (
+                  <article className="forge-btw-entry" key={entry.id}>
+                    <div className="forge-btw-question">
+                      <span className="forge-btw-role">You</span>
+                      <div>{entry.question}</div>
+                    </div>
+                    <div className="forge-btw-answer">
+                      <span className="forge-btw-role">Ask</span>
+                      {entry.loading ? (
+                        <div className="forge-btw-loading">
+                          <span className="db-spinner" /> Thinking…
+                        </div>
+                      ) : entry.error ? (
+                        <div className="db-error-banner">
+                          <IconAlertTriangle size={14} />
+                          <span>{entry.error}</span>
+                        </div>
                       ) : (
-                        <span>{index + 1}</span>
+                        <AgentMarkdown text={entry.answer ?? ''} />
                       )}
                     </div>
-                    <div className="forge-plan-body">
-                      <div className="forge-plan-title">{step.title}</div>
-                      {step.detail && <div className="forge-plan-detail">{step.detail}</div>}
-                      <div className="forge-plan-status">
-                        {step.status === 'done'
-                          ? 'Completed'
-                          : step.status === 'running'
-                            ? 'In progress'
-                            : 'Pending'}
-                      </div>
-                    </div>
-                  </div>
+                  </article>
                 ))}
-              </div>
-              <div className="forge-note-card">
-                <div className="forge-note-title">
-                  <IconBulb size={15} /> Plan behavior
-                </div>
-                <p>
-                  The agent should explain the plan before execution when requested, and update it
-                  when new requirements or blockers appear.
-                </p>
               </div>
             </div>
           )}
@@ -3983,8 +4083,9 @@ export default function AgentView() {
               <div className="forge-composer-top-right">
                 <button
                   className="forge-compact-btn"
-                  title="Compact session"
+                  title={btwActive ? 'Compacting is disabled in Ask mode' : 'Compact session'}
                   onClick={() => void compactSession()}
+                  disabled={btwActive}
                 >
                   Compact
                 </button>
@@ -4003,7 +4104,7 @@ export default function AgentView() {
               </div>
             </div>
 
-            <div className="forge-composer-box">
+            <div className={`forge-composer-box${btwActive ? ' btw-isolated' : ''}`}>
               <textarea
                 ref={composerInputRef}
                 value={composer}
@@ -4020,18 +4121,18 @@ export default function AgentView() {
                 }
                 onKeyDown={handleComposerKeyDown}
                 placeholder={
-                  shellMode
-                    ? 'Run a shell command in the workspace…'
-                    : activeProfile.agent === 'plan'
-                      ? 'Describe the plan before changes are made... (type / for commands, @ to mention)'
+                  btwActive
+                    ? 'Ask a quick side question from this session… (Ask isolated mode)'
+                    : shellMode
+                      ? 'Run a shell command in the workspace…'
                       : 'Ask MRC to build, debug, refactor... (type / for commands, @ to mention)'
                 }
                 rows={2}
                 style={{ height: `${composerHeight}px` }}
-                disabled={sending}
-                aria-label="Agent prompt"
-                dir={shellMode ? 'ltr' : getTextDirection(composer)}
-                lang={shellMode ? 'en' : textLang(composer)}
+                disabled={sending || btwAsking}
+                aria-label={btwActive ? 'Ask side question' : 'Agent prompt'}
+                dir={shellMode && !btwActive ? 'ltr' : getTextDirection(composer)}
+                lang={shellMode && !btwActive ? 'en' : textLang(composer)}
               />
               <div className="forge-composer-row">
                 <div className="forge-composer-tools">
@@ -4039,33 +4140,34 @@ export default function AgentView() {
                     className="forge-tool-btn"
                     title="Commands (/)"
                     onClick={() => insertComposerTrigger('/')}
-                    disabled={shellMode}
+                    disabled={shellMode && !btwActive}
                   >
                     <IconCommand size={15} />
                   </button>
                   <button
                     className="forge-tool-btn"
-                    title="Attach files from disk"
+                    title={btwActive ? 'Attachments are disabled in Ask mode' : 'Attach files from disk'}
                     onClick={() => void attachFromDialog()}
-                    disabled={shellMode}
+                    disabled={shellMode || btwActive}
                   >
                     <IconPaperclip size={15} />
                   </button>
                   <button
                     className="forge-tool-btn"
-                    title="Mention file, skill or agent (@)"
+                    title={btwActive ? 'Mentions are disabled in Ask mode' : 'Mention file, skill or agent (@)'}
                     onClick={() => insertComposerTrigger('@')}
-                    disabled={shellMode}
+                    disabled={shellMode || btwActive}
                   >
                     <IconAt size={15} />
                   </button>
                   <button
-                    className={`forge-tool-btn${shellMode ? ' active' : ''}`}
-                    title="Shell mode"
+                    className={`forge-tool-btn${shellMode && !btwActive ? ' active' : ''}`}
+                    title={btwActive ? 'Shell mode is disabled in Ask mode' : 'Shell mode'}
                     onClick={() => {
                       setShellMode((active) => !active);
                       setComposerTrigger(null);
                     }}
+                    disabled={btwActive}
                   >
                     <IconTerminal size={15} />
                   </button>
@@ -4081,13 +4183,15 @@ export default function AgentView() {
                     <IconSettings size={15} />
                   </button>
                   <span className="forge-composer-hint">
-                    {shellMode
-                      ? 'Enter to run · Shell mode'
-                      : 'Enter to send · Shift + Enter for newline'}
+                    {btwActive
+                      ? 'Enter to ask · Isolated Ask chat'
+                      : shellMode
+                        ? 'Enter to run · Shell mode'
+                        : 'Enter to send · Shift + Enter for newline'}
                   </span>
                 </div>
                 <div className="forge-composer-submit">
-                  {streaming && (
+                  {showStopButton && (
                     <button
                       className="forge-send-btn stop"
                       onClick={() => void abortCurrentSession()}
@@ -4097,27 +4201,35 @@ export default function AgentView() {
                       <IconPlayerStop size={15} />
                     </button>
                   )}
-                  {(!streaming || composer.trim().length > 0 || shellMode) && (
+                  {(!showStopButton || composer.trim().length > 0 || shellMode) && (
                     <button
-                      className={`forge-send-btn${streaming ? ' queue' : ''}`}
+                      className={`forge-send-btn${showStopButton ? ' queue' : ''}`}
                       onClick={() => void handleSend()}
-                      disabled={sending || !composer.trim()}
+                      disabled={sending || (btwActive && btwAsking) || !composer.trim()}
                       title={
-                        shellMode
-                          ? 'Run shell command'
-                          : streaming
-                            ? 'Queue message'
-                            : 'Send message'
+                        btwActive
+                          ? 'Ask side question'
+                          : shellMode
+                            ? 'Run shell command'
+                            : showStopButton
+                              ? 'Queue message'
+                              : 'Send message'
                       }
                       aria-label={
-                        shellMode
-                          ? 'Run shell command'
-                          : streaming
-                            ? 'Queue message'
-                            : 'Send message'
+                        btwActive
+                          ? 'Ask side question'
+                          : shellMode
+                            ? 'Run shell command'
+                            : showStopButton
+                              ? 'Queue message'
+                              : 'Send message'
                       }
                     >
-                      {shellMode ? <IconTerminal size={15} /> : <IconArrowUp size={15} />}
+                      {shellMode && !btwActive ? (
+                        <IconTerminal size={15} />
+                      ) : (
+                        <IconArrowUp size={15} />
+                      )}
                     </button>
                   )}
                 </div>
@@ -4130,6 +4242,7 @@ export default function AgentView() {
                   <button
                     className="forge-model-btn"
                     onClick={() => {
+                      if (btwActive) return;
                       setModelMenuOpen((open) => !open);
                       setVariantMenuOpen(false);
                       setAgentMenuOpen(false);
@@ -4137,8 +4250,9 @@ export default function AgentView() {
                       setModelSearch('');
                       void refreshCatalogs();
                     }}
+                    disabled={btwActive}
                     aria-expanded={modelMenuOpen}
-                    title="Model for this session"
+                    title={btwActive ? 'Model changes are disabled in Ask mode' : 'Model for this session'}
                   >
                     <span className="agent-picker-value">
                       {currentModel?.name ??
@@ -4198,13 +4312,15 @@ export default function AgentView() {
                     <button
                       className="forge-effort-btn"
                       onClick={() => {
+                        if (btwActive) return;
                         setVariantMenuOpen((open) => !open);
                         setModelMenuOpen(false);
                         setAgentMenuOpen(false);
                         setMoreMenuOpen(false);
                       }}
+                      disabled={btwActive}
                       aria-expanded={variantMenuOpen}
-                      title="Reasoning effort"
+                      title={btwActive ? 'Effort changes are disabled in Ask mode' : 'Reasoning effort'}
                     >
                       <IconBolt size={12} />
                       <span>{activeVariant || 'default'}</span>
@@ -4238,14 +4354,16 @@ export default function AgentView() {
                   <button
                     className="forge-mode-btn"
                     onClick={() => {
+                      if (btwActive) return;
                       setAgentMenuOpen((open) => !open);
                       setSessionMenuOpen(false);
                       setModelMenuOpen(false);
                       setVariantMenuOpen(false);
                       setMoreMenuOpen(false);
                     }}
+                    disabled={btwActive}
                     aria-expanded={agentMenuOpen}
-                    title="Agent mode for this session"
+                    title={btwActive ? 'Agent mode changes are disabled in Ask mode' : 'Agent mode for this session'}
                   >
                     <IconAdjustmentsHorizontal size={13} />
                     <span className="forge-mode-label">{modeLabel}</span>
@@ -4254,17 +4372,14 @@ export default function AgentView() {
                   {agentMenuOpen && (
                     <div className="agent-popover agent-small-popover forge-mode-popover">
                       {(agents.length > 0
-                        ? agents.filter((agent) => !agent.hidden)
-                        : [
-                            { id: 'build', name: 'Build' },
-                            { id: 'plan', name: 'Plan' },
-                          ]
+                        ? agents.filter((agent) => !agent.hidden && agent.id !== 'plan')
+                        : [{ id: 'build', name: 'Build' }]
                       ).map((agent) => (
                         <button
                           key={agent.id}
                           className={`agent-menu-item${agent.id === activeProfile.agent ? ' active' : ''}`}
                           onClick={() => {
-                            void updateActiveTabProfile({ agent: agent.id });
+                            void updateActiveProfile({ agent: agent.id });
                             setAgentMenuOpen(false);
                           }}
                         >
