@@ -1,6 +1,7 @@
 import { writable } from '../lib/store';
 import type { StreamingProjection } from '../lib/agent/streaming';
 import type {
+  AgentContextUsage,
   AgentForm,
   AgentInboxItem,
   AgentModelRef,
@@ -108,6 +109,7 @@ export interface AgentState {
   sessions: AgentSession[];
   activeSessionId: string | null;
   messages: AgentMessage[];
+  contextUsage: AgentContextUsage | null;
   permissions: AgentPermission[];
   forms: AgentForm[];
   inbox: AgentInboxItem[];
@@ -134,6 +136,7 @@ const initialState: AgentState = {
   sessions: [],
   activeSessionId: null,
   messages: [],
+  contextUsage: null,
   permissions: [],
   forms: [],
   inbox: [],
@@ -169,6 +172,7 @@ export function resetAgentStore(): void {
     state.sessions = [];
     state.activeSessionId = null;
     state.messages = [];
+    state.contextUsage = null;
     state.permissions = [];
     state.forms = [];
     state.inbox = [];

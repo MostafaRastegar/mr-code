@@ -23,6 +23,7 @@ import {
 } from '../../stores/outputChannels';
 import {
   agentApi,
+  type AgentContextUsage,
   type AgentForm,
   type AgentInboxItem,
   type AgentModelRef,
@@ -61,10 +62,19 @@ const inboxRefreshQueued = new Set<string>();
 const STREAM_FLUSH_MS = 50;
 const autoApprovedPermissions = new Set<string>();
 const SESSION_CACHE_PREFIX = 'mrcode-agent-session:';
+let abortEpoch = 0;
+let contextUsageInFlight = new Map<string, Promise<void>>();
 
 function configuredBinaryPath(): string | null {
   const value = get(settingsStore).agent?.binaryPath?.trim() ?? '';
   return value || null;
+}
+
+function workspaceRootPath(): string | null {
+  const storeRoot = get(workspaceStore).rootPath;
+  if (storeRoot) return storeRoot;
+  const statusWorkspace = get(agentStore).status.workspace;
+  return statusWorkspace || null;
 }
 
 function modelRefFromModel(model: OpenCodeModel | null | undefined): AgentModelRef | null {
@@ -101,7 +111,7 @@ function normalizePath(path: string): string {
 }
 
 function sessionCacheKey(): string {
-  const rootPath = get(workspaceStore).rootPath;
+  const rootPath = workspaceRootPath();
   return rootPath ? `${SESSION_CACHE_PREFIX}${normalizePath(rootPath)}` : '';
 }
 
@@ -449,6 +459,23 @@ function handleAgentEvent(payload: unknown): void {
     scheduleFormsRefresh();
   }
 
+  const isCompactionEvent = eventType.startsWith('session.compaction.');
+  if (isCompactionEvent) {
+    const compactionSessionId = eventSessionId || state.activeSessionId || '';
+    if (
+      compactionSessionId &&
+      (!state.activeSessionId || compactionSessionId === state.activeSessionId)
+    ) {
+      scheduleMessagesRefresh(compactionSessionId);
+      if (eventType === 'session.compaction.ended' || eventType === 'session.compaction.failed') {
+        void refreshContextUsage(compactionSessionId);
+        void refreshInbox(compactionSessionId);
+        dispatchWorkspaceRefresh();
+        scheduleSessionsRefresh();
+      }
+    }
+  }
+
   if (
     eventType.startsWith('model.') ||
     eventType.startsWith('provider.') ||
@@ -546,6 +573,7 @@ function handleAgentEvent(payload: unknown): void {
     eventType === 'session.error' ||
     eventType === 'session.idle' ||
     eventType.startsWith('session.message.') ||
+    eventType.startsWith('session.compaction.') ||
     eventType.startsWith('message');
 
   if (eventSessionId && state.activeSessionId && eventSessionId !== state.activeSessionId) {
@@ -636,7 +664,10 @@ function handleAgentEvent(payload: unknown): void {
     stopStreamingWatch();
     dispatchWorkspaceRefresh();
     const inboxSessionId = eventSessionId || state.activeSessionId || '';
-    if (inboxSessionId) void refreshInbox(inboxSessionId);
+    if (inboxSessionId) {
+      void refreshInbox(inboxSessionId);
+      void refreshContextUsage(inboxSessionId);
+    }
   }
 
   if (
@@ -651,6 +682,7 @@ function handleAgentEvent(payload: unknown): void {
       eventType.startsWith('session.reasoning.') ||
       eventType.startsWith('session.tool.') ||
       eventType.startsWith('session.message.') ||
+      eventType.startsWith('session.compaction.') ||
       eventType.startsWith('session.permissions'))
   ) {
     scheduleMessagesRefresh(eventSessionId || state.activeSessionId || undefined);
@@ -714,6 +746,70 @@ export async function refreshInbox(sessionId?: string): Promise<void> {
     }
   });
   inboxInFlight.set(target, task);
+  return task;
+}
+
+function normalizeContextUsage(
+  sessionId: string,
+  response: { data?: unknown } | null | undefined
+): AgentContextUsage | null {
+  const data = response?.data;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const record = data as Record<string, unknown>;
+  const windowRecord =
+    record.window && typeof record.window === 'object' && !Array.isArray(record.window)
+      ? (record.window as Record<string, unknown>)
+      : {};
+  const asNumber = (value: unknown): number | null => {
+    const parsed = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const estimatedRaw = asNumber(record.estimatedTotal);
+  const estimatedTotal = estimatedRaw ?? 0;
+  const measured = asNumber(windowRecord.measured) ?? 0;
+  const limit = asNumber(windowRecord.limit);
+  const cache =
+    record.cache && typeof record.cache === 'object' && !Array.isArray(record.cache)
+      ? (record.cache as Record<string, unknown>)
+      : {};
+  const lastCache =
+    cache.last && typeof cache.last === 'object' && !Array.isArray(cache.last)
+      ? (cache.last as Record<string, unknown>)
+      : {};
+  return {
+    sessionID: typeof record.sessionID === 'string' ? record.sessionID : sessionId,
+    usedTokens: estimatedRaw !== null ? estimatedTotal : measured,
+    limit: limit !== null && limit > 0 ? limit : null,
+    estimatedTotal,
+    measured,
+    compacted: Boolean(record.compacted),
+    compactionCount: asNumber(record.compactionCount) ?? 0,
+    cacheRead: asNumber(lastCache.cacheRead) ?? undefined,
+    cacheWrite: asNumber(lastCache.cacheWrite) ?? undefined,
+  };
+}
+
+export async function refreshContextUsage(sessionId?: string): Promise<void> {
+  const target = sessionId ?? get(agentStore).activeSessionId;
+  if (!target || get(agentStore).status.state !== 'ready') return;
+  const existing = contextUsageInFlight.get(target);
+  if (existing) return existing;
+  const task = (async () => {
+    try {
+      const response = await agentApi.getContextUsage(target);
+      if (get(agentStore).activeSessionId !== target) return;
+      const usage = normalizeContextUsage(target, response);
+      if (!usage) return;
+      updateAgentStore((state) => {
+        if (state.activeSessionId === target) state.contextUsage = usage;
+      });
+    } catch {
+      // Context usage is best-effort; older servers may not expose the endpoint.
+    }
+  })().finally(() => {
+    contextUsageInFlight.delete(target);
+  });
+  contextUsageInFlight.set(target, task);
   return task;
 }
 
@@ -804,7 +900,7 @@ export async function listProviders(): Promise<OpenCodeProvider[]> {
 }
 
 export async function searchAgentFiles(query: string, type?: 'file' | 'directory') {
-  const rootPath = get(workspaceStore).rootPath || undefined;
+  const rootPath = workspaceRootPath() || undefined;
   const response = await agentApi.searchFiles(query, rootPath, type);
   const data = response?.data as unknown;
   if (Array.isArray(data)) return data;
@@ -875,6 +971,9 @@ export async function initializeAgent(): Promise<void> {
           get(agentStore).activeSessionId
             ? refreshMessages(get(agentStore).activeSessionId as string)
             : Promise.resolve(),
+          get(agentStore).activeSessionId
+            ? refreshContextUsage(get(agentStore).activeSessionId as string)
+            : Promise.resolve(),
           refreshInbox(),
         ]).finally(() => {
           updateAgentStore((state) => {
@@ -911,7 +1010,7 @@ export async function initializeAgent(): Promise<void> {
 export async function ensureAgent(): Promise<void> {
   await initializeAgent();
   const current = get(agentStore);
-  const rootPath = get(workspaceStore).rootPath || null;
+  const rootPath = workspaceRootPath();
   const configuredPath = configuredBinaryPath();
   if (
     current.status.state === 'ready' &&
@@ -965,7 +1064,7 @@ export async function startAgent(): Promise<void> {
     state.error = null;
   });
   try {
-    const workspace = get(workspaceStore).rootPath || null;
+    const workspace = workspaceRootPath();
     const status = await invoke<AgentStatus>('agent_start_server', {
       workspace,
       binaryPath: configuredBinaryPath(),
@@ -999,6 +1098,7 @@ export async function stopAgent(): Promise<void> {
       state.sessions = [];
       state.activeSessionId = null;
       state.messages = [];
+      state.contextUsage = null;
       state.permissions = [];
       state.forms = [];
       state.inbox = [];
@@ -1022,7 +1122,7 @@ async function performSessionsRefresh(reset: boolean, append: boolean): Promise<
     });
   }
   try {
-    const rootPath = get(workspaceStore).rootPath || undefined;
+    const rootPath = workspaceRootPath() || undefined;
     const cursor = append ? get(agentStore).sessionCursor ?? undefined : undefined;
     const response = await agentApi.listSessions({
       directory: rootPath,
@@ -1033,12 +1133,21 @@ async function performSessionsRefresh(reset: boolean, append: boolean): Promise<
       cursor,
     });
     const normalizedRoot = rootPath ? normalizePath(rootPath) : null;
+    const currentRoot = workspaceRootPath();
+    const normalizedCurrent = currentRoot ? normalizePath(currentRoot) : null;
+    if (normalizedCurrent !== normalizedRoot) {
+      updateAgentStore((state) => {
+        state.loadingSessions = false;
+      });
+      return;
+    }
     const incoming = ((response?.data ?? []) as AgentSession[])
       .filter((session) => !session.parentID)
       .filter((session) => {
         if (!normalizedRoot) return true;
         const directory = session.location?.directory;
-        return !directory || normalizePath(directory) === normalizedRoot;
+        if (!directory) return false;
+        return normalizePath(directory) === normalizedRoot;
       })
       .sort((a, b) => {
         const aTime = a.time?.updated ?? a.time?.created ?? 0;
@@ -1081,6 +1190,7 @@ async function performSessionsRefresh(reset: boolean, append: boolean): Promise<
         state.activeSessionId = activeId;
         if (activeChanged) {
           state.messages = [];
+          state.contextUsage = null;
           state.permissions = [];
           state.inbox = [];
           state.streaming = false;
@@ -1097,6 +1207,7 @@ async function performSessionsRefresh(reset: boolean, append: boolean): Promise<
       await Promise.all([
         refreshMessages(activeId),
         refreshActiveSessionPermissions(activeId),
+        refreshContextUsage(activeId),
         refreshInbox(activeId),
       ]);
     }
@@ -1109,7 +1220,7 @@ async function performSessionsRefresh(reset: boolean, append: boolean): Promise<
 }
 
 export function refreshSessions(): Promise<void> {
-  const key = get(workspaceStore).rootPath || '';
+  const key = workspaceRootPath() || '';
   if (sessionsInFlight && sessionsInFlightKey === key) return sessionsInFlight;
   sessionsInFlightKey = key;
   const task = performSessionsRefresh(true, false).finally(() => {
@@ -1124,7 +1235,7 @@ export function refreshSessions(): Promise<void> {
 export async function loadMoreSessions(): Promise<void> {
   if (get(agentStore).loadingSessions) return;
   if (!get(agentStore).hasMoreSessions) return;
-  const key = get(workspaceStore).rootPath || '';
+  const key = workspaceRootPath() || '';
   if (sessionsInFlight && sessionsInFlightKey === key) return sessionsInFlight;
   sessionsInFlightKey = key;
   const task = performSessionsRefresh(false, true).finally(() => {
@@ -1137,7 +1248,7 @@ export async function loadMoreSessions(): Promise<void> {
 export async function searchSessions(query: string): Promise<AgentSession[]> {
   if (get(agentStore).status.state !== 'ready') return [];
   try {
-    const rootPath = get(workspaceStore).rootPath || undefined;
+    const rootPath = workspaceRootPath() || undefined;
     const response = await agentApi.listSessions({
       directory: rootPath,
       parentId: 'root',
@@ -1146,7 +1257,15 @@ export async function searchSessions(query: string): Promise<AgentSession[]> {
       limit: 50,
       order: 'desc',
     });
-    return ((response?.data ?? []) as AgentSession[]).filter((session) => !session.parentID);
+    const normalizedRoot = rootPath ? normalizePath(rootPath) : null;
+    return ((response?.data ?? []) as AgentSession[])
+      .filter((session) => !session.parentID)
+      .filter((session) => {
+        if (!normalizedRoot) return true;
+        const directory = session.location?.directory;
+        if (!directory) return false;
+        return normalizePath(directory) === normalizedRoot;
+      });
   } catch (error) {
     updateAgentStore((state) => {
       state.error = errorMessage(error);
@@ -1164,7 +1283,7 @@ export async function createSession(
   try {
     const model = options.model ?? (await ensureDefaultModelRef()) ?? undefined;
     const response = await agentApi.createSession({
-      title: options.title ?? (selected === 'plan' ? 'Plan session' : 'Build session'),
+      title: options.title,
       agent: selected,
       model,
       parentId: options.parentId,
@@ -1176,6 +1295,7 @@ export async function createSession(
       updateAgentStore((state) => {
         state.activeSessionId = created.id;
         state.messages = [];
+        state.contextUsage = null;
         state.permissions = [];
         state.inbox = [];
         state.streaming = false;
@@ -1201,15 +1321,17 @@ export async function selectSession(sessionId: string): Promise<void> {
   updateAgentStore((state) => {
     state.activeSessionId = sessionId;
     state.messages = [];
+    state.contextUsage = null;
     state.permissions = [];
     state.inbox = [];
     state.streaming = false;
     state.error = null;
-    if (session?.agent) state.selectedAgent = session.agent;
+    if (session?.agent && session.agent !== 'plan') state.selectedAgent = session.agent;
   });
   await Promise.all([
     refreshMessages(sessionId),
     refreshActiveSessionPermissions(sessionId),
+    refreshContextUsage(sessionId),
     refreshInbox(sessionId),
   ]);
 }
@@ -1255,6 +1377,7 @@ export async function refreshMessages(sessionId?: string): Promise<void> {
           state.streamingProjection = null;
         }
       });
+      if (!get(agentStore).streaming) void refreshContextUsage(target);
     } catch (error) {
       updateAgentStore((state) => {
         state.loadingMessages = false;
@@ -1326,12 +1449,17 @@ export async function sendPrompt(
   const delivery = requestedDelivery ?? (wasStreaming ? 'queue' : undefined);
   const payloadExtra = promptExtraWithDelivery(extra, delivery);
   const shouldStartStreaming = !wasStreaming && delivery !== 'queue';
+  const startedEpoch = abortEpoch;
 
   try {
     if (shouldStartStreaming) {
       resetStreamingProjection();
     }
     await agentApi.sendPrompt(sessionId, trimmed, payloadExtra);
+    if (startedEpoch !== abortEpoch) {
+      scheduleMessagesRefresh(sessionId);
+      return false;
+    }
     updateAgentStore((state) => {
       state.error = null;
       if (shouldStartStreaming) {
@@ -1380,11 +1508,16 @@ export async function runCommandOnSession(
   const delivery = requestedDelivery ?? (wasStreaming ? 'queue' : undefined);
   const payloadExtra = promptExtraWithDelivery(extra, delivery);
   const shouldStartStreaming = !wasStreaming && delivery !== 'queue';
+  const startedEpoch = abortEpoch;
   try {
     if (shouldStartStreaming) {
       resetStreamingProjection();
     }
     await agentApi.runCommand(sessionId, name, text, payloadExtra);
+    if (startedEpoch !== abortEpoch) {
+      scheduleMessagesRefresh(sessionId);
+      return false;
+    }
     updateAgentStore((state) => {
       state.error = null;
       if (shouldStartStreaming) {
@@ -1452,14 +1585,22 @@ export async function runShellCommand(command: string): Promise<Record<string, u
 export async function abortCurrentSession(): Promise<void> {
   const sessionId = get(agentStore).activeSessionId;
   if (!sessionId) return;
+  abortEpoch += 1;
+  stopStreamingWatch();
+  resetStreamingProjection();
+  updateAgentStore((state) => {
+    state.streaming = false;
+    const session = state.sessions.find((item) => item.id === sessionId);
+    if (session?.time) {
+      session.time.idle = Date.now();
+      delete session.time.busy;
+    }
+  });
   try {
     await agentApi.abortSession(sessionId);
-    stopStreamingWatch();
-    updateAgentStore((state) => {
-      state.streaming = false;
-    });
     await refreshMessages(sessionId);
-    resetStreamingProjection();
+    void refreshContextUsage(sessionId);
+    void refreshInbox(sessionId);
   } catch (error) {
     updateAgentStore((state) => {
       state.error = errorMessage(error);
@@ -1600,10 +1741,52 @@ export async function compactSession(sessionId?: string): Promise<void> {
   try {
     await agentApi.compactSession(target);
     scheduleMessagesRefresh(target);
+    void refreshInbox(target);
+    void refreshContextUsage(target);
   } catch (error) {
     updateAgentStore((state) => {
       state.error = errorMessage(error);
     });
+  }
+}
+
+const SIDE_QUESTION_PREFIX = [
+  'The user is asking a quick side question about the conversation so far.',
+  'Answer directly and concisely in markdown from what you already know.',
+  'Do not call any tools and do not take any actions.',
+].join(' ');
+
+export async function generateSideQuestion(
+  question: string,
+  sessionId?: string
+): Promise<{ text: string; tokens?: unknown; cost?: unknown }> {
+  const trimmed = question.trim();
+  if (!trimmed) throw new Error('Question is empty');
+  if (get(agentStore).status.state !== 'ready') {
+    throw new Error('OpenCode server is not ready');
+  }
+  let target = sessionId ?? get(agentStore).activeSessionId;
+  if (!target) {
+    const created = await createSession();
+    target = created?.id ?? get(agentStore).activeSessionId;
+  }
+  if (!target) throw new Error('No active session');
+  try {
+    const response = await agentApi.generateFromSession(
+      target,
+      `${SIDE_QUESTION_PREFIX}\n\n${trimmed}`
+    );
+    const data = response?.data ?? {};
+    const text = typeof data.text === 'string' ? data.text : '';
+    if (!text.trim()) throw new Error('OpenCode returned an empty answer');
+    void refreshContextUsage(target);
+    return { text, tokens: data.tokens, cost: data.cost };
+  } catch (error) {
+    const message = errorMessage(error);
+    updateAgentStore((state) => {
+      state.error = message;
+    });
+    throw new Error(message);
   }
 }
 
@@ -1778,6 +1961,7 @@ export function disposeAgentController(): void {
   catalogsInFlight = null;
   formsInFlight = null;
   messagesInFlight.clear();
+  contextUsageInFlight.clear();
   messagesRefreshQueued.clear();
   formsInFlightBySession.clear();
   inboxInFlight.clear();

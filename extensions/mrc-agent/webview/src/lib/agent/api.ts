@@ -67,6 +67,7 @@ export interface AgentFormField {
   placeholder?: string;
   default?: unknown;
   options?: AgentFormOption[];
+  custom?: boolean;
   url?: string;
   [key: string]: unknown;
 }
@@ -78,6 +79,18 @@ export interface AgentForm {
   fields?: AgentFormField[];
   metadata?: Record<string, unknown>;
   [key: string]: unknown;
+}
+
+export interface AgentContextUsage {
+  sessionID: string;
+  usedTokens: number;
+  limit: number | null;
+  estimatedTotal: number;
+  measured: number;
+  compacted: boolean;
+  compactionCount: number;
+  cacheRead?: number;
+  cacheWrite?: number;
 }
 
 export interface SavedPermission {
@@ -164,6 +177,19 @@ export const agentApi = {
   },
   compactSession(sessionId: string) {
     return invoke('agent_compact_session', { sessionId });
+  },
+  getContextUsage(sessionId: string) {
+    return invoke<{ data?: unknown }>('agent_get_context_usage', { sessionId });
+  },
+  generateFromSession(sessionId: string, prompt: string, extra?: PromptExtra) {
+    return invoke<{ data?: { text?: string; tokens?: unknown; cost?: unknown } }>(
+      'agent_generate_from_session',
+      {
+        sessionId,
+        prompt,
+        extra: extra ?? null,
+      }
+    );
   },
   revertStage(sessionId: string, messageId: string, files?: boolean) {
     return invoke('agent_revert_stage', {

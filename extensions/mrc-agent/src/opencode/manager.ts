@@ -909,6 +909,24 @@ export class AgentManager {
     return this.apiRequest('POST', `/api/session/${sessionId}/compact`, {});
   }
 
+  getContextUsage(sessionId: string): Promise<unknown> {
+    return this.apiRequest(
+      'GET',
+      `/api/experimental/session/${sessionId}/context/usage`
+    );
+  }
+
+  generateFromSession(sessionId: string, prompt: string, extra?: unknown): Promise<unknown> {
+    const body: Record<string, unknown> = { prompt };
+    const extraRecord = asRecord(extra);
+    if (extraRecord) {
+      for (const [key, value] of Object.entries(extraRecord)) {
+        if (key !== 'prompt') body[key] = value;
+      }
+    }
+    return this.apiRequest('POST', `/api/session/${sessionId}/generate`, body);
+  }
+
   revertStage(sessionId: string, messageId: string, files?: boolean | null): Promise<unknown> {
     const body: Record<string, unknown> = { messageID: messageId };
     if (files !== undefined && files !== null) body.files = Boolean(files);
