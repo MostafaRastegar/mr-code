@@ -1,0 +1,137 @@
+{
+  "name": "db-explorer",
+  "displayName": "Database Explorer",
+  "description": "Browse, query, and edit PostgreSQL, SQLite, Redis, and ClickHouse databases directly in MRCode or VS Code.",
+  "version": "1.0.0",
+  "publisher": "mrcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Data Science"
+  ],
+  "keywords": [
+    "database",
+    "sql",
+    "postgres",
+    "postgresql",
+    "sqlite",
+    "redis",
+    "clickhouse",
+    "sql editor",
+    "grid"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:dbExplorer.explorer",
+    "onCommand:dbExplorer.addConnection",
+    "onCommand:dbExplorer.refresh",
+    "onCommand:dbExplorer.openWorkbench"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "dbExplorer",
+          "title": "Database",
+          "icon": "media/database.svg"
+        }
+      ]
+    },
+    "views": {
+      "dbExplorer": [
+        {
+          "id": "dbExplorer.explorer",
+          "type": "webview",
+          "name": "Connections",
+          "contextualTitle": "Database Explorer"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "dbExplorer.addConnection",
+        "title": "Add Connection",
+        "category": "Database"
+      },
+      {
+        "command": "dbExplorer.refresh",
+        "title": "Refresh Connections",
+        "category": "Database"
+      },
+      {
+        "command": "dbExplorer.openWorkbench",
+        "title": "Open Database Workbench",
+        "category": "Database"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "dbExplorer.addConnection",
+          "when": "view == dbExplorer.explorer",
+          "group": "navigation"
+        },
+        {
+          "command": "dbExplorer.refresh",
+          "when": "view == dbExplorer.explorer",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Database Explorer",
+      "properties": {
+        "dbExplorer.defaultPageSize": {
+          "type": "number",
+          "default": 100,
+          "description": "Default number of rows fetched per page in the table data view."
+        },
+        "dbExplorer.maxRows": {
+          "type": "number",
+          "default": 5000,
+          "description": "Maximum number of rows returned for an ad-hoc SQL query."
+        },
+        "dbExplorer.confirmDestructive": {
+          "type": "boolean",
+          "default": true,
+          "description": "Ask for confirmation before applying destructive changes (deletes, drops)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository"
+  },
+  "dependencies": {
+    "@clickhouse/client": "1.18.0",
+    "@codemirror/lang-sql": "^6.10.0",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.38.6",
+    "@xyflow/react": "12.8.0",
+    "chart.js": "^4.6.4",
+    "codemirror": "^6.0.2",
+    "ioredis": "5.8.2",
+    "pg": "8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sql.js": "1.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "@types/pg": "^8.15.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/sql.js": "^1.4.9",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3"
+  }
+}
