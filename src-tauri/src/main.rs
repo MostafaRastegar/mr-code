@@ -72,6 +72,7 @@ fn main() {
             import_vscode_extensions,
             import_vscode_settings,
             sync_vscode_settings,
+            get_session_configuration,
             search_marketplace,
             get_marketplace_extension,
             install_from_marketplace,

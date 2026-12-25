@@ -384,6 +384,17 @@ export const window = {
     return windowAPI.registerUriHandler.bind(windowAPI);
   },
   get activeColorTheme() {
+    const theme = workspaceAPI?.getConfigurationValue(undefined, 'workbench.colorTheme', 'dark');
+    const normalized = String(theme ?? 'dark').toLowerCase();
+    if (normalized.includes('high contrast light') || normalized === 'hc-light') {
+      return { kind: ColorThemeKind.HighContrastLight };
+    }
+    if (normalized.includes('high contrast') || normalized === 'hc-black') {
+      return { kind: ColorThemeKind.HighContrast };
+    }
+    if (normalized.includes('light') && !normalized.includes('dark')) {
+      return { kind: ColorThemeKind.Light };
+    }
     return { kind: ColorThemeKind.Dark };
   },
   get createWebviewPanel() {

@@ -145,6 +145,13 @@ pub async fn sync_vscode_settings(
 }
 
 #[tauri::command]
+pub async fn get_session_configuration(
+    session: State<'_, Arc<SessionManager>>,
+) -> Result<Value, String> {
+    Ok(session.get_effective_configuration().await)
+}
+
+#[tauri::command]
 pub async fn trigger_extension_activation(
     session: State<'_, Arc<SessionManager>>, event: String, value: Option<String>,
 ) -> Result<(), String> {

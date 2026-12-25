@@ -1,6 +1,36 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+
+fn deserialize_configuration_contribution<'de, D>(
+    deserializer: D,
+) -> Result<Option<ConfigurationContribution>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<Value>::deserialize(deserializer)?;
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    match value {
+        Value::Null => Ok(None),
+        Value::Array(items) => {
+            let mut merged = ConfigurationContribution::default();
+            for item in items {
+                if let Ok(contribution) =
+                    serde_json::from_value::<ConfigurationContribution>(item)
+                {
+                    if merged.title.is_empty() && !contribution.title.is_empty() {
+                        merged.title = contribution.title;
+                    }
+                    merged.properties.extend(contribution.properties);
+                }
+            }
+            Ok(Some(merged))
+        }
+        other => Ok(serde_json::from_value(other).ok()),
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -21,7 +51,7 @@ pub struct ExtensionContributes {
     pub menus: HashMap<String, Vec<MenuItemContribution>>,
     #[serde(default)]
     pub snippets: Vec<SnippetContribution>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_configuration_contribution")]
     pub configuration: Option<ConfigurationContribution>,
     #[serde(default)]
     pub configuration_defaults: Option<Value>,
@@ -142,7 +172,7 @@ pub struct SnippetContribution {
     pub path: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigurationContribution {
     #[serde(default)]

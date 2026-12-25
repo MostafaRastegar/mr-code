@@ -377,10 +377,8 @@ export class ExtensionHostBridge extends EventEmitter {
 
     this.ipc.on('configuration-changed', async (payload: unknown) => {
       const validatedPayload = InputValidator.validatePayload(payload);
-      return new Promise((resolve) => {
-        this.emit('configurationChanged', validatedPayload);
-        resolve({ success: true });
-      });
+      await this.emitAsync('configurationChanged', validatedPayload);
+      return { success: true };
     });
 
     this.ipc.on('workspace-folders-changed', async (payload: unknown) => {

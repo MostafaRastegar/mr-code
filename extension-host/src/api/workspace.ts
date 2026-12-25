@@ -64,14 +64,77 @@ export interface WorkspaceFolder {
 export interface WorkspaceConfigurationProxy {
   get: <T>(key: string, defaultValue?: T) => T;
   has: (key: string) => boolean;
-  update: (key: string, value: unknown, configurationTarget?: string) => Promise<void>;
+  update: (
+    key: string,
+    value: unknown,
+    configurationTarget?: string | number | boolean
+  ) => Promise<void>;
   inspect: <T>(key: string) => Record<string, unknown> | undefined;
   [key: string]: unknown;
+}
+
+interface ConfigurationLayers {
+  defaults: Record<string, unknown>;
+  global: Record<string, unknown>;
+  workspace: Record<string, unknown>;
+  effective: Record<string, unknown>;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function readNestedValue(record: Record<string, unknown>, path: string): unknown {
+  const segments = path.split('.').filter(Boolean);
+  let current: unknown = record;
+  for (const segment of segments) {
+    if (!current || typeof current !== 'object' || Array.isArray(current)) {
+      return undefined;
+    }
+    const next = (current as Record<string, unknown>)[segment];
+    if (next === undefined) {
+      return undefined;
+    }
+    current = next;
+  }
+  return current;
+}
+
+function flattenConfigurationTree(
+  value: Record<string, unknown>,
+  prefix = '',
+  out: Record<string, unknown> = {}
+): Record<string, unknown> {
+  for (const [key, entry] of Object.entries(value)) {
+    if (entry === null || entry === undefined) continue;
+    const fullKey = prefix ? `${prefix}.${key}` : key;
+    if (fullKey.includes('.') || fullKey.startsWith('[')) {
+      out[fullKey] = entry;
+      continue;
+    }
+    if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+      const object = entry as Record<string, unknown>;
+      if (object && Object.keys(object).length > 0 && !Object.keys(object).some((key) => key.includes('.') || key.startsWith('['))) {
+        flattenConfigurationTree(object, fullKey, out);
+        continue;
+      }
+    }
+    out[fullKey] = entry;
+  }
+  return out;
 }
 
 export class WorkspaceAPI {
   private workspaceFolders: WorkspaceFolder[] = [];
   private configurationData: Record<string, unknown> = {};
+  private configurationLayers: ConfigurationLayers = {
+    defaults: {},
+    global: {},
+    workspace: {},
+    effective: {},
+  };
   private fileWatchers = new Map<string, FileSystemWatcherImpl>();
   private initialLoad: Promise<void>;
 
@@ -136,24 +199,33 @@ export class WorkspaceAPI {
       await this.reloadWorkspaceFolders();
     });
 
-    this.bridge.on('configurationChanged', (data: { section?: string; key?: string }) => {
-      void this.loadConfiguration();
-      const section: string | undefined = data?.section || undefined;
-      const key: string | undefined = data?.key || undefined;
-      const changedPath = [section, key].filter(Boolean).join('.');
+    this.bridge.on(
+      'configurationChanged',
+      async (data: { section?: string; key?: string; keys?: string[] }) => {
+        await this.loadConfiguration();
+        const section: string | undefined = data?.section || undefined;
+        const key: string | undefined = data?.key || undefined;
+        const explicitKeys = Array.isArray(data?.keys)
+          ? data.keys.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+          : [];
+        const changedPath = [section, key].filter(Boolean).join('.');
+        const changedPaths = explicitKeys.length > 0 ? explicitKeys : changedPath ? [changedPath] : [];
 
-      this._onDidChangeConfiguration.fire({
-        affectsConfiguration: (testSection?: string) => {
-          if (!testSection) {
-            return true;
-          }
-          if (!changedPath) {
-            return true;
-          }
-          return changedPath === testSection || changedPath.startsWith(`${testSection}.`);
-        },
-      });
-    });
+        this._onDidChangeConfiguration.fire({
+          affectsConfiguration: (testSection?: string) => {
+            if (!testSection) {
+              return true;
+            }
+            if (changedPaths.length === 0) {
+              return true;
+            }
+            return changedPaths.some(
+              (path) => path === testSection || path.startsWith(`${testSection}.`)
+            );
+          },
+        });
+      }
+    );
 
     this.bridge.on('fsWatcher:event', (data: { id?: string; event?: string; path?: string }) => {
       this.handleFileSystemWatcherEvent(data);
@@ -164,11 +236,40 @@ export class WorkspaceAPI {
     try {
       const response = (await this.bridge.request('workspace-get-configuration', {
         section: null,
-      })) as { config?: Record<string, unknown> } | null;
-      this.configurationData = response?.config ?? {};
+      })) as {
+        config?: Record<string, unknown>;
+        flat?: {
+          defaults?: Record<string, unknown>;
+          global?: Record<string, unknown>;
+          workspace?: Record<string, unknown>;
+          effective?: Record<string, unknown>;
+        };
+      } | null;
+      this.configurationData = asRecord(response?.config);
+      if (response?.flat) {
+        this.configurationLayers = {
+          defaults: asRecord(response.flat.defaults),
+          global: asRecord(response.flat.global),
+          workspace: asRecord(response.flat.workspace),
+          effective: asRecord(response.flat.effective),
+        };
+      } else {
+        this.configurationLayers = {
+          defaults: {},
+          global: {},
+          workspace: {},
+          effective: flattenConfigurationTree(this.configurationData),
+        };
+      }
     } catch (error) {
       console.error('[Workspace] Failed to load configuration:', error);
       this.configurationData = {};
+      this.configurationLayers = {
+        defaults: {},
+        global: {},
+        workspace: {},
+        effective: {},
+      };
     }
   }
 
@@ -396,61 +497,99 @@ export class WorkspaceAPI {
     return WorkspaceConfiguration(this, section);
   }
 
-  private getSectionData(section?: string): unknown {
-    if (!section || section.length === 0) {
-      return this.configurationData;
+  private fullConfigurationKey(section: string | undefined, key: string): string {
+    const normalizedSection = section?.trim();
+    if (!normalizedSection) {
+      return key;
     }
+    if (!key) {
+      return normalizedSection;
+    }
+    if (key === normalizedSection || key.startsWith(`${normalizedSection}.`)) {
+      return key;
+    }
+    return `${normalizedSection}.${key}`;
+  }
 
-    const segments = section.split('.').filter(Boolean);
-    let current: Record<string, unknown> = this.configurationData;
-    for (const segment of segments) {
-      if (current && typeof current === 'object' && segment in current) {
-        const next = current[segment];
-        current =
-          next && typeof next === 'object' && !Array.isArray(next)
-            ? (next as Record<string, unknown>)
-            : (next as Record<string, unknown>);
-      } else {
-        return undefined;
-      }
-    }
-    return current;
+  private layerValue<T>(layer: Record<string, unknown>, key: string): T | undefined {
+    return Object.prototype.hasOwnProperty.call(layer, key) ? (layer[key] as T) : undefined;
   }
 
   getConfigurationValue(section: string | undefined, key: string, defaultValue?: unknown): unknown {
-    const base = this.getSectionData(section);
-    if (base === undefined || base === null) {
+    if (!key) {
       return defaultValue;
     }
-
-    const segments = key.split('.').filter(Boolean);
-    let current: Record<string, unknown> = base as Record<string, unknown>;
-    for (const segment of segments) {
-      if (current && typeof current === 'object' && segment in current) {
-        current = current[segment] as Record<string, unknown>;
-      } else {
-        return defaultValue;
+    const effective = this.configurationLayers.effective;
+    const fullKey = this.fullConfigurationKey(section, key);
+    if (Object.prototype.hasOwnProperty.call(effective, fullKey)) {
+      return effective[fullKey];
+    }
+    if (Object.prototype.hasOwnProperty.call(effective, key)) {
+      return effective[key];
+    }
+    const normalizedSection = section?.trim();
+    if (normalizedSection) {
+      const sectionValue = this.layerValue<unknown>(effective, normalizedSection);
+      if (sectionValue && typeof sectionValue === 'object' && !Array.isArray(sectionValue)) {
+        const sectionRecord = sectionValue as Record<string, unknown>;
+        if (Object.prototype.hasOwnProperty.call(sectionRecord, key)) {
+          return sectionRecord[key];
+        }
+        const nested = readNestedValue(sectionRecord, key);
+        if (nested !== undefined) {
+          return nested;
+        }
       }
     }
+    return defaultValue;
+  }
 
-    return current === undefined ? defaultValue : current;
+  getConfigurationInspect(section: string | undefined, key: string): Record<string, unknown> {
+    const fullKey = this.fullConfigurationKey(section, key);
+    const workspaceValue = this.layerValue(this.configurationLayers.workspace, fullKey);
+    return {
+      key: fullKey,
+      defaultValue: this.layerValue(this.configurationLayers.defaults, fullKey),
+      globalValue: this.layerValue(this.configurationLayers.global, fullKey),
+      workspaceValue,
+      workspaceFolderValue: workspaceValue,
+    };
   }
 
   async updateConfiguration(
     section: string | undefined,
     key: string,
     value: unknown,
-    configurationTarget?: string
+    configurationTarget?: string | number | boolean
   ): Promise<void> {
     const payloadValue = value === undefined ? null : value;
+    const target = this.normalizeConfigurationTarget(configurationTarget);
 
     await this.bridge.request('workspace-update-configuration', {
       section: section ?? null,
       key,
       value: payloadValue,
-      target: configurationTarget ?? 'global',
+      target,
     });
     await this.loadConfiguration();
+  }
+
+  private normalizeConfigurationTarget(
+    target: string | number | boolean | undefined
+  ): string | null {
+    if (target === undefined || target === null) {
+      return null;
+    }
+    if (target === true || target === 1 || target === 'global') {
+      return 'global';
+    }
+    if (target === false || target === 2 || target === 'workspace') {
+      return 'workspace';
+    }
+    if (target === 3 || target === 'workspaceFolder' || target === 'workspace_folder') {
+      return 'workspaceFolder';
+    }
+    return typeof target === 'string' && target ? target : null;
   }
 
   /**
@@ -610,7 +749,11 @@ class WorkspaceConfigurationImpl {
     return this.workspace.getConfigurationValue(this.section, key, undefined) !== undefined;
   }
 
-  update(key: string, value: unknown, configurationTarget?: string): Promise<void> {
+  update(
+    key: string,
+    value: unknown,
+    configurationTarget?: string | number | boolean
+  ): Promise<void> {
     return this.workspace.updateConfiguration(this.section, key, value, configurationTarget);
   }
 
@@ -628,12 +771,13 @@ class WorkspaceConfigurationImpl {
         languageIds?: string[];
       }
     | undefined {
-    const value = this.get<T>(key);
+    const inspected = this.workspace.getConfigurationInspect(this.section, key);
     return {
-      key: this.section ? `${this.section}.${key}` : key,
-      globalValue: value,
-      workspaceValue: undefined,
-      workspaceFolderValue: undefined,
+      key: inspected.key as string,
+      defaultValue: inspected.defaultValue as T | undefined,
+      globalValue: inspected.globalValue as T | undefined,
+      workspaceValue: inspected.workspaceValue as T | undefined,
+      workspaceFolderValue: inspected.workspaceFolderValue as T | undefined,
     };
   }
 }

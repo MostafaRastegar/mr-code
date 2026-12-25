@@ -1,32 +1,57 @@
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const DEFAULT_FILE_NAME: &str = "settings.json";
+const WORKSPACE_SETTINGS_RELATIVE: &str = ".vscode/settings.json";
 
 pub struct ConfigurationStore {
     path: PathBuf,
-    data: Value,
+    global: Map<String, Value>,
+    workspace_path: Option<PathBuf>,
+    workspace: Map<String, Value>,
+    defaults_by_owner: BTreeMap<String, Map<String, Value>>,
 }
 
 impl ConfigurationStore {
     pub fn new(path: PathBuf) -> Result<Self, String> {
-        let data = if path.exists() {
-            let content = fs::read_to_string(&path)
-                .map_err(|e| format!("Failed to read configuration file {:?}: {}", path, e))?;
-            serde_json::from_str::<Value>(&content)
-                .map_err(|e| format!("Failed to parse configuration file {:?}: {}", path, e))?
-        } else {
-            Value::Object(Map::new())
-        };
-
-        let mut store = Self { path, data };
-        store.ensure_object_root();
-        Ok(store)
+        let global = load_flat(&path)?;
+        Ok(Self {
+            path,
+            global,
+            workspace_path: None,
+            workspace: Map::new(),
+            defaults_by_owner: BTreeMap::new(),
+        })
     }
 
     pub fn empty(path: PathBuf) -> Self {
-        Self { path, data: Value::Object(Map::new()) }
+        Self {
+            path,
+            global: Map::new(),
+            workspace_path: None,
+            workspace: Map::new(),
+            defaults_by_owner: BTreeMap::new(),
+        }
+    }
+
+    pub fn set_extension_defaults(&mut self, owner: &str, defaults: Map<String, Value>) {
+        self.defaults_by_owner.insert(owner.to_string(), defaults);
+    }
+
+    pub fn remove_extension_defaults(&mut self, owner: &str) {
+        self.defaults_by_owner.remove(owner);
+    }
+
+    fn defaults_flat_map(&self) -> Map<String, Value> {
+        let mut merged = Map::new();
+        for defaults in self.defaults_by_owner.values() {
+            for (key, value) in defaults {
+                merged.entry(key.clone()).or_insert_with(|| value.clone());
+            }
+        }
+        merged
     }
 
     pub fn default_in_dir(dir: &Path) -> Result<Self, String> {
@@ -34,23 +59,99 @@ impl ConfigurationStore {
         Self::new(path)
     }
 
-    pub fn snapshot(&self, section: Option<&str>) -> Value {
-        self.get_section(section).cloned().unwrap_or_else(|| Value::Object(Map::new()))
+    pub fn set_workspace_path(&mut self, workspace_root: Option<PathBuf>) -> Result<(), String> {
+        let next_path = workspace_root.map(|root| root.join(WORKSPACE_SETTINGS_RELATIVE));
+        match next_path {
+            Some(path) => {
+                let workspace = load_flat(&path)?;
+                self.workspace_path = Some(path);
+                self.workspace = workspace;
+            }
+            None => {
+                self.workspace_path = None;
+                self.workspace = Map::new();
+            }
+        }
+        Ok(())
     }
 
-    pub fn update(
-        &mut self, section: Option<&str>, key: &str, value: Value,
+    fn effective_flat_map(&self) -> Map<String, Value> {
+        let mut merged = Map::new();
+        merge_layer(&mut merged, &self.defaults_flat_map());
+        merge_layer(&mut merged, &self.global);
+        merge_layer(&mut merged, &self.workspace);
+        merged
+    }
+
+    pub fn effective_flat(&self) -> Value {
+        Value::Object(self.effective_flat_map())
+    }
+
+    pub fn flat_layers(&self) -> Value {
+        json!({
+            "defaults": Value::Object(self.defaults_flat_map()),
+            "global": Value::Object(self.global.clone()),
+            "workspace": Value::Object(self.workspace.clone()),
+            "effective": Value::Object(self.effective_flat_map()),
+        })
+    }
+
+    pub fn snapshot(&self, section: Option<&str>) -> Value {
+        let effective = self.effective_flat_map();
+        let Some(section_path) = section.filter(|value| !value.is_empty()) else {
+            return flat_to_nested(&effective);
+        };
+
+        if let Some(value) = effective.get(section_path) {
+            return value.clone();
+        }
+
+        let prefix = format!("{}.", section_path);
+        let mut section_map = Map::new();
+        for (key, value) in effective {
+            if let Some(rest) = key.strip_prefix(&prefix) {
+                insert_nested(&mut section_map, rest, value);
+            }
+        }
+        Value::Object(section_map)
+    }
+
+    pub fn update_scoped(
+        &mut self, section: Option<&str>, key: &str, value: Value, target: Option<&str>,
     ) -> Result<bool, String> {
-        let previous = self.data.clone();
+        let full_key = join_config_key(section, key);
+        let use_workspace = target_is_workspace(target, self.workspace_path.is_some());
+
+        if use_workspace {
+            let changed = if value.is_null() {
+                self.workspace.remove(&full_key).is_some()
+            } else {
+                let changed = self.workspace.get(&full_key) != Some(&value);
+                if changed {
+                    self.workspace.insert(full_key, value);
+                }
+                changed
+            };
+            if changed {
+                self.save_workspace()?;
+            }
+            return Ok(changed);
+        }
+
+        let previous = self.global.clone();
         let changed = if value.is_null() {
-            self.remove_value(section, key)
+            self.global.remove(&full_key).is_some()
         } else {
-            self.set_value(section, key, value)
+            let changed = self.global.get(&full_key) != Some(&value);
+            if changed {
+                self.global.insert(full_key, value);
+            }
+            changed
         };
 
         if changed {
-            if let Err(err) = self.save() {
-                self.data = previous;
+            if let Err(err) = self.save_global() {
+                self.global = previous;
                 return Err(err);
             }
         }
@@ -58,143 +159,203 @@ impl ConfigurationStore {
         Ok(changed)
     }
 
-    pub fn replace_all(&mut self, data: Value) -> Result<(), String> {
-        let previous = self.data.clone();
-        self.data = if data.is_object() { data } else { Value::Object(Map::new()) };
-        if let Err(err) = self.save() {
-            self.data = previous;
-            return Err(err);
-        }
-        Ok(())
-    }
-
-    fn ensure_object_root(&mut self) {
-        if !self.data.is_object() {
-            self.data = Value::Object(Map::new());
-        }
-    }
-
-    fn get_section(&self, section: Option<&str>) -> Option<&Value> {
-        match section {
-            None => Some(&self.data),
-            Some("") => Some(&self.data),
-            Some(path) => {
-                let mut current = &self.data;
-                for segment in path.split('.') {
-                    current = current.get(segment)?;
+    pub fn merge_global(&mut self, data: Value) -> Result<Vec<String>, String> {
+        let previous = self.global.clone();
+        let mut changed = Vec::new();
+        for (key, value) in value_to_flat_with_nulls(&data) {
+            if value.is_null() {
+                if self.global.remove(&key).is_some() {
+                    changed.push(key);
                 }
-                Some(current)
+            } else if self.global.get(&key) != Some(&value) {
+                self.global.insert(key.clone(), value);
+                changed.push(key);
             }
         }
-    }
-
-    fn set_value(&mut self, section: Option<&str>, key: &str, value: Value) -> bool {
-        let (target_map, final_key) = self.ensure_path(section, key);
-        let existing = target_map.get(final_key);
-        if existing == Some(&value) {
-            return false;
+        if changed.is_empty() {
+            return Ok(changed);
         }
-        target_map.insert(final_key.to_string(), value);
-        true
-    }
-
-    fn remove_value(&mut self, section: Option<&str>, key: &str) -> bool {
-        let mut segments: Vec<&str> = key.split('.').collect();
-        let final_key = segments.pop().unwrap_or(key);
-
-        let mut base = if let Some(section_path) = section {
-            section_path.split('.').collect::<Vec<&str>>()
-        } else {
-            Vec::new()
-        };
-        base.extend(segments);
-
-        let mut current = &mut self.data;
-        for segment in &base {
-            let map = match current.as_object_mut() {
-                Some(map) => map,
-                None => return false,
-            };
-
-            current = match map.get_mut(*segment) {
-                Some(value @ Value::Object(_)) => value,
-                Some(_) => return false,
-                None => return false,
-            };
-        }
-
-        if let Some(map) = current.as_object_mut() {
-            if map.remove(final_key).is_some() {
-                return true;
-            }
-        }
-        false
-    }
-
-    fn ensure_path<'a>(
-        &'a mut self, section: Option<&str>, key: &'a str,
-    ) -> (&'a mut Map<String, Value>, &'a str) {
-        let mut segments: Vec<&str> = key.split('.').collect();
-        let final_key = segments.pop().unwrap_or(key);
-
-        let mut path_segments: Vec<&str> = section
-            .map(|s| s.split('.').filter(|seg| !seg.is_empty()).collect())
-            .unwrap_or_default();
-        path_segments.extend(segments);
-
-        let mut current = &mut self.data;
-        for segment in path_segments {
-            if !current.is_object() {
-                *current = Value::Object(Map::new());
-            }
-            let map = current
-                .as_object_mut()
-                .expect("configuration path segment must be an object after conversion");
-            let entry = map.entry(segment.to_string()).or_insert_with(|| Value::Object(Map::new()));
-            if !entry.is_object() {
-                *entry = Value::Object(Map::new());
-            }
-            current = entry;
-        }
-
-        let map = current
-            .as_object_mut()
-            .expect("configuration target must be an object after path traversal");
-        (map, final_key)
-    }
-
-    fn save(&self) -> Result<(), String> {
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent).map_err(|e| {
-                format!("Failed to create configuration directory {:?}: {}", parent, e)
-            })?;
-        }
-
-        let content = serde_json::to_string_pretty(&self.data)
-            .map_err(|e| format!("Failed to serialize configuration: {}", e))?;
-
-        let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
-        let temp_path = parent.join(format!(
-            ".{}.tmp",
-            self.path.file_name().and_then(|n| n.to_str()).unwrap_or(DEFAULT_FILE_NAME)
-        ));
-
-        let write_result = (|| -> Result<(), String> {
-            fs::write(&temp_path, &content).map_err(|e| {
-                format!("Failed to write temporary configuration file {:?}: {}", temp_path, e)
-            })?;
-            fs::rename(&temp_path, &self.path).map_err(|e| {
-                format!("Failed to replace configuration file {:?}: {}", self.path, e)
-            })
-        })();
-
-        if let Err(err) = write_result {
-            let _ = fs::remove_file(&temp_path);
+        if let Err(err) = self.save_global() {
+            self.global = previous;
             return Err(err);
         }
-
-        Ok(())
+        Ok(changed)
     }
+
+    fn save_global(&self) -> Result<(), String> {
+        let nested = flat_to_nested(&self.global);
+        let content = serde_json::to_string_pretty(&nested)
+            .map_err(|e| format!("Failed to serialize configuration: {}", e))?;
+        atomic_write(&self.path, &content)
+    }
+
+    fn save_workspace(&self) -> Result<(), String> {
+        let Some(path) = self.workspace_path.as_ref() else {
+            return Ok(());
+        };
+        let content = serde_json::to_string_pretty(&Value::Object(self.workspace.clone()))
+            .map_err(|e| format!("Failed to serialize workspace configuration: {}", e))?;
+        atomic_write(path, &content)
+    }
+}
+
+fn load_flat(path: &Path) -> Result<Map<String, Value>, String> {
+    if !path.exists() {
+        return Ok(Map::new());
+    }
+    let content = fs::read_to_string(path)
+        .map_err(|e| format!("Failed to read configuration file {:?}: {}", path, e))?;
+    if content.trim().is_empty() {
+        return Ok(Map::new());
+    }
+    let value = super::parse_jsonc(&content)
+        .map_err(|e| format!("Failed to parse configuration file {:?}: {}", path, e))?;
+    Ok(value_to_flat(&value))
+}
+
+fn target_is_workspace(target: Option<&str>, has_workspace: bool) -> bool {
+    let normalized = target.map(|value| value.trim().to_ascii_lowercase());
+    match normalized.as_deref() {
+        Some("1") | Some("global") | Some("user") => false,
+        Some("2") | Some("workspace") | Some("3") | Some("workspacefolder")
+        | Some("workspace_folder") => has_workspace,
+        Some("") | None | Some("null") => has_workspace,
+        Some(_) => false,
+    }
+}
+
+fn join_config_key(section: Option<&str>, key: &str) -> String {
+    match section.filter(|value| !value.is_empty()) {
+        Some(section) if key.starts_with(&format!("{}.", section)) => key.to_string(),
+        Some(section) if !key.is_empty() => format!("{}.{}", section, key),
+        _ => key.to_string(),
+    }
+}
+
+fn merge_layer(target: &mut Map<String, Value>, layer: &Map<String, Value>) {
+    for (key, value) in layer {
+        match (target.get_mut(key), value) {
+            (Some(existing), Value::Object(incoming)) if existing.is_object() => {
+                merge_json_object(existing.as_object_mut().expect("object"), incoming);
+            }
+            _ => {
+                target.insert(key.clone(), value.clone());
+            }
+        }
+    }
+}
+
+fn merge_json_object(target: &mut Map<String, Value>, incoming: &Map<String, Value>) {
+    for (key, value) in incoming {
+        match (target.get_mut(key), value) {
+            (Some(existing), Value::Object(next)) if existing.is_object() => {
+                merge_json_object(existing.as_object_mut().expect("object"), next);
+            }
+            _ => {
+                target.insert(key.clone(), value.clone());
+            }
+        }
+    }
+}
+
+fn value_to_flat(value: &Value) -> Map<String, Value> {
+    value_to_flat_inner(value, false)
+}
+
+fn value_to_flat_with_nulls(value: &Value) -> Map<String, Value> {
+    value_to_flat_inner(value, true)
+}
+
+fn value_to_flat_inner(value: &Value, include_nulls: bool) -> Map<String, Value> {
+    let mut result = Map::new();
+    let Some(object) = value.as_object() else {
+        return result;
+    };
+    for (key, entry) in object {
+        if entry.is_null() && !include_nulls {
+            continue;
+        }
+        if key.contains('.') || key.starts_with('[') {
+            result.insert(key.clone(), entry.clone());
+        } else {
+            flatten_into(key, entry, &mut result, include_nulls);
+        }
+    }
+    result
+}
+
+fn flatten_into(prefix: &str, value: &Value, out: &mut Map<String, Value>, include_nulls: bool) {
+    match value {
+        Value::Object(object)
+            if !object.is_empty()
+                && !object
+                    .keys()
+                    .any(|key| key.contains('.') || key.starts_with('[')) =>
+        {
+            for (key, entry) in object {
+                flatten_into(&format!("{}.{}", prefix, key), entry, out, include_nulls);
+            }
+        }
+        Value::Null if !include_nulls => {}
+        _ => {
+            out.insert(prefix.to_string(), value.clone());
+        }
+    }
+}
+
+fn flat_to_nested(flat: &Map<String, Value>) -> Value {
+    let mut root = Map::new();
+    for (key, value) in flat {
+        insert_nested(&mut root, key, value.clone());
+    }
+    Value::Object(root)
+}
+
+fn insert_nested(root: &mut Map<String, Value>, key: &str, value: Value) {
+    let segments: Vec<&str> = key.split('.').filter(|segment| !segment.is_empty()).collect();
+    if segments.is_empty() {
+        return;
+    }
+
+    let mut current = root;
+    for segment in &segments[..segments.len() - 1] {
+        let entry = current
+            .entry((*segment).to_string())
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !entry.is_object() {
+            *entry = Value::Object(Map::new());
+        }
+        current = entry.as_object_mut().expect("nested configuration segment must be an object");
+    }
+    current.insert(segments[segments.len() - 1].to_string(), value);
+}
+
+fn atomic_write(path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create configuration directory {:?}: {}", parent, e))?;
+    }
+
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let temp_path = parent.join(format!(
+        ".{}.tmp",
+        path.file_name().and_then(|name| name.to_str()).unwrap_or(DEFAULT_FILE_NAME)
+    ));
+
+    let write_result = (|| -> Result<(), String> {
+        fs::write(&temp_path, content).map_err(|e| {
+            format!("Failed to write temporary configuration file {:?}: {}", temp_path, e)
+        })?;
+        fs::rename(&temp_path, path)
+            .map_err(|e| format!("Failed to replace configuration file {:?}: {}", path, e))
+    })();
+
+    if let Err(err) = write_result {
+        let _ = fs::remove_file(&temp_path);
+        return Err(err);
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -209,7 +370,7 @@ mod tests {
         let path = blocking_file.join("settings.json");
 
         let mut store = ConfigurationStore::empty(path);
-        let result = store.update(Some("editor"), "fontSize", serde_json::json!(16));
+        let result = store.update_scoped(Some("editor"), "fontSize", serde_json::json!(16), Some("global"));
         assert!(result.is_err());
         assert_eq!(store.snapshot(Some("editor")), serde_json::json!({}));
     }
@@ -220,7 +381,7 @@ mod tests {
         let path = dir.path().join("settings.json");
         let mut store = ConfigurationStore::new(path.clone()).unwrap();
 
-        assert!(store.update(Some("editor"), "fontSize", serde_json::json!(18)).unwrap());
+        assert!(store.update_scoped(Some("editor"), "fontSize", serde_json::json!(18), Some("global")).unwrap());
         let saved: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved["editor"]["fontSize"], 18);
@@ -232,5 +393,45 @@ mod tests {
             .filter(|name| name.ends_with(".tmp"))
             .collect();
         assert!(leftovers.is_empty());
+    }
+
+    #[test]
+    fn workspace_updates_are_scoped_and_preserved() {
+        let dir = tempfile::tempdir().unwrap();
+        let workspace = dir.path().join("project");
+        fs::create_dir_all(workspace.join(".vscode")).unwrap();
+        fs::write(
+            workspace.join(".vscode/settings.json"),
+            r##"{ "workbench.colorCustomizations": { "titleBar.activeBackground": "#112233" } }"##,
+        )
+        .unwrap();
+        let mut store = ConfigurationStore::empty(dir.path().join("settings.json"));
+        store.set_workspace_path(Some(workspace.clone())).unwrap();
+
+        assert_eq!(
+            store
+                .snapshot(Some("workbench"))
+                .get("colorCustomizations")
+                .and_then(|value| value.get("titleBar.activeBackground"))
+                .and_then(|value| value.as_str()),
+            Some("#112233")
+        );
+
+        store
+            .update_scoped(
+                None,
+                "peacock.color",
+                serde_json::json!("#445566"),
+                Some("2"),
+            )
+            .unwrap();
+
+        let saved_workspace: Value = serde_json::from_str(
+            &fs::read_to_string(workspace.join(".vscode/settings.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved_workspace["peacock.color"], "#445566");
+        let saved_global = fs::read_to_string(dir.path().join("settings.json")).unwrap_or_default();
+        assert!(!saved_global.contains("peacock.color"));
     }
 }

@@ -615,25 +615,63 @@ impl SessionManager {
     }
 
     pub async fn sync_configuration(&self, settings: Value) -> Result<(), String> {
-        {
+        let changed_keys = {
             let mut store = self.configuration.write().await;
-            store.replace_all(settings)?;
+            store.merge_global(settings)?
+        };
+        if changed_keys.is_empty() {
+            return Ok(());
         }
         self.emit_event(SessionEvent::ConfigurationChanged { section: None, key: None });
         if self.ipc_manager.is_connected("main").await {
+            let payload = json!({
+                "section": null,
+                "key": null,
+                "keys": changed_keys,
+            });
             if let Err(err) = self
                 .ipc_manager
-                .request(
-                    "main",
-                    "configuration-changed",
-                    json!({ "section": null, "key": null }),
-                )
+                .request("main", "configuration-changed", payload)
                 .await
             {
-                warn!("[SessionManager] Failed to notify extension host of configuration sync: {}", err);
+                warn!(
+                    "[SessionManager] Failed to notify extension host of configuration sync: {}",
+                    err
+                );
             }
         }
         Ok(())
+    }
+
+    pub async fn get_effective_configuration(&self) -> Value {
+        self.configuration.read().await.effective_flat()
+    }
+
+    pub(crate) async fn notify_configuration_changed(
+        &self, section: Option<String>, key: Option<String>, value: Option<Value>,
+    ) {
+        self.emit_event(SessionEvent::ConfigurationChanged {
+            section: section.clone(),
+            key: key.clone(),
+        });
+        if !self.ipc_manager.is_connected("main").await {
+            return;
+        }
+        let payload = json!({
+            "section": section,
+            "key": key,
+            "value": value,
+        });
+        if let Err(err) = self
+            .ipc_manager
+            .request("main", "configuration-changed", payload)
+            .await
+        {
+            warn!(
+                "[SessionManager] Failed to notify extension host of configuration change: {}",
+                err
+            );
+        }
     }
 
     /// Emit an event to the UI

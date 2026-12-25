@@ -1095,7 +1095,8 @@ impl SessionManager {
                 let section = payload.get("section").and_then(|v| v.as_str());
                 let store = self.configuration.read().await;
                 let config = store.snapshot(section);
-                Ok(json!({ "config": config }))
+                let flat = store.flat_layers();
+                Ok(json!({ "config": config, "flat": flat }))
             }
             "workspace-update-configuration" => {
                 let key = payload
@@ -1105,31 +1106,34 @@ impl SessionManager {
                 let section =
                     payload.get("section").and_then(|v| v.as_str()).map(|s| s.to_string());
                 let value = payload.get("value").cloned().unwrap_or(Value::Null);
+                let target = match payload.get("target") {
+                    Some(Value::Number(number)) => match number.as_u64() {
+                        Some(1) => Some("global".to_string()),
+                        Some(2) => Some("workspace".to_string()),
+                        Some(3) => Some("workspaceFolder".to_string()),
+                        _ => None,
+                    },
+                    Some(Value::String(value)) => Some(value.clone()),
+                    Some(Value::Bool(true)) => Some("global".to_string()),
+                    Some(Value::Bool(false)) => Some("workspace".to_string()),
+                    _ => None,
+                };
                 let mut store = self.configuration.write().await;
-                let changed = store.update(section.as_deref(), key, value.clone())?;
+                let changed = store.update_scoped(
+                    section.as_deref(),
+                    key,
+                    value.clone(),
+                    target.as_deref(),
+                )?;
                 drop(store);
 
                 if changed {
-                    self.emit_event(SessionEvent::ConfigurationChanged {
-                        section: section.clone(),
-                        key: Some(key.to_string()),
-                    });
-
-                    let notify_payload = json!({
-                        "section": section,
-                        "key": key,
-                        "value": value,
-                    });
-
-                    if self.ipc_manager.is_connected("main").await {
-                        if let Err(err) = self
-                            .ipc_manager
-                            .request("main", "configuration-changed", notify_payload)
-                            .await
-                        {
-                            error!("[SessionManager] Failed to forward configuration change: {}", err);
-                        }
-                    }
+                    self.notify_configuration_changed(
+                        section,
+                        Some(key.to_string()),
+                        Some(value),
+                    )
+                    .await;
                 }
 
                 Ok(json!({"success": true}))

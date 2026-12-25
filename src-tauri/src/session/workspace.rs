@@ -157,11 +157,13 @@ impl SessionManager {
         }
 
         self.persist_workspace_state().await;
+        self.reload_configuration_workspace().await;
 
         if added {
             self.emit_event(SessionEvent::WorkspaceFolderAdded { path });
             self.notify_extension_host_workspace_folders_changed().await;
         }
+        self.notify_configuration_changed(None, None, None).await;
         let state = self.get_state().await;
         self.emit_event(SessionEvent::StateChanged { state });
 
@@ -189,13 +191,26 @@ impl SessionManager {
         }
 
         self.persist_workspace_state().await;
+        self.reload_configuration_workspace().await;
 
         self.emit_event(SessionEvent::WorkspaceFolderRemoved { path: path.clone() });
         self.notify_extension_host_workspace_folders_changed().await;
+        self.notify_configuration_changed(None, None, None).await;
         let state = self.get_state().await;
         self.emit_event(SessionEvent::StateChanged { state });
 
         Ok(())
+    }
+
+    async fn reload_configuration_workspace(&self) {
+        let root = self.state.read().await.workspace_folders.first().cloned();
+        let result = {
+            let mut store = self.configuration.write().await;
+            store.set_workspace_path(root)
+        };
+        if let Err(err) = result {
+            warn!("[SessionManager] Failed to load workspace configuration: {}", err);
+        }
     }
 
     async fn notify_extension_host_workspace_folders_changed(&self) {
@@ -259,6 +274,8 @@ impl SessionManager {
                 validator.add_workspace_folder(folder.clone());
             }
         }
+
+        self.reload_configuration_workspace().await;
 
         if !restored.workspace_folders.is_empty() {
             self.persist_workspace_state().await;

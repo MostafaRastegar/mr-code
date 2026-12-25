@@ -89,9 +89,9 @@ impl SessionManager {
                         info.enabled = enabled_overrides.get(&info.id).copied().unwrap_or(false);
                         info.active = false;
                         if info.enabled {
-                            self.register_extension_contributions(&path, &info.id);
+                            self.register_extension_contributions(&path, &info.id).await;
                         } else {
-                            self.unregister_extension_contributions(&info.id);
+                            self.unregister_extension_contributions(&info.id).await;
                         }
                         extensions.push(info);
                     }
@@ -111,6 +111,7 @@ impl SessionManager {
         info!("Found {} installed extensions", extensions.len());
 
         self.emit_event(SessionEvent::ExtensionsChanged { extensions });
+        self.notify_configuration_changed(None, None, None).await;
 
         Ok(())
     }
@@ -119,7 +120,7 @@ impl SessionManager {
         self.scan_extensions().await
     }
 
-    fn register_extension_contributions(&self, extension_path: &Path, extension_id: &str) {
+    async fn register_extension_contributions(&self, extension_path: &Path, extension_id: &str) {
         let manifest_path = extension_path.join("package.json");
         let package_json: serde_json::Value = match fs::read_to_string(&manifest_path)
             .map_err(|e| e.to_string())
@@ -134,6 +135,12 @@ impl SessionManager {
                 return;
             }
         };
+
+        {
+            let defaults = collect_extension_configuration_defaults(&package_json);
+            let mut store = self.configuration.write().await;
+            store.set_extension_defaults(extension_id, defaults);
+        }
 
         if let Some(warning) = extension_engine_warning(&package_json) {
             warn!("[Extensions] {} {}", extension_id, warning);
@@ -308,7 +315,11 @@ impl SessionManager {
         Ok(())
     }
 
-    fn unregister_extension_contributions(&self, extension_id: &str) {
+    async fn unregister_extension_contributions(&self, extension_id: &str) {
+        {
+            let mut store = self.configuration.write().await;
+            store.remove_extension_defaults(extension_id);
+        }
         if let Some(registry) = self.app_handle.try_state::<crate::commands::CommandRegistry>() {
             registry.clear_commands_by_owner(extension_id);
         }
@@ -638,7 +649,8 @@ impl SessionManager {
         }
 
         self.set_extension_enabled(extension_id, true).await;
-        self.register_extension_contributions(&extension_path, extension_id);
+        self.register_extension_contributions(&extension_path, extension_id).await;
+        self.notify_configuration_changed(None, None, None).await;
         let extensions = self.get_installed_extensions().await;
         self.rebuild_command_index(&extensions).await;
         self.publish_command_list().await;
@@ -728,7 +740,8 @@ impl SessionManager {
             }
         }
 
-        self.unregister_extension_contributions(extension_id);
+        self.unregister_extension_contributions(extension_id).await;
+        self.notify_configuration_changed(None, None, None).await;
         self.remove_extension_commands(extension_id).await;
         self.publish_command_list().await;
         self.remove_extension_status_bar_items(extension_id).await;
@@ -818,7 +831,8 @@ impl SessionManager {
         let extensions = state.installed_extensions.clone();
         drop(state);
 
-        self.unregister_extension_contributions(extension_id);
+        self.unregister_extension_contributions(extension_id).await;
+        self.notify_configuration_changed(None, None, None).await;
         self.remove_extension_commands(extension_id).await;
         self.publish_command_list().await;
         self.remove_extension_status_bar_items(extension_id).await;
@@ -1719,6 +1733,50 @@ fn extension_engine_warning(package_json: &serde_json::Value) -> Option<String> 
     } else {
         None
     }
+}
+
+fn collect_extension_configuration_defaults(
+    package_json: &serde_json::Value,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut defaults = serde_json::Map::new();
+    let Some(contributes) = package_json.get("contributes") else {
+        return defaults;
+    };
+
+    if let Some(configuration) = contributes.get("configuration") {
+        let entries: Vec<&serde_json::Value> = match configuration {
+            serde_json::Value::Array(items) => items.iter().collect(),
+            serde_json::Value::Object(_) => vec![configuration],
+            _ => Vec::new(),
+        };
+        for entry in entries {
+            let Some(properties) =
+                entry.get("properties").and_then(|value| value.as_object())
+            else {
+                continue;
+            };
+            for (key, property) in properties {
+                if let Some(default) = property.get("default") {
+                    if !default.is_null() {
+                        defaults.insert(key.clone(), default.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(configuration_defaults) = contributes
+        .get("configurationDefaults")
+        .and_then(|value| value.as_object())
+    {
+        for (key, value) in configuration_defaults {
+            if !value.is_null() {
+                defaults.insert(key.clone(), value.clone());
+            }
+        }
+    }
+
+    defaults
 }
 
 fn collect_command_keybindings(package_json: &serde_json::Value) -> HashMap<String, String> {
