@@ -17,3 +17,15 @@ export function requestExplorerFocus() {
 export function consumeExplorerFocus() {
   explorerFocusRequest.set(false);
 }
+
+export type SearchModeRequest = 'find' | 'replace';
+
+export const searchModeRequest = writable<SearchModeRequest | null>(null);
+
+export function requestSearchMode(mode: SearchModeRequest) {
+  searchModeRequest.set(mode);
+}
+
+export function consumeSearchMode() {
+  searchModeRequest.set(null);
+}

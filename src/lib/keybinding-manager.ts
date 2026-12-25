@@ -29,6 +29,8 @@ const INPUT_ALLOWED_COMMANDS = new Set([
   'workbench.action.showCommands',
   'workbench.action.quickOpen',
   'workbench.action.openSettings',
+  'workbench.action.findInFiles',
+  'workbench.action.replaceInFiles',
   'workbench.action.nextEditor',
   'workbench.action.previousEditor',
 ]);

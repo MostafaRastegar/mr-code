@@ -10,6 +10,8 @@ import { resolveLanguageForFile } from '../lib/language-resolver';
 import { settingsStore } from '../lib/settings-store';
 import { showAlertPrompt, showConfirmPrompt } from '../stores/windowPrompt';
 import { IconFile, IconReplace, IconSearch, IconX } from '@tabler/icons-react';
+import { consumeSearchMode, searchModeRequest } from '../lib/activity-store';
+import { useStoreValue } from '../lib/hooks';
 import './SearchView.css';
 
 interface SearchResult {
@@ -55,6 +57,20 @@ export default function SearchView() {
   const [_selectedFiles, setSelectedFiles] = useState<Set<string>>(() => new Set());
 
   const searchTimeoutRef = useRef<number | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const searchModeRequested = useStoreValue(searchModeRequest);
+
+  useEffect(() => {
+    if (!searchModeRequested) return;
+    const mode = searchModeRequested;
+    setShowReplace(mode === 'replace');
+    consumeSearchMode();
+    requestAnimationFrame(() => {
+      const target = mode === 'replace' ? replaceInputRef.current : searchInputRef.current;
+      (target ?? searchInputRef.current)?.focus();
+    });
+  }, [searchModeRequested]);
   const paramsRef = useRef({
     searchQuery,
     caseSensitive,
@@ -259,6 +275,7 @@ export default function SearchView() {
       <div className="search-controls">
         <div className="search-input-container">
           <input
+            ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => {
@@ -281,6 +298,7 @@ export default function SearchView() {
         {showReplace && (
           <div className="replace-input-container">
             <input
+              ref={replaceInputRef}
               type="text"
               value={replaceText}
               onChange={(e) => setReplaceText(e.target.value)}
