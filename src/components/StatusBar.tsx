@@ -6,6 +6,7 @@ import { useMonacoInstance, useStoreSelector, useStoreValue } from '../lib/hooks
 import { editorStore } from '../stores/editor';
 import { languageDisplayName } from '../lib/languages';
 import LanguagePicker from './LanguagePicker';
+import BranchSwitcher from './BranchSwitcher';
 import { getLoadedMonaco } from '../lib/monaco-loader';
 import { workspaceStore } from '../stores/workspace';
 import {
@@ -58,6 +59,7 @@ export default function StatusBar() {
   }, []);
 
   const [branch, setBranch] = useState('main');
+  const [branchSwitcherVisible, setBranchSwitcherVisible] = useState(false);
   const [line, setLine] = useState(1);
   const [column, setColumn] = useState(1);
   const [encoding] = useState('UTF-8');
@@ -259,7 +261,11 @@ export default function StatusBar() {
         ))}
 
         {branch && (
-          <button className="status-item branch-item" title="Source Control">
+          <button
+            className="status-item branch-item"
+            title="Switch Branch"
+            onClick={() => setBranchSwitcherVisible(true)}
+          >
             <IconGitBranch size={13} stroke={1.75} />
             {branch}
           </button>
@@ -372,6 +378,16 @@ export default function StatusBar() {
         onClose={() => setLanguagePickerOpen(false)}
       />
     )}
+    <BranchSwitcher
+      visible={branchSwitcherVisible}
+      onClose={() => setBranchSwitcherVisible(false)}
+      onVisibleChange={(visible) => {
+        setBranchSwitcherVisible(visible);
+        if (!visible) {
+          void loadGitBranch();
+        }
+      }}
+    />
     </>
   );
 }
