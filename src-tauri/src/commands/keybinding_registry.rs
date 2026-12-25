@@ -207,6 +207,14 @@ impl KeybindingRegistry {
                 owner: "__builtin__".to_string(),
                 args: None,
             },
+            Keybinding {
+                command: "markdown.togglePreview".to_string(),
+                key: format!("{}+Shift+V", modifier),
+                when: Some("activeEditorLangId == markdown".to_string()),
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
             // Command palette and quick open
             Keybinding {
                 command: "workbench.action.showCommands".to_string(),
@@ -243,6 +251,14 @@ impl KeybindingRegistry {
             Keybinding {
                 command: "workbench.action.findInFiles".to_string(),
                 key: format!("{}+Shift+F", modifier),
+                when: None,
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
+            Keybinding {
+                command: "workbench.action.replaceInFiles".to_string(),
+                key: format!("{}+Shift+H", modifier),
                 when: None,
                 platform: None,
                 owner: "__builtin__".to_string(),

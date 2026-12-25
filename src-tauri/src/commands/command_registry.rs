@@ -154,6 +154,14 @@ impl CommandRegistry {
                 when: None,
             },
             CommandInfo {
+                id: "workbench.action.replaceInFiles".to_string(),
+                label: "Search: Replace in Files".to_string(),
+                category: Some("Search".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: Some("Ctrl+Shift+H".to_string()),
+                when: None,
+            },
+            CommandInfo {
                 id: "workbench.view.scm".to_string(),
                 label: "View: Show Source Control".to_string(),
                 category: Some("View".to_string()),
@@ -424,6 +432,14 @@ impl CommandRegistry {
                 owner: "__builtin__".to_string(),
                 keybinding: Some("Ctrl+0".to_string()),
                 when: None,
+            },
+            CommandInfo {
+                id: "markdown.togglePreview".to_string(),
+                label: "Markdown: Toggle Preview".to_string(),
+                category: Some("Markdown".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: Some("Ctrl+Shift+V".to_string()),
+                when: Some("activeEditorLangId == markdown".to_string()),
             },
         ];
 

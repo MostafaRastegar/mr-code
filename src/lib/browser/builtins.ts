@@ -141,6 +141,14 @@ export const BUILTIN_COMMANDS: BuiltinCommandInfo[] = [
     when: null,
   },
   {
+    id: 'workbench.action.replaceInFiles',
+    label: 'Search: Replace in Files',
+    category: 'Search',
+    owner: '__builtin__',
+    keybinding: 'Ctrl+Shift+H',
+    when: null,
+  },
+  {
     id: 'workbench.view.scm',
     label: 'View: Show Source Control',
     category: 'View',
@@ -412,6 +420,14 @@ export const BUILTIN_COMMANDS: BuiltinCommandInfo[] = [
     keybinding: 'Ctrl+0',
     when: null,
   },
+  {
+    id: 'markdown.togglePreview',
+    label: 'Markdown: Toggle Preview',
+    category: 'Markdown',
+    owner: '__builtin__',
+    keybinding: 'Ctrl+Shift+V',
+    when: 'activeEditorLangId == markdown',
+  },
 ];
 
 export function builtinKeybindings(platform: string): BuiltinKeybinding[] {
@@ -488,6 +504,13 @@ export function builtinKeybindings(platform: string): BuiltinKeybinding[] {
       owner: '__builtin__',
     },
     {
+      command: 'markdown.togglePreview',
+      key: '{MOD}+Shift+V',
+      when: 'activeEditorLangId == markdown',
+      platform: null,
+      owner: '__builtin__',
+    },
+    {
       command: 'workbench.action.showCommands',
       key: '{MOD}+Shift+P',
       when: null,
@@ -518,6 +541,13 @@ export function builtinKeybindings(platform: string): BuiltinKeybinding[] {
     {
       command: 'workbench.action.findInFiles',
       key: '{MOD}+Shift+F',
+      when: null,
+      platform: null,
+      owner: '__builtin__',
+    },
+    {
+      command: 'workbench.action.replaceInFiles',
+      key: '{MOD}+Shift+H',
       when: null,
       platform: null,
       owner: '__builtin__',

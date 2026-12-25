@@ -7,7 +7,8 @@ import { layoutStore } from '../stores/layout';
 import { saveAllTabs, saveTabFile } from './editor-save';
 import { formatEditorDocument } from './formatters';
 import { toggleTerminalPanel } from './panel-actions';
-import { activeActivity, requestExplorerFocus } from './activity-store';
+import { activeActivity, requestExplorerFocus, requestSearchMode } from './activity-store';
+import { loadExtensionViewLayout } from './extension-contributions';
 import { resetZoom, zoomIn, zoomOut } from './zoom';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
@@ -890,7 +891,55 @@ async function duplicateExplorerItems(args: any[] = []) {
   refreshWorkspace();
 }
 
+async function openAgentView(): Promise<void> {
+  try {
+    const layout = await loadExtensionViewLayout();
+    const container = layout.containers.find((item) =>
+      item.views.some((view) => view.id === 'mrc-agent.view')
+    );
+    activeActivity.set(container?.key ?? 'ext:mrcode.mrc-agent:mrc-agent');
+  } catch (error) {
+    console.error('[CommandDispatcher] Failed to resolve agent view container:', error);
+  }
+  dispatchWindowEvent(WindowEventName.showSidebar);
+}
+
+async function addSelectionToChatFromEditor(): Promise<void> {
+  const editor = getMonacoInstance();
+  const state = get(editorStore);
+  const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+  const model = editor?.getModel();
+  const selection = editor?.getSelection();
+  const text = model && selection && !selection.isEmpty() ? model.getValueInRange(selection) : '';
+  if (!activeTab || !text.trim()) return;
+  const file = state.openFiles.get(activeTab.path);
+  await extensionCommands.executeCommand('mrc-agent.addSelectionToChat', [
+    {
+      path: activeTab.path,
+      text,
+      languageId: file?.language,
+    },
+  ]);
+}
+
+async function addActiveFileToChat(): Promise<void> {
+  const state = get(editorStore);
+  const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+  if (!activeTab) return;
+  const file = state.openFiles.get(activeTab.path);
+  await extensionCommands.executeCommand('mrc-agent.addFileToChat', [
+    {
+      path: activeTab.path,
+      languageId: file?.language,
+    },
+  ]);
+}
+
 const builtinCommandHandlers: Record<string, CommandHandler> = {
+  'mrc-agent.openView': () => openAgentView(),
+  'mrc-agent.view.focus': () => openAgentView(),
+  'mrc-agent.addSelectionToChat': () => addSelectionToChatFromEditor(),
+  'mrc-agent.addFileToChat': () => addActiveFileToChat(),
   'explorer.newFile': (args) => createExplorerFile(args),
   'explorer.newFolder': (args) => createExplorerFolder(args),
   'file.save': () => saveActiveFile(),
@@ -960,12 +1009,24 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'editor.action.selectAll': () => selectAllInEditor(),
   'editor.action.startFindReplaceAction': () =>
     runEditorAction('editor.action.startFindReplaceAction'),
+  'markdown.togglePreview': () => {
+    const state = get(editorStore);
+    if (!state.activeTabId) return;
+    editorStore.toggleMarkdownPreview(state.activeTabId);
+  },
   'actions.find': () => runEditorAction('actions.find'),
   'workbench.action.showCommands': () => dispatchWindowEvent(WindowEventName.showCommandPalette),
   'workbench.action.quickOpen': () => dispatchWindowEvent(WindowEventName.showQuickOpen),
   'workbench.action.showAllSymbols': () => dispatchWindowEvent(WindowEventName.showSymbolSearch),
   'workbench.view.explorer': () => focusActivity('explorer'),
-  'workbench.action.findInFiles': () => focusActivity('search'),
+  'workbench.action.findInFiles': () => {
+    requestSearchMode('find');
+    focusActivity('search');
+  },
+  'workbench.action.replaceInFiles': () => {
+    requestSearchMode('replace');
+    focusActivity('search');
+  },
   'workbench.view.scm': () => focusActivity('scm'),
   'workbench.view.extensions': () => dispatchWindowEvent(WindowEventName.openExtensions),
   'workbench.action.openSettings': () => dispatchWindowEvent(WindowEventName.openSettings),
