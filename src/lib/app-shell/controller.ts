@@ -196,6 +196,10 @@ export function createAppShellController({
     updateState((state) => ({ ...state, sidebarVisible: true }));
   }
 
+  function handleShowSidebar() {
+    revealSidebar();
+  }
+
   function resizeSidebar(delta: number) {
     updateState((state) => {
       const nextState = {
@@ -228,6 +232,7 @@ export function createAppShellController({
     window.addEventListener(WindowEventName.openExtensions, openExtensions);
     window.addEventListener(WindowEventName.openSettings, openSettings);
     window.addEventListener(WindowEventName.focusExplorer, revealSidebar);
+    window.addEventListener(WindowEventName.showSidebar, handleShowSidebar);
     window.addEventListener(WindowEventName.focusSearch, revealSidebar);
     window.addEventListener(WindowEventName.focusGit, revealSidebar);
 
@@ -251,6 +256,7 @@ export function createAppShellController({
     window.removeEventListener(WindowEventName.openExtensions, openExtensions);
     window.removeEventListener(WindowEventName.openSettings, openSettings);
     window.removeEventListener(WindowEventName.focusExplorer, revealSidebar);
+    window.removeEventListener(WindowEventName.showSidebar, handleShowSidebar);
     window.removeEventListener(WindowEventName.focusSearch, revealSidebar);
     window.removeEventListener(WindowEventName.focusGit, revealSidebar);
 

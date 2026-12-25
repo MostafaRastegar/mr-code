@@ -8,6 +8,7 @@ export const WindowEventName = {
   focusGit: 'focusGit',
   closeAllEditors: 'closeAllEditors',
   toggleSidebar: 'toggleSidebar',
+  showSidebar: 'showSidebar',
   openRecent: 'openRecent',
   togglePanel: 'togglePanel',
   showCommandPalette: 'showCommandPalette',

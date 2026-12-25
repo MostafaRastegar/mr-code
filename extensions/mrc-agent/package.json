@@ -32,7 +32,9 @@
     "onCommand:mrc-agent.refresh",
     "onCommand:mrc-agent.reloadWindow",
     "onCommand:mrc-agent.generateCommitMessages",
-    "onCommand:mrc-agent.stopCommitGeneration"
+    "onCommand:mrc-agent.stopCommitGeneration",
+    "onCommand:mrc-agent.addSelectionToChat",
+    "onCommand:mrc-agent.addFileToChat"
   ],
   "contributes": {
     "viewsContainers": {
@@ -104,6 +106,43 @@
         "command": "mrc-agent.stopCommitGeneration",
         "title": "Stop Commit Message Generation",
         "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.addSelectionToChat",
+        "title": "Add Selection to Chat",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.addFileToChat",
+        "title": "Add File to Chat",
+        "category": "MRCode Agent"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "mrc-agent.addSelectionToChat",
+          "title": "Add Selection to Chat",
+          "when": "editorHasSelection",
+          "group": "5_chat"
+        },
+        {
+          "command": "mrc-agent.addFileToChat",
+          "title": "Add File to Chat",
+          "group": "5_chat"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "mrc-agent.addSelectionToChat",
+        "key": "Ctrl+Alt+A",
+        "when": "editorTextFocus && editorHasSelection"
+      },
+      {
+        "command": "mrc-agent.addFileToChat",
+        "key": "Ctrl+Alt+F",
+        "when": "editorTextFocus"
       }
     ],
     "configuration": {

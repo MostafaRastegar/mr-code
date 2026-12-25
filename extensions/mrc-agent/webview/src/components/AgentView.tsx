@@ -38,7 +38,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { invoke, open as openFileDialog } from '../lib/tauri';
-import { request } from '../vscode';
+import { listenHost, request } from '../vscode';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import { workspaceStore } from '../stores/workspace';
 import { editorStore, isDocumentDirty } from '../stores/editor';
@@ -649,6 +649,22 @@ function fileNameFromPath(path: string): string {
   const normalized = path.replace(/\\/g, '/');
   const parts = normalized.split('/');
   return parts[parts.length - 1] || normalized;
+}
+
+function formatSelectionForComposer(
+  path: string | undefined,
+  text: string,
+  languageId?: string
+): string {
+  const normalized = text.replace(/\r\n/g, '\n').replace(/\n+$/, '');
+  const longestBacktickRun = Math.max(
+    0,
+    ...(normalized.match(/`+/g) ?? []).map((run) => run.length)
+  );
+  const fence = '`'.repeat(Math.max(3, longestBacktickRun + 1));
+  const language = (languageId ?? '').trim();
+  const header = path ? `From \`${path}\`:\n` : '';
+  return `${header}${fence}${language}\n${normalized}\n${fence}`;
 }
 
 function extractSearchPath(item: unknown): string {
@@ -2952,6 +2968,41 @@ export default function AgentView() {
   }, []);
 
   useEffect(() => {
+    return listenHost<{
+      action?: string;
+      path?: string;
+      text?: string;
+      languageId?: string;
+    }>('host/action', (payload) => {
+      const action = payload?.action;
+      if (action !== 'add-selection-to-chat' && action !== 'add-file-to-chat') return;
+      const path = typeof payload.path === 'string' && payload.path ? payload.path : '';
+      setActiveTab('chat');
+      setComposerTrigger(null);
+      setSuggestionIndex(0);
+      if (path) addFileAttachment(path);
+      if (
+        action === 'add-selection-to-chat' &&
+        typeof payload.text === 'string' &&
+        payload.text.length > 0
+      ) {
+        const block = formatSelectionForComposer(path || undefined, payload.text, payload.languageId);
+        setComposer((current) => {
+          const existing = current.replace(/\s+$/, '');
+          return existing ? `${existing}\n\n${block}` : block;
+        });
+      }
+      window.requestAnimationFrame(() => {
+        const node = composerInputRef.current;
+        if (!node) return;
+        node.focus();
+        const position = node.value.length;
+        node.setSelectionRange(position, position);
+      });
+    });
+  }, [rootPath]);
+
+  useEffect(() => {
     if (!sessionMenuOpen && !modelMenuOpen && !variantMenuOpen && !agentMenuOpen && !moreMenuOpen) {
       return;
     }
@@ -4105,6 +4156,61 @@ export default function AgentView() {
             </div>
 
             <div className={`forge-composer-box${btwActive ? ' btw-isolated' : ''}`}>
+              {(attachFiles.length > 0 || attachAgents.length > 0 || attachSkills.length > 0) && (
+                <div className="agent-attachment-list composer">
+                  {attachFiles.map((file) => (
+                    <span className="agent-attachment-chip" key={file.uri}>
+                      <IconFile size={12} /> {file.name}
+                      <button
+                        type="button"
+                        title="Remove attachment"
+                        onClick={() =>
+                          setAttachFiles((current) =>
+                            current.filter((item) => item.uri !== file.uri)
+                          )
+                        }
+                      >
+                        <IconX size={10} />
+                      </button>
+                    </span>
+                  ))}
+                  {attachAgents.map((name) => (
+                    <span className="agent-attachment-chip" key={`agent-${name}`}>
+                      <IconRobot size={12} /> {name}
+                      <button
+                        type="button"
+                        title="Remove agent"
+                        onClick={() =>
+                          setAttachAgents((current) => current.filter((item) => item !== name))
+                        }
+                      >
+                        <IconX size={10} />
+                      </button>
+                    </span>
+                  ))}
+                  {attachSkills.map((skill) => (
+                    <span
+                      className="agent-attachment-chip"
+                      key={`skill-${skill.id ?? skill.name}`}
+                    >
+                      {skill.name}
+                      <button
+                        type="button"
+                        title="Remove skill"
+                        onClick={() =>
+                          setAttachSkills((current) =>
+                            current.filter(
+                              (item) => (item.id ?? item.name) !== (skill.id ?? skill.name)
+                            )
+                          )
+                        }
+                      >
+                        <IconX size={10} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
               <textarea
                 ref={composerInputRef}
                 value={composer}

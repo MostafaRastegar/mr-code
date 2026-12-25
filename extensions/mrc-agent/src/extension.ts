@@ -127,7 +127,11 @@ class AgentViewProvider implements vscode.WebviewViewProvider {
   }
 
   async reveal(): Promise<void> {
-    await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
+    try {
+      await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
+    } catch {
+      return;
+    }
   }
 }
 
@@ -172,6 +176,8 @@ class ExtensionController implements vscode.Disposable {
       ['mrc-agent.reloadWindow', async () => this.reloadWindowFromCommand()],
       ['mrc-agent.generateCommitMessages', (arg?: unknown) => this.generateCommitMessages(arg)],
       ['mrc-agent.stopCommitGeneration', () => stopActiveCommitGenerations()],
+      ['mrc-agent.addSelectionToChat', (arg?: unknown) => this.addSelectionToChat(arg)],
+      ['mrc-agent.addFileToChat', (arg?: unknown) => this.addFileToChat(arg)],
     ];
     for (const [id, handler] of commands) {
       this.disposables.push(vscode.commands.registerCommand(id, handler));
@@ -518,6 +524,68 @@ class ExtensionController implements vscode.Disposable {
       }
       throw error;
     }
+  }
+
+  private resolveChatContext(arg?: unknown): {
+    path?: string;
+    text?: string;
+    languageId?: string;
+  } {
+    let raw = arg;
+    if (Array.isArray(raw)) raw = raw[0];
+    const record =
+      raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : undefined;
+    const editor = vscode.window.activeTextEditor;
+    const normalizePath = (value: unknown): string | undefined => {
+      const candidate = typeof value === 'string' ? value.trim() : '';
+      if (!candidate || candidate.startsWith('untitled:')) return undefined;
+      return candidate;
+    };
+
+    const path =
+      normalizePath(typeof raw === 'string' ? raw : record?.path) ??
+      normalizePath(editor?.document.uri.scheme === 'file' ? editor.document.uri.fsPath : undefined);
+
+    let text = typeof record?.text === 'string' ? record.text : undefined;
+    if (text === undefined && editor) {
+      const selection = editor.selection;
+      if (selection && !selection.isEmpty) {
+        text = editor.document.getText(selection);
+      }
+    }
+
+    const languageId =
+      typeof record?.languageId === 'string' ? record.languageId : editor?.document.languageId;
+
+    return { path, text, languageId };
+  }
+
+  private dispatchChatAction(action: string, detail: Record<string, unknown>): void {
+    this.dispatchAction(action, detail);
+    void this.viewProvider.reveal().catch(() => {});
+  }
+
+  private addSelectionToChat(arg?: unknown): void {
+    const context = this.resolveChatContext(arg);
+    if (!context.text || !context.text.trim()) {
+      void vscode.window.showInformationMessage('MRCode Agent: select some text to add to chat');
+      return;
+    }
+    const detail: Record<string, unknown> = { text: context.text };
+    if (context.path) detail.path = context.path;
+    if (context.languageId) detail.languageId = context.languageId;
+    this.dispatchChatAction('add-selection-to-chat', detail);
+  }
+
+  private addFileToChat(arg?: unknown): void {
+    const context = this.resolveChatContext(arg);
+    if (!context.path) {
+      void vscode.window.showInformationMessage('MRCode Agent: open a file to add to chat');
+      return;
+    }
+    const detail: Record<string, unknown> = { path: context.path };
+    if (context.languageId) detail.languageId = context.languageId;
+    this.dispatchChatAction('add-file-to-chat', detail);
   }
 
   private scheduleEditorsSync(): void {
