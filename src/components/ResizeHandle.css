@@ -23,7 +23,7 @@
 
 .resize-handle:hover,
 .resize-handle.resizing {
-  background-color: var(--color-accent);
+  background-color: var(--sash-hover-border, var(--color-accent));
 }
 
 .resize-handle.horizontal::before {

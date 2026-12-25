@@ -364,22 +364,54 @@ const VSCODE_TO_APP_CSS_VARS: Record<string, string[]> = {
   'editorLineNumber.foreground': ['--editor-line-number'],
   'sideBar.background': ['--sidebar-bg', '--color-bg'],
   'sideBar.foreground': ['--sidebar-fg', '--color-text'],
+  'sideBar.border': ['--sidebar-border', '--color-border'],
   'sideBarSectionHeader.background': ['--sidebar-section-bg'],
   'activityBar.background': ['--activity-bar-bg'],
   'activityBar.foreground': ['--activity-bar-fg', '--color-text'],
+  'activityBar.inactiveForeground': ['--activity-bar-inactive-fg', '--activity-bar-fg'],
+  'activityBar.activeForeground': ['--activity-bar-active-fg', '--activity-bar-fg', '--color-text'],
+  'activityBar.border': ['--activity-bar-border', '--color-border'],
+  'activityBar.activeBackground': ['--activity-bar-active-bg'],
+  'activityBar.activeBorder': ['--activity-bar-active-border'],
+  'activityBar.activeFocusBorder': ['--activity-bar-active-border'],
+  'activityBar.dropBorder': ['--activity-bar-drop-border'],
+  'activityBarBadge.background': ['--activity-bar-badge-bg'],
+  'activityBarBadge.foreground': ['--activity-bar-badge-fg'],
+  'activityBarTop.background': ['--activity-bar-bg'],
+  'activityBarTop.foreground': ['--activity-bar-fg', '--color-text'],
+  'activityBarTop.inactiveForeground': ['--activity-bar-inactive-fg', '--activity-bar-fg'],
+  'activityBarTop.activeBackground': ['--activity-bar-active-bg'],
+  'activityBarTop.activeBorder': ['--activity-bar-active-border'],
+  'activityBarTop.dropBorder': ['--activity-bar-drop-border'],
   'statusBar.background': ['--status-bar-bg', '--color-bg-tertiary'],
   'statusBar.foreground': ['--status-bar-fg', '--color-text'],
+  'statusBar.border': ['--status-bar-border', '--color-border'],
+  'statusBar.inactiveForeground': ['--status-bar-fg'],
+  'statusBar.debuggingBackground': ['--status-bar-bg'],
+  'statusBar.debuggingForeground': ['--status-bar-fg'],
+  'statusBarItem.hoverBackground': ['--status-bar-item-hover'],
   'panel.background': ['--panel-bg', '--color-bg-secondary'],
+  'panel.border': ['--panel-border', '--color-border'],
   'titleBar.activeBackground': ['--titlebar-bg', '--color-bg'],
+  'titleBar.activeForeground': ['--titlebar-fg', '--color-text-secondary'],
+  'titleBar.inactiveBackground': ['--titlebar-bg'],
+  'titleBar.inactiveForeground': ['--titlebar-fg'],
+  'titleBar.border': ['--titlebar-border', '--color-border'],
+  'window.activeBorder': ['--window-active-border'],
+  'window.inactiveBorder': ['--window-inactive-border'],
   'editorGroupHeader.tabsBackground': ['--tabs-bg', '--color-bg'],
+  'editorGroupHeader.tabsBorder': ['--tabs-border', '--color-border'],
   'tab.activeBackground': ['--tab-active-bg', '--color-bg-secondary'],
   'tab.inactiveBackground': ['--tab-inactive-bg', '--color-bg'],
   'tab.activeForeground': ['--tab-active-fg', '--color-text'],
   'tab.inactiveForeground': ['--tab-inactive-fg', '--color-text-secondary'],
+  'tab.activeBorder': ['--tab-active-border'],
+  'tab.activeBorderTop': ['--tab-active-border'],
+  'tab.border': ['--tab-border', '--color-border'],
+  'sash.hoverBorder': ['--sash-hover-border', '--color-accent'],
   'button.background': ['--color-accent'],
   'focusBorder': ['--color-border'],
-  'editorGroup.border': ['--color-border'],
-  'panel.border': ['--color-border'],
+  'editorGroup.border': ['--editor-group-border', '--color-border'],
   'list.hoverBackground': ['--list-hover-bg', '--color-bg-tertiary'],
   'list.activeSelectionBackground': ['--list-active-bg', '--bg-active'],
   'list.inactiveSelectionBackground': ['--list-inactive-bg', '--bg-active'],
@@ -397,18 +429,51 @@ const WORKBENCH_CUSTOMIZATION_CSS_VARS: Record<string, string[]> = {
   'editorLineNumber.foreground': ['--editor-line-number'],
   'sideBar.background': ['--sidebar-bg'],
   'sideBar.foreground': ['--sidebar-fg'],
+  'sideBar.border': ['--sidebar-border', '--color-border'],
   'sideBarSectionHeader.background': ['--sidebar-section-bg'],
   'activityBar.background': ['--activity-bar-bg'],
   'activityBar.foreground': ['--activity-bar-fg'],
+  'activityBar.inactiveForeground': ['--activity-bar-inactive-fg', '--activity-bar-fg'],
+  'activityBar.activeForeground': ['--activity-bar-active-fg', '--activity-bar-fg'],
+  'activityBar.border': ['--activity-bar-border', '--color-border'],
+  'activityBar.activeBackground': ['--activity-bar-active-bg'],
+  'activityBar.activeBorder': ['--activity-bar-active-border'],
+  'activityBar.activeFocusBorder': ['--activity-bar-active-border'],
+  'activityBar.dropBorder': ['--activity-bar-drop-border'],
+  'activityBarBadge.background': ['--activity-bar-badge-bg'],
+  'activityBarBadge.foreground': ['--activity-bar-badge-fg'],
+  'activityBarTop.background': ['--activity-bar-bg'],
+  'activityBarTop.foreground': ['--activity-bar-fg'],
+  'activityBarTop.inactiveForeground': ['--activity-bar-inactive-fg', '--activity-bar-fg'],
+  'activityBarTop.activeBackground': ['--activity-bar-active-bg'],
+  'activityBarTop.activeBorder': ['--activity-bar-active-border'],
+  'activityBarTop.dropBorder': ['--activity-bar-drop-border'],
   'statusBar.background': ['--status-bar-bg'],
   'statusBar.foreground': ['--status-bar-fg'],
+  'statusBar.border': ['--status-bar-border', '--color-border'],
+  'statusBar.inactiveForeground': ['--status-bar-fg'],
+  'statusBar.debuggingBackground': ['--status-bar-bg'],
+  'statusBar.debuggingForeground': ['--status-bar-fg'],
+  'statusBarItem.hoverBackground': ['--status-bar-item-hover'],
   'panel.background': ['--panel-bg'],
+  'panel.border': ['--panel-border', '--color-border'],
   'titleBar.activeBackground': ['--titlebar-bg'],
+  'titleBar.activeForeground': ['--titlebar-fg'],
+  'titleBar.inactiveBackground': ['--titlebar-bg'],
+  'titleBar.inactiveForeground': ['--titlebar-fg'],
+  'titleBar.border': ['--titlebar-border', '--color-border'],
+  'window.activeBorder': ['--window-active-border'],
+  'window.inactiveBorder': ['--window-inactive-border'],
   'editorGroupHeader.tabsBackground': ['--tabs-bg'],
+  'editorGroupHeader.tabsBorder': ['--tabs-border', '--color-border'],
   'tab.activeBackground': ['--tab-active-bg'],
   'tab.inactiveBackground': ['--tab-inactive-bg'],
   'tab.activeForeground': ['--tab-active-fg'],
   'tab.inactiveForeground': ['--tab-inactive-fg'],
+  'tab.activeBorder': ['--tab-active-border'],
+  'tab.activeBorderTop': ['--tab-active-border'],
+  'tab.border': ['--tab-border', '--color-border'],
+  'sash.hoverBorder': ['--sash-hover-border', '--color-accent'],
   'list.hoverBackground': ['--list-hover-bg'],
   'list.activeSelectionBackground': ['--list-active-bg'],
   'list.inactiveSelectionBackground': ['--list-inactive-bg'],
@@ -417,8 +482,7 @@ const WORKBENCH_CUSTOMIZATION_CSS_VARS: Record<string, string[]> = {
   'terminal.foreground': ['--terminal-fg'],
   'terminalCursor.foreground': ['--terminal-cursor'],
   'terminal.selectionBackground': ['--terminal-selection'],
-  'editorGroup.border': ['--color-border'],
-  'panel.border': ['--color-border'],
+  'editorGroup.border': ['--editor-group-border', '--color-border'],
   'focusBorder': ['--color-border'],
   'button.background': ['--color-accent'],
 };
@@ -426,24 +490,31 @@ const WORKBENCH_CUSTOMIZATION_CSS_VARS: Record<string, string[]> = {
 let appliedExtensionThemeVars: string[] = [];
 let appliedCustomizationVars: string[] = [];
 
+function getThemeTarget(): HTMLElement {
+  if (typeof document === 'undefined') {
+    return null as unknown as HTMLElement;
+  }
+  return (document.querySelector('.app') as HTMLElement | null) ?? document.documentElement;
+}
+
 export async function applyColorThemeSelection(
   themeId: string,
   colorCustomizations: Record<string, string> = {}
 ): Promise<void> {
   if (typeof document === 'undefined') return;
-  const root = document.documentElement;
+  const target = getThemeTarget();
   for (const cssVar of appliedExtensionThemeVars) {
-    root.style.removeProperty(cssVar);
+    target.style.removeProperty(cssVar);
   }
   for (const cssVar of appliedCustomizationVars) {
-    root.style.removeProperty(cssVar);
+    target.style.removeProperty(cssVar);
   }
   appliedExtensionThemeVars = [];
   appliedCustomizationVars = [];
-  root.removeAttribute('data-extension-theme');
+  target.removeAttribute('data-extension-theme');
 
   if (BUILTIN_THEMES.has(themeId)) {
-    root.removeAttribute('data-theme-type');
+    target.removeAttribute('data-theme-type');
   } else {
     const theme = await themeManager.getColorTheme(themeId);
     if (theme) {
@@ -451,12 +522,12 @@ export async function applyColorThemeSelection(
         const value = theme.colors[vscodeKey];
         if (!value) continue;
         for (const cssVar of cssVars) {
-          root.style.setProperty(cssVar, value);
+          target.style.setProperty(cssVar, value);
           appliedExtensionThemeVars.push(cssVar);
         }
       }
-      root.setAttribute('data-extension-theme', themeId);
-      root.setAttribute('data-theme-type', theme.theme_type);
+      target.setAttribute('data-extension-theme', themeId);
+      target.setAttribute('data-theme-type', theme.theme_type);
     }
   }
 
@@ -465,7 +536,7 @@ export async function applyColorThemeSelection(
     const cssVars = WORKBENCH_CUSTOMIZATION_CSS_VARS[vscodeKey];
     if (!cssVars) continue;
     for (const cssVar of cssVars) {
-      root.style.setProperty(cssVar, value);
+      target.style.setProperty(cssVar, value);
       appliedCustomizationVars.push(cssVar);
     }
   }

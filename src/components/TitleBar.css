@@ -3,9 +3,9 @@
   min-height: 28px;
   display: flex;
   align-items: center;
-  background-color: var(--color-bg-secondary);
-  border-bottom: 1px solid var(--color-border);
-  color: var(--color-text-secondary);
+  background-color: var(--titlebar-bg, var(--color-bg-secondary));
+  border-bottom: 1px solid var(--titlebar-border, var(--color-border));
+  color: var(--titlebar-fg, var(--color-text-secondary));
   user-select: none;
   flex-shrink: 0;
   z-index: 100;
@@ -25,7 +25,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--color-text-secondary);
+  color: var(--titlebar-fg, var(--color-text-secondary));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -50,7 +50,7 @@
   background: transparent;
   border: none;
   border-radius: 4px;
-  color: var(--color-text-secondary);
+  color: var(--titlebar-fg, var(--color-text-secondary));
   cursor: pointer;
 }
 
@@ -58,7 +58,7 @@
 .titlebar-layouts button:hover,
 .titlebar-controls button:hover {
   background-color: var(--color-bg-tertiary);
-  color: var(--color-text);
+  color: var(--titlebar-fg, var(--color-text));
 }
 
 .titlebar-controls {

@@ -11,8 +11,7 @@ import LayoutGrid from './LayoutGrid';
 import ToastContainer from './ToastContainer';
 import RemoteDialog from './RemoteDialog';
 import { settingsStore } from '../lib/settings-store';
-import type { Settings } from '../lib/settings-schema';
-import { settingsToExtensionConfig } from '../lib/vscode-settings';
+import { initializeSettingsSync, disposeSettingsSync } from '../lib/settings-sync';
 import '../lib/keybinding-manager';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import {
@@ -58,6 +57,10 @@ export default function AppShell() {
     (s) => s.workbench.colorCustomizations
   );
   const sideBarLocation = useStoreSelector(settingsStore, (s) => s.workbench.sideBarLocation);
+  const activityBarLocation = useStoreSelector(
+    settingsStore,
+    (s) => s.workbench.activityBarLocation
+  );
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const windowPrompt = useStoreValue(windowPromptStore);
   const localInputBox = useStoreValue(localInputBoxStore);
@@ -130,13 +133,8 @@ export default function AppShell() {
   }, [theme, colorCustomizations]);
 
   useEffect(() => {
-    const syncSettings = (settings: Settings) => {
-      void invoke('sync_vscode_settings', {
-        settings: settingsToExtensionConfig(settings),
-      }).catch(() => {});
-    };
-    syncSettings(settingsStore.getState());
-    return settingsStore.subscribe(syncSettings);
+    void initializeSettingsSync();
+    return () => disposeSettingsSync();
   }, []);
 
   useEffect(() => {
@@ -197,16 +195,32 @@ export default function AppShell() {
     (delta: number) => appShellController.resizeSidebar(delta),
     [appShellController]
   );
+  const showActivityBar = activityBarLocation !== 'hidden';
+  const activityBarPosition =
+    activityBarLocation === 'top' || activityBarLocation === 'bottom'
+      ? activityBarLocation
+      : sideBarLocation === 'right'
+        ? 'right'
+        : 'left';
+  const activityBarOrientation =
+    activityBarPosition === 'top' || activityBarPosition === 'bottom' ? 'horizontal' : 'vertical';
+  const activityBar = showActivityBar ? (
+    <ActivityBar
+      sidebarVisible={shellState.sidebarVisible}
+      onSidebarVisibleChange={(visible) =>
+        setShellState((state) => ({ ...state, sidebarVisible: visible }))
+      }
+      orientation={activityBarOrientation}
+      position={activityBarPosition}
+    />
+  ) : null;
+
   return (
     <main className={`app theme-${theme}`}>
       <TitleBar />
+      {activityBarPosition === 'top' && activityBar}
       <div className="layout">
-        <ActivityBar
-          sidebarVisible={shellState.sidebarVisible}
-          onSidebarVisibleChange={(visible) =>
-            setShellState((state) => ({ ...state, sidebarVisible: visible }))
-          }
-        />
+        {activityBarPosition === 'left' && activityBar}
 
         {shellState.sidebarVisible && sideBarLocation === 'left' && (
           <>
@@ -242,7 +256,9 @@ export default function AppShell() {
             </div>
           </>
         )}
+        {activityBarPosition === 'right' && activityBar}
       </div>
+      {activityBarPosition === 'bottom' && activityBar}
 
       <StatusBar />
 

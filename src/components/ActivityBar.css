@@ -1,14 +1,35 @@
 .activity-bar {
-  width: var(--activity-bar-width, 52px);
   background-color: var(--activity-bar-bg);
   color: var(--activity-bar-fg, var(--color-text-secondary));
-  border-right: 1px solid var(--color-border);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: 8px 0;
   gap: 2px;
   flex-shrink: 0;
+}
+
+.activity-bar.vertical {
+  width: var(--activity-bar-width, 52px);
+  flex-direction: column;
+  padding: 8px 0;
+  border-right: 1px solid var(--activity-bar-border, var(--color-border));
+}
+
+.activity-bar.vertical.right {
+  border-right: none;
+  border-left: 1px solid var(--activity-bar-border, var(--color-border));
+}
+
+.activity-bar.horizontal {
+  width: 100%;
+  height: 40px;
+  flex-direction: row;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--activity-bar-border, var(--color-border));
+}
+
+.activity-bar.horizontal.bottom {
+  border-bottom: none;
+  border-top: 1px solid var(--activity-bar-border, var(--color-border));
 }
 
 .activity-item {
@@ -44,8 +65,8 @@
   right: 4px;
   height: 2px;
   border-radius: 2px;
-  background-color: var(--color-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 22%, transparent);
+  background-color: var(--activity-bar-drop-border, var(--activity-bar-active-border, var(--color-accent)));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--activity-bar-drop-border, var(--color-accent)) 22%, transparent);
   pointer-events: none;
 }
 
@@ -57,19 +78,33 @@
   bottom: -2px;
 }
 
-.activity-item:hover {
-  background-color: var(--activity-bar-item-hover);
-  color: var(--color-text);
+.activity-bar.horizontal .activity-item.drop-before::after,
+.activity-bar.horizontal .activity-item.drop-after::after {
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  height: auto;
+  left: auto;
+  right: auto;
 }
 
-.activity-item:hover svg {
-  color: var(--tint-green);
+.activity-bar.horizontal .activity-item.drop-before::after {
+  left: -2px;
+}
+
+.activity-bar.horizontal .activity-item.drop-after::after {
+  right: -2px;
+}
+
+.activity-item:hover {
+  background-color: var(--activity-bar-item-hover);
+  color: var(--activity-bar-active-fg, var(--activity-bar-fg, var(--color-text)));
 }
 
 .activity-item.active {
-  color: var(--tint-green);
-  background-color: var(--activity-bar-item-hover);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint-green) 16%, transparent);
+  color: var(--activity-bar-active-fg, var(--activity-bar-fg, var(--tint-green)));
+  background-color: var(--activity-bar-active-bg, var(--activity-bar-item-hover));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--activity-bar-active-border, var(--tint-green)) 16%, transparent);
 }
 
 .activity-item.active::before {
@@ -81,7 +116,29 @@
   width: 3px;
   height: 18px;
   border-radius: 0 3px 3px 0;
-  background-color: var(--color-accent);
+  background-color: var(--activity-bar-active-border, var(--color-accent));
+}
+
+.activity-bar.vertical.right .activity-item.active::before {
+  left: auto;
+  right: -6px;
+  border-radius: 3px 0 0 3px;
+}
+
+.activity-bar.horizontal .activity-item.active::before {
+  left: 50%;
+  top: auto;
+  bottom: -4px;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+}
+
+.activity-bar.horizontal.bottom .activity-item.active::before {
+  bottom: auto;
+  top: -4px;
+  border-radius: 0 0 3px 3px;
 }
 
 .icon {
@@ -94,8 +151,8 @@
   position: absolute;
   top: 3px;
   right: 3px;
-  background-color: var(--tint-amber);
-  color: var(--color-text-on-warning);
+  background-color: var(--activity-bar-badge-bg, var(--tint-amber));
+  color: var(--activity-bar-badge-fg, var(--color-text-on-warning));
   font-size: 9px;
   font-weight: 600;
   min-width: 15px;
@@ -110,6 +167,10 @@
 
 .spacer {
   flex: 1;
+}
+
+.activity-bar.horizontal .spacer {
+  min-width: 8px;
 }
 
 .activity-item .icon .extension-activity-icon {

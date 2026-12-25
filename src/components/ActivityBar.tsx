@@ -26,6 +26,8 @@ import './ActivityBar.css';
 export interface ActivityBarProps {
   sidebarVisible: boolean;
   onSidebarVisibleChange?: (visible: boolean) => void;
+  orientation?: 'vertical' | 'horizontal';
+  position?: 'left' | 'right' | 'top' | 'bottom';
 }
 
 interface ActivityBarItem {
@@ -43,6 +45,8 @@ interface ActivityBarItem {
 export default function ActivityBar({
   sidebarVisible,
   onSidebarVisibleChange,
+  orientation = 'vertical',
+  position = 'left',
 }: ActivityBarProps) {
   const [activities, setActivities] = useState<ActivityBarItem[]>([]);
   const [extensionActivities, setExtensionActivities] = useState<ActivityBarItem[]>([]);
@@ -259,8 +263,20 @@ export default function ActivityBar({
     dispatchWindowEvent(WindowEventName.openSettings);
   }
 
+  const positionClass =
+    position === 'right'
+      ? ' right'
+      : position === 'top'
+        ? ' top'
+        : position === 'bottom'
+          ? ' bottom'
+          : '';
   return (
-    <div className="activity-bar" role="navigation" aria-label="Activity bar">
+    <div
+      className={`activity-bar ${orientation}${positionClass}`}
+      role="navigation"
+      aria-label="Activity bar"
+    >
       {allActivities.map((activity) => {
         const ActivityIcon = resolveAppIcon(activity.icon);
         const dropClass =

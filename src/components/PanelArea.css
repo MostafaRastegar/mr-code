@@ -1,8 +1,8 @@
 .panel-area {
   display: flex;
   flex-direction: column;
-  background-color: var(--color-bg-secondary);
-  border-top: 1px solid var(--color-border);
+  background-color: var(--panel-bg, var(--color-bg-secondary));
+  border-top: 1px solid var(--panel-border, var(--color-border));
   height: 100%;
   min-height: 0;
 }
@@ -13,8 +13,8 @@
   height: var(--panel-header-height, 36px);
   padding: 0 8px;
   gap: 2px;
-  border-bottom: 1px solid var(--color-border);
-  background-color: var(--color-bg-secondary);
+  border-bottom: 1px solid var(--panel-border, var(--color-border));
+  background-color: var(--panel-bg, var(--color-bg-secondary));
   flex-shrink: 0;
 }
 
