@@ -140,10 +140,10 @@
   opacity: 0.6;
 }
 
-.quickpick-modal button:not(.secondary) {
+/* .quickpick-modal button:not(.secondary) {
   background: var(--color-accent);
   color: var(--color-text-on-accent);
-}
+} */
 
 .quickpick-modal button.secondary {
   background: transparent;
