@@ -94,7 +94,6 @@ export function WebviewFrame({
       ref={iframeRef}
       className={`extension-webview-frame${className ? ` ${className}` : ''}`}
       title={title || 'Extension webview'}
-      allowTransparency
       sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
       srcDoc={prepareWebviewHtml(html)}
       onLoad={handleLoad}
