@@ -1,9 +1,15 @@
 'use client';
 import { invoke, listen } from '../lib/tauri';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 
 import { activeActivity, type ActivityId } from '../lib/activity-store';
+import {
+  activityBarOrderStore,
+  reorderActivityIds,
+  sortOrderedActivities,
+  type ActivityDropPosition,
+} from '../lib/activity-bar-order';
 import { registryCommands } from '../lib/contracts/commands';
 import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
@@ -40,6 +46,12 @@ export default function ActivityBar({
 }: ActivityBarProps) {
   const [activities, setActivities] = useState<ActivityBarItem[]>([]);
   const [extensionActivities, setExtensionActivities] = useState<ActivityBarItem[]>([]);
+  const activityOrder = useStoreValue(activityBarOrderStore);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    id: string;
+    position: ActivityDropPosition;
+  } | null>(null);
   const currentActivity: ActivityId = useStoreValue(activeActivity);
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const gitChangeCount = useStoreSelector(
@@ -97,9 +109,10 @@ export default function ActivityBar({
     };
   }, []);
 
-  const allActivities = [...activities, ...extensionActivities]
-    .filter((item) => item.visible !== false)
-    .sort((left, right) => (right.priority ?? 0) - (left.priority ?? 0));
+  const allActivities = sortOrderedActivities(
+    [...activities, ...extensionActivities].filter((item) => item.visible !== false),
+    activityOrder
+  );
 
   useEffect(() => {
     if (gitBadgeCountRef.current === gitChangeCount) return;
@@ -192,6 +205,56 @@ export default function ActivityBar({
     }
   }
 
+  function handleActivityDragStart(event: DragEvent<HTMLButtonElement>, id: string) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', id);
+    setDraggedId(id);
+  }
+
+  function handleActivityDragOver(event: DragEvent<HTMLButtonElement>, id: string) {
+    if (!draggedId) return;
+    if (draggedId === id) {
+      setDropTarget(null);
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    const rect = event.currentTarget.getBoundingClientRect();
+    const position: ActivityDropPosition =
+      event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+    setDropTarget((previous) =>
+      previous?.id === id && previous.position === position
+        ? previous
+        : { id, position }
+    );
+  }
+
+  function handleActivityDrop(event: DragEvent<HTMLButtonElement>, id: string) {
+    event.preventDefault();
+    const sourceId = draggedId;
+    if (!sourceId || sourceId === id) {
+      handleActivityDragEnd();
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const position: ActivityDropPosition =
+      dropTarget?.id === id
+        ? dropTarget.position
+        : event.clientY < rect.top + rect.height / 2
+          ? 'before'
+          : 'after';
+    const currentIds = allActivities.map((activity) => activity.id);
+    activityBarOrderStore.setOrder(
+      reorderActivityIds(currentIds, sourceId, id, position)
+    );
+    handleActivityDragEnd();
+  }
+
+  function handleActivityDragEnd() {
+    setDraggedId(null);
+    setDropTarget(null);
+  }
+
   function handleSettingsClick() {
     dispatchWindowEvent(WindowEventName.openSettings);
   }
@@ -200,14 +263,23 @@ export default function ActivityBar({
     <div className="activity-bar" role="navigation" aria-label="Activity bar">
       {allActivities.map((activity) => {
         const ActivityIcon = resolveAppIcon(activity.icon);
+        const dropClass =
+          dropTarget?.id === activity.id ? ` drop-${dropTarget.position}` : '';
         return (
         <button
           key={activity.id}
-          className={`activity-item${currentActivity === activity.id ? ' active' : ''}`}
+          className={`activity-item${currentActivity === activity.id ? ' active' : ''}${
+            draggedId === activity.id ? ' dragging' : ''
+          }${dropClass}`}
           onClick={() => handleClick(activity.id)}
           title={activity.title}
           aria-label={activity.title}
           aria-pressed={currentActivity === activity.id}
+          draggable
+          onDragStart={(event) => handleActivityDragStart(event, activity.id)}
+          onDragOver={(event) => handleActivityDragOver(event, activity.id)}
+          onDrop={(event) => handleActivityDrop(event, activity.id)}
+          onDragEnd={handleActivityDragEnd}
         >
           <span className="icon">
             {activity.icon_path ? (

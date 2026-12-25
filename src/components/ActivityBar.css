@@ -28,6 +28,35 @@
     color 0.15s ease;
 }
 
+.activity-item[draggable='true'] {
+  cursor: grab;
+}
+
+.activity-item.dragging {
+  opacity: 0.45;
+}
+
+.activity-item.drop-before::after,
+.activity-item.drop-after::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background-color: var(--color-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 22%, transparent);
+  pointer-events: none;
+}
+
+.activity-item.drop-before::after {
+  top: -2px;
+}
+
+.activity-item.drop-after::after {
+  bottom: -2px;
+}
+
 .activity-item:hover {
   background-color: var(--activity-bar-item-hover);
   color: var(--color-text);
