@@ -92,3 +92,88 @@
   padding: 0 3px;
   font-variant-numeric: tabular-nums;
 }
+
+.status-bar.remote-connected {
+  box-shadow: inset 0 2px 0 #2b6cb0;
+}
+
+.status-bar.remote-active {
+  background-color: var(--status-bar-remote-bg, #2b6cb0);
+  color: var(--status-bar-remote-fg, #ffffff);
+  border-top-color: var(--status-bar-remote-bg, #2b6cb0);
+}
+
+.status-bar.remote-active .status-item,
+.status-bar.remote-active .status-message {
+  color: var(--status-bar-remote-fg, #ffffff);
+}
+
+.status-bar.remote-active .status-item:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.status-bar.remote-active .status-item.branch-item svg,
+.status-bar.remote-active .status-item svg {
+  color: inherit;
+}
+
+.status-item.remote-status-btn.connected {
+  color: #4da3ff;
+}
+
+.status-item.remote-status-btn.active {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.status-item.remote-status-btn.active:hover {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+.status-item.remote-indicator {
+  margin-left: -10px;
+  padding: 0 10px;
+  height: 100%;
+  border-radius: 0;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.status-item.remote-indicator:hover {
+  background-color: var(--status-bar-item-hover, var(--color-surface-hover));
+}
+
+.status-item.remote-indicator.connected {
+  background-color: #1f6feb;
+  color: #ffffff;
+}
+
+.status-item.remote-indicator.connected:hover {
+  background-color: #388bfd;
+  color: #ffffff;
+}
+
+.status-item.remote-indicator.active {
+  background-color: #16825d;
+  color: #ffffff;
+}
+
+.status-item.remote-indicator.active:hover {
+  background-color: #1a9a6e;
+  color: #ffffff;
+}
+
+.status-bar.remote-active .status-item.remote-indicator.active {
+  background-color: #16825d;
+  color: #ffffff;
+}
+
+.status-bar.remote-active .status-item.remote-indicator.active:hover {
+  background-color: #1a9a6e;
+}
+
+.remote-indicator-label {
+  display: inline-block;
+}

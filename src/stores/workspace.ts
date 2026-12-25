@@ -266,6 +266,14 @@ function createWorkspaceStore() {
         console.error('Failed to load workspace:', error);
       }
     },
+    clearWorkspace() {
+      update((state) => {
+        state.rootPath = null;
+        state.fileTree = [];
+        state.selectedFile = null;
+        return state;
+      });
+    },
     findNode,
   };
 }

@@ -215,10 +215,26 @@ export default function StatusBar() {
     }
   }, [rootPath, loadGitBranch]);
 
+  const remoteActive = Boolean(remote.connected && remote.remoteWorkspaceRoot);
+  const remoteLabel = remoteActive
+    ? `SSH: ${remote.remoteWorkspaceRoot?.split(/[\\/]/).pop() || 'Remote'}`
+    : remote.connected
+      ? 'Connected'
+      : 'Remote';
+
   return (
     <>
-    <div className="status-bar" role="status" aria-label="Status bar" aria-live="polite">
+    <div className={`status-bar${remote.connected ? ' remote-active' : ''}`} role="status" aria-label="Status bar" aria-live="polite">
       <div className="status-left">
+        <button
+          className={`status-item remote-status-btn remote-indicator${remoteActive ? ' active' : remote.connected ? ' connected' : ''}`}
+          title={remote.connected ? `Remote: ${remote.url}${remote.remoteWorkspaceRoot ? ` (${remote.remoteWorkspaceRoot})` : ''}` : 'Connect to Remote / SSH'}
+          aria-label="Remote / SSH"
+          onClick={showRemoteDialog}
+        >
+          <IconPlugConnected size={14} stroke={1.75} />
+          <span className="remote-indicator-label">{remoteLabel}</span>
+        </button>
         {transientMessage && (
           <div className="status-message" aria-live="polite" aria-atomic="true">
             {transientMessage.text}
@@ -274,17 +290,6 @@ export default function StatusBar() {
       </div>
 
       <div className="status-right">
-        {browserMode && (
-          <button
-            className="status-item"
-            title={remote.connected ? `Remote: ${remote.url}` : 'Connect to remote server'}
-            aria-label="Remote Server"
-            onClick={showRemoteDialog}
-          >
-            <IconPlugConnected size={14} stroke={1.75} />
-            {remote.connected ? 'Remote' : 'Offline'}
-          </button>
-        )}
         <button
           className="status-item"
           title="Toggle Terminal (Ctrl+`)"

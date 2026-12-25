@@ -777,6 +777,8 @@ async function handleOpenFolderDialog(): Promise<void> {
     });
 
     if (selected && typeof selected === 'string') {
+      const { setRemoteWorkspaceRoot } = await import('../lib/browser/remote');
+      setRemoteWorkspaceRoot(null);
       await openWorkspaceFolder(selected);
     }
   } catch (error) {

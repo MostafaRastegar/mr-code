@@ -8,6 +8,7 @@ export interface RemoteState {
   connecting: boolean;
   error: string | null;
   serverInfo: Record<string, any> | null;
+  remoteWorkspaceRoot: string | null;
 }
 
 const URL_KEY = 'mrcode-remote-url';
@@ -50,7 +51,20 @@ export const remoteStore = writable<RemoteState>({
   connecting: false,
   error: null,
   serverInfo: null,
+  remoteWorkspaceRoot: null,
 });
+
+export function setRemoteWorkspaceRoot(path: string | null): void {
+  remoteStore.update((state) => {
+    state.remoteWorkspaceRoot = path;
+    return state;
+  });
+}
+
+export function isRemoteWorkspaceActive(): boolean {
+  const state = get(remoteStore);
+  return Boolean(state.connected && state.url && state.remoteWorkspaceRoot);
+}
 
 let streamAbort: AbortController | null = null;
 let streamGeneration = 0;
@@ -269,6 +283,7 @@ export function disconnectRemote(clearConfig = true): void {
     state.connecting = false;
     state.error = null;
     state.serverInfo = null;
+    state.remoteWorkspaceRoot = null;
     if (clearConfig) {
       state.url = null;
       state.token = '';
@@ -290,4 +305,63 @@ export async function ensureRemoteAutoConnect(): Promise<void> {
 
 export function resetAutoConnectForTests(): void {
   autoConnectStarted = false;
+}
+
+
+const REMOTE_FILE_COMMANDS = new Set([
+  'read_file',
+  'write_file',
+  'read_directory',
+  'create_file',
+  'create_folder',
+  'delete_file',
+  'delete_folder',
+  'rename_path',
+  'copy_path',
+  'move_path',
+  'get_file_language',
+  'search_files',
+  'search_in_files',
+  'replace_in_files',
+  'workspace_find_files',
+  'workspace_find_text',
+  'list_directory',
+  'read_directory_tree',
+]);
+
+function isRemoteOnlyCommand(command: string): boolean {
+  return (
+    command.startsWith('git_') ||
+    command.startsWith('terminal_') ||
+    command.startsWith('agent_') ||
+    [
+      'create_terminal',
+      'write_to_terminal',
+      'resize_terminal',
+      'close_terminal',
+      'list_terminals',
+      'create_terminal_with_options',
+      'register_terminal_profile',
+      'unregister_terminal_profile',
+      'get_terminal_profile',
+      'list_terminal_profiles',
+    ].includes(command)
+  );
+}
+
+export function shouldRouteToRemote(command: string, _args?: any): boolean {
+  const state = get(remoteStore);
+  if (!state.connected || !state.url) return false;
+  if (isRemoteOnlyCommand(command)) return true;
+  if (!state.remoteWorkspaceRoot) return false;
+  if (REMOTE_FILE_COMMANDS.has(command)) return true;
+  return false;
+}
+
+export async function invokeRemote<T>(command: string, args?: any): Promise<T> {
+  const a = args && typeof args === 'object' ? { ...args } : {};
+  if (command === 'create_terminal' && typeof a.cwd === 'string' && !a.cwd.trim()) {
+    a.cwd = null;
+  }
+  return remoteRpc<T>(command, a);
 }

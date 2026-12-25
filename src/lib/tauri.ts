@@ -8,6 +8,7 @@ import { getCurrentWindow as tauriGetCurrentWindow, type Window } from '@tauri-a
 import { open as tauriOpen, save as tauriSave } from '@tauri-apps/plugin-dialog';
 import { browserInvoke, browserOpen, browserSaveDialog } from './browser/backend';
 import { listenLocal } from './browser/events';
+import { shouldRouteToRemote, invokeRemote } from './browser/remote';
 
 export type { UnlistenFn };
 
@@ -17,6 +18,9 @@ export function isTauriRuntime(): boolean {
 
 export async function invoke<T>(command: string, args?: any): Promise<T> {
   if (isTauriRuntime()) {
+    if (shouldRouteToRemote(command, args)) {
+      return invokeRemote<T>(command, args);
+    }
     return tauriInvoke<T>(command, args);
   }
   return browserInvoke<T>(command, args);
@@ -24,7 +28,12 @@ export async function invoke<T>(command: string, args?: any): Promise<T> {
 
 export async function listen<T>(event: string, handler: EventCallback<T>): Promise<UnlistenFn> {
   if (isTauriRuntime()) {
-    return tauriListen<T>(event, handler);
+    const unlistenTauri = await tauriListen<T>(event, handler);
+    const unlistenLocalBus = listenLocal<T>(event, handler);
+    return () => {
+      unlistenTauri();
+      unlistenLocalBus();
+    };
   }
   return listenLocal<T>(event, handler);
 }

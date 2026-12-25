@@ -1,6 +1,7 @@
 'use client';
 import { invoke, open, isTauriRuntime } from '../lib/tauri';
 import { showRemoteDialog } from '../stores/remoteDialog';
+import { remoteStore } from '../lib/browser/remote';
 
 import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -200,6 +201,7 @@ export default function Sidebar() {
   });
   const activeFilePath = activeEditorPath ?? selectedFile;
   const recentProjects = useStoreValue(recentProjectsStore);
+  const remote = useStoreValue(remoteStore);
   const filesExclude = useStoreSelector(settingsStore, (s) => s.files.exclude);
   const treeIndent = useStoreSelector(settingsStore, (s) => s.workbench.treeIndent);
 
@@ -1155,16 +1157,14 @@ export default function Sidebar() {
                 <button className="open-folder-btn" onClick={openFolder} title="Open Folder">
                   <IconFolderOpen size={18} />
                 </button>
-                {browserMode && (
-                  <button
-                    className="open-folder-btn"
-                    onClick={showRemoteDialog}
-                    title="Remote Server"
-                    aria-label="Remote Server"
-                  >
-                    <IconPlugConnected size={18} />
-                  </button>
-                )}
+                <button
+                  className={`open-folder-btn${remote.connected ? (remote.remoteWorkspaceRoot ? ' remote-active' : ' remote-connected') : ''}`}
+                  onClick={showRemoteDialog}
+                  title={remote.connected ? `Remote: ${remote.url}${remote.remoteWorkspaceRoot ? ` (${remote.remoteWorkspaceRoot})` : ''}` : 'Remote / SSH'}
+                  aria-label="Remote / SSH"
+                >
+                  <IconPlugConnected size={18} />
+                </button>
               </div>
             </div>
 
@@ -1256,9 +1256,7 @@ export default function Sidebar() {
                 <div className="empty-state">
                   <p>{rootPath ? 'This folder is empty' : 'No folder opened'}</p>
                   <button onClick={openFolder}>Open Folder</button>
-                  {browserMode && (
-                    <button onClick={showRemoteDialog}>Connect to Remote Server</button>
-                  )}
+                  <button onClick={showRemoteDialog}>{remote.connected ? (remote.remoteWorkspaceRoot ? 'Remote Connected' : 'Open Remote Folder') : 'Connect Remote / SSH'}</button>
                   {renderRecentProjects('recent-projects recent-projects-empty-state')}
                 </div>
               ) : (

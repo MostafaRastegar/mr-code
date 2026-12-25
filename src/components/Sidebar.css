@@ -516,3 +516,13 @@
 .empty-state .recent-projects-title {
   text-align: left;
 }
+
+.open-folder-btn.remote-connected {
+  color: #4da3ff;
+}
+
+.open-folder-btn.remote-active {
+  color: #4da3ff;
+  background: rgba(77, 163, 255, 0.14);
+  border-radius: 6px;
+}
