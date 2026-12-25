@@ -1,0 +1,196 @@
+.markdown-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background-color: var(--editor-bg);
+  color: var(--editor-fg, var(--color-text));
+  scrollbar-gutter: stable;
+}
+
+.markdown-body {
+  max-width: 900px;
+  margin: 0 auto;
+  padding-block: 24px 56px;
+  padding-inline: 32px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  margin-block: 1.5em 0.6em;
+  margin-inline: 0;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+
+.markdown-body h1 {
+  font-size: 1.9em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.markdown-body h2 {
+  font-size: 1.5em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.markdown-body h3 {
+  font-size: 1.25em;
+}
+
+.markdown-body h4 {
+  font-size: 1.1em;
+}
+
+.markdown-body h5,
+.markdown-body h6 {
+  font-size: 1em;
+  color: var(--color-text-secondary);
+}
+
+.markdown-body p,
+.markdown-body blockquote,
+.markdown-body ul,
+.markdown-body ol,
+.markdown-body dl,
+.markdown-body .markdown-table-wrap,
+.markdown-body pre {
+  margin-block: 0 1em;
+  margin-inline: 0;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  padding-inline-start: 1.6em;
+}
+
+.markdown-body li + li {
+  margin-top: 0.25em;
+}
+
+.markdown-body .task-list-item {
+  list-style: none;
+}
+
+.markdown-body .task-list-item input[type='checkbox'] {
+  margin-inline-end: 6px;
+  vertical-align: middle;
+}
+
+.markdown-body blockquote {
+  padding-block: 0.2em;
+  padding-inline: 1em;
+  color: var(--color-text-secondary);
+  border-inline-start: 3px solid var(--color-accent);
+  background-color: var(--color-bg-tertiary);
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+}
+
+.markdown-body blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.markdown-body a:hover {
+  text-decoration: underline;
+}
+
+.markdown-body code {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0.15em 0.35em;
+  border-radius: 4px;
+  background-color: var(--color-bg-tertiary);
+  border: 1px solid var(--color-border);
+}
+
+.markdown-body pre {
+  direction: ltr;
+  text-align: left;
+  padding: 12px 14px;
+  overflow: auto;
+  border-radius: 6px;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+}
+
+.markdown-body pre code {
+  direction: ltr;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 0.9em;
+  line-height: 1.55;
+}
+
+.markdown-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.markdown-body table {
+  border-collapse: collapse;
+  border-spacing: 0;
+  width: 100%;
+}
+
+.markdown-body th,
+.markdown-body td {
+  padding: 6px 12px;
+  border: 1px solid var(--color-border);
+  text-align: start;
+}
+
+.markdown-body th {
+  background-color: var(--color-bg-tertiary);
+  font-weight: 600;
+}
+
+.markdown-body tr:nth-child(2n) td {
+  background-color: color-mix(in srgb, var(--color-bg-tertiary) 45%, transparent);
+}
+
+.markdown-body hr {
+  height: 1px;
+  margin-block: 1.5em;
+  margin-inline: 0;
+  border: none;
+  background-color: var(--color-border);
+}
+
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.markdown-body input[type='checkbox'] {
+  accent-color: var(--color-accent);
+}

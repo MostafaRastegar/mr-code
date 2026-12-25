@@ -1,6 +1,7 @@
 import { writable } from '../lib/store';
 import { getLoadedMonaco } from '../lib/monaco-loader';
 import { getMonacoInstance } from '../lib/monaco-instance';
+import { isMarkdownFile } from '../lib/languages';
 
 /**
  * STATE MACHINE: DocumentLifecycle
@@ -84,6 +85,7 @@ export interface EditorTab {
   groupId: string;
   kind?: 'file' | 'webview';
   webviewPanelId?: string;
+  markdownPreview?: boolean;
 }
 
 export interface EditorGroup {
@@ -329,6 +331,18 @@ function createEditorStore() {
         }
         syncActiveGroup(state);
 
+        return state;
+      });
+    },
+
+    toggleMarkdownPreview: (tabId?: string) => {
+      update((state) => {
+        const targetId = tabId ?? state.activeTabId;
+        const tab = state.tabs.find((item) => item.id === targetId);
+        if (!tab) return state;
+        const file = state.openFiles.get(tab.path);
+        if (!isMarkdownFile(tab.path, file?.language)) return state;
+        tab.markdownPreview = !tab.markdownPreview;
         return state;
       });
     },

@@ -108,6 +108,11 @@ export function languageFromPath(path: string): string {
   );
 }
 
+export function isMarkdownFile(path: string, language?: string): boolean {
+  if (language === 'markdown') return true;
+  return /\.(md|markdown)$/i.test(path);
+}
+
 export interface LanguageOption {
   id: string;
   label: string;

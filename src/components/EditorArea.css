@@ -4,6 +4,9 @@
   flex-direction: column;
   background-color: var(--editor-bg);
   position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .editor-tabs-row {
@@ -211,12 +214,22 @@
 .breadcrumbs {
   display: flex;
   align-items: center;
+  gap: 8px;
   height: 22px;
   padding: 0 12px;
   background-color: var(--color-bg-secondary);
   border-bottom: 1px solid var(--color-border);
   font-size: 12px;
   color: var(--color-text-secondary);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.breadcrumb-path {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -233,6 +246,47 @@
   margin: 0 6px;
   color: var(--color-text-secondary);
   opacity: 0.5;
+}
+
+.markdown-preview-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.markdown-preview-toggle:hover {
+  background-color: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.markdown-preview-toggle.active {
+  background-color: var(--color-surface-focus);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+  color: var(--color-accent);
+}
+
+.editor-markdown-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .editor-loading {

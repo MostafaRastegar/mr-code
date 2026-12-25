@@ -1,7 +1,7 @@
 'use client';
 import { invoke } from '../lib/tauri';
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 
 import { editorPathToUri, editorStore, isDocumentDirty, type EditorTab, type OpenFile } from '../stores/editor';
@@ -13,6 +13,8 @@ import { debugStore } from '../stores/debug';
 import {
   IconBraces,
   IconCircleFilled,
+  IconCode,
+  IconEye,
   IconFile,
   IconFileCode,
   IconFileText,
@@ -27,7 +29,7 @@ import {
 } from '../lib/monaco-models';
 import { saveAllTabs, saveTabFile } from '../lib/editor-save';
 import { formatEditorDocument } from '../lib/formatters';
-import { detectLanguageFromContent } from '../lib/languages';
+import { detectLanguageFromContent, isMarkdownFile } from '../lib/languages';
 import { executeCommand as dispatchCommand } from '../lib/command-dispatcher';
 import { notifyLayoutDragEnd, notifyLayoutDragStart } from '../stores/layout';
 import ContextMenu from './ContextMenu';
@@ -38,6 +40,8 @@ import { showAlertPrompt, showConfirmPrompt } from '../stores/windowPrompt';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import { get } from '../lib/store';
 import './EditorArea.css';
+
+const MarkdownPreview = lazy(() => import('./MarkdownPreview'));
 
 function getMonacoTheme(theme: string): string {
   switch (theme) {
@@ -470,6 +474,10 @@ export default function EditorArea({
   const activeIsWebview = activeTab?.kind === 'webview';
   const activeFile =
     activeTab && !activeIsWebview ? editorState.openFiles.get(activeTab.path) : null;
+  const activeIsMarkdown = Boolean(
+    activeTab && !activeIsWebview && isMarkdownFile(activeTab.path, activeFile?.language)
+  );
+  const markdownPreviewActive = activeIsMarkdown && Boolean(activeTab?.markdownPreview);
   const breadcrumbs =
     activeTab && !activeIsWebview ? activeTab.path.split('/').filter(Boolean) : [];
 
@@ -1352,6 +1360,17 @@ export default function EditorArea({
                   }}
                   onDragEnd={() => notifyLayoutDragEnd()}
                   onClick={() => handleTabClick(tab.id)}
+                  onMouseDown={(e) => {
+                    if (e.button === 1) e.preventDefault();
+                  }}
+                  onAuxClick={(e) => {
+                    if (e.button !== 1) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void handleTabClose(e, tab.id).catch((error) =>
+                      console.error('[Editor] Close tab failed:', error)
+                    );
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleTabClick(tab.id);
                   }}
@@ -1394,23 +1413,44 @@ export default function EditorArea({
 
         {breadcrumbs.length > 0 && (
           <div className="breadcrumbs">
-            {breadcrumbs.map((crumb, i) => (
-              <Fragment key={`${i}-${crumb}`}>
-                {i > 0 && <span className="breadcrumb-separator">/</span>}
-                <span
-                  className={`breadcrumb-item${i === breadcrumbs.length - 1 ? ' last' : ''}`}
-                >
-                  {crumb}
-                </span>
-              </Fragment>
-            ))}
+            <div className="breadcrumb-path">
+              {breadcrumbs.map((crumb, i) => (
+                <Fragment key={`${i}-${crumb}`}>
+                  {i > 0 && <span className="breadcrumb-separator">/</span>}
+                  <span
+                    className={`breadcrumb-item${i === breadcrumbs.length - 1 ? ' last' : ''}`}
+                  >
+                    {crumb}
+                  </span>
+                </Fragment>
+              ))}
+            </div>
+            {activeIsMarkdown && activeTab && (
+              <button
+                type="button"
+                className={`markdown-preview-toggle${markdownPreviewActive ? ' active' : ''}`}
+                aria-pressed={markdownPreviewActive}
+                title={
+                  markdownPreviewActive
+                    ? 'Show Markdown Source (Ctrl+Shift+V)'
+                    : 'Open Markdown Preview (Ctrl+Shift+V)'
+                }
+                onClick={(event) => {
+                  event.stopPropagation();
+                  editorStore.toggleMarkdownPreview(activeTab.id);
+                }}
+              >
+                {markdownPreviewActive ? <IconCode size={13} /> : <IconEye size={13} />}
+                <span>{markdownPreviewActive ? 'Source' : 'Preview'}</span>
+              </button>
+            )}
           </div>
         )}
 
         <div
           className="editor-container"
           ref={editorContainerRef}
-          style={activeIsWebview ? { display: 'none' } : undefined}
+          style={activeIsWebview || markdownPreviewActive ? { display: 'none' } : undefined}
         >
           {monacoLoading && hasOpenDocuments && (
             <div className="editor-loading">
@@ -1419,6 +1459,21 @@ export default function EditorArea({
             </div>
           )}
         </div>
+
+        {activeIsMarkdown && markdownPreviewActive && activeTab && activeFile && (
+          <div className="editor-markdown-preview">
+            <Suspense
+              fallback={
+                <div className="editor-loading">
+                  <div className="loading-spinner"></div>
+                  <p>Loading preview...</p>
+                </div>
+              }
+            >
+              <MarkdownPreview key={activeTab.id} content={activeFile.content} />
+            </Suspense>
+          </div>
+        )}
 
         {activeIsWebview && activeTab?.webviewPanelId && (
           <div className="editor-webview-container">

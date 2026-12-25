@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectLanguageFromContent, languageFromPath } from './languages';
+import { detectLanguageFromContent, isMarkdownFile, languageFromPath } from './languages';
 
 describe('languageFromPath', () => {
   it('detects Dockerfile variants', () => {
@@ -29,6 +29,16 @@ describe('languageFromPath', () => {
     expect(languageFromPath('/repo/script.pyw')).toBe('python');
   });
 
+});
+
+describe('isMarkdownFile', () => {
+  it('detects markdown by language or extension', () => {
+    expect(isMarkdownFile('/repo/README.md')).toBe(true);
+    expect(isMarkdownFile('/repo/GUIDE.MARKDOWN')).toBe(true);
+    expect(isMarkdownFile('untitled:Untitled-1', 'markdown')).toBe(true);
+    expect(isMarkdownFile('/repo/main.ts', 'typescript')).toBe(false);
+    expect(isMarkdownFile('/repo/notes.txt')).toBe(false);
+  });
 });
 
 describe('detectLanguageFromContent', () => {
