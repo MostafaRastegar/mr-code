@@ -37,16 +37,14 @@ interface AgentChatPanelProps {
     output?: string;
     id?: string;
   } | null;
-  setShellResult: (
-    next:
-      | {
-          command: string;
-          status?: string;
-          output?: string;
-          id?: string;
-        }
-      | null
-  ) => void;
+  setShellResult: React.Dispatch<
+    React.SetStateAction<{
+      command: string;
+      status?: string;
+      output?: string;
+      id?: string;
+    } | null>
+  >;
   handleExplainChanges: () => void;
   handleReviewDiff: () => void;
   onPermissionResolved: (permissionId: string) => void;
@@ -99,11 +97,11 @@ export function AgentChatPanel({
               (typeof item.inboxID === 'string' && item.inboxID) ||
               (typeof item.id === 'string' && item.id) ||
               '';
-            const payload =
+            const payload: Record<string, unknown> =
               item.payload && typeof item.payload === 'object'
-                ? item.payload
+                ? (item.payload as Record<string, unknown>)
                 : item.item && typeof item.item === 'object'
-                  ? item.item
+                  ? (item.item as Record<string, unknown>)
                   : {};
             const itemType = typeof item.type === 'string' ? item.type : 'user';
             const text =

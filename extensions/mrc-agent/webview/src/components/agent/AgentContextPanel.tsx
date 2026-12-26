@@ -2,6 +2,7 @@
 
 import { IconAt, IconFile, IconHistory, IconTool } from '@tabler/icons-react';
 import type { OpenCodeSkill } from '../../lib/agent/api';
+import type { AgentTabId } from './projections';
 
 interface AgentContextPanelProps {
   usedTokens: number;
@@ -22,8 +23,8 @@ interface AgentContextPanelProps {
   skills: OpenCodeSkill[];
   gitChangePaths: string[];
   autoContext: { openTabs: boolean; gitChanges: boolean };
-  setAutoContext: (next: { openTabs: boolean; gitChanges: boolean }) => void;
-  onSelectTab: (tab: string) => void;
+  setAutoContext: React.Dispatch<React.SetStateAction<{ openTabs: boolean; gitChanges: boolean }>>;
+  onSelectTab: (tab: AgentTabId) => void;
 }
 
 export function AgentContextPanel({

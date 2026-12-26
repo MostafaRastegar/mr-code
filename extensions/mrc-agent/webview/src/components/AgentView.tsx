@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveLanguageForFile } from '../lib/language-resolver';
 import { invoke, open as openFileDialog } from '../lib/tauri';
-import { listenHost, request } from '../vscode';
+import { bootstrapConfig, listenHost, request } from '../vscode';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import { workspaceStore } from '../stores/workspace';
 import { editorStore, isDocumentDirty } from '../stores/editor';
@@ -16,6 +16,7 @@ import {
 } from '../lib/contracts/events';
 import {
   agentStore,
+  updateAgentStore,
   type AgentMessage,
   type AgentPermission,
   type AgentSession,
@@ -109,22 +110,21 @@ import {
   type AgentTabId,
   type ChangeItem,
 } from './agent/projections';
+import { useAgentBtw } from './agent/useAgentBtw';
+import { useComposerResize } from './agent/useComposerResize';
+import { useResolvedChanges } from './agent/useResolvedChanges';
+import { useChangeActions } from './agent/useChangeActions';
+import { useGitChanges } from './agent/useGitChanges';
+import { useSessionProfiles } from './agent/useSessionProfiles';
+import {
+  latestUserPromptText as findLatestUserPromptText,
+  promptMessageForRevert as findPromptMessageForRevert,
+  resolveWorkspaceFilePath as resolveWorkspaceFile,
+  RESOLVED_CHANGES_STORAGE_KEY,
+} from './agent/viewHelpers';
 import './AgentView.css';
 
-const RESOLVED_CHANGES_STORAGE_KEY = 'forge-agent-resolved-changes';
-const TAB_PROFILES_STORAGE_KEY = 'forge-agent-tab-profiles';
-const DRAFT_SESSION_KEY = '__draft__';
-const COMPOSER_HEIGHT_DEFAULT = 64;
-const COMPOSER_HEIGHT_MIN = 48;
-const COMPOSER_HEIGHT_MAX = 320;
-
-function resolveWorkspaceFilePath(path: string): string {
-  if (!path) return path;
-  if (path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)) return path;
-  return rootPath ? `${rootPath.replace(/[\\/]+$/, '')}/${path.replace(/^[\\/]+/, '')}` : path;
-}
-
-export default function AgentView() {
+export default function AgentView({ initialFullscreen = false }: { initialFullscreen?: boolean } = {}) {
   const status = useStoreSelector(agentStore, (s) => s.status);
   const detection = useStoreSelector(agentStore, (s) => s.detection);
   const sessions = useStoreSelector(agentStore, (s) => s.sessions);
@@ -153,19 +153,16 @@ export default function AgentView() {
   const binaryPath = useStoreSelector(settingsStore, (s) => s.agent?.binaryPath ?? '');
 
   const [composer, setComposer] = useState('');
-  const [composerHeight, setComposerHeight] = useState(() => {
-    if (typeof window === 'undefined') return COMPOSER_HEIGHT_DEFAULT;
-    try {
-      const stored = Number(window.localStorage.getItem('forge-agent-composer-height'));
-      return Number.isFinite(stored) && stored > 0
-        ? Math.round(Math.min(COMPOSER_HEIGHT_MAX, Math.max(COMPOSER_HEIGHT_MIN, stored)))
-        : COMPOSER_HEIGHT_DEFAULT;
-    } catch {
-      return COMPOSER_HEIGHT_DEFAULT;
-    }
-  });
+  const {
+    composerHeight,
+    setComposerHeight,
+    handleComposerResizePointerDown,
+    handleComposerResizePointerMove,
+    handleComposerResizePointerEnd,
+    handleComposerResizeKeyDown,
+    resetComposerHeight,
+  } = useComposerResize();
   const [sending, setSending] = useState(false);
-  const [btwAsking, setBtwAsking] = useState(false);
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
   const [sessionSearch, setSessionSearch] = useState('');
   const [searchResults, setSearchResults] = useState<AgentSession[] | null>(null);
@@ -177,15 +174,11 @@ export default function AgentView() {
   const [suggestionIndex, setSuggestionIndex] = useState(0);
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
-  const composerResizeRef = useRef<{
-    pointerId: number;
-    startY: number;
-    startHeight: number;
-  } | null>(null);
   const lastPromptRef = useRef<{ sessionId: string | null; text: string }>({
     sessionId: null,
     text: '',
   });
+  const sendAttemptRef = useRef(0);
   const suggestionPopupRef = useRef<HTMLDivElement | null>(null);
   const sessionPickerRef = useRef<HTMLDivElement | null>(null);
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
@@ -205,11 +198,10 @@ export default function AgentView() {
     id?: string;
   } | null>(null);
   const [activeForm, setActiveForm] = useState<import('../lib/agent/api').AgentForm | null>(null);
-  const [btwEntries, setBtwEntries] = useState<Record<string, BtwEntry[]>>({});
   const btwListRef = useRef<HTMLDivElement | null>(null);
   const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(Boolean(initialFullscreen));
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AgentTabId>('chat');
   const [autoContext, setAutoContext] = useState(() => {
@@ -226,60 +218,63 @@ export default function AgentView() {
       return { openTabs: true, gitChanges: true };
     }
   });
-  const [resolvedChangeKeys, setResolvedChangeKeys] = useState<Record<string, string[]>>(() => {
-    if (typeof window === 'undefined') return {};
-    try {
-      const raw = window.localStorage.getItem(RESOLVED_CHANGES_STORAGE_KEY);
-      if (!raw) return {};
-      const parsed = JSON.parse(raw) as unknown;
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-      const result: Record<string, string[]> = {};
-      for (const [sessionId, keys] of Object.entries(parsed as Record<string, unknown>)) {
-        if (!Array.isArray(keys)) continue;
-        const clean = keys.filter((key): key is string => typeof key === 'string' && key.length > 0);
-        if (clean.length > 0) result[sessionId] = Array.from(new Set(clean));
-      }
-      return result;
-    } catch {
-      return {};
-    }
-  });
-  const [resolvingChangeIds, setResolvingChangeIds] = useState<string[]>([]);
-  const [bulkResolving, setBulkResolving] = useState(false);
-  const [gitChangePaths, setGitChangePaths] = useState<string[]>([]);
-  const [sessionProfiles, setSessionProfiles] = useState<Record<string, AgentProfile>>(
-    readStoredTabProfiles
-  );
-  const lastAppliedProfileSessionRef = useRef<string | null>(null);
-  const profileApplyChainRef = useRef<Promise<void>>(Promise.resolve());
-  const pendingNewSessionProfileRef = useRef<AgentProfile | null>(null);
+  useEffect(() => {
+    setSelectedMessageId(null);
+  }, [activeSessionId]);
 
   const activeSession = useMemo(
     () => sessions.find((session) => session.id === activeSessionId),
     [sessions, activeSessionId]
   );
-  const activeProfileKey = activeSessionId ?? DRAFT_SESSION_KEY;
+  const {
+    sessionProfiles,
+    setSessionProfiles,
+    activeProfileKey,
+    activeProfile,
+    activeModel,
+    applyProfileToSession,
+    updateActiveProfile,
+    createSessionForProfile,
+  } = useSessionProfiles({
+    activeSessionId,
+    activeSession,
+    selectedAgent,
+    defaultModel,
+  });
+  const { gitChangePaths, setGitChangePaths, fetchGitChangePaths } = useGitChanges(
+    rootPath,
+    activeTab,
+    autoContext.gitChanges
+  );
+  const { btwEntries, btwAsking, askBtw, clearBtwChat } = useAgentBtw(
+    activeSessionId,
+    setActiveTab
+  );
+  const { resolvedChangeKeys, markChangeKeysResolved } = useResolvedChanges(activeSessionId);
 
-  const activeProfile = sessionProfiles[activeProfileKey] ?? {
-    agent: activeSession?.agent || selectedAgent || 'build',
-    model:
-      cloneModelRef(activeSession?.model) ?? modelRefFromOpenCodeModel(defaultModel),
-  };
-  const activeModel =
-    cloneModelRef(activeProfile.model) ??
-    cloneModelRef(activeSession?.model) ??
-    modelRefFromOpenCodeModel(defaultModel);
-
-  useEffect(() => {
-    setSelectedMessageId(null);
-  }, [activeSessionId]);
+  function setFullscreenMode(value: React.SetStateAction<boolean>) {
+    const next = typeof value === 'function' ? value(fullscreen) : value;
+    if (bootstrapConfig.fullscreen) {
+      if (!next) {
+        void request('host_close_agent_fullscreen').catch(() => setFullscreen(false));
+        return;
+      }
+      setFullscreen(true);
+      return;
+    }
+    if (!next) {
+      setFullscreen(false);
+      return;
+    }
+    void request('host_open_agent_fullscreen').catch(() => setFullscreen(true));
+  }
 
   useEffect(() => {
     if (!fullscreen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        setFullscreen(false);
+        setFullscreenMode(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -456,49 +451,6 @@ export default function AgentView() {
   }, [status.state]);
 
   useEffect(() => {
-    if (activeTab !== 'context' || !autoContext.gitChanges) return;
-    let cancelled = false;
-    void fetchGitChangePaths().then((paths) => {
-      if (!cancelled) setGitChangePaths(paths);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeTab, autoContext.gitChanges, rootPath]);
-
-  useEffect(() => {
-    const key = activeSessionId ?? DRAFT_SESSION_KEY;
-    setSessionProfiles((current) => {
-      if (current[key]) return current;
-      if (activeSessionId && pendingNewSessionProfileRef.current) {
-        return { ...current, [key]: cloneAgentProfile(pendingNewSessionProfileRef.current) };
-      }
-      return { ...current, [key]: activeProfile };
-    });
-  }, [activeSessionId, activeSession?.agent, activeSession?.model, defaultModel, selectedAgent]);
-
-  useEffect(() => {
-    const key = activeSessionId ?? DRAFT_SESSION_KEY;
-    const fallback =
-      cloneModelRef(activeSession?.model) ?? modelRefFromOpenCodeModel(defaultModel);
-    if (!fallback) return;
-    setSessionProfiles((current) => {
-      const existing = current[key];
-      if (!existing || existing.model) return current;
-      return { ...current, [key]: { ...existing, model: cloneModelRef(fallback) } };
-    });
-  }, [activeSessionId, activeSession?.model, defaultModel]);
-
-  useEffect(() => {
-    if (!activeSessionId || status.state !== 'ready') return;
-    if (lastAppliedProfileSessionRef.current === activeSessionId) return;
-    const profile = sessionProfiles[activeSessionId];
-    if (!profile) return;
-    lastAppliedProfileSessionRef.current = activeSessionId;
-    void applyProfileToSession(profile);
-  }, [activeSessionId, status.state, sessionProfiles]);
-
-  useEffect(() => {
     if (!activeForm && activeForms.length > 0) {
       setActiveForm(activeForms[0]);
     }
@@ -572,81 +524,8 @@ export default function AgentView() {
     });
   }
 
-  function latestUserPromptText(): string {
-    const recent = lastPromptRef.current;
-    if (recent.text && recent.sessionId === activeSessionId) return recent.text;
-    for (let index = displayMessages.length - 1; index >= 0; index -= 1) {
-      const message = displayMessages[index];
-      if (message.type === 'user' || message.role === 'user') {
-        const text = message.content;
-        let extracted = '';
-        if (Array.isArray(text)) {
-          const parts = text.filter(
-            (part) =>
-              Boolean(part) &&
-              typeof part === 'object' &&
-              (part as { type?: string; text?: string }).type === 'text'
-          )
-            .map((part) => (part as { text?: string }).text ?? '')
-            .filter(Boolean);
-          if (parts.length > 0) extracted = parts.join('\n\n');
-        } else {
-          extracted = typeof text === 'string' ? text : '';
-        }
-        if (!extracted && typeof message.text === 'string') extracted = message.text;
-        if (extracted.trim()) return extracted;
-      }
-    }
-    return '';
-  }
 
-  function promptMessageForRevert(target: AgentMessage): AgentMessage | null {
-    if (target.type === 'user' || target.role === 'user') return target;
-    const targetIndex = displayMessages.findIndex((message) => message.id === target.id);
-    const startIndex = targetIndex >= 0 ? targetIndex : displayMessages.length - 1;
-    for (let index = startIndex; index >= 0; index -= 1) {
-      const message = displayMessages[index];
-      if (message.type === 'user' || message.role === 'user') {
-        const text = message.content;
-        let extracted = '';
-        if (Array.isArray(text)) {
-          const parts = text.filter(
-            (part) =>
-              Boolean(part) &&
-              typeof part === 'object' &&
-              (part as { type?: string; text?: string }).type === 'text'
-          )
-            .map((part) => (part as { text?: string }).text ?? '')
-            .filter(Boolean);
-          if (parts.length > 0) extracted = parts.join('\n\n');
-        } else {
-          extracted = typeof text === 'string' ? text : '';
-        }
-        if (!extracted && typeof message.text === 'string') extracted = message.text;
-        if (extracted.trim()) return message;
-      }
-    }
-    return null;
-  }
 
-  async function fetchGitChangePaths(): Promise<string[]> {
-    if (!rootPath) return [];
-    try {
-      const response = await invoke<{ changes?: Array<{ path?: string; status?: string }> }>(
-        'host_git_changes',
-        {}
-      );
-      const unique = new Set<string>();
-      for (const change of response?.changes ?? []) {
-        const path = typeof change?.path === 'string' ? change.path.trim() : '';
-        if (!path || change.status === 'deleted') continue;
-        unique.add(path);
-      }
-      return Array.from(unique);
-    } catch {
-      return [];
-    }
-  }
 
   async function collectAutoContextFiles(): Promise<Array<{ uri: string; name: string }>> {
     const files: Array<{ uri: string; name: string }> = [];
@@ -665,88 +544,26 @@ export default function AgentView() {
     };
     if (autoContext.openTabs) {
       for (const file of editorState.openFiles.values()) {
-        if (file.path && file.state !== 'Closed') add(resolveWorkspaceFilePath(file.path));
+        if (file.path && file.state !== 'Closed') add(resolveWorkspaceFile(file.path, rootPath));
       }
     }
     if (autoContext.gitChanges) {
       const changed = await fetchGitChangePaths();
       setGitChangePaths(changed);
-      for (const path of changed) add(resolveWorkspaceFilePath(path), path);
+      for (const path of changed) add(resolveWorkspaceFile(path, rootPath), path);
     }
     return files;
   }
 
-  function seedProfileForCreatedSession(sessionId: string, profile: AgentProfile) {
-    setSessionProfiles((current) => ({
-      ...current,
-      [sessionId]: cloneAgentProfile(profile),
-    }));
-  }
 
-  async function applyProfileNow(profile: AgentProfile, expectedSessionId: string | null) {
-    let state = agentStore.getState();
-    if (expectedSessionId && state.activeSessionId !== expectedSessionId) return;
-    const targetAgent = profile.agent || 'build';
-    if (!expectedSessionId) {
-      if (state.selectedAgent !== targetAgent) await setSelectedAgent(targetAgent);
-      return;
-    }
-    const session = state.sessions.find((item) => item.id === expectedSessionId);
-    if (state.status.state === 'ready') {
-      if (session?.agent !== targetAgent || state.selectedAgent !== targetAgent) {
-        await setSelectedAgent(targetAgent);
-        if (agentStore.getState().selectedAgent !== targetAgent) return;
-      }
-    } else if (state.selectedAgent !== targetAgent) {
-      await setSelectedAgent(targetAgent);
-    }
-    const model = cloneModelRef(profile.model);
-    if (!model) return;
-    state = agentStore.getState();
-    if (state.activeSessionId !== expectedSessionId || state.status.state !== 'ready') return;
-    const latestSession = state.sessions.find((item) => item.id === expectedSessionId);
-    if (!sameModelRef(latestSession?.model, model)) {
-      await setSelectedModel(model);
-    }
-  }
 
-  function applyProfileToSession(profile: AgentProfile): Promise<void> {
-    const expectedSessionId = agentStore.getState().activeSessionId;
-    const run = profileApplyChainRef.current.then(() =>
-      applyProfileNow(profile, expectedSessionId)
-    );
-    profileApplyChainRef.current = run.catch(() => {});
-    return run;
-  }
 
-  async function updateActiveProfile(update: Partial<AgentProfile>) {
-    const key = activeProfileKey;
-    const nextProfile: AgentProfile = {
-      agent: update.agent !== undefined ? update.agent : activeProfile.agent,
-      model:
-        update.model !== undefined
-          ? cloneModelRef(update.model)
-          : cloneModelRef(activeProfile.model),
-    };
-    setSessionProfiles((current) => ({
-      ...current,
-      [key]: nextProfile,
-    }));
-    await applyProfileToSession(nextProfile);
-  }
 
-  async function createSessionForProfile(profile: AgentProfile) {
-    const model = cloneModelRef(profile.model);
-    pendingNewSessionProfileRef.current = cloneAgentProfile(profile);
-    const created = await createSession(profile.agent, model ? { model } : {});
-    if (created?.id) {
-      pendingNewSessionProfileRef.current = null;
-      seedProfileForCreatedSession(created.id, profile);
-      lastAppliedProfileSessionRef.current = created.id;
-    } else {
-      pendingNewSessionProfileRef.current = null;
-    }
-    return created;
+
+  async function stopCurrentSession() {
+    sendAttemptRef.current += 1;
+    setSending(false);
+    await abortCurrentSession();
   }
 
   async function handleSend() {
@@ -763,111 +580,110 @@ export default function AgentView() {
         focusComposer();
         return;
       }
-      setBtwAsking(true);
-      try {
-        await askBtw(question);
-      } finally {
-        setBtwAsking(false);
-        focusComposer();
-      }
+      await askBtw(question);
+      focusComposer();
       return;
     }
-    if (shellMode) {
-      setSending(true);
-      const result = await runShellCommand(text);
-      setSending(false);
-      if (result) {
-        const shellId = typeof result.id === 'string' ? result.id : undefined;
-        setShellResult({
-          command: text,
-          status: typeof result.status === 'string' ? result.status : undefined,
-          id: shellId,
-        });
-        if (shellId) {
-          const outputResponse = await agentApi.getShellOutput(shellId);
+    const attempt = ++sendAttemptRef.current;
+    const isCancelled = () => sendAttemptRef.current !== attempt;
+    setSending(true);
+    try {
+      if (shellMode) {
+        const result = await runShellCommand(text);
+        if (isCancelled()) return;
+        if (result) {
+          const shellId = typeof result.id === 'string' ? result.id : undefined;
           setShellResult({
             command: text,
             status: typeof result.status === 'string' ? result.status : undefined,
             id: shellId,
-            output: outputResponse?.data?.output ?? '',
           });
+          if (shellId) {
+            const outputResponse = await agentApi.getShellOutput(shellId);
+            if (isCancelled()) return;
+            setShellResult({
+              command: text,
+              status: typeof result.status === 'string' ? result.status : undefined,
+              id: shellId,
+              output: outputResponse?.data?.output ?? '',
+            });
+          }
+          setComposer('');
         }
-        setComposer('');
-      }
-      return;
-    }
-    setSending(true);
-    const autoFiles = await collectAutoContextFiles();
-    const mergedFiles = [...attachFiles];
-    for (const file of autoFiles) {
-      if (!mergedFiles.some((existing) => existing.uri === file.uri)) mergedFiles.push(file);
-    }
-    const extra = {
-      files: mergedFiles.map((file) => ({ uri: file.uri, name: file.name })),
-      agents: attachAgents.map((name) => ({ name })),
-      skills: attachSkills.map((skill) => ({
-        id: skill.id ?? skill.name,
-        name: skill.name,
-      })),
-    };
-    const hasExtra = mergedFiles.length > 0 || attachAgents.length > 0 || attachSkills.length > 0;
-    const clearComposer = () => {
-      setComposer('');
-      setComposerTrigger(null);
-      setAttachFiles([]);
-      setAttachAgents([]);
-      setAttachSkills([]);
-    };
-    const slash = text.trim().match(/^\/([^\s]+)(?:\s+([\s\S]*))?$/);
-    if (slash) {
-      const name = slash[1];
-      const args = slash[2]?.trim() ?? '';
-      const builtin = BUILTIN_COMMANDS.find((command) => command.name === name);
-      if (builtin) {
-        clearComposer();
-        setSending(false);
-        await executeBuiltin(builtin.name as (typeof BUILTIN_COMMANDS)[number]['name'], args);
         return;
       }
-      if (commands.some((command) => command.name === name)) {
-        let sessionId = activeSessionId;
-        if (!sessionId) {
-          const created = await createSessionForProfile(activeProfile);
-          sessionId = created?.id ?? null;
-        }
-        if (!sessionId) {
-          setSending(false);
+      const autoFiles = await collectAutoContextFiles();
+      if (isCancelled()) return;
+      const mergedFiles = [...attachFiles];
+      for (const file of autoFiles) {
+        if (!mergedFiles.some((existing) => existing.uri === file.uri)) mergedFiles.push(file);
+      }
+      const extra = {
+        files: mergedFiles.map((file) => ({ uri: file.uri, name: file.name })),
+        agents: attachAgents.map((name) => ({ name })),
+        skills: attachSkills.map((skill) => ({
+          id: skill.id ?? skill.name,
+          name: skill.name,
+        })),
+      };
+      const hasExtra = mergedFiles.length > 0 || attachAgents.length > 0 || attachSkills.length > 0;
+      const clearComposer = () => {
+        setComposer('');
+        setComposerTrigger(null);
+        setAttachFiles([]);
+        setAttachAgents([]);
+        setAttachSkills([]);
+      };
+      const slash = text.trim().match(/^\/([^\s]+)(?:\s+([\s\S]*))?$/);
+      if (slash) {
+        const name = slash[1];
+        const args = slash[2]?.trim() ?? '';
+        const builtin = BUILTIN_COMMANDS.find((command) => command.name === name);
+        if (builtin) {
+          clearComposer();
+          await executeBuiltin(builtin.name as (typeof BUILTIN_COMMANDS)[number]['name'], args);
           return;
         }
-        const ok = await runCommandOnSession(sessionId, name, args, hasExtra ? extra : undefined);
-        if (ok) {
-          lastPromptRef.current = { sessionId, text };
-          clearComposer();
+        if (commands.some((command) => command.name === name)) {
+          let sessionId = activeSessionId;
+          if (!sessionId) {
+            const created = await createSessionForProfile(activeProfile);
+            if (isCancelled()) return;
+            sessionId = created?.id ?? null;
+          }
+          if (!sessionId) return;
+          const ok = await runCommandOnSession(sessionId, name, args, hasExtra ? extra : undefined);
+          if (ok && !isCancelled()) {
+            lastPromptRef.current = { sessionId, text };
+            clearComposer();
+          }
+          return;
         }
-        setSending(false);
-        return;
       }
-    }
-    if (!agentStore.getState().activeSessionId) {
-      const created = await createSessionForProfile(activeProfile);
-      if (!created) {
-        setSending(false);
-        return;
+      if (!agentStore.getState().activeSessionId) {
+        const created = await createSessionForProfile(activeProfile);
+        if (isCancelled() || !created) return;
+      } else {
+        await applyProfileToSession(activeProfile);
+        if (isCancelled()) return;
       }
-    } else {
-      await applyProfileToSession(activeProfile);
+      if (isCancelled()) return;
+      const ok = await sendPrompt(text, hasExtra ? extra : undefined);
+      if (ok && !isCancelled()) {
+        lastPromptRef.current = {
+          sessionId: agentStore.getState().activeSessionId,
+          text,
+        };
+        clearComposer();
+      }
+    } catch (error) {
+      updateAgentStore((state) => {
+        state.error = error instanceof Error ? error.message : String(error);
+      });
+    } finally {
+      if (!isCancelled()) setSending(false);
     }
-    const ok = await sendPrompt(text, hasExtra ? extra : undefined);
-    if (ok) {
-      lastPromptRef.current = {
-        sessionId: agentStore.getState().activeSessionId,
-        text,
-      };
-      clearComposer();
-    }
-    setSending(false);
   }
-
   async function handleNewSession() {
     setSessionBusyId('new');
     await createSessionForProfile(activeProfile);
@@ -879,48 +695,7 @@ export default function AgentView() {
     window.requestAnimationFrame(() => composerInputRef.current?.focus());
   }
 
-  async function askBtw(questionArg: string) {
-    const question = questionArg.trim();
-    if (!question) return;
-    setActiveTab('btw');
-    let target = activeSessionId ?? agentStore.getState().activeSessionId;
-    if (!target) {
-      const created = await createSession();
-      target = created?.id ?? agentStore.getState().activeSessionId;
-    }
-    if (!target) return;
-    const resolvedTarget = target;
-    const id = `btw-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    setBtwEntries((current) => ({
-      ...current,
-      [resolvedTarget]: [
-        ...(current[resolvedTarget] ?? []),
-        { id, question, loading: true, createdAt: Date.now() },
-      ],
-    }));
-    try {
-      const result = await generateSideQuestion(question, resolvedTarget);
-      setBtwEntries((current) => ({
-        ...current,
-        [resolvedTarget]: (current[resolvedTarget] ?? []).map((entry) =>
-          entry.id === id ? { ...entry, loading: false, answer: result.text } : entry
-        ),
-      }));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setBtwEntries((current) => ({
-        ...current,
-        [resolvedTarget]: (current[resolvedTarget] ?? []).map((entry) =>
-          entry.id === id ? { ...entry, loading: false, error: message } : entry
-        ),
-      }));
-    }
-  }
 
-  function clearBtwChat() {
-    if (!activeSessionId) return;
-    setBtwEntries((current) => ({ ...current, [activeSessionId]: [] }));
-  }
 
   function handleToggleMessageActions(message: AgentMessage) {
     setSelectedMessageId((current) => (current === message.id ? null : message.id));
@@ -960,7 +735,7 @@ export default function AgentView() {
 
   async function handleMessageRevert(message: AgentMessage) {
     setSelectedMessageId(null);
-    const promptMessage = promptMessageForRevert(message);
+    const promptMessage = findPromptMessageForRevert(message, displayMessages);
     const boundaryId =
       message.type === 'user' || message.role === 'user' ? message.id : (promptMessage?.id ?? message.id);
     const promptText = promptMessage ? messageCopyText(promptMessage) : '';
@@ -1070,7 +845,7 @@ export default function AgentView() {
       const end = input.selectionEnd ?? composer.length;
       const atStart = start === 0 && end === 0;
       if (start === end && (composer.trim().length === 0 || atStart)) {
-        const text = latestUserPromptText();
+        const text = findLatestUserPromptText(displayMessages, lastPromptRef.current, activeSessionId);
         if (text) {
           event.preventDefault();
           placeComposerText(text);
@@ -1275,7 +1050,7 @@ export default function AgentView() {
     }
     if (name === 'compact') return compactSession();
     if (name === 'fork') return void (await forkSession());
-    if (name === 'abort') return abortCurrentSession();
+    if (name === 'abort') return stopCurrentSession();
     dispatchWindowDetailEvent(WindowEventName.openOpenCodeCenter, { tab: 'overview' });
   }
 
@@ -1307,6 +1082,20 @@ export default function AgentView() {
     },
     { additions: 0, deletions: 0 }
   );
+  const {
+    resolvingChangeIds,
+    bulkResolving,
+    markPermissionChangesResolved,
+    handleAcceptChange,
+    handleRejectChange,
+    handleAcceptAllChanges,
+    handleRejectAllChanges,
+  } = useChangeActions({
+    activeSessionId,
+    changeItems,
+    sessionPermissions,
+    markChangeKeysResolved,
+  });
   const hasChangeStats = changeItems.some(
     (item) => item.additions !== undefined || item.deletions !== undefined
   );
@@ -1374,92 +1163,6 @@ export default function AgentView() {
       void fetchGitChangePaths().then(setGitChangePaths);
     }
   }
-  function markChangeKeysResolved(keys: string[]) {
-    if (!activeSessionId || keys.length === 0) return;
-    setResolvedChangeKeys((current) => {
-      const existing = current[activeSessionId] ?? [];
-      const next = Array.from(new Set([...existing, ...keys]));
-      return { ...current, [activeSessionId]: next };
-    });
-  }
-  function markPermissionChangesResolved(permissionId: string) {
-    const keys = changeItems
-      .filter(
-        (item) =>
-          item.permissionId === permissionId || item.sourceKeys.includes(`perm:${permissionId}`)
-      )
-      .flatMap((item) => item.sourceKeys);
-    markChangeKeysResolved(keys);
-  }
-  async function handleAcceptChange(item: ChangeItem) {
-    if (resolvingChangeIds.includes(item.id)) return;
-    setResolvingChangeIds((current) => [...current, item.id]);
-    try {
-      if (item.permissionId && item.sessionId) {
-        const ok = await respondPermission(item.sessionId, item.permissionId, 'once');
-        if (!ok) return;
-      }
-      markChangeKeysResolved(item.sourceKeys);
-    } finally {
-      setResolvingChangeIds((current) => current.filter((id) => id !== item.id));
-    }
-  }
-  async function handleRejectChange(item: ChangeItem) {
-    if (!item.permissionId || !item.sessionId || resolvingChangeIds.includes(item.id)) return;
-    setResolvingChangeIds((current) => [...current, item.id]);
-    try {
-      const ok = await respondPermission(item.sessionId, item.permissionId, 'reject');
-      if (ok) markChangeKeysResolved(item.sourceKeys);
-    } finally {
-      setResolvingChangeIds((current) => current.filter((id) => id !== item.id));
-    }
-  }
-  async function handleAcceptAllChanges() {
-    if (bulkResolving) return;
-    const items = changeItems;
-    if (items.length === 0 && sessionPermissions.length === 0) return;
-    setBulkResolving(true);
-    try {
-      const succeeded = new Set<string>();
-      for (const permission of sessionPermissions) {
-        const sessionId = permissionSessionId(permission) || activeSessionId;
-        if (!sessionId) continue;
-        if (await respondPermission(sessionId, permission.id, 'once')) {
-          succeeded.add(permission.id);
-        }
-      }
-      const keys: string[] = [];
-      for (const item of items) {
-        if (item.permissionId && !succeeded.has(item.permissionId)) continue;
-        keys.push(...item.sourceKeys);
-      }
-      markChangeKeysResolved(keys);
-    } finally {
-      setBulkResolving(false);
-    }
-  }
-  async function handleRejectAllChanges() {
-    if (bulkResolving) return;
-    const items = changeItems;
-    if (sessionPermissions.length === 0) return;
-    setBulkResolving(true);
-    try {
-      const succeeded = new Set<string>();
-      for (const permission of sessionPermissions) {
-        const sessionId = permissionSessionId(permission) || activeSessionId;
-        if (!sessionId) continue;
-        if (await respondPermission(sessionId, permission.id, 'reject')) {
-          succeeded.add(permission.id);
-        }
-      }
-      const keys = items
-        .filter((item) => item.permissionId && succeeded.has(item.permissionId))
-        .flatMap((item) => item.sourceKeys);
-      markChangeKeysResolved(keys);
-    } finally {
-      setBulkResolving(false);
-    }
-  }
   function handleExplainChanges() {
     const summary =
       visibleChangeItems.length > 0
@@ -1472,41 +1175,6 @@ export default function AgentView() {
     if (typeof window === 'undefined') return;
     window.localStorage.setItem('forge-agent-auto-context', JSON.stringify(autoContext));
   }, [autoContext]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem(
-        RESOLVED_CHANGES_STORAGE_KEY,
-        JSON.stringify(resolvedChangeKeys)
-      );
-    } catch {
-      return;
-    }
-  }, [resolvedChangeKeys]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const persistable: Record<string, AgentProfile> = {};
-      for (const [sessionId, profile] of Object.entries(sessionProfiles)) {
-        if (sessionId === DRAFT_SESSION_KEY) continue;
-        persistable[sessionId] = cloneAgentProfile(profile);
-      }
-      window.localStorage.setItem(TAB_PROFILES_STORAGE_KEY, JSON.stringify(persistable));
-    } catch {
-      return;
-    }
-  }, [sessionProfiles]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem('forge-agent-composer-height', String(composerHeight));
-    } catch {
-      // Ignore storage failures (private mode, quota).
-    }
-  }, [composerHeight]);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -1597,51 +1265,9 @@ export default function AgentView() {
     return () => document.removeEventListener('pointerdown', handlePointerDown, true);
   }, [composerTrigger]);
 
-  function handleComposerResizePointerDown(event: React.PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    composerResizeRef.current = {
-      pointerId: event.pointerId,
-      startY: event.clientY,
-      startHeight: composerHeight,
-    };
-  }
 
-  function handleComposerResizePointerMove(event: React.PointerEvent<HTMLDivElement>) {
-    const drag = composerResizeRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const next = drag.startHeight + (drag.startY - event.clientY);
-    setComposerHeight(
-      Math.round(Math.min(COMPOSER_HEIGHT_MAX, Math.max(COMPOSER_HEIGHT_MIN, next)))
-    );
-  }
 
-  function handleComposerResizePointerEnd(event: React.PointerEvent<HTMLDivElement>) {
-    const drag = composerResizeRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    composerResizeRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  }
 
-  function handleComposerResizeKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      setComposerHeight((height) =>
-        Math.round(Math.min(COMPOSER_HEIGHT_MAX, Math.max(COMPOSER_HEIGHT_MIN, height + 24)))
-      );
-    } else if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      setComposerHeight((height) =>
-        Math.round(Math.min(COMPOSER_HEIGHT_MAX, Math.max(COMPOSER_HEIGHT_MIN, height - 24)))
-      );
-    } else if (event.key === 'Home') {
-      event.preventDefault();
-      setComposerHeight(COMPOSER_HEIGHT_DEFAULT);
-    }
-  }
 
   async function openChangeDiff(item: ChangeItem) {
     const absolutePath = item.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(item.path)
@@ -1658,11 +1284,12 @@ export default function AgentView() {
         diskContent = null;
       }
     }
-    const hasPatch = Boolean(item.patch && item.patch.trim());
+    const patch = item.patch?.trim() ?? '';
+    const hasPatch = patch.length > 0;
     let originalContent = '';
     let modifiedContent = '';
     if (hasPatch) {
-      const parsed = parsePatchToSides(item.patch);
+      const parsed = parsePatchToSides(patch);
       originalContent = parsed.original ?? '';
       modifiedContent = parsed.modified ?? '';
     }
@@ -1748,7 +1375,7 @@ export default function AgentView() {
             setMoreMenuOpen={setMoreMenuOpen}
             moreMenuRef={moreMenuRef}
             fullscreen={fullscreen}
-            setFullscreen={setFullscreen}
+            setFullscreen={setFullscreenMode}
             isReady={isReady}
             statusState={status.state}
             starting={starting}
@@ -1927,7 +1554,7 @@ export default function AgentView() {
             onResizePointerDown={handleComposerResizePointerDown}
             onResizePointerMove={handleComposerResizePointerMove}
             onResizePointerEnd={handleComposerResizePointerEnd}
-            onResizeDoubleClick={() => setComposerHeight(COMPOSER_HEIGHT_DEFAULT)}
+            onResizeDoubleClick={resetComposerHeight}
             onResizeKeyDown={handleComposerResizeKeyDown}
             insertComposerTrigger={insertComposerTrigger}
             attachFromDialog={attachFromDialog}
@@ -1938,7 +1565,7 @@ export default function AgentView() {
             onAgentChange={(agentId) => void updateActiveProfile({ agent: agentId })}
             updateActiveProfile={updateActiveProfile}
             openOpenCodeCenter={openOpenCodeCenter}
-            abortCurrentSession={abortCurrentSession}
+            abortCurrentSession={stopCurrentSession}
             compactSession={compactSession}
             forkSession={forkSession}
           />

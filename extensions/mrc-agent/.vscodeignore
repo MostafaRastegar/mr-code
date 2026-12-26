@@ -11,3 +11,7 @@ node_modules/**
 **/*.tsx
 **/*.map
 *.vsix
+
+test/**
+
+skills/**

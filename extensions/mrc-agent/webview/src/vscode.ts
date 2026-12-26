@@ -10,6 +10,7 @@ declare global {
     __MRC_AGENT_BOOTSTRAP__?: {
       kind: 'agent' | 'center';
       tab?: string;
+      fullscreen?: boolean;
       host: {
         workspaceRoot: string | null;
         binaryPath: string;

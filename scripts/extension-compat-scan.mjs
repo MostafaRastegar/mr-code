@@ -51,7 +51,7 @@ function extractSurface(source) {
     }
     const block = source.slice(match.index + match[0].length, index - 1);
     const members = new Set();
-    const memberPattern = /^\s*(?:get\s+)?([A-Za-z_$][\w$]*)\s*[:(]/gm;
+    const memberPattern = /^\s*(?:(?:get|async)\s+)?([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*[:(]/gm;
     let member;
     while ((member = memberPattern.exec(block))) {
       members.add(member[1]);

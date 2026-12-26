@@ -122,7 +122,7 @@ function App() {
   }
   return (
     <>
-      <AgentView />
+      <AgentView initialFullscreen={Boolean(bootstrapConfig.fullscreen)} />
       <DiffViewerOverlay />
     </>
   );

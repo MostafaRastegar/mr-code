@@ -362,9 +362,6 @@ async function ensureAgentReady(
       }
     }
   }
-  if (current.state === 'ready' && current.workspace !== workspaceRoot) {
-    await manager.stopServer();
-  }
   const detection = await manager.detect(binaryPath);
   if (!detection.available) {
     throw new Error(detection.error ?? 'OpenCode agent is not available');

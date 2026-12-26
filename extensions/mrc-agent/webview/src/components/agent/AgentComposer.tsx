@@ -16,41 +16,42 @@ import {
   IconTerminal,
   IconX,
 } from '@tabler/icons-react';
-import type { OpenCodeModel, OpenCodeSkill } from '../../lib/agent/api';
-import { formatTokenCount } from './projections';
-import type { AgentModelRef, AgentProfile } from './helpers';
-import type { ComposerSuggestion, ComposerTrigger, AgentTabId } from './helpers';
+import type { AgentModelRef, OpenCodeModel, OpenCodeSkill } from '../../lib/agent/api';
+import { formatTokenCount, type AgentTabId } from './projections';
+import type { AgentProfile } from './helpers';
+import type { ComposerSuggestion, ComposerTrigger } from './helpers';
+import { getTextDirection, textLang } from '../../lib/agent/text-direction';
 
 interface AgentComposerProps {
   composer: string;
   setComposer: (value: string) => void;
   composerHeight: number;
-  setComposerHeight: (value: number) => void;
+  setComposerHeight: React.Dispatch<React.SetStateAction<number>>;
   sending: boolean;
   btwAsking: boolean;
   shellMode: boolean;
-  setShellMode: (next: boolean) => void;
+  setShellMode: React.Dispatch<React.SetStateAction<boolean>>;
   attachFiles: Array<{ uri: string; name: string }>;
-  setAttachFiles: (next: Array<{ uri: string; name: string }>) => void;
+  setAttachFiles: React.Dispatch<React.SetStateAction<Array<{ uri: string; name: string }>>>;
   attachAgents: string[];
-  setAttachAgents: (next: string[]) => void;
+  setAttachAgents: React.Dispatch<React.SetStateAction<string[]>>;
   attachSkills: OpenCodeSkill[];
-  setAttachSkills: (next: OpenCodeSkill[]) => void;
+  setAttachSkills: React.Dispatch<React.SetStateAction<OpenCodeSkill[]>>;
   skills: OpenCodeSkill[];
   composerTrigger: ComposerTrigger | null;
   suggestionIndex: number;
-  setSuggestionIndex: (next: number) => void;
+  setSuggestionIndex: React.Dispatch<React.SetStateAction<number>>;
   composerSuggestions: ComposerSuggestion[];
   mentionFiles: string[];
   modelMenuOpen: boolean;
-  setModelMenuOpen: (next: boolean) => void;
+  setModelMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   variantMenuOpen: boolean;
-  setVariantMenuOpen: (next: boolean) => void;
+  setVariantMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   agentMenuOpen: boolean;
-  setAgentMenuOpen: (next: boolean) => void;
+  setAgentMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   filteredModelOptions: OpenCodeModel[];
   modelSearch: string;
-  setModelSearch: (value: string) => void;
+  setModelSearch: React.Dispatch<React.SetStateAction<string>>;
   currentModel: OpenCodeModel | undefined;
   activeModel: AgentModelRef | null;
   modelVariants: Array<{ id?: string; name?: string }>;
@@ -59,7 +60,7 @@ interface AgentComposerProps {
   activeProfile: AgentProfile;
   btwActive: boolean;
   activeTab: AgentTabId;
-  defaultModel: OpenCodeModel | undefined;
+  defaultModel: OpenCodeModel | null | undefined;
   usedTokens: number;
   contextLimit: number | null;
   contextPercent: number | null;
@@ -338,8 +339,8 @@ export function AgentComposer({
           style={{ height: `${composerHeight}px` }}
           disabled={sending || btwAsking}
           aria-label={btwActive ? 'Ask side question' : 'Agent prompt'}
-          dir={shellMode && !btwActive ? 'ltr' : undefined}
-          lang={shellMode && !btwActive ? 'en' : undefined}
+          dir={shellMode && !btwActive ? 'ltr' : composer.trim() ? getTextDirection(composer) : 'auto'}
+          lang={shellMode && !btwActive ? 'en' : textLang(composer)}
         />
         <div className="forge-composer-row">
           <div className="forge-composer-tools">

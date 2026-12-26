@@ -8,18 +8,18 @@ interface AgentHeaderProps {
   onSelectTab: (tab: AgentTabId) => void;
   changeCount: number;
   sessionMenuOpen: boolean;
-  setSessionMenuOpen: (open: boolean) => void;
+  setSessionMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   modelMenuOpen: boolean;
-  setModelMenuOpen: (open: boolean) => void;
+  setModelMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   variantMenuOpen: boolean;
-  setVariantMenuOpen: (open: boolean) => void;
+  setVariantMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   agentMenuOpen: boolean;
-  setAgentMenuOpen: (open: boolean) => void;
+  setAgentMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   moreMenuOpen: boolean;
-  setMoreMenuOpen: (open: boolean) => void;
+  setMoreMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   moreMenuRef: React.RefObject<HTMLDivElement | null>;
   fullscreen: boolean;
-  setFullscreen: (full: boolean) => void;
+  setFullscreen: React.Dispatch<React.SetStateAction<boolean>>;
   isReady: boolean;
   statusState: string;
   starting: boolean;
@@ -83,7 +83,7 @@ export function AgentHeader({
             onClick={() => onSelectTab(tab.id)}
           >
             <span>{tab.label}</span>
-            {'count' in tab && tab.count > 0 && (
+            {'count' in tab && (tab.count ?? 0) > 0 && (
               <span
                 className={`forge-tab-count${tab.tone === 'warn' ? ' warn' : ''}`}
               >

@@ -22,10 +22,10 @@ interface AgentSessionBarProps {
   revertCommit: () => void;
   revertClear: () => void;
   sessionMenuOpen: boolean;
-  setSessionMenuOpen: (open: boolean) => void;
+  setSessionMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   sessionPickerRef: React.RefObject<HTMLDivElement | null>;
   sessionSearch: string;
-  setSessionSearch: (value: string) => void;
+  setSessionSearch: React.Dispatch<React.SetStateAction<string>>;
   searchResults: AgentSession[] | null;
   visibleSessions: AgentSession[];
   loadingSessions: boolean;

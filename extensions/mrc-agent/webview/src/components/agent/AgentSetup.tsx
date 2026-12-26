@@ -6,8 +6,14 @@ import { toastStore } from '../../lib/error-handler';
 
 interface AgentSetupProps {
   error: string | null;
-  status: { state: string; binary?: string; version?: string } | null;
-  detection: { available?: boolean; version?: string; binary?: string; error?: string } | null;
+  clearAgentError: () => void;
+  status: { state: string; binary?: string | null; version?: string | null } | null;
+  detection: {
+    available?: boolean;
+    version?: string | null;
+    binary?: string | null;
+    error?: string | null;
+  } | null;
   starting: boolean;
   isReady: boolean;
   ensureAgent: () => void;
