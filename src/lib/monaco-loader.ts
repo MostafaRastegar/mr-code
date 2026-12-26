@@ -76,7 +76,12 @@ async function initializeMonacoInternal(): Promise<MonacoModule> {
             { type: 'module' }
           );
         }
-        if (label === 'typescript' || label === 'javascript') {
+        if (
+          label === 'typescript' ||
+          label === 'javascript' ||
+          label === 'typescriptreact' ||
+          label === 'javascriptreact'
+        ) {
           return new Worker(
             new URL('monaco-editor/esm/vs/language/typescript/ts.worker.js', import.meta.url),
             { type: 'module' }
@@ -104,6 +109,8 @@ async function initializeMonacoInternal(): Promise<MonacoModule> {
   }
 
   const monaco = await loadMonaco();
+  const { registerReactLanguageSupport } = await import('./monaco-react');
+  registerReactLanguageSupport(monaco);
   const { registerBuiltInFormatters } = await import('./formatters/monaco');
   registerBuiltInFormatters();
   return monaco;

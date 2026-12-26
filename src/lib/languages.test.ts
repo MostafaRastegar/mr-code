@@ -29,6 +29,11 @@ describe('languageFromPath', () => {
     expect(languageFromPath('/repo/script.pyw')).toBe('python');
   });
 
+  it('detects JSX and TSX with dedicated language ids', () => {
+    expect(languageFromPath('/repo/App.tsx')).toBe('typescriptreact');
+    expect(languageFromPath('/repo/App.jsx')).toBe('javascriptreact');
+  });
+
 });
 
 describe('isMarkdownFile', () => {
@@ -53,5 +58,14 @@ describe('detectLanguageFromContent', () => {
     expect(detectLanguageFromContent('#include <iostream>\nint main() { std::cout << "hi"; }')).toBe('cpp');
     expect(detectLanguageFromContent('#include <stdio.h>\nint main() { return 0; }')).toBe('c');
     expect(detectLanguageFromContent('FROM node:20 AS build\nRUN npm ci')).toBe('dockerfile');
+  });
+
+  it('detects JSX and TSX from content', () => {
+    expect(
+      detectLanguageFromContent('const App: React.FC = () => <div className="app">Hello</div>;')
+    ).toBe('typescriptreact');
+    expect(
+      detectLanguageFromContent('const App = () => <div className="app">Hello</div>;')
+    ).toBe('javascriptreact');
   });
 });

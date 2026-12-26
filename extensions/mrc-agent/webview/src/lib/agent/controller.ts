@@ -310,11 +310,7 @@ function scheduleCatalogRefreshRetries(): void {
     const timer = setTimeout(() => {
       catalogRetryTimers = catalogRetryTimers.filter((item) => item !== timer);
       if (get(agentStore).status.state !== 'ready') return;
-      void refreshCatalogs().then(() => {
-        if (get(agentStore).models.length > 0) {
-          clearCatalogRetryTimers();
-        }
-      });
+      void refreshCatalogs();
     }, delay);
     catalogRetryTimers.push(timer);
   }
@@ -1029,9 +1025,7 @@ export async function ensureAgent(): Promise<void> {
       current.activeSessionId ? refreshMessages(current.activeSessionId) : Promise.resolve(),
       refreshInbox(),
     ]);
-    if (get(agentStore).models.length === 0) {
-      scheduleCatalogRefreshRetries();
-    }
+    scheduleCatalogRefreshRetries();
     return;
   }
 
@@ -1326,7 +1320,7 @@ export async function selectSession(sessionId: string): Promise<void> {
     state.inbox = [];
     state.streaming = false;
     state.error = null;
-    if (session?.agent && session.agent !== 'plan') state.selectedAgent = session.agent;
+    if (session?.agent) state.selectedAgent = session.agent;
   });
   await Promise.all([
     refreshMessages(sessionId),

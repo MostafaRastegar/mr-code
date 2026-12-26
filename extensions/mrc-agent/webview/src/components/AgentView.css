@@ -3885,6 +3885,16 @@ summary.agent-message-role::-webkit-details-marker,
   color: #fff;
 }
 
+.forge-agent.mode-plan .forge-mode-btn {
+  border-color: rgba(167, 139, 250, 0.55);
+  color: #c4b5fd;
+}
+
+.forge-agent.mode-plan .forge-mode-btn:hover {
+  border-color: var(--forge-violet);
+  color: #ddd6fe;
+}
+
 .forge-agent .forge-mode-label {
   text-transform: capitalize;
 }
@@ -3909,6 +3919,16 @@ summary.agent-message-role::-webkit-details-marker,
 .forge-agent .forge-composer-box:focus-within {
   border-color: rgba(34, 197, 94, 0.5);
   box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.1);
+}
+
+.forge-agent.mode-plan .forge-composer-box {
+  border-color: rgba(167, 139, 250, 0.65);
+  box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.12);
+}
+
+.forge-agent.mode-plan .forge-composer-box:focus-within {
+  border-color: var(--forge-violet);
+  box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.18);
 }
 
 .forge-agent .agent-composer textarea {

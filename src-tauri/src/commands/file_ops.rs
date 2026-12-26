@@ -211,8 +211,10 @@ pub async fn get_file_language(path: String) -> Result<String, String> {
 
     let language = match extension.as_str() {
         "rs" => "rust",
-        "js" | "jsx" | "mjs" | "cjs" => "javascript",
-        "ts" | "tsx" | "mts" | "cts" => "typescript",
+        "js" | "mjs" | "cjs" => "javascript",
+        "jsx" => "javascriptreact",
+        "ts" | "mts" | "cts" => "typescript",
+        "tsx" => "typescriptreact",
         "py" | "pyw" => "python",
         "go" => "go",
         "java" => "java",

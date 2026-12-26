@@ -1,11 +1,11 @@
 const EXTENSION_LANGUAGES: Record<string, string> = {
   rs: 'rust',
   js: 'javascript',
-  jsx: 'javascript',
+  jsx: 'javascriptreact',
   mjs: 'javascript',
   cjs: 'javascript',
   ts: 'typescript',
-  tsx: 'typescript',
+  tsx: 'typescriptreact',
   mts: 'typescript',
   cts: 'typescript',
   py: 'python',
@@ -125,6 +125,7 @@ export const AVAILABLE_LANGUAGES: LanguageOption[] = [
   { id: 'ini', label: 'INI / TOML' },
   { id: 'java', label: 'Java' },
   { id: 'javascript', label: 'JavaScript' },
+  { id: 'javascriptreact', label: 'JavaScript React (JSX)' },
   { id: 'json', label: 'JSON' },
   { id: 'kotlin', label: 'Kotlin' },
   { id: 'less', label: 'Less' },
@@ -139,6 +140,7 @@ export const AVAILABLE_LANGUAGES: LanguageOption[] = [
   { id: 'sql', label: 'SQL' },
   { id: 'swift', label: 'Swift' },
   { id: 'typescript', label: 'TypeScript' },
+  { id: 'typescriptreact', label: 'TypeScript React (TSX)' },
   { id: 'xml', label: 'XML' },
   { id: 'yaml', label: 'YAML' },
 ];
@@ -151,6 +153,12 @@ export function languageDisplayName(language: string): string {
     extensionLanguageLabels.get(language) ??
     language.charAt(0).toUpperCase() + language.slice(1)
   );
+}
+
+function hasJsxSyntax(content: string): boolean {
+  const hasOpeningTag = /<[A-Za-z][\w.$:-]*(?:\s[^<>]*?)?\/?>/.test(content);
+  if (!hasOpeningTag) return false;
+  return /<\/[A-Za-z][\w.$:-]*\s*>|<\/>|\/>/.test(content);
 }
 
 export function detectLanguageFromContent(content: string): string | null {
@@ -258,6 +266,8 @@ export function detectLanguageFromContent(content: string): string | null {
   if (/\binterface\s+\w+/.test(trimmed)) tsScore += 2;
   if (/\btype\s+\w+\s*=/.test(trimmed)) tsScore += 2;
   if (/\b(enum|implements)\b/.test(trimmed)) tsScore += 1;
+  if (/\b(?:const|let|var)\s+\w+\s*:\s*[A-Z][\w.]*/.test(trimmed)) tsScore += 2;
+  if (/\)\s*:\s*[A-Z][\w.<>[\]| ]*\s*\{/.test(trimmed)) tsScore += 1;
   if (
     /:\s*(string|number|boolean|any|unknown|void|never|Record<|Array<|Promise<)/.test(
       trimmed
@@ -265,9 +275,11 @@ export function detectLanguageFromContent(content: string): string | null {
   ) {
     tsScore += 2;
   }
-  if (tsScore >= 2) return 'typescript';
+  if (tsScore >= 2) {
+    return hasJsxSyntax(trimmed) ? 'typescriptreact' : 'typescript';
+  }
   if (jsScore >= 2 || (jsScore >= 1 && tsScore >= 1)) {
-    return 'javascript';
+    return hasJsxSyntax(trimmed) ? 'javascriptreact' : 'javascript';
   }
 
   if (

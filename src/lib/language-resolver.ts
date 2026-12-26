@@ -5,8 +5,6 @@ import { AVAILABLE_LANGUAGES, languageFromPath } from './languages';
 import { matchesGlob } from './glob';
 
 const LANGUAGE_ALIASES: Record<string, string> = {
-  typescriptreact: 'typescript',
-  javascriptreact: 'javascript',
   tailwindcss: 'css',
   jsonc: 'json',
   shellscript: 'shell',

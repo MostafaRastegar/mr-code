@@ -538,6 +538,7 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
       setConfigDraft(content);
       setConfigDraftDirty(false);
       toastStore.show({ type: 'success', message: 'OpenCode config saved', duration: 2500 });
+      void refreshCatalogs();
       await loadTab(tab);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : String(saveError));
@@ -578,6 +579,7 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
         message: `${kind === 'mcp' ? 'MCP server' : kind === 'skill' ? 'Skill' : 'Plugin'} ${enabled ? 'enabled' : 'disabled'}`,
         duration: 2500,
       });
+      void refreshCatalogs();
       await loadTab(kind === 'skill' ? 'skills' : kind === 'mcp' ? 'mcp' : 'plugins');
     } catch (toggleError) {
       setError(toggleError instanceof Error ? toggleError.message : String(toggleError));
@@ -820,6 +822,7 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
                     disabled={status.state !== 'ready'}
                     onClick={async () => {
                       await agentApi.reloadConfig();
+                      void refreshCatalogs();
                       await loadTab('overview');
                     }}
                   >
@@ -959,25 +962,30 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
             {tab === 'agents' && status.state === 'ready' && (
               <div className="opencode-section">
                 <div className="opencode-list">
-                  {agents.map((agent) => (
-                    <div className="opencode-row" key={agent.id}>
-                      <div className="opencode-row-main">
-                        <strong>{agent.name ?? agent.id}</strong>
-                        <span>
-                          {agent.id} · {agent.mode ?? 'agent'}
-                          {agent.hidden ? ' · hidden' : ''}
-                        </span>
-                        {agent.description && <p>{agent.description}</p>}
+                  {agents
+                    .filter((agent) => !agent.hidden)
+                    .sort(
+                      (a, b) =>
+                        (a.mode === 'primary' ? 0 : 1) - (b.mode === 'primary' ? 0 : 1)
+                    )
+                    .map((agent) => (
+                      <div className="opencode-row" key={agent.id}>
+                        <div className="opencode-row-main">
+                          <strong>{agent.name ?? agent.id}</strong>
+                          <span>
+                            {agent.id} · {agent.mode ?? 'agent'}
+                          </span>
+                          {agent.description && <p>{agent.description}</p>}
+                        </div>
+                        <button
+                          className="opencode-btn"
+                          disabled={!activeSessionId || activeSession?.agent === agent.id}
+                          onClick={() => void setSelectedAgent(agent.id)}
+                        >
+                          {activeSession?.agent === agent.id ? 'Active' : 'Use'}
+                        </button>
                       </div>
-                      <button
-                        className="opencode-btn"
-                        disabled={!activeSessionId || activeSession?.agent === agent.id}
-                        onClick={() => void setSelectedAgent(agent.id)}
-                      >
-                        {activeSession?.agent === agent.id ? 'Active' : 'Use'}
-                      </button>
-                    </div>
-                  ))}
+                    ))}
                 </div>
               </div>
             )}
