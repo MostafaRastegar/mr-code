@@ -1,8 +1,18 @@
-import { randomBytes } from 'node:crypto';
-import { promises as fs } from 'node:fs';
 import * as vscode from 'vscode';
+import { createHostDeps, type HostDepsController } from './extension/hostDeps';
+import { currentWorkspaceRoot, readHostConfig, readSettings } from './extension/workspace';
+import { getWebviewHtml, type BootstrapConfig } from './extension/webviewHtml';
 import { AgentManager, type AgentStatus } from './opencode/manager';
-import { handleRpcRequest, type HostConfig, type HostDeps } from './rpc';
+import { handleRpcRequest, type HostConfig } from './rpc';
+import { errorMessage } from './rpc/types';
+import { showHostNotification } from './extension/notifications';
+import {
+  describePermission,
+  evaluateAutoApproval,
+  type AutoApproveEvaluation,
+  type AutoApproveSettings,
+  type PermissionLike,
+} from './autoApprove';
 import {
   detectGitChanges,
   generateCommitSuggestions,
@@ -12,93 +22,11 @@ import {
 
 const VIEW_ID = 'mrc-agent.view';
 const CENTER_PANEL_TYPE = 'mrc-agent.center';
+const FULLSCREEN_PANEL_TYPE = 'mrc-agent.fullscreen';
 
 interface WebviewEntry {
   webview: vscode.Webview;
   kind: 'agent' | 'center';
-}
-
-interface BootstrapConfig {
-  kind: 'agent' | 'center';
-  tab?: string;
-  host: HostConfig;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function safeJson(value: unknown): string {
-  return JSON.stringify(value)
-    .replace(/</g, '\\u003c')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
-}
-
-function currentWorkspaceRoot(): string | null {
-  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
-}
-
-function readSettings(): {
-  binaryPath: string;
-  readPermissionPolicy: string;
-  prewarm: boolean;
-} {
-  const config = vscode.workspace.getConfiguration('mrc-agent');
-  return {
-    binaryPath: config.get<string>('binaryPath', '').trim(),
-    readPermissionPolicy: config.get<string>('readPermissionPolicy', 'ask'),
-    prewarm: config.get<boolean>('prewarm', true),
-  };
-}
-
-function readHostConfig(): HostConfig {
-  const settings = readSettings();
-  return {
-    workspaceRoot: currentWorkspaceRoot(),
-    binaryPath: settings.binaryPath,
-    readPermissionPolicy: settings.readPermissionPolicy,
-  };
-}
-
-function getWebviewHtml(
-  webview: vscode.Webview,
-  extensionUri: vscode.Uri,
-  bootstrap: BootstrapConfig
-): string {
-  const nonce = randomBytes(16).toString('base64');
-  const scriptUri = webview.asWebviewUri(
-    vscode.Uri.joinPath(extensionUri, 'dist', 'webview.js')
-  );
-  const styleUri = webview.asWebviewUri(
-    vscode.Uri.joinPath(extensionUri, 'dist', 'webview.css')
-  );
-  const csp = [
-    "default-src 'none'",
-    `style-src ${webview.cspSource} 'unsafe-inline'`,
-    `script-src 'nonce-${nonce}'`,
-    `img-src ${webview.cspSource} data: https:`,
-    `font-src ${webview.cspSource} data:`,
-    "connect-src 'none'",
-  ].join('; ');
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="${csp}" />
-  <link rel="stylesheet" href="${styleUri}" />
-  <title>MRCode Agent</title>
-</head>
-<body>
-  <div id="root"></div>
-  <script nonce="${nonce}">
-    window.__MRC_AGENT_BOOTSTRAP__ = ${safeJson(bootstrap)};
-  </script>
-  <script nonce="${nonce}" src="${scriptUri}"></script>
-</body>
-</html>`;
 }
 
 class AgentViewProvider implements vscode.WebviewViewProvider {
@@ -135,21 +63,33 @@ class AgentViewProvider implements vscode.WebviewViewProvider {
   }
 }
 
-class ExtensionController implements vscode.Disposable {
+class ExtensionController implements vscode.Disposable, HostDepsController {
   readonly manager: AgentManager;
   private readonly disposables: vscode.Disposable[] = [];
   private readonly webviews = new Map<vscode.Webview, WebviewEntry>();
   private readonly viewProvider: AgentViewProvider;
   private centerPanel: vscode.WebviewPanel | null = null;
+  private fullscreenPanel: vscode.WebviewPanel | null = null;
   private statusBar: vscode.StatusBarItem;
   private pendingActions: Array<{ action: string; detail: Record<string, unknown> }> = [];
   private editorsTimer: ReturnType<typeof setTimeout> | null = null;
   private prewarmTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoApprovedRequests = new Set<string>();
+  private autoApproveInFlight = new Set<string>();
+  private notifiedPermissions = new Set<string>();
+  private pendingPermissionCheck: Promise<void> | null = null;
+  private recentAutoApprovedCommands: Array<{
+    command: string;
+    sessionId: string;
+    expiresAt: number;
+  }> = [];
+  private activeShellCommands = new Map<string, string>();
+  private shellTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private disposed = false;
 
   constructor(readonly extensionUri: vscode.Uri) {
     this.manager = new AgentManager((event, payload) => {
-      void this.broadcastEvent(event, payload);
-      if (event === 'agent://status') this.updateStatusBar(payload as AgentStatus);
+      this.handleManagerEvent(event, payload);
     });
     this.viewProvider = new AgentViewProvider(this);
     this.statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -187,6 +127,7 @@ class ExtensionController implements vscode.Disposable {
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('mrc-agent')) {
           void this.broadcastEvent('host/config', this.getHostConfig());
+          void this.evaluatePendingPermissions();
         }
       }),
       vscode.workspace.onDidChangeWorkspaceFolders(() => {
@@ -206,9 +147,12 @@ class ExtensionController implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.clearShellTracking();
     if (this.editorsTimer) clearTimeout(this.editorsTimer);
     if (this.prewarmTimer) clearTimeout(this.prewarmTimer);
     this.centerPanel?.dispose();
+    this.fullscreenPanel?.dispose();
     this.statusBar.dispose();
     for (const disposable of this.disposables.splice(0)) {
       try {
@@ -230,6 +174,315 @@ class ExtensionController implements vscode.Disposable {
 
   getHostConfig(): HostConfig {
     return readHostConfig();
+  }
+
+  async onAutoApproveSettingsUpdated(_settings: AutoApproveSettings): Promise<void> {
+    void this.broadcastEvent('host/config', this.getHostConfig());
+    await this.evaluatePendingPermissions();
+  }
+
+  private asPermission(payload: unknown): PermissionLike | null {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+    const record = payload as Record<string, unknown>;
+    const id = typeof record.id === 'string' ? record.id : '';
+    const sessionID =
+      typeof record.sessionID === 'string'
+        ? record.sessionID
+        : typeof record.sessionId === 'string'
+          ? record.sessionId
+          : typeof record.session_id === 'string'
+            ? record.session_id
+            : '';
+    const action = typeof record.action === 'string' ? record.action : '';
+    if (!id || !action) return null;
+    return {
+      id,
+      sessionID,
+      action,
+      resources: Array.isArray(record.resources)
+        ? record.resources.filter((item): item is string => typeof item === 'string')
+        : [],
+      metadata:
+        record.metadata && typeof record.metadata === 'object' && !Array.isArray(record.metadata)
+          ? (record.metadata as Record<string, unknown>)
+          : null,
+      message: typeof record.message === 'string' ? record.message : null,
+    };
+  }
+
+  private evaluatePermission(permission: PermissionLike): AutoApproveEvaluation {
+    const config = this.getHostConfig();
+    const workspaceRoot = config.workspaceRoot ?? this.manager.getStatus().workspace ?? null;
+    return evaluateAutoApproval(permission, config.autoApprove, { workspaceRoot });
+  }
+
+  private handleManagerEvent(event: string, payload: unknown): void {
+    if (event === 'agent://status') {
+      this.updateStatusBar(payload as AgentStatus);
+      const status = payload as AgentStatus;
+      if (status.state === 'ready') void this.evaluatePendingPermissions();
+      void this.broadcastEvent(event, payload);
+      return;
+    }
+    if (event === 'agent://resync') {
+      void this.evaluatePendingPermissions();
+      void this.broadcastEvent(event, payload);
+      return;
+    }
+    if (event === 'agent://permission') {
+      const permission = this.asPermission(payload);
+      if (permission?.id) {
+        if (this.autoApprovedRequests.has(permission.id) || this.autoApproveInFlight.has(permission.id)) {
+          return;
+        }
+        const evaluation = this.evaluatePermission(permission);
+        if (evaluation.approved) {
+          this.autoApprovedRequests.add(permission.id);
+          void this.respondAutoApproved(permission, evaluation);
+          return;
+        }
+        void this.notifyApprovalRequired(permission);
+      }
+      void this.broadcastEvent(event, payload);
+      return;
+    }
+    if (event === 'agent://permission-resolved') {
+      const record = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
+      const requestId = typeof record?.requestId === 'string' ? record.requestId : '';
+      if (requestId) {
+        setTimeout(() => {
+          this.autoApprovedRequests.delete(requestId);
+          this.autoApproveInFlight.delete(requestId);
+        }, 5000);
+      }
+      void this.broadcastEvent(event, payload);
+      return;
+    }
+    if (event === 'agent://event') {
+      const record =
+        payload && typeof payload === 'object' && !Array.isArray(payload)
+          ? (payload as Record<string, unknown>)
+          : null;
+      const eventType = typeof record?.type === 'string' ? record.type : '';
+      const data =
+        record?.data && typeof record.data === 'object' && !Array.isArray(record.data)
+          ? (record.data as Record<string, unknown>)
+          : record ?? {};
+      if (eventType === 'permission.asked') {
+        const permission = this.asPermission(data);
+        if (
+          permission?.id &&
+          (this.autoApprovedRequests.has(permission.id) || this.autoApproveInFlight.has(permission.id))
+        ) {
+          return;
+        }
+      } else if (eventType === 'session.shell.started') {
+        this.handleShellStarted(data);
+      } else if (eventType === 'session.shell.ended') {
+        this.handleShellEnded(data);
+      }
+      void this.broadcastEvent(event, payload);
+      return;
+    }
+    void this.broadcastEvent(event, payload);
+  }
+
+  private async respondAutoApproved(
+    permission: PermissionLike,
+    evaluation: AutoApproveEvaluation
+  ): Promise<void> {
+    const permissionId = permission.id ?? '';
+    const sessionId =
+      permission.sessionID ?? permission.sessionId ?? permission.session_id ?? '';
+    if (!permissionId || !sessionId) {
+      this.autoApprovedRequests.delete(permissionId);
+      void this.broadcastEvent('agent://permission', permission);
+      return;
+    }
+    this.autoApproveInFlight.add(permissionId);
+    const action = String(permission.action ?? '').toLowerCase();
+    if (action === 'shell' || action === 'bash') {
+      this.recordAutoApprovedShell(permission);
+    }
+    try {
+      await this.manager.respondPermission(sessionId, permissionId, 'once');
+      this.autoApprovedRequests.add(permissionId);
+      await this.broadcastEvent('agent://permission-auto-approved', {
+        permissionId,
+        sessionId,
+        action: permission.action,
+        category: evaluation.category,
+        reason: evaluation.reason,
+      });
+      await this.broadcastEvent('agent://log', {
+        stream: 'stderr',
+        line: `Auto-approved ${describePermission(permission)} (${evaluation.category})`,
+      });
+    } catch (error) {
+      this.autoApprovedRequests.delete(permissionId);
+      const failedCommands = new Set(
+        (permission.resources ?? [])
+          .map((resource) => this.normalizeShellCommand(resource))
+          .filter(Boolean)
+      );
+      this.recentAutoApprovedCommands = this.recentAutoApprovedCommands.filter(
+        (item) => !failedCommands.has(item.command)
+      );
+      await this.broadcastEvent('agent://permission', permission);
+      void this.notifyApprovalRequired(permission);
+      await this.broadcastEvent('agent://log', {
+        stream: 'stderr',
+        line: `Auto-approve failed for ${describePermission(permission)}: ${errorMessage(error)}`,
+      });
+    } finally {
+      this.autoApproveInFlight.delete(permissionId);
+    }
+  }
+
+  private async notifyApprovalRequired(permission: PermissionLike): Promise<void> {
+    if (!this.getHostConfig().autoApprove.notifications) return;
+    const id = permission.id ?? '';
+    if (!id || this.notifiedPermissions.has(id)) return;
+    this.notifiedPermissions.add(id);
+    if (this.notifiedPermissions.size > 500) {
+      const first = this.notifiedPermissions.values().next().value;
+      if (typeof first === 'string') this.notifiedPermissions.delete(first);
+    }
+    await showHostNotification({
+      title: 'MRCode Agent',
+      level: 'warning',
+      message: `Approval required: ${describePermission(permission)}`,
+      actionLabel: 'Open Agent',
+      onAction: () => {
+        void this.viewProvider.reveal();
+      },
+    });
+  }
+
+  private async evaluatePendingPermissions(): Promise<void> {
+    if (this.disposed || this.pendingPermissionCheck) {
+      return this.pendingPermissionCheck ?? Promise.resolve();
+    }
+    if (this.manager.getStatus().state !== 'ready') return;
+    const task = (async () => {
+      try {
+        const response = await this.manager.listPendingPermissions();
+        const record =
+          response && typeof response === 'object' ? (response as Record<string, unknown>) : null;
+        const list = Array.isArray(response)
+          ? response
+          : Array.isArray(record?.data)
+            ? (record?.data as unknown[])
+            : [];
+        for (const item of list) {
+          const permission = this.asPermission(item);
+          if (!permission?.id || !permission.sessionID) continue;
+          if (
+            this.autoApprovedRequests.has(permission.id) ||
+            this.autoApproveInFlight.has(permission.id)
+          ) {
+            continue;
+          }
+          const evaluation = this.evaluatePermission(permission);
+          if (evaluation.approved) {
+            this.autoApprovedRequests.add(permission.id);
+            void this.respondAutoApproved(permission, evaluation);
+          } else {
+            void this.notifyApprovalRequired(permission);
+            await this.broadcastEvent('agent://permission', permission);
+          }
+        }
+      } catch {
+        // Pending permission lookup is best-effort.
+      }
+    })();
+    const wrapped = task.finally(() => {
+      if (this.pendingPermissionCheck === wrapped) this.pendingPermissionCheck = null;
+    });
+    this.pendingPermissionCheck = wrapped;
+    return wrapped;
+  }
+
+  private normalizeShellCommand(command: string): string {
+    return command.trim().replace(/\s+/g, ' ');
+  }
+
+  private recordAutoApprovedShell(permission: PermissionLike): void {
+    const sessionId = permission.sessionID ?? '';
+    const now = Date.now();
+    for (const resource of permission.resources ?? []) {
+      const command = this.normalizeShellCommand(resource);
+      if (!command) continue;
+      this.recentAutoApprovedCommands.push({
+        command,
+        sessionId,
+        expiresAt: now + 60_000,
+      });
+    }
+    this.recentAutoApprovedCommands = this.recentAutoApprovedCommands
+      .filter((item) => item.expiresAt > now)
+      .slice(-100);
+  }
+
+  private handleShellStarted(data: Record<string, unknown>): void {
+    const shell =
+      data.shell && typeof data.shell === 'object' && !Array.isArray(data.shell)
+        ? (data.shell as Record<string, unknown>)
+        : null;
+    const shellId = typeof shell?.id === 'string' ? shell.id : '';
+    const command = typeof shell?.command === 'string' ? shell.command : '';
+    const sessionId = typeof data.sessionID === 'string' ? data.sessionID : '';
+    if (!shellId || !command) return;
+    const normalized = this.normalizeShellCommand(command);
+    const now = Date.now();
+    this.recentAutoApprovedCommands = this.recentAutoApprovedCommands.filter(
+      (item) => item.expiresAt > now
+    );
+    const index = this.recentAutoApprovedCommands.findIndex(
+      (item) =>
+        (item.sessionId === sessionId || !item.sessionId) &&
+        (normalized === item.command || normalized.startsWith(`${item.command} `))
+    );
+    if (index === -1) return;
+    this.recentAutoApprovedCommands.splice(index, 1);
+    this.activeShellCommands.set(shellId, command);
+    if (!this.getHostConfig().autoApprove.notifications) return;
+    const timer = setTimeout(() => {
+      this.shellTimers.delete(shellId);
+      if (this.disposed || !this.activeShellCommands.has(shellId)) return;
+      if (!this.getHostConfig().autoApprove.notifications) return;
+      const shown = command.length > 120 ? `${command.slice(0, 117)}...` : command;
+      void showHostNotification({
+        title: 'MRCode Agent',
+        level: 'info',
+        message: `Command still running after 30s: ${shown}`,
+        actionLabel: 'Open Agent',
+        onAction: () => {
+          void this.viewProvider.reveal();
+        },
+      });
+    }, 30_000);
+    this.shellTimers.set(shellId, timer);
+  }
+
+  private handleShellEnded(data: Record<string, unknown>): void {
+    const shell =
+      data.shell && typeof data.shell === 'object' && !Array.isArray(data.shell)
+        ? (data.shell as Record<string, unknown>)
+        : null;
+    const shellId = typeof shell?.id === 'string' ? shell.id : '';
+    if (!shellId) return;
+    this.activeShellCommands.delete(shellId);
+    const timer = this.shellTimers.get(shellId);
+    if (timer) clearTimeout(timer);
+    this.shellTimers.delete(shellId);
+  }
+
+  private clearShellTracking(): void {
+    for (const timer of this.shellTimers.values()) clearTimeout(timer);
+    this.shellTimers.clear();
+    this.activeShellCommands.clear();
+    this.recentAutoApprovedCommands = [];
   }
 
   registerWebview(webview: vscode.Webview, kind: 'agent' | 'center'): () => void {
@@ -275,83 +528,8 @@ class ExtensionController implements vscode.Disposable {
     }
   }
 
-  private deps(): HostDeps {
-    return {
-      manager: this.manager,
-      getWorkspaceRoot: () => currentWorkspaceRoot(),
-      getHostConfig: () => this.getHostConfig(),
-      openFileDialog: async (multiple, title) => {
-        const selection = await vscode.window.showOpenDialog({
-          canSelectMany: multiple,
-          canSelectFiles: true,
-          canSelectFolders: false,
-          title: title ?? 'Attach files to prompt',
-          openLabel: 'Attach',
-        });
-        if (!selection || selection.length === 0) return null;
-        return selection.map((uri) => uri.fsPath);
-      },
-      openSettings: async () => {
-        try {
-          await vscode.commands.executeCommand(
-            'workbench.action.openSettings',
-            '@ext:mrcode.mrc-agent'
-          );
-        } catch (error) {
-          void vscode.window.showInformationMessage(
-            'MRCode Agent settings: mrc-agent.binaryPath, mrc-agent.readPermissionPolicy, mrc-agent.prewarm'
-          );
-          console.warn('[mrc-agent] Failed to open settings:', errorMessage(error));
-        }
-      },
-      reloadWindow: async () => {
-        await vscode.commands.executeCommand('workbench.action.reloadWindow');
-      },
-      openCenter: async (tab) => {
-        await this.openCenter(tab ?? 'overview');
-      },
-      closeCenter: async () => {
-        this.centerPanel?.dispose();
-      },
-      confirm: async (message, options) => {
-        const confirmLabel = options.confirmLabel ?? 'Confirm';
-        const cancelLabel = options.cancelLabel ?? 'Cancel';
-        const actions = [confirmLabel, cancelLabel];
-        if (options.secondaryLabel) actions.push(options.secondaryLabel);
-        const level = options.level ?? 'warning';
-        const choice =
-          level === 'info'
-            ? await vscode.window.showInformationMessage(message, { modal: true }, ...actions)
-            : level === 'error'
-              ? await vscode.window.showErrorMessage(message, { modal: true }, ...actions)
-              : await vscode.window.showWarningMessage(message, { modal: true }, ...actions);
-        if (choice === confirmLabel) return true;
-        if (choice === cancelLabel) return false;
-        return undefined;
-      },
-      input: async (prompt, options) => {
-        const result = await vscode.window.showInputBox({
-          prompt,
-          placeHolder: options.placeholder,
-          value: options.value,
-        });
-        return result === undefined ? null : result;
-      },
-      notify: async (type, message) => {
-        if (type === 'error') void vscode.window.showErrorMessage(message);
-        else if (type === 'warning') void vscode.window.showWarningMessage(message);
-        else void vscode.window.showInformationMessage(message);
-      },
-      readFile: async (path) => fs.readFile(String(path), 'utf8'),
-      openTextDocument: async (path) => {
-        try {
-          const document = await vscode.workspace.openTextDocument(vscode.Uri.file(String(path)));
-          await vscode.window.showTextDocument(document, { preview: false, preserveFocus: false });
-        } catch (error) {
-          console.warn('[mrc-agent] Failed to open document:', errorMessage(error));
-        }
-      },
-    };
+  private deps() {
+    return createHostDeps(this.manager, this);
   }
 
   private async broadcastEvent(event: string, payload: unknown): Promise<void> {
@@ -389,6 +567,50 @@ class ExtensionController implements vscode.Disposable {
     for (const pending of this.pendingActions.splice(0)) {
       this.dispatchAction(pending.action, pending.detail);
     }
+  }
+
+  async closeCenter(): Promise<void> {
+    this.centerPanel?.dispose();
+  }
+
+  async openAgentFullscreen(): Promise<void> {
+    if (this.fullscreenPanel) {
+      this.fullscreenPanel.reveal(vscode.ViewColumn.Active);
+      return;
+    }
+    const panel = vscode.window.createWebviewPanel(
+      FULLSCREEN_PANEL_TYPE,
+      'MRC Agent',
+      vscode.ViewColumn.Active,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [
+          vscode.Uri.joinPath(this.extensionUri, 'dist'),
+          vscode.Uri.joinPath(this.extensionUri, 'media'),
+        ],
+      }
+    );
+    try {
+      panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', 'agent.svg');
+    } catch {
+      // icon is optional
+    }
+    this.fullscreenPanel = panel;
+    panel.webview.html = getWebviewHtml(panel.webview, this.extensionUri, {
+      kind: 'agent',
+      fullscreen: true,
+      host: this.getHostConfig(),
+    });
+    const unregister = this.registerWebview(panel.webview, 'agent');
+    panel.onDidDispose(() => {
+      unregister();
+      if (this.fullscreenPanel === panel) this.fullscreenPanel = null;
+    });
+  }
+
+  async closeAgentFullscreen(): Promise<void> {
+    this.fullscreenPanel?.dispose();
   }
 
   async openCenter(tab = 'overview'): Promise<void> {

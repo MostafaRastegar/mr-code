@@ -76,7 +76,10 @@
 - [x] تست‌های واحد Rust برای engine warning، keybindingها، snippetها و import.
 - [x] Phase 4 (بخشی): انتخاب تم اکستنشن‌ها در Settings → Theme و اعمال رنگ‌ها روی CSS variables اپ + Monaco؛ تست‌های واحد glob matching در extension host.
 - [x] Phase 5: آداپتور Open VSX در `src-tauri/src/marketplace/mod.rs` با `MRCODE_MARKETPLACE_SOURCE=openvsx` (search/details/download).
-- [ ] Phase 4 باقی‌مانده: تست واقعی Tier 1/2 در اپ اجراشده و رفع گپ‌های runtime.
+- [x] Phase 4: تست runtime Tier 1/2 با اجرای واقعی activate در extension host (شامل auto-close-tag، auto-rename-tag، resourcemonitor، todo-tree، peacock، prettier، remove-unused-imports، vsc-python-indent، monorepo-workspace، LiveServer و اکستنشن‌های contribution-only) و رفع گپ‌های runtime:
+  - اکستنشن‌های بدون `main` (snippet/keymap/theme) دیگر در حالت `Activating` گیر نمی‌کنند و `Active` می‌شوند.
+  - پشتیبانی از `import ... from "vscode"` در اکستنشن‌های ESM (مثل prettier) با `module.registerHooks` و fallback بستهٔ `node_modules/vscode`.
+  - اصلاح scanner برای تشخیص متدهای `async`/generic تا false-positive گپ‌ها حذف شود (`esbenp.prettier-vscode` اکنون OK).
 
 ## دروازه‌های تست
 - `npx tsc --noEmit`

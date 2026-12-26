@@ -12,7 +12,6 @@ import {
 } from '../../lib/agent/permissions';
 import { useStoreSelector, useStoreValue } from '../../lib/hooks';
 import { editorStore, isDocumentDirty } from '../../stores/editor';
-import { settingsStore } from '../../lib/settings-store';
 import { AgentPermission } from '../../stores/agent';
 import DiffViewer from '../DiffViewer';
 import { comparablePath, permissionHeading } from './helpers';
@@ -32,10 +31,6 @@ export function PermissionCard({
   const [activeFileIndex, setActiveFileIndex] = useState(0);
   const editorState = useStoreValue(editorStore);
   const sessionId = permissionSessionId(permission) || activeSessionId || '';
-  const readPermissionPolicy = useStoreSelector(
-    settingsStore,
-    (state) => state.agent?.readPermissionPolicy ?? 'ask'
-  );
   const action = permission.action.toLowerCase();
   const isEdit = action === 'edit';
   const isShell = action === 'shell' || action === 'execute' || action === 'bash';
@@ -96,9 +91,8 @@ export function PermissionCard({
 
       {isRead && (
         <p className="agent-permission-read-note">
-          {readPermissionPolicy === 'allow'
-            ? 'Read access is allowed automatically by your Agent settings.'
-            : 'Allow the agent to read these files?'}
+          Allow the agent to read these files? Enable Auto Approve in Agent Center → Permissions
+          to allow reads automatically.
         </p>
       )}
 

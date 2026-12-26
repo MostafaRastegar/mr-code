@@ -12,6 +12,7 @@ import * as vscodeAPI from '../api/vscode';
 import { PersistentMemento } from './storage';
 import { ActivationEventManager, ParsedActivationEvent } from './activation';
 import { SecretStorageImpl } from '../api/authentication';
+import { ensureEsmVscodePackage, installVscodeEsmHook } from './vscodeEsm';
 
 /**
  * STATE MACHINE: ExtensionLifecycle
@@ -183,21 +184,23 @@ export class ExtensionManager {
     const Module = require('module');
     const originalRequire = Module.prototype.require;
 
+    const vscodeModule = new Proxy(vscodeAPI, {
+      get(target: any, prop: string | symbol) {
+        if (prop === Symbol.unscopables) {
+          return undefined;
+        }
+        const value = target[prop];
+        if (value === undefined && typeof prop === 'string' && !prop.startsWith('_')) {
+          console.warn(`[vscode API] Accessing undefined property: ${String(prop)}`);
+        }
+        return value;
+      },
+    });
+    installVscodeEsmHook(vscodeModule);
+
     Module.prototype.require = function (id: string) {
       if (id === 'vscode') {
-        // Wrap in Proxy to catch undefined property access
-        return new Proxy(vscodeAPI, {
-          get(target: any, prop: string | symbol) {
-            if (prop === Symbol.unscopables) {
-              return undefined;
-            }
-            const value = target[prop];
-            if (value === undefined && typeof prop === 'string' && !prop.startsWith('_')) {
-              console.warn(`[vscode API] Accessing undefined property: ${String(prop)}`);
-            }
-            return value;
-          },
-        });
+        return vscodeModule;
       }
       return originalRequire.apply(this, arguments);
     };
@@ -211,6 +214,7 @@ export class ExtensionManager {
     console.log('[ExtensionManager] Requesting extensions directory...');
     const extensionsDir = (await this.bridge.request('get-extensions-dir', {})) as string;
     this.extensionsDir = extensionsDir;
+    ensureEsmVscodePackage(extensionsDir, (globalThis as any).__mrcodeVscodeApi ?? vscodeAPI);
     console.log('[ExtensionManager] Received extensions directory:', extensionsDir);
 
     if (!fs.existsSync(extensionsDir)) {
@@ -603,7 +607,12 @@ export class ExtensionManager {
       }
 
       // Load the extension's main file
-      if (extension.manifest.main) {
+      if (!extension.manifest.main) {
+        extension.context = undefined;
+        this.transitionExtension(extensionId, 'Active');
+        vscodeAPI.updateExtensionActivation(extensionId, undefined);
+        console.error(`[ExtensionManager] Activated (no main): ${extensionId}`);
+      } else {
         const mainPath = path.join(extension.extensionPath, extension.manifest.main);
 
         const storageInfo = await this.bridge.request('get-extension-storage', {
@@ -717,6 +726,9 @@ export class ExtensionManager {
 
             console.error(`[ExtensionManager] Activated: ${extensionId}`);
           } else {
+            extension.context = context;
+            this.transitionExtension(extensionId, 'Active');
+            vscodeAPI.updateExtensionActivation(extensionId, undefined);
             console.warn(`[ExtensionManager] No activate function: ${extensionId}`);
           }
         });

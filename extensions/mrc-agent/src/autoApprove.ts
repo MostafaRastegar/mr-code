@@ -1,0 +1,451 @@
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+export interface AutoApproveSettings {
+  readProject: boolean;
+  readAll: boolean;
+  editProject: boolean;
+  editAll: boolean;
+  executeSafe: boolean;
+  executeAll: boolean;
+  browser: boolean;
+  mcp: boolean;
+  notifications: boolean;
+  yolo: boolean;
+}
+
+export const AUTO_APPROVE_KEYS = [
+  'readProject',
+  'readAll',
+  'editProject',
+  'editAll',
+  'executeSafe',
+  'executeAll',
+  'browser',
+  'mcp',
+  'notifications',
+  'yolo',
+] as const;
+
+export type AutoApproveSettingKey = (typeof AUTO_APPROVE_KEYS)[number];
+
+export const WORKSPACE_AUTO_APPROVE_KEYS = [
+  'readProject',
+  'readAll',
+  'editProject',
+  'editAll',
+  'executeSafe',
+  'executeAll',
+] as const satisfies readonly AutoApproveSettingKey[];
+
+export const GLOBAL_AUTO_APPROVE_KEYS = [
+  'browser',
+  'mcp',
+  'notifications',
+  'yolo',
+] as const satisfies readonly AutoApproveSettingKey[];
+
+export type WorkspaceAutoApproveKey = (typeof WORKSPACE_AUTO_APPROVE_KEYS)[number];
+export type GlobalAutoApproveKey = (typeof GLOBAL_AUTO_APPROVE_KEYS)[number];
+
+export const DEFAULT_AUTO_APPROVE_SETTINGS: AutoApproveSettings = {
+  readProject: false,
+  readAll: false,
+  editProject: false,
+  editAll: false,
+  executeSafe: false,
+  executeAll: false,
+  browser: false,
+  mcp: false,
+  notifications: false,
+  yolo: false,
+};
+
+export interface PermissionLike {
+  id?: string;
+  sessionID?: string;
+  sessionId?: string;
+  session_id?: string;
+  action?: string;
+  resources?: string[];
+  metadata?: Record<string, unknown> | null;
+  message?: string | null;
+}
+
+export type AutoApproveCategory =
+  | 'yolo'
+  | 'read-project'
+  | 'read-all'
+  | 'edit-project'
+  | 'edit-all'
+  | 'execute-safe'
+  | 'execute-all'
+  | 'browser'
+  | 'mcp'
+  | 'external-directory'
+  | 'ask';
+
+export interface AutoApproveEvaluation {
+  approved: boolean;
+  category: AutoApproveCategory;
+  reason: string;
+}
+
+export function isAutoApproveSettingKey(value: unknown): value is AutoApproveSettingKey {
+  return typeof value === 'string' && (AUTO_APPROVE_KEYS as readonly string[]).includes(value);
+}
+
+export function isWorkspaceAutoApproveKey(value: unknown): value is WorkspaceAutoApproveKey {
+  return (
+    typeof value === 'string' && (WORKSPACE_AUTO_APPROVE_KEYS as readonly string[]).includes(value)
+  );
+}
+
+export function isGlobalAutoApproveKey(value: unknown): value is GlobalAutoApproveKey {
+  return typeof value === 'string' && (GLOBAL_AUTO_APPROVE_KEYS as readonly string[]).includes(value);
+}
+
+export function withLegacyReadPolicy(
+  settings: AutoApproveSettings,
+  readPermissionPolicy: string
+): AutoApproveSettings {
+  return readPermissionPolicy === 'allow' ? { ...settings, readProject: true } : settings;
+}
+
+export function normalizeAutoApproveSettings(value: unknown): AutoApproveSettings {
+  const record =
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const settings = { ...DEFAULT_AUTO_APPROVE_SETTINGS };
+  for (const key of AUTO_APPROVE_KEYS) {
+    if (typeof record[key] === 'boolean') settings[key] = record[key] as boolean;
+  }
+  return settings;
+}
+
+const BRANCH_DESTRUCTIVE_FLAGS = [
+  '--delete',
+  '--move',
+  '--copy',
+  '--force',
+  '--edit-description',
+  '--set-upstream-to',
+  '--unset-upstream',
+];
+
+const SAFE_GIT_SUBCOMMANDS = new Set([
+  'status',
+  'diff',
+  'log',
+  'show',
+  'rev-parse',
+  'ls-files',
+  'blame',
+  'describe',
+  'shortlog',
+  'grep',
+  'cat-file',
+  'show-ref',
+  'rev-list',
+  'name-rev',
+  'whatchanged',
+  'diff-tree',
+  'ls-tree',
+]);
+
+const SAFE_SCRIPTS = new Set(['build', 'test', 'lint', 'typecheck', 'check', 'format']);
+const SIMPLE_SAFE_COMMANDS = new Set([
+  'ls',
+  'pwd',
+  'cat',
+  'head',
+  'tail',
+  'wc',
+  'rg',
+  'grep',
+  'tree',
+  'file',
+  'stat',
+  'du',
+  'df',
+  'which',
+  'whereis',
+  'echo',
+  'printf',
+]);
+const FIND_DANGEROUS_PREFIXES = ['-delete', '-exec', '-execdir', '-ok', '-okdir', '-fprint', '-fprintf', '-fls'];
+
+function safeGitCommand(tokens: string[]): boolean {
+  const subcommand = tokens[1];
+  if (!subcommand) return false;
+  if (SAFE_GIT_SUBCOMMANDS.has(subcommand)) return true;
+  if (subcommand === 'branch') {
+    const args = tokens.slice(2);
+    if (args.some((arg) => BRANCH_DESTRUCTIVE_FLAGS.includes(arg))) return false;
+    if (
+      args.some(
+        (arg) =>
+          /^-[^-]/.test(arg) &&
+          !/^-(?:[arvvl]|a|r|v|vv)$/.test(arg) &&
+          /[dDmMcCf]/.test(arg)
+      )
+    ) {
+      return false;
+    }
+    return true;
+  }
+  if (subcommand === 'stash') return tokens.length === 3 && tokens[2] === 'list';
+  if (subcommand === 'tag') {
+    if (tokens.length === 2) return true;
+    return (tokens[2] === '-l' || tokens[2] === '--list') && tokens.length <= 4;
+  }
+  if (subcommand === 'remote') {
+    return tokens.length === 2 || (tokens.length === 3 && ['-v', '--verbose'].includes(tokens[2]));
+  }
+  return false;
+}
+
+function safeFindCommand(tokens: string[]): boolean {
+  return !tokens.slice(1).some((token) => FIND_DANGEROUS_PREFIXES.some((prefix) => token.startsWith(prefix)));
+}
+
+function safePackageCommand(tokens: string[]): boolean {
+  const subcommand = tokens[1];
+  if (!subcommand) return false;
+  if (subcommand === '--version' || subcommand === '-v' || subcommand === '--help') return tokens.length === 2;
+  if (subcommand === 'test' || subcommand === 't') return true;
+  if (subcommand === 'ls' || subcommand === 'list') return true;
+  if (subcommand === 'run') {
+    const script = tokens[2];
+    return Boolean(script && SAFE_SCRIPTS.has(script));
+  }
+  if (SAFE_SCRIPTS.has(subcommand)) return true;
+  return false;
+}
+
+function safeCargoCommand(tokens: string[]): boolean {
+  const subcommand = tokens[1];
+  if (!subcommand) return false;
+  if (['check', 'test', 'build', 'clippy'].includes(subcommand)) return true;
+  if (subcommand === 'fmt') return tokens.includes('--check') || tokens.includes('-- --check');
+  if (subcommand === 'metadata') return true;
+  return false;
+}
+
+function safeGoCommand(tokens: string[]): boolean {
+  const subcommand = tokens[1];
+  return Boolean(subcommand && ['test', 'build', 'vet', 'list'].includes(subcommand));
+}
+
+function safeRuntimeVersionOrTest(tokens: string[]): boolean {
+  const first = tokens[1];
+  const second = tokens[2];
+  if (!first) return false;
+  if (['--version', '-V', 'version'].includes(first)) return tokens.length === 2;
+  if (tokens[0] === 'pytest') return true;
+  return first === '-m' && second === 'pytest';
+}
+
+export function isSafeShellCommand(command: string): boolean {
+  const trimmed = command.trim();
+  if (!trimmed) return false;
+  if (/[\u0000-\u0008\u000e-\u001f\u007f]/.test(trimmed)) return false;
+  if (/[;&|<>`$()\\'"{}]/.test(trimmed)) return false;
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return false;
+  const executable = tokens[0];
+  if (
+    executable.includes('=') ||
+    executable.includes('/') ||
+    executable.includes('\\') ||
+    executable.startsWith('.')
+  ) {
+    return false;
+  }
+  if (SIMPLE_SAFE_COMMANDS.has(executable)) return true;
+  if (executable === 'find') return safeFindCommand(tokens);
+  if (executable === 'git') return safeGitCommand(tokens);
+  if (executable === 'npm' || executable === 'pnpm' || executable === 'yarn' || executable === 'bun') {
+    return safePackageCommand(tokens);
+  }
+  if (executable === 'cargo') return safeCargoCommand(tokens);
+  if (executable === 'go') return safeGoCommand(tokens);
+  if (executable === 'pytest') return true;
+  if (executable === 'python' || executable === 'python3' || executable === 'node' || executable === 'deno') {
+    return safeRuntimeVersionOrTest(tokens);
+  }
+  return false;
+}
+
+function normalizeResourcePath(resource: string): string {
+  let value = resource.trim();
+  if (value.startsWith('file://')) {
+    try {
+      const url = new URL(value);
+      value = decodeURIComponent(url.pathname);
+      if (/^\/[A-Za-z]:\//.test(value)) value = value.slice(1);
+    } catch {
+      value = value.replace(/^file:\/\//, '');
+    }
+  }
+  const home = process.env.HOME || os.homedir();
+  if (value.startsWith('~/') || value === '~') {
+    value = path.join(home, value.slice(1));
+  } else if (value.startsWith('$HOME/') || value === '$HOME') {
+    value = path.join(home, value.slice(5));
+  }
+  return value;
+}
+
+function canonicalPath(value: string, root: string, caseInsensitive: boolean): string {
+  const resolved = path.resolve(root, normalizeResourcePath(value).replace(/\\/g, '/'));
+  return caseInsensitive ? resolved.toLowerCase() : resolved;
+}
+
+export function isPathInsideWorkspace(resource: string, workspaceRoot: string | null): boolean {
+  if (!workspaceRoot) return false;
+  if (!resource.trim()) return false;
+  const caseInsensitive = process.platform === 'win32';
+  try {
+    const root = path.resolve(workspaceRoot);
+    const candidate = canonicalPath(resource, root, caseInsensitive);
+    const normalizedRoot = caseInsensitive ? root.toLowerCase() : root;
+    const relative = path.relative(normalizedRoot, candidate);
+    return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
+  } catch {
+    return false;
+  }
+}
+
+const KNOWN_BUILTIN_ACTIONS = new Set([
+  'read',
+  'edit',
+  'write',
+  'patch',
+  'glob',
+  'grep',
+  'shell',
+  'bash',
+  'subagent',
+  'skill',
+  'question',
+  'webfetch',
+  'websearch',
+  'generate_image',
+  'external_directory',
+  'execute',
+  'doom_loop',
+  'lsp',
+]);
+
+function isMcpAction(action: string, mcpServers: string[] = []): boolean {
+  if (action === 'opencode_list_mcp_resources' || action === 'opencode_read_mcp_resource') return true;
+  if (KNOWN_BUILTIN_ACTIONS.has(action)) return false;
+  const normalizedServers = mcpServers
+    .map((server) => server.replace(/[^A-Za-z0-9_-]/g, '_').toLowerCase())
+    .filter(Boolean);
+  if (normalizedServers.some((server) => action.startsWith(`${server}_`))) return true;
+  return /^[a-z0-9-]+_[a-z0-9_-]+$/.test(action);
+}
+
+function allResources(
+  resources: string[],
+  predicate: (resource: string) => boolean
+): boolean {
+  return resources.length > 0 && resources.every(predicate);
+}
+
+function denied(reason: string): AutoApproveEvaluation {
+  return { approved: false, category: 'ask', reason };
+}
+
+function approved(category: AutoApproveCategory, reason: string): AutoApproveEvaluation {
+  return { approved: true, category, reason };
+}
+
+export function evaluateAutoApproval(
+  permission: PermissionLike,
+  settings: AutoApproveSettings,
+  options: { workspaceRoot: string | null; mcpServers?: string[] } = { workspaceRoot: null }
+): AutoApproveEvaluation {
+  if (settings.yolo) {
+    return approved('yolo', 'YOLO Mode auto-approves all permission requests');
+  }
+
+  const action = String(permission.action ?? '').trim().toLowerCase();
+  const resources = Array.isArray(permission.resources)
+    ? permission.resources.filter((item): item is string => typeof item === 'string')
+    : [];
+  const workspaceRoot = options.workspaceRoot;
+
+  if (action === 'read' || action === 'glob' || action === 'grep') {
+    if (!settings.readProject) return denied('Read project files is disabled');
+    const allInside = allResources(resources, (resource) => isPathInsideWorkspace(resource, workspaceRoot));
+    if (allInside) return approved('read-project', 'Read access inside the workspace');
+    if (action === 'read' && settings.readAll) {
+      return approved('read-all', 'Read all files is enabled');
+    }
+    if ((action === 'glob' || action === 'grep') && settings.readAll) {
+      const outside = resources.some((resource) => {
+        const normalized = normalizeResourcePath(resource);
+        return path.isAbsolute(normalized) || resource.startsWith('..');
+      });
+      if (outside) return approved('read-all', 'Read all files is enabled');
+    }
+    return denied('Request is outside the workspace or Read all files is disabled');
+  }
+
+  if (action === 'edit' || action === 'write' || action === 'patch') {
+    if (!settings.editProject) return denied('Edit project files is disabled');
+    const allInside = allResources(resources, (resource) => isPathInsideWorkspace(resource, workspaceRoot));
+    if (allInside) return approved('edit-project', 'Edit access inside the workspace');
+    if (settings.editAll) return approved('edit-all', 'Edit all files is enabled');
+    return denied('Request is outside the workspace or Edit all files is disabled');
+  }
+
+  if (action === 'shell' || action === 'bash') {
+    if (!settings.executeSafe) return denied('Execute safe commands is disabled');
+    if (allResources(resources, isSafeShellCommand)) {
+      return approved('execute-safe', 'Safe shell command');
+    }
+    if (settings.executeAll) return approved('execute-all', 'Execute all commands is enabled');
+    return denied('Command requires approval or Execute all commands is disabled');
+  }
+
+  if (action === 'external_directory') {
+    if (
+      settings.readProject &&
+      settings.readAll &&
+      settings.editProject &&
+      settings.editAll
+    ) {
+      return approved('external-directory', 'External read and edit access is enabled');
+    }
+    return denied('External directory access requires both Read all files and Edit all files');
+  }
+
+  if (action === 'webfetch' || action === 'websearch') {
+    if (settings.browser) return approved('browser', 'Browser tool access is enabled');
+    return denied('Use the browser is disabled');
+  }
+
+  if (isMcpAction(action, options.mcpServers)) {
+    if (settings.mcp) return approved('mcp', 'MCP server access is enabled');
+    return denied('Use MCP servers is disabled');
+  }
+
+  return denied('Action is not auto-approved');
+}
+
+export function describePermission(permission: PermissionLike): string {
+  const action = String(permission.action ?? 'permission');
+  const resources = Array.isArray(permission.resources)
+    ? permission.resources.filter((item): item is string => typeof item === 'string')
+    : [];
+  const preview = resources.slice(0, 2).join(', ');
+  if (!preview) return action;
+  const more = resources.length > 2 ? ` +${resources.length - 2}` : '';
+  const truncated = preview.length > 120 ? `${preview.slice(0, 117)}...` : preview;
+  return `${action}: ${truncated}${more}`;
+}

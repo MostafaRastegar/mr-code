@@ -601,6 +601,25 @@ impl SessionManager {
                     Err("Missing command name".to_string())
                 }
             }
+            "window-show-os-notification" => {
+                let title = payload
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("MRCode")
+                    .to_string();
+                let body = payload
+                    .get("body")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let level = payload
+                    .get("level")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("info")
+                    .to_string();
+                self.show_os_notification(title, body, level).await?;
+                Ok(json!({"success": true}))
+            }
             "window-show-message" => {
                 let message =
                     payload.get("message").and_then(|v| v.as_str()).unwrap_or_default().to_string();

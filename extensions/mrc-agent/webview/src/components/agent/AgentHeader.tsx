@@ -1,6 +1,6 @@
 'use client';
 
-import { IconArchive, IconDots, IconHistory, IconMaximize, IconMinimize, IconPlus, IconRefresh, IconSettings, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconDots, IconHistory, IconMaximize, IconMinimize, IconPlus, IconRefresh, IconSettings, IconX } from '@tabler/icons-react';
 import type { AgentTabId } from './projections';
 
 interface AgentHeaderProps {
@@ -8,18 +8,19 @@ interface AgentHeaderProps {
   onSelectTab: (tab: AgentTabId) => void;
   changeCount: number;
   sessionMenuOpen: boolean;
-  setSessionMenuOpen: (open: boolean) => void;
+  setSessionMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   modelMenuOpen: boolean;
-  setModelMenuOpen: (open: boolean) => void;
+  setModelMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   variantMenuOpen: boolean;
-  setVariantMenuOpen: (open: boolean) => void;
+  setVariantMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   agentMenuOpen: boolean;
-  setAgentMenuOpen: (open: boolean) => void;
+  setAgentMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   moreMenuOpen: boolean;
-  setMoreMenuOpen: (open: boolean) => void;
+  setMoreMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   moreMenuRef: React.RefObject<HTMLDivElement | null>;
   fullscreen: boolean;
-  setFullscreen: (full: boolean) => void;
+  yoloEnabled: boolean;
+  setFullscreen: React.Dispatch<React.SetStateAction<boolean>>;
   isReady: boolean;
   statusState: string;
   starting: boolean;
@@ -48,6 +49,7 @@ export function AgentHeader({
   setMoreMenuOpen,
   moreMenuRef,
   fullscreen,
+  yoloEnabled,
   setFullscreen,
   isReady,
   statusState,
@@ -83,7 +85,7 @@ export function AgentHeader({
             onClick={() => onSelectTab(tab.id)}
           >
             <span>{tab.label}</span>
-            {'count' in tab && tab.count > 0 && (
+            {'count' in tab && (tab.count ?? 0) > 0 && (
               <span
                 className={`forge-tab-count${tab.tone === 'warn' ? ' warn' : ''}`}
               >
@@ -94,6 +96,17 @@ export function AgentHeader({
         ))}
       </div>
       <div className="forge-header-actions">
+        {yoloEnabled && (
+          <button
+            type="button"
+            className="forge-yolo-badge"
+            title="YOLO Mode is enabled. Click to manage Auto Approve settings."
+            onClick={() => openOpenCodeCenter('permissions')}
+          >
+            <IconAlertTriangle size={13} />
+            <span>YOLO</span>
+          </button>
+        )}
         <button
           className="agent-icon-btn"
           title="New task"
@@ -164,6 +177,16 @@ export function AgentHeader({
             >
               {fullscreen ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
               <span>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
+            </button>
+            <button
+              className="agent-menu-item forge-menu-row"
+              onClick={() => {
+                setMoreMenuOpen(false);
+                openOpenCodeCenter('permissions');
+              }}
+            >
+              <IconSettings size={14} />
+              <span>Auto Approve settings</span>
             </button>
             <button
               className="agent-menu-item forge-menu-row"

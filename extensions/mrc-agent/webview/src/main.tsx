@@ -22,10 +22,12 @@ function applyHostConfig(config: {
   workspaceRoot?: string | null;
   binaryPath?: string;
   readPermissionPolicy?: string;
+  autoApprove?: Record<string, boolean>;
 }): void {
   applyHostSettings({
     binaryPath: config.binaryPath ?? '',
     readPermissionPolicy: config.readPermissionPolicy ?? 'ask',
+    autoApprove: config.autoApprove,
   });
   workspaceStore.set({
     rootPath: config.workspaceRoot ?? null,
@@ -37,7 +39,12 @@ if (bootstrapConfig.kind === 'center') {
   document.documentElement.classList.add('webview-center');
 }
 
-listenHost<{ workspaceRoot?: string | null; binaryPath?: string; readPermissionPolicy?: string }>(
+listenHost<{
+  workspaceRoot?: string | null;
+  binaryPath?: string;
+  readPermissionPolicy?: string;
+  autoApprove?: Record<string, boolean>;
+}>(
   'host/config',
   (config) => {
     applyHostConfig(config ?? {});
@@ -80,6 +87,7 @@ function syncHostConfig(attempt = 0): void {
     workspaceRoot?: string | null;
     binaryPath?: string;
     readPermissionPolicy?: string;
+    autoApprove?: Record<string, boolean>;
   }>('host_get_config')
     .then((config) => {
       if (!config || typeof config !== 'object') return;
@@ -90,6 +98,7 @@ function syncHostConfig(attempt = 0): void {
         applyHostSettings({
           binaryPath: config.binaryPath ?? '',
           readPermissionPolicy: config.readPermissionPolicy ?? 'ask',
+          autoApprove: config.autoApprove,
         });
       if (!nextRoot && !currentRoot && attempt < 5) {
         setTimeout(() => syncHostConfig(attempt + 1), 400 * (attempt + 1));
@@ -122,7 +131,7 @@ function App() {
   }
   return (
     <>
-      <AgentView />
+      <AgentView initialFullscreen={Boolean(bootstrapConfig.fullscreen)} />
       <DiffViewerOverlay />
     </>
   );

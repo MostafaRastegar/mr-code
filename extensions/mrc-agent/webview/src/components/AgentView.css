@@ -4121,3 +4121,252 @@ summary.agent-message-role::-webkit-details-marker,
     min-width: 0;
   }
 }
+
+.forge-yolo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-error) 50%, transparent);
+  background: color-mix(in srgb, var(--color-error) 14%, transparent);
+  color: var(--color-error);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+}
+
+.forge-yolo-badge:hover {
+  background: color-mix(in srgb, var(--color-error) 22%, transparent);
+}
+
+.workspace-permissions {
+  display: inline-flex;
+  align-items: center;
+}
+
+.forge-agent .workspace-permissions-popover {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 8px);
+  top: auto;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  max-height: min(460px, 65vh);
+  overflow-y: auto;
+  padding: 12px;
+  gap: 10px;
+  z-index: 85;
+}
+
+.workspace-permissions-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.workspace-permissions-header > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.workspace-permissions-header strong {
+  font-size: 12.5px;
+  color: var(--color-text);
+}
+
+.workspace-permissions-header span {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.workspace-permissions-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+.workspace-permissions-warning {
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--color-warning, var(--color-border)) 40%, transparent);
+  background: color-mix(in srgb, var(--color-warning, var(--color-border)) 10%, transparent);
+  color: var(--color-warning, var(--color-text));
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.workspace-permissions-list,
+.workspace-permissions-saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.workspace-permissions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+}
+
+.workspace-permissions-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.workspace-permissions-row-main strong {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.workspace-permissions-row-main span,
+.workspace-permissions-row-main p {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+
+.workspace-permissions-switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-tertiary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.workspace-permissions-switch > span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-text-secondary);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.workspace-permissions-switch.on {
+  background: var(--color-accent);
+  border-color: transparent;
+}
+
+.workspace-permissions-switch.on > span {
+  transform: translateX(14px);
+  background: var(--color-text-on-accent);
+}
+
+.workspace-permissions-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.workspace-permissions-switch:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.workspace-permissions-saving {
+  font-size: 10px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.workspace-permissions-saved-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.workspace-permissions-saved-head strong {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-text-secondary);
+}
+
+.workspace-permissions-saved-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: var(--color-bg);
+}
+
+.workspace-permissions-saved-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.workspace-permissions-saved-main code {
+  font-family: var(--font-mono, monospace);
+  font-size: 10.5px;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.workspace-permissions-saved-main span {
+  font-size: 10px;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.workspace-permissions-error {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.workspace-permissions-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.workspace-permissions-footer span {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+
+.workspace-permissions-footer .agent-link-btn {
+  flex-shrink: 0;
+  font-size: 11px;
+}

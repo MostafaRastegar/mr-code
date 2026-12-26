@@ -11,6 +11,7 @@ export { FormModal } from './FormModal';
 export { MessageView } from './MessageView';
 export { MessagePartView } from './MessagePartView';
 export { PermissionCard } from './PermissionCard';
+export { WorkspacePermissionsMenu } from './WorkspacePermissionsMenu';
 export type {
   AgentProfile,
   BtwEntry,
