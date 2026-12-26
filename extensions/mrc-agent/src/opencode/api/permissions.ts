@@ -27,6 +27,14 @@ export class PermissionsApi {
     return result;
   }
 
+  listProjects(): Promise<unknown> {
+    return this.client.request('GET', '/api/project');
+  }
+
+  listPendingPermissions(): Promise<unknown> {
+    return this.client.request('GET', this.client.withLocation('/api/permission/request'));
+  }
+
   listSavedPermissions(): Promise<unknown> {
     return this.client.request('GET', '/api/permission/saved');
   }

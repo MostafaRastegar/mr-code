@@ -15,6 +15,7 @@ declare global {
         workspaceRoot: string | null;
         binaryPath: string;
         readPermissionPolicy: string;
+        autoApprove?: Record<string, boolean>;
       };
     };
   }
@@ -59,6 +60,7 @@ export const bootstrapConfig = window.__MRC_AGENT_BOOTSTRAP__ ?? {
     workspaceRoot: null,
     binaryPath: '',
     readPermissionPolicy: 'ask',
+    autoApprove: {},
   },
 };
 

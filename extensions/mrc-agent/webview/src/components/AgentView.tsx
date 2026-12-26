@@ -151,6 +151,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   const contextUsage = useStoreSelector(agentStore, (s) => s.contextUsage);
   const editorState = useStoreValue(editorStore);
   const binaryPath = useStoreSelector(settingsStore, (s) => s.agent?.binaryPath ?? '');
+  const yoloEnabled = useStoreSelector(settingsStore, (s) => s.agent?.autoApprove?.yolo ?? false);
 
   const [composer, setComposer] = useState('');
   const {
@@ -1375,6 +1376,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             setMoreMenuOpen={setMoreMenuOpen}
             moreMenuRef={moreMenuRef}
             fullscreen={fullscreen}
+            yoloEnabled={yoloEnabled}
             setFullscreen={setFullscreenMode}
             isReady={isReady}
             statusState={status.state}

@@ -1,9 +1,11 @@
 import type { AgentManager } from '../opencode/manager';
+import type { AutoApproveSettings, AutoApproveSettingKey } from '../autoApprove';
 
 export interface HostConfig {
   workspaceRoot: string | null;
   binaryPath: string;
   readPermissionPolicy: string;
+  autoApprove: AutoApproveSettings;
 }
 
 export interface HostDeps {
@@ -31,6 +33,7 @@ export interface HostDeps {
     options: { placeholder?: string; value?: string }
   ): Promise<string | null>;
   notify(type: string, message: string): Promise<void>;
+  updateAutoApprove(updates: Partial<Record<AutoApproveSettingKey, boolean>>): Promise<AutoApproveSettings>;
   readFile(path: string): Promise<string>;
   openTextDocument(path: string): Promise<void>;
 }

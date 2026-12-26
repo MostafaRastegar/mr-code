@@ -26,6 +26,7 @@ import {
   type ConfigFeatureKind,
 } from '../../lib/agent/jsonc';
 import { agentStore } from '../../stores/agent';
+import { applyHostSettings, settingsStore, type AutoApproveSettings } from '../../lib/settings-store';
 import { request } from '../../vscode';
 import { useStoreSelector, useStoreValue } from '../../lib/hooks';
 import { outputChannels } from '../../stores/outputChannels';
@@ -63,6 +64,8 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
   const storeModels = useStoreSelector(agentStore, (s) => s.models);
   const storeDefaultModel = useStoreSelector(agentStore, (s) => s.defaultModel);
   const outputMap = useStoreValue(outputChannels);
+  const autoApprove = useStoreSelector(settingsStore, (state) => state.agent.autoApprove);
+  const [autoApprovePending, setAutoApprovePending] = useState<string | null>(null);
   const logs = outputMap['OpenCode']?.lines ?? [];
 
   const [models, setModels] = useState<OpenCodeModel[]>([]);
@@ -413,6 +416,25 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
     }
   }
 
+  async function updateAutoApprove(key: keyof AutoApproveSettings, value: boolean) {
+    if (autoApprovePending) return;
+    setAutoApprovePending(key);
+    setError(null);
+    try {
+      const response = await request<Partial<AutoApproveSettings>>('host_update_auto_approve', {
+        key,
+        value,
+      });
+      if (response && typeof response === 'object') {
+        applyHostSettings({ autoApprove: response });
+      }
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : String(updateError));
+    } finally {
+      setAutoApprovePending(null);
+    }
+  }
+
   async function toggleFeature(kind: ConfigFeatureKind, resource: string, enabled: boolean) {
     if (!resource || togglingFeature) return;
     const key = `${kind}:${resource}`;
@@ -585,6 +607,9 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
     saveConfigDraft,
     reloadConfigDraft,
     toggleFeature,
+    updateAutoApprove,
+    autoApprove,
+    autoApprovePending,
     status,
     detection,
     activeSessionId,

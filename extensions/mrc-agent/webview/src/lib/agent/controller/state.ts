@@ -38,7 +38,6 @@ import {
 import { refreshCatalogs, refreshForms } from './resources';
 import { refreshSessions } from './lifecycle';
 import { refreshMessages } from './messages';
-import { respondPermission } from './actions';
 
 export let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 export let refreshSessionId: string | null = null;
@@ -54,7 +53,6 @@ export let streamFlushTimer: ReturnType<typeof setTimeout> | null = null;
 export const messagesInFlight = new Map<string, Promise<void>>();
 export const messagesRefreshQueued = new Set<string>();
 export const STREAM_FLUSH_MS = 50;
-export const autoApprovedPermissions = new Set<string>();
 export const SESSION_CACHE_PREFIX = 'mrcode-agent-session:';
 export let eventSequence = 0;
 export const terminalEventSeqBySession = new Map<string, number>();
@@ -322,19 +320,6 @@ export function scheduleCatalogRefreshRetries(): void {
   }
 }
 
-export function maybeAutoApproveRead(permission: AgentPermission): void {
-  const action = (permission.action ?? '').toLowerCase();
-  if (action !== 'read') return;
-  if (get(settingsStore).agent?.readPermissionPolicy !== 'allow') return;
-  if (autoApprovedPermissions.has(permission.id)) return;
-  const sessionId = permissionSessionId(permission) || get(agentStore).activeSessionId;
-  if (!sessionId) return;
-  autoApprovedPermissions.add(permission.id);
-  void respondPermission(sessionId, permission.id, 'once').finally(() => {
-    autoApprovedPermissions.delete(permission.id);
-  });
-}
-
 export function upsertPermission(permission: AgentPermission): void {
   const normalized = normalizePermission(permission);
   if (!normalized.id) return;
@@ -346,7 +331,6 @@ export function upsertPermission(permission: AgentPermission): void {
       state.permissions.push(normalized);
     }
   });
-  maybeAutoApproveRead(normalized);
 }
 
 export function removePermission(requestId: string): void {
@@ -420,6 +404,5 @@ export function resetStateRuntime(): void {
   streamProjection = null;
   messagesInFlight.clear();
   messagesRefreshQueued.clear();
-  autoApprovedPermissions.clear();
   stopStreamingWatch();
 }

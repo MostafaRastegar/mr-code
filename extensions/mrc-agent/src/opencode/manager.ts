@@ -191,6 +191,14 @@ export class AgentManager {
     return this.api.permissions.respondPermission(sessionId, requestId, decision, message);
   }
 
+  listProjects(): Promise<unknown> {
+    return this.api.permissions.listProjects();
+  }
+
+  listPendingPermissions(): Promise<unknown> {
+    return this.api.permissions.listPendingPermissions();
+  }
+
   listSavedPermissions(): Promise<unknown> {
     return this.api.permissions.listSavedPermissions();
   }

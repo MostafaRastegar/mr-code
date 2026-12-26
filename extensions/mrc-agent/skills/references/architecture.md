@@ -28,3 +28,11 @@
 3. `session.model.selected`, `session.agent.selected`, `session.updated`, permissions, inbox, messages, usage, and terminal events update store immediately.
 4. `AgentView` derives active model/variant/agent from active session state first; local tab profiles are only fallbacks/drafts.
 5. `agent://resync` refreshes sessions, catalogs, forms, messages, permissions, context usage, and inbox.
+
+## Auto Approve and notifications
+
+- `src/autoApprove.ts` is a pure evaluator used by the extension host. It maps OpenCode permission actions (`read`, `edit`, `shell`, `webfetch`, `websearch`, MCP actions, `external_directory`, etc.) to Auto Approve categories and classifies safe shell commands without shell metacharacters or unknown binaries.
+- Auto approval always replies `once` to OpenCode. OpenCode hard-deny policies and saved `always` approvals stay authoritative.
+- `src/extension.ts` intercepts `permission.asked` / `agent://permission`, auto-approves eligible requests before broadcasting cards, evaluates pending requests via `GET /api/permission/request`, and suppresses auto-approved events from webviews.
+- `src/extension/notifications.ts` uses `mrcode.showOsNotification` in MRCode (backed by `window-show-os-notification` in the Rust host, which invokes platform notification helpers) and VS Code notification APIs elsewhere. `session.shell.started` / `session.shell.ended` drive the 30-second auto-approved command reminder.
+- Auto Approve settings are split by scope: `readProject`, `readAll`, `editProject`, `editAll`, `executeSafe`, and `executeAll` live in workspace configuration and are edited from the workspace permissions popover near the Agent composer. `browser`, `mcp`, `notifications`, and `yolo` live in user-level configuration and are edited in Agent Center → Permissions. All values are broadcast through `host/config`.

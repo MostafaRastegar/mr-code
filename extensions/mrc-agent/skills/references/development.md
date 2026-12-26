@@ -40,3 +40,11 @@ npm run package
 ```
 
 For MRCode extension-host changes also run `cd extension-host && npm run build` so `extension-host/dist/main.js` (the runtime entry) is updated.
+
+## Auto Approve changes
+
+- Update the pure evaluator and safe-command rules in `src/autoApprove.ts`; add cases to `test/auto-approve.test.ts`.
+- Add new OpenCode permission actions in `evaluateAutoApproval`; keep the default fallback as ask unless YOLO Mode is enabled.
+- Auto approval, pending-request evaluation, notifications, and long-running shell timers live in `src/extension.ts`. Do not move auto-approval back into the webview.
+- UI state lives in `webview/src/lib/settings-store.ts`. Workspace-scoped toggles and saved OpenCode project permissions are managed by `components/agent/WorkspacePermissionsMenu.tsx` near the composer; global toggles live in `center/PermissionsPanel.tsx`. Settings are written through `host_update_auto_approve` and broadcast via `host/config`.
+- `src/extension/workspace.ts` reads workspace keys from the workspace configuration layer (and global keys from the global layer). `updateAutoApproveSettings` writes workspace keys to ConfigurationTarget.Workspace and global keys to ConfigurationTarget.Global.

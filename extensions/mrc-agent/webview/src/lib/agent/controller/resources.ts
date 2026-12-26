@@ -36,7 +36,6 @@ import {
   type SavedPermission,
 } from '../api';
 import {
-  maybeAutoApproveRead,
   normalizePermission,
   workspaceRootPath,
 } from './state';
@@ -70,9 +69,6 @@ export async function refreshActiveSessionPermissions(sessionId: string): Promis
       }
       state.permissions = Array.from(byId.values());
     });
-    for (const permission of permissions) {
-      maybeAutoApproveRead(permission);
-    }
   } catch {
     // Server may not expose permissions until a request occurs.
   }

@@ -116,6 +116,9 @@ export async function initializeAgent(): Promise<void> {
       register<{ requestId?: string }>('agent://permission-resolved', (event) => {
         if (event?.requestId) removePermission(event.requestId);
       }),
+      register<{ permissionId?: string }>('agent://permission-auto-approved', (event) => {
+        if (event?.permissionId) removePermission(event.permissionId);
+      }),
       register<unknown>('agent://resync', () => {
         updateAgentStore((state) => {
           state.resyncing = true;

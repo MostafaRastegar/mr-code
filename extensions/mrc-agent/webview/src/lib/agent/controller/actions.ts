@@ -43,7 +43,9 @@ import {
   sameModelRefValue,
   scheduleMessagesRefresh,
   setStreamProjection,
+  normalizePath,
   stopStreamingWatch,
+  workspaceRootPath,
   writeCachedSession,
 } from './state';
 import { refreshContextUsage, refreshInbox } from './resources';
@@ -373,8 +375,40 @@ export async function cancelAgentForm(form: AgentForm, message?: string): Promis
 
 export async function refreshSavedPermissions(): Promise<SavedPermission[]> {
   try {
-    const response = await agentApi.listSavedPermissions();
-    return response?.data ?? [];
+    const [response, projectsResponse] = await Promise.all([
+      agentApi.listSavedPermissions(),
+      agentApi.listProjects().catch(() => null),
+    ]);
+    const permissions = response?.data ?? [];
+    const projectRecord =
+      projectsResponse && typeof projectsResponse === 'object' && !Array.isArray(projectsResponse)
+        ? ((projectsResponse as { data?: unknown }).data ?? projectsResponse)
+        : projectsResponse;
+    const projects = Array.isArray(projectRecord) ? projectRecord : [];
+    const rootPath = workspaceRootPath();
+    if (!rootPath || projects.length === 0) return permissions;
+    const normalizedRoot = normalizePath(rootPath);
+    const projectIds = new Set<string>();
+    for (const project of projects) {
+      if (!project || typeof project !== 'object') continue;
+      const record = project as Record<string, unknown>;
+      const canonical =
+        typeof record.canonical === 'string'
+          ? record.canonical
+          : typeof record.directory === 'string'
+            ? record.directory
+            : typeof record.path === 'string'
+              ? record.path
+              : '';
+      const id = typeof record.id === 'string' ? record.id : '';
+      if (id && canonical && normalizePath(canonical) === normalizedRoot) {
+        projectIds.add(id);
+      }
+    }
+    if (projectIds.size === 0) return permissions;
+    return permissions.filter(
+      (permission) => !permission.projectID || projectIds.has(permission.projectID)
+    );
   } catch {
     return [];
   }

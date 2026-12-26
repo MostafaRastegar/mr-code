@@ -519,6 +519,76 @@ pub struct SessionManager {
 type PendingRequest<T> = (oneshot::Sender<T>, tokio::time::Instant);
 type FileDecorationsByUri = HashMap<String, HashMap<String, Vec<crate::commands::FileDecoration>>>;
 
+fn show_native_notification(title: &str, body: &str) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+
+    #[cfg(target_os = "linux")]
+    {
+        let mut child = Command::new("notify-send")
+            .arg("--app-name=MRCode")
+            .arg(title)
+            .arg(body)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Failed to show notification: {e}"))?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let escape = |value: &str| value.replace('\\', "\\\\").replace('"', "\\\"");
+        let script = format!(
+            "display notification \"{}\" with title \"{}\"",
+            escape(body),
+            escape(title)
+        );
+        let mut child = Command::new("osascript")
+            .arg("-e")
+            .arg(script)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Failed to show notification: {e}"))?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use base64::Engine;
+        let title = base64::engine::general_purpose::STANDARD.encode(title.as_bytes());
+        let body = base64::engine::general_purpose::STANDARD.encode(body.as_bytes());
+        let script = format!(
+            "Add-Type -AssemblyName System.Runtime.WindowsRuntime; $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; $null = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]; $title = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{title}')); $body = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{body}')); $xml = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]::new(); $xml.LoadXml('<toast><visual><binding template=\"ToastText02\"><text id=\"1\"></text><text id=\"2\"></text></binding></visual></toast>'); $texts = $xml.GetElementsByTagName('text'); $texts.Item(0).AppendChild($xml.CreateTextNode($title)) | Out-Null; $texts.Item(1).AppendChild($xml.CreateTextNode($body)) | Out-Null; [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('MRCode').Show([Windows.UI.Notifications.ToastNotification]::new($xml))"
+        );
+        let mut child = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Failed to show notification: {e}"))?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (title, body);
+        Err("OS notifications are not supported on this platform".to_string())
+    }
+}
+
 impl SessionManager {
     const CORE_COMMAND_OWNER: &'static str = "__core__";
     const OUTPUT_CHANNEL_MAX_LINES: usize = 2000;
@@ -645,6 +715,12 @@ impl SessionManager {
 
     pub async fn get_effective_configuration(&self) -> Value {
         self.configuration.read().await.effective_flat()
+    }
+
+    pub(crate) async fn show_os_notification(
+        &self, title: String, body: String, _level: String,
+    ) -> Result<(), String> {
+        show_native_notification(&title, &body)
     }
 
     pub(crate) async fn notify_configuration_changed(

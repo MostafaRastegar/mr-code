@@ -64,7 +64,7 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
           </div>
 
           <div className="opencode-panel">
-            {status.state !== 'ready' && tab !== 'overview' && (
+            {status.state !== 'ready' && tab !== 'overview' && tab !== 'permissions' && (
               <div className="opencode-empty">
                 Start the OpenCode server to manage this section.
                 <button className="opencode-btn primary" onClick={() => void ensureAgent()}>
@@ -87,7 +87,7 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
             {tab === 'integrations' && status.state === 'ready' && <IntegrationsPanel center={center} />}
             {tab === 'mcp' && status.state === 'ready' && <McpPanel center={center} />}
             {tab === 'plugins' && status.state === 'ready' && <PluginsPanel center={center} />}
-            {tab === 'permissions' && status.state === 'ready' && <PermissionsPanel center={center} />}
+            {tab === 'permissions' && <PermissionsPanel center={center} />}
             {tab === 'config' && status.state === 'ready' && <ConfigPanel center={center} />}
 
             {loading && <div className="opencode-loading">Loading…</div>}

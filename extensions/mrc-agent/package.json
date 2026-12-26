@@ -160,12 +160,62 @@
             "allow"
           ],
           "default": "ask",
-          "description": "How file-read permissions requested by OpenCode are handled."
+          "description": "Legacy file-read permission policy. When set to allow, it behaves like Auto Approve \u2192 Read project files."
         },
         "mrc-agent.prewarm": {
           "type": "boolean",
           "default": true,
           "description": "Start OpenCode automatically for the open workspace."
+        },
+        "mrc-agent.autoApprove.yolo": {
+          "type": "boolean",
+          "default": false,
+          "description": "Global setting. YOLO Mode auto-approves every OpenCode permission request. OpenCode hard-deny policies are still enforced."
+        },
+        "mrc-agent.autoApprove.readProject": {
+          "type": "boolean",
+          "default": false,
+          "description": "Workspace setting. Auto-approve reading files, listing files, and searching inside the workspace."
+        },
+        "mrc-agent.autoApprove.readAll": {
+          "type": "boolean",
+          "default": false,
+          "description": "Workspace setting. Extend read auto-approval outside the workspace. Requires Read project files."
+        },
+        "mrc-agent.autoApprove.editProject": {
+          "type": "boolean",
+          "default": false,
+          "description": "Workspace setting. Auto-approve creating and editing files inside the workspace."
+        },
+        "mrc-agent.autoApprove.editAll": {
+          "type": "boolean",
+          "default": false,
+          "description": "Workspace setting. Extend edit auto-approval outside the workspace. Requires Edit project files."
+        },
+        "mrc-agent.autoApprove.executeSafe": {
+          "type": "boolean",
+          "default": false,
+          "description": "Workspace setting. Auto-approve terminal commands classified as safe."
+        },
+        "mrc-agent.autoApprove.executeAll": {
+          "type": "boolean",
+          "default": false,
+          "description": "Workspace setting. Extend command auto-approval to commands requiring approval. Requires Execute safe commands."
+        },
+        "mrc-agent.autoApprove.browser": {
+          "type": "boolean",
+          "default": false,
+          "description": "Global setting. Auto-approve browser web fetch and web search tools."
+        },
+        "mrc-agent.autoApprove.mcp": {
+          "type": "boolean",
+          "default": false,
+          "description": "Global setting. Auto-approve MCP server tools and resources."
+        },
+        "mrc-agent.autoApprove.notifications": {
+          "type": "boolean",
+          "default": false,
+          "description": "Global setting. Show host and OS notifications for required approvals and commands running longer than 30 seconds."
         }
       }
     }

@@ -35,6 +35,10 @@ export const routes: Record<string, RpcRoute> = {
       return deps.manager.listSkills();
   },
 
+  agent_list_projects: async (args, deps) => {
+      return deps.manager.listProjects();
+  },
+
   agent_list_mcp: async (args, deps) => {
       return deps.manager.listMcp();
   },

@@ -21,6 +21,7 @@ import { formatTokenCount, type AgentTabId } from './projections';
 import type { AgentProfile } from './helpers';
 import type { ComposerSuggestion, ComposerTrigger } from './helpers';
 import { getTextDirection, textLang } from '../../lib/agent/text-direction';
+import { WorkspacePermissionsMenu } from './WorkspacePermissionsMenu';
 
 interface AgentComposerProps {
   composer: string;
@@ -344,6 +345,7 @@ export function AgentComposer({
         />
         <div className="forge-composer-row">
           <div className="forge-composer-tools">
+            <WorkspacePermissionsMenu />
             <button
               className="forge-tool-btn"
               title="Commands (/)"

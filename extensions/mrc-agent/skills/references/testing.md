@@ -25,3 +25,11 @@ npm run package
 - Run `npm run scan:extensions` from repo root.
 - Extension host: `cd extension-host && npx tsc --noEmit && npm test && npm run build`.
 - Rust: `cd src-tauri && cargo check`.
+
+## Auto Approve smoke
+
+- Verify workspace toggles persist in workspace settings, global toggles persist in user settings, and both survive reload in VS Code and MRCode.
+- Verify workspace permissions and saved workspace permissions are managed from the composer popover, while browser/MCP/notifications/YOLO stay in Agent Center → Permissions.
+- Confirm an eligible OpenCode permission request is answered with `once` without creating saved permissions.
+- Confirm OpenCode hard-deny policies still block actions with YOLO Mode enabled.
+- Confirm notifications fire for pending approvals, and for auto-approved shell commands running past 30 seconds in MRCode/VS Code.

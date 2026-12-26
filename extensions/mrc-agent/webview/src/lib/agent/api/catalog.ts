@@ -27,6 +27,10 @@ export const catalogApi = {
     return invoke<{ data?: OpenCodeSkill[] }>('agent_list_skills');
   },
 
+  listProjects() {
+    return invoke<unknown>('agent_list_projects');
+  },
+
   listMcp() {
     return invoke<{ data?: unknown[] }>('agent_list_mcp');
   },

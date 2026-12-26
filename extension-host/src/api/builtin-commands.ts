@@ -444,6 +444,14 @@ export function registerBuiltinCommands(
 
   // ==================== Utility Commands ====================
 
+  registerCommand('mrcode.showOsNotification', async (options?: { title?: string; body?: string; level?: string }) => {
+    await bridge.request('window-show-os-notification', {
+      title: options?.title ?? 'MRCode',
+      body: options?.body ?? '',
+      level: options?.level ?? 'info',
+    });
+  });
+
   /**
    * setContext - Set a context key for when clauses
    */

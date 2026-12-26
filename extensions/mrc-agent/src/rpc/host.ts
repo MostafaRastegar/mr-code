@@ -52,6 +52,20 @@ export const routes: Record<string, RpcRoute> = {
       return null;
   },
 
+  host_update_auto_approve: async (args, deps) => {
+      const updates: Record<string, boolean> = {};
+      if (args.key !== undefined) {
+        if (typeof args.key === 'string' && typeof args.value === 'boolean') {
+          updates[args.key] = args.value;
+        }
+      } else if (args.updates && typeof args.updates === 'object' && !Array.isArray(args.updates)) {
+        for (const [key, value] of Object.entries(args.updates)) {
+          if (typeof value === 'boolean') updates[key] = value;
+        }
+      }
+      return deps.updateAutoApprove(updates);
+  },
+
   host_read_file: async (args, deps) => {
       return deps.readFile(args.path);
   },
