@@ -205,9 +205,9 @@ fn test_detect_language_id_rust() {
 #[test]
 fn test_detect_language_id_typescript_and_javascript() {
     assert_eq!(detect_language_id("app.ts"), "typescript");
-    assert_eq!(detect_language_id("component.tsx"), "typescript");
+    assert_eq!(detect_language_id("component.tsx"), "typescriptreact");
     assert_eq!(detect_language_id("index.js"), "javascript");
-    assert_eq!(detect_language_id("App.jsx"), "javascript");
+    assert_eq!(detect_language_id("App.jsx"), "javascriptreact");
 }
 
 #[test]

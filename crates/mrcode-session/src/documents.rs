@@ -319,8 +319,10 @@ pub fn detect_language_id(path: &str) -> &'static str {
         .as_str()
     {
         "rs" => "rust",
-        "ts" | "tsx" => "typescript",
-        "js" | "jsx" => "javascript",
+        "ts" => "typescript",
+        "tsx" => "typescriptreact",
+        "js" => "javascript",
+        "jsx" => "javascriptreact",
         "py" => "python",
         "java" => "java",
         "cs" => "csharp",
@@ -408,13 +410,13 @@ mod tests {
     #[test]
     fn test_detect_language_id_typescript() {
         assert_eq!(detect_language_id("app.ts"), "typescript");
-        assert_eq!(detect_language_id("component.tsx"), "typescript");
+        assert_eq!(detect_language_id("component.tsx"), "typescriptreact");
     }
 
     #[test]
     fn test_detect_language_id_javascript() {
         assert_eq!(detect_language_id("index.js"), "javascript");
-        assert_eq!(detect_language_id("App.jsx"), "javascript");
+        assert_eq!(detect_language_id("App.jsx"), "javascriptreact");
     }
 
     #[test]

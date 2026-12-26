@@ -103,8 +103,10 @@ impl SessionManager {
             .as_str()
         {
             "rs" => "rust",
-            "ts" | "tsx" => "typescript",
-            "js" | "jsx" => "javascript",
+            "ts" => "typescript",
+            "tsx" => "typescriptreact",
+            "js" => "javascript",
+            "jsx" => "javascriptreact",
             "py" => "python",
             "java" => "java",
             "cs" => "csharp",
