@@ -375,6 +375,7 @@ function configureTypeScriptDefaults(monaco: any, showUnused: boolean): void {
     noEmit: true,
     esModuleInterop: true,
     allowJs: true,
+    jsx: monaco.languages.typescript.JsxEmit.React,
     noUnusedLocals: showUnused,
     noUnusedParameters: showUnused,
   };

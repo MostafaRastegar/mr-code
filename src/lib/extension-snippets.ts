@@ -12,10 +12,10 @@ export interface ExtensionSnippet {
 }
 
 const SCOPE_ALIASES: Record<string, string[]> = {
-  javascriptreact: ['javascript'],
-  typescriptreact: ['typescript'],
-  jsx: ['javascript'],
-  tsx: ['typescript'],
+  javascriptreact: ['javascript', 'javascriptreact'],
+  typescriptreact: ['typescript', 'typescriptreact'],
+  jsx: ['javascript', 'javascriptreact'],
+  tsx: ['typescript', 'typescriptreact'],
 };
 
 let disposables: Array<{ dispose(): void }> = [];

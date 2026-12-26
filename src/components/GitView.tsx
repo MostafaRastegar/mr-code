@@ -351,9 +351,9 @@ export default function GitView() {
       const ext = filePath.split('.').pop() || '';
       const langMap: Record<string, string> = {
         ts: 'typescript',
-        tsx: 'typescript',
+        tsx: 'typescriptreact',
         js: 'javascript',
-        jsx: 'javascript',
+        jsx: 'javascriptreact',
         json: 'json',
         md: 'markdown',
         rs: 'rust',
