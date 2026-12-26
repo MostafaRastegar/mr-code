@@ -545,7 +545,12 @@ export function AgentComposer({
             {agentMenuOpen && (
               <div className="agent-popover agent-small-popover forge-mode-popover">
                 {(agents.length > 0
-                  ? agents.filter((agent) => !agent.hidden && agent.id !== 'plan')
+                  ? agents
+                      .filter((agent) => !agent.hidden)
+                      .sort(
+                        (a, b) =>
+                          (a.mode === 'primary' ? 0 : 1) - (b.mode === 'primary' ? 0 : 1)
+                      )
                   : [{ id: 'build', name: 'Build' }]
                 ).map((agent) => (
                   <button
