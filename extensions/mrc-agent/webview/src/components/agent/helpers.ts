@@ -118,9 +118,7 @@ export function normalizeStoredProfile(value: unknown, fallbackAgent: string): A
       ? (value as Record<string, unknown>)
       : {};
   const storedAgent =
-    typeof record.agent === 'string' && record.agent && record.agent !== 'plan'
-      ? record.agent
-      : fallbackAgent;
+    typeof record.agent === 'string' && record.agent ? record.agent : fallbackAgent;
   return {
     agent: storedAgent,
     model: normalizeStoredModel(record.model),

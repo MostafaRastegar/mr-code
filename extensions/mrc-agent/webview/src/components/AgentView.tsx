@@ -261,11 +261,7 @@ export default function AgentView() {
   const activeProfileKey = activeSessionId ?? DRAFT_SESSION_KEY;
 
   const activeProfile = sessionProfiles[activeProfileKey] ?? {
-    agent: (activeSession?.agent && activeSession.agent !== 'plan'
-      ? activeSession.agent
-      : selectedAgent && selectedAgent !== 'plan'
-        ? selectedAgent
-        : 'build'),
+    agent: activeSession?.agent || selectedAgent || 'build',
     model:
       cloneModelRef(activeSession?.model) ?? modelRefFromOpenCodeModel(defaultModel),
   };
@@ -405,7 +401,11 @@ export default function AgentView() {
     if (btwActive) return [];
     const mentionAgents = (
       agents.length > 0
-        ? agents.filter((agent) => !agent.hidden && agent.id !== 'plan')
+        ? agents
+            .filter((agent) => !agent.hidden)
+            .sort(
+              (a, b) => (a.mode === 'primary' ? 0 : 1) - (b.mode === 'primary' ? 0 : 1)
+            )
         : [{ id: 'build', name: 'Build' }]
     )
       .filter((agent) => matches(agent.id) || matches(agent.name) || matches(agent.description))
