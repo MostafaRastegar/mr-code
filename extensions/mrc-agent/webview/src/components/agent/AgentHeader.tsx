@@ -17,6 +17,7 @@ interface AgentHeaderProps {
   setAgentMenuOpen: (open: boolean) => void;
   moreMenuOpen: boolean;
   setMoreMenuOpen: (open: boolean) => void;
+  moreMenuRef: React.RefObject<HTMLDivElement | null>;
   fullscreen: boolean;
   setFullscreen: (full: boolean) => void;
   isReady: boolean;
@@ -45,6 +46,7 @@ export function AgentHeader({
   setAgentMenuOpen,
   moreMenuOpen,
   setMoreMenuOpen,
+  moreMenuRef,
   fullscreen,
   setFullscreen,
   isReady,
@@ -114,23 +116,24 @@ export function AgentHeader({
         >
           <IconHistory size={16} />
         </button>
-        <button
-          className="agent-icon-btn"
-          title="More options"
-          aria-label="More options"
-          aria-expanded={moreMenuOpen}
-          onClick={() => {
-            setMoreMenuOpen((o) => !o);
-            setSessionMenuOpen(false);
-            setAgentMenuOpen(false);
-            setModelMenuOpen(false);
-            setVariantMenuOpen(false);
-          }}
-        >
-          <IconDots size={16} />
-        </button>
-        {moreMenuOpen && (
-          <div className="agent-popover forge-header-popover">
+        <div ref={moreMenuRef} className="forge-header-menu">
+          <button
+            className="agent-icon-btn"
+            title="More options"
+            aria-label="More options"
+            aria-expanded={moreMenuOpen}
+            onClick={() => {
+              setMoreMenuOpen((o) => !o);
+              setSessionMenuOpen(false);
+              setAgentMenuOpen(false);
+              setModelMenuOpen(false);
+              setVariantMenuOpen(false);
+            }}
+          >
+            <IconDots size={16} />
+          </button>
+          {moreMenuOpen && (
+            <div className="agent-popover forge-header-popover">
             <button
               className="agent-menu-item forge-menu-row"
               onClick={() => {
@@ -196,8 +199,9 @@ export function AgentHeader({
                 <span>Retry server</span>
               </button>
             )}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </div>
     </nav>
   );

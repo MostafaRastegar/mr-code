@@ -23,6 +23,7 @@ interface AgentSessionBarProps {
   revertClear: () => void;
   sessionMenuOpen: boolean;
   setSessionMenuOpen: (open: boolean) => void;
+  sessionPickerRef: React.RefObject<HTMLDivElement | null>;
   sessionSearch: string;
   setSessionSearch: (value: string) => void;
   searchResults: AgentSession[] | null;
@@ -49,6 +50,7 @@ export function AgentSessionBar({
   revertClear,
   sessionMenuOpen,
   setSessionMenuOpen,
+  sessionPickerRef,
   sessionSearch,
   setSessionSearch,
   searchResults,
@@ -66,7 +68,7 @@ export function AgentSessionBar({
 
   return (
     <div className="forge-session-bar">
-      <div className="agent-picker agent-session-picker">
+      <div ref={sessionPickerRef} className="agent-picker agent-session-picker">
         <button
           className="agent-picker-btn"
           onClick={() => {

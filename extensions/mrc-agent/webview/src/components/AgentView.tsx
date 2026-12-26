@@ -1746,6 +1746,7 @@ export default function AgentView() {
             setAgentMenuOpen={setAgentMenuOpen}
             moreMenuOpen={moreMenuOpen}
             setMoreMenuOpen={setMoreMenuOpen}
+            moreMenuRef={moreMenuRef}
             fullscreen={fullscreen}
             setFullscreen={setFullscreen}
             isReady={isReady}
@@ -1780,6 +1781,7 @@ export default function AgentView() {
             revertClear={revertClear}
             sessionMenuOpen={sessionMenuOpen}
             setSessionMenuOpen={setSessionMenuOpen}
+            sessionPickerRef={sessionPickerRef}
             sessionSearch={sessionSearch}
             setSessionSearch={setSessionSearch}
             searchResults={searchResults}
