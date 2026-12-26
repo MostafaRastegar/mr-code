@@ -4,7 +4,7 @@ import { IconAlertTriangle, IconCopy, IconRobot, IconTerminal, IconX } from '@ta
 import type { AgentMessage, AgentPermission } from '../../stores/agent';
 import type { AgentForm } from '../../lib/agent/api';
 import { agentApi } from '../../lib/agent/api';
-import { VirtualMessageList } from '../VirtualMessageList';
+import VirtualMessageList from '../VirtualMessageList';
 import { PermissionCard } from './PermissionCard';
 import { FormModal } from './FormModal';
 import { MessageView } from './MessageView';

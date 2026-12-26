@@ -15,13 +15,13 @@ import {
   IconTerminal,
   IconUser,
 } from '@tabler/icons-react';
-import { AgentMarkdown } from '../AgentMarkdown';
+import AgentMarkdown from '../AgentMarkdown';
 import type { AgentMessage, AgentMessagePart } from '../../stores/agent';
 import { MessagePartView } from './MessagePartView';
+import { getTextDirection, textLang } from '../../lib/agent/text-direction';
 import {
   extractText,
   fileNameFromPath,
-  getTextDirection,
   messageCopyText,
   messageLabel,
   messageRetryError,
@@ -29,7 +29,6 @@ import {
   relativeTime,
   renderToolOutput,
   summarizeActivityParts,
-  textLang,
   toolContentText,
 } from './helpers';
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { IconChevronDown, IconChevronRight, IconTool } from '@tabler/icons-react';
-import { AgentMarkdown } from '../AgentMarkdown';
+import AgentMarkdown from '../AgentMarkdown';
 import { getTextDirection, textLang } from '../../lib/agent/text-direction';
 import type { AgentMessagePart } from '../../stores/agent';
 import {

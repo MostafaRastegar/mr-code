@@ -2,7 +2,7 @@
 
 import { IconAlertTriangle, IconCommand, IconTrash } from '@tabler/icons-react';
 import type { BtwEntry } from './helpers';
-import { AgentMarkdown } from '../AgentMarkdown';
+import AgentMarkdown from '../AgentMarkdown';
 
 interface AgentBtwPanelProps {
   activeBtwEntries: BtwEntry[];
