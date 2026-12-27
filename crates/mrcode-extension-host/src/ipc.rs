@@ -396,29 +396,27 @@ async fn handle_incoming_connection(
             }
         };
 
-        let response_payload = match handler(msg.r#type.clone(), msg.payload.clone()).await {
-            Ok(payload) => payload,
-            Err(e) => {
-                let error_response = IPCMessage {
+        let handler = handler.clone();
+        let write = Arc::clone(&write);
+        tokio::spawn(async move {
+            let response = match handler(msg.r#type.clone(), msg.payload.clone()).await {
+                Ok(payload) => IPCMessage {
+                    id: msg.id.clone(),
+                    r#type: format!("{}-response", msg.r#type),
+                    payload,
+                },
+                Err(e) => IPCMessage {
                     id: msg.id.clone(),
                     r#type: format!("{}-error", msg.r#type),
                     payload: serde_json::json!({ "error": e }),
-                };
+                },
+            };
 
-                let mut writer = write.lock().await;
-                let _ = write_message(&mut *writer, &error_response).await;
-                continue;
+            let mut writer = write.lock().await;
+            if let Err(e) = write_message(&mut *writer, &response).await {
+                error!(error = %e, "Failed to write IPC response");
             }
-        };
-
-        let response = IPCMessage {
-            id: msg.id,
-            r#type: format!("{}-response", msg.r#type),
-            payload: response_payload,
-        };
-
-        let mut writer = write.lock().await;
-        let _ = write_message(&mut *writer, &response).await;
+        });
     }
 
     Ok(())
@@ -564,5 +562,78 @@ impl IpcManager {
 
     pub async fn get(&self, id: &str) -> Option<Arc<ExtensionIpc>> {
         self.get_outgoing(id).await
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::UnixStream;
+
+    #[tokio::test]
+    async fn incoming_ipc_processes_nested_requests_concurrently() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket_path = dir.path().join("ipc.sock");
+        let url = format!("ipc://{}", socket_path.display());
+        let inner_seen = Arc::new(Notify::new());
+        let handler: IncomingRequestHandler = Arc::new(move |msg_type, _payload| {
+            let inner_seen = Arc::clone(&inner_seen);
+            Box::pin(async move {
+                if msg_type == "outer" {
+                    tokio::time::timeout(
+                        std::time::Duration::from_millis(500),
+                        inner_seen.notified(),
+                    )
+                    .await
+                    .map_err(|_| "outer deadlocked".to_string())?;
+                    Ok(serde_json::json!({ "type": "outer" }))
+                } else if msg_type == "inner" {
+                    inner_seen.notify_one();
+                    Ok(serde_json::json!({ "type": "inner" }))
+                } else {
+                    Err("unknown message".to_string())
+                }
+            })
+        });
+
+        let mut ipc = IncomingIpc::new(&url).unwrap();
+        ipc.set_handler(handler);
+        ipc.start().await.unwrap();
+
+        let stream = UnixStream::connect(&socket_path).await.unwrap();
+        let (read_half, mut write_half) = stream.into_split();
+        let mut reader = BufReader::new(read_half);
+        write_message(
+            &mut write_half,
+            &IPCMessage {
+                id: "1".to_string(),
+                r#type: "outer".to_string(),
+                payload: serde_json::json!({}),
+            },
+        )
+        .await
+        .unwrap();
+        write_message(
+            &mut write_half,
+            &IPCMessage {
+                id: "2".to_string(),
+                r#type: "inner".to_string(),
+                payload: serde_json::json!({}),
+            },
+        )
+        .await
+        .unwrap();
+
+        let first = read_message(&mut reader).await.unwrap();
+        let second = read_message(&mut reader).await.unwrap();
+        let responses = [first, second];
+        let outer = responses.iter().find(|msg| msg.id == "1").unwrap();
+        assert_eq!(outer.r#type, "outer-response");
+        let inner = responses.iter().find(|msg| msg.id == "2").unwrap();
+        assert_eq!(inner.r#type, "inner-response");
+
+        let _ = write_half.shutdown().await;
+        ipc.stop().await;
     }
 }
