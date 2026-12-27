@@ -3926,6 +3926,27 @@ summary.agent-message-role::-webkit-details-marker,
   box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.1);
 }
 
+.forge-agent .agent-composer.has-agent-color .forge-composer-box {
+  border-color: color-mix(in srgb, var(--agent-accent) 65%, transparent);
+  background: color-mix(in srgb, var(--agent-accent) 7%, var(--forge-input));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--agent-accent) 12%, transparent);
+}
+
+.forge-agent .agent-composer.has-agent-color .forge-composer-box:focus-within {
+  border-color: var(--agent-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--agent-accent) 22%, transparent);
+}
+
+.forge-agent .agent-composer.has-agent-color .forge-mode-btn {
+  border-color: color-mix(in srgb, var(--agent-accent) 55%, transparent);
+  color: color-mix(in srgb, var(--agent-accent) 80%, white);
+}
+
+.forge-agent .agent-composer.has-agent-color .forge-mode-btn:hover {
+  border-color: var(--agent-accent);
+  color: color-mix(in srgb, var(--agent-accent) 70%, white);
+}
+
 .forge-agent.mode-plan .forge-composer-box {
   border-color: rgba(167, 139, 250, 0.65);
   box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.12);
@@ -4490,4 +4511,289 @@ summary.agent-message-role::-webkit-details-marker,
 
 .forge-agent .agent-todo-text {
   overflow-wrap: anywhere;
+}
+
+.forge-agent .agent-operations-panel {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--forge-border);
+  border-radius: 12px;
+  background: var(--forge-card);
+  max-height: 240px;
+  overflow: hidden;
+}
+
+.forge-agent .agent-operations-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.forge-agent .agent-operations-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--forge-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.forge-agent .agent-operations-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--forge-text);
+}
+
+.forge-agent .agent-operations-count {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.forge-agent .agent-operations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.forge-agent .agent-operation-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.forge-agent .agent-operation-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--forge-slate-300);
+}
+
+.forge-agent .agent-operation-expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--forge-muted);
+  cursor: pointer;
+}
+
+.forge-agent .agent-operation-expand:hover {
+  color: var(--forge-text);
+  background: var(--forge-raised);
+}
+
+.forge-agent .agent-operation-command {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  font-size: 11px;
+  color: var(--forge-text);
+}
+
+.forge-agent .agent-operation-agent {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--forge-text);
+}
+
+.forge-agent .agent-operation-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--forge-slate-300);
+}
+
+.forge-agent .agent-operation-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  color: var(--forge-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  font-size: 10px;
+}
+
+.forge-agent .agent-operation-status.running {
+  color: var(--forge-green);
+}
+
+.forge-agent .agent-operation-output {
+  margin: 0 0 0 20px;
+  padding: 6px 8px;
+  max-height: 140px;
+  overflow: auto;
+  border: 1px solid var(--forge-border);
+  border-radius: 6px;
+  background: var(--forge-bg);
+  color: var(--forge-slate-300);
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  direction: ltr;
+  text-align: left;
+}
+
+.forge-agent .agent-subagent-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.forge-agent .agent-subagent-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 12px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--forge-border);
+  border-radius: 10px;
+  background: var(--forge-card);
+  font-size: 11px;
+  color: var(--forge-slate-300);
+}
+
+.forge-agent .agent-subagent-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--forge-text);
+}
+
+.forge-agent .agent-subagent-view .agent-messages {
+  flex: 1;
+  min-height: 120px;
+  border-top: none;
+  padding: 16px;
+}
+
+/* Prominent active operations indicator */
+.forge-agent .agent-operations-panel {
+  margin: 10px 12px 0;
+  padding: 10px 12px;
+  gap: 8px;
+  max-height: 280px;
+  border: 1px solid color-mix(in srgb, var(--forge-amber, #fbbf24) 60%, var(--forge-border));
+  border-left: 3px solid var(--forge-amber, #fbbf24);
+  border-radius: 12px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--forge-amber, #fbbf24) 16%, transparent), transparent 60%),
+    color-mix(in srgb, var(--forge-amber, #fbbf24) 6%, var(--forge-card));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--forge-amber, #fbbf24) 20%, transparent),
+    0 10px 28px color-mix(in srgb, var(--forge-amber, #fbbf24) 18%, transparent);
+}
+
+.forge-agent .agent-operations-toggle {
+  color: var(--forge-slate-300);
+  font-size: 12px;
+}
+
+.forge-agent .agent-operations-title {
+  color: var(--forge-amber, #fbbf24);
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.forge-agent .agent-operations-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--forge-amber, #fbbf24);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--forge-amber, #fbbf24) 30%, transparent);
+  animation: agent-operations-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes agent-operations-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.72);
+  }
+}
+
+.forge-agent .agent-operations-count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--forge-amber, #fbbf24) 20%, transparent);
+  color: var(--forge-amber, #fbbf24);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.forge-agent .agent-operation-row {
+  padding: 5px 7px;
+  border: 1px solid color-mix(in srgb, var(--forge-border) 85%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--forge-raised) 75%, transparent);
+  font-size: 11.5px;
+  color: var(--forge-text);
+}
+
+.forge-agent .agent-operation-command {
+  color: var(--forge-text);
+  font-weight: 500;
+}
+
+.forge-agent .agent-operation-status.running {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--forge-green, #22c55e) 20%, transparent);
+  color: var(--forge-green-hover, #4ade80);
+  font-weight: 700;
+}
+
+.forge-agent .agent-operation-row .agent-mini-btn {
+  padding: 3px 8px;
+  font-weight: 600;
+}
+
+.forge-agent .agent-operation-row .agent-mini-btn.danger {
+  border-color: color-mix(in srgb, var(--forge-rose, #fb7185) 55%, transparent);
+  background: color-mix(in srgb, var(--forge-rose, #fb7185) 14%, transparent);
+  color: var(--forge-rose, #fb7185);
+}
+
+.forge-agent .agent-operation-row .agent-mini-btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--forge-rose, #fb7185) 28%, transparent);
+  color: #ffffff;
 }
