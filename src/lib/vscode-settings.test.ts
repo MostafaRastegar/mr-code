@@ -196,6 +196,28 @@ describe('vscode settings conversion', () => {
     expect(resolveLanguageScope('javascript', '/repo/App.jsx')).toBe('javascriptreact');
   });
 
+  it('keeps a leaf setting ahead of stale flattened descendants', () => {
+    const profiles = JSON.stringify({
+      build: { providerID: 'opencode-go', id: 'deepseek-v4.1-flash', variant: 'low' },
+    });
+    const nested = settingsToExtensionConfig(
+      vscodeJsonToSettings({
+        'mrc-agent.agentProfiles': profiles,
+        'mrc-agent.agentProfiles.build.id': 'stale',
+        'mrc-agent.agentProfiles.build.providerID': 'stale',
+      })
+    );
+
+    expect(nested).toMatchObject({
+      'mrc-agent': {
+        agentProfiles: profiles,
+      },
+    });
+    expect((nested as Record<string, Record<string, unknown>>)['mrc-agent']).not.toHaveProperty(
+      'agentProfiles.build.id'
+    );
+  });
+
   it('builds nested configuration for the extension host', () => {
     const settings = vscodeJsonToSettings({
       'editor.fontSize': 15,

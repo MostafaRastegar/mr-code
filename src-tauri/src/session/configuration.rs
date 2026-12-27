@@ -37,6 +37,12 @@ impl ConfigurationStore {
     }
 
     pub fn set_extension_defaults(&mut self, owner: &str, defaults: Map<String, Value>) {
+        for (key, default) in &defaults {
+            if default.is_string() {
+                reconcile_string_leaf(&mut self.global, key);
+                reconcile_string_leaf(&mut self.workspace, key);
+            }
+        }
         self.defaults_by_owner.insert(owner.to_string(), defaults);
     }
 
@@ -125,9 +131,12 @@ impl ConfigurationStore {
         if use_workspace {
             let changed = if value.is_null() {
                 self.workspace.remove(&full_key).is_some()
+            } else if has_leaf_ancestor(&self.workspace, &full_key) {
+                false
             } else {
                 let changed = self.workspace.get(&full_key) != Some(&value);
                 if changed {
+                    remove_descendant_keys(&mut self.workspace, &full_key);
                     self.workspace.insert(full_key, value);
                 }
                 changed
@@ -141,9 +150,12 @@ impl ConfigurationStore {
         let previous = self.global.clone();
         let changed = if value.is_null() {
             self.global.remove(&full_key).is_some()
+        } else if has_leaf_ancestor(&self.global, &full_key) {
+            false
         } else {
             let changed = self.global.get(&full_key) != Some(&value);
             if changed {
+                remove_descendant_keys(&mut self.global, &full_key);
                 self.global.insert(full_key, value);
             }
             changed
@@ -167,7 +179,10 @@ impl ConfigurationStore {
                 if self.global.remove(&key).is_some() {
                     changed.push(key);
                 }
+            } else if has_leaf_ancestor(&self.global, &key) {
+                continue;
             } else if self.global.get(&key) != Some(&value) {
+                remove_descendant_keys(&mut self.global, &key);
                 self.global.insert(key.clone(), value);
                 changed.push(key);
             }
@@ -303,6 +318,41 @@ fn flatten_into(prefix: &str, value: &Value, out: &mut Map<String, Value>, inclu
     }
 }
 
+fn has_leaf_ancestor(flat: &Map<String, Value>, key: &str) -> bool {
+    key.match_indices('.')
+        .any(|(index, _)| flat.get(&key[..index]).is_some_and(|value| !value.is_object()))
+}
+
+fn remove_descendant_keys(flat: &mut Map<String, Value>, key: &str) {
+    let prefix = format!("{}.", key);
+    flat.retain(|existing, _| !existing.starts_with(&prefix));
+}
+
+fn reconcile_string_leaf(flat: &mut Map<String, Value>, key: &str) {
+    let prefix = format!("{}.", key);
+    let mut descendants = Map::new();
+    for (existing, value) in flat.iter() {
+        let Some(rest) = existing.strip_prefix(&prefix) else {
+            continue;
+        };
+        if !rest.is_empty() {
+            descendants.insert(rest.to_string(), value.clone());
+        }
+    }
+    if descendants.is_empty() {
+        return;
+    }
+    let parent_exists = flat.contains_key(key);
+    remove_descendant_keys(flat, key);
+    if parent_exists {
+        return;
+    }
+    let nested = flat_to_nested(&descendants);
+    if let Ok(serialized) = serde_json::to_string(&nested) {
+        flat.insert(key.to_string(), Value::String(serialized));
+    }
+}
+
 fn flat_to_nested(flat: &Map<String, Value>) -> Value {
     let mut root = Map::new();
     for (key, value) in flat {
@@ -323,7 +373,7 @@ fn insert_nested(root: &mut Map<String, Value>, key: &str, value: Value) {
             .entry((*segment).to_string())
             .or_insert_with(|| Value::Object(Map::new()));
         if !entry.is_object() {
-            *entry = Value::Object(Map::new());
+            return;
         }
         current = entry.as_object_mut().expect("nested configuration segment must be an object");
     }
@@ -420,6 +470,109 @@ mod tests {
             .filter(|name| name.ends_with(".tmp"))
             .collect();
         assert!(leftovers.is_empty());
+    }
+
+    #[test]
+    fn leaf_setting_wins_over_stale_flattened_descendants() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{
+                "mrc-agent.agentProfiles": "{\"build\":{\"providerID\":\"opencode-go\",\"id\":\"deepseek-v4.1-flash\",\"variant\":\"low\"}}",
+                "mrc-agent.agentProfiles.build.id": "deepseek-v4.1-flash",
+                "mrc-agent.agentProfiles.build.providerID": "opencode-go",
+                "mrc-agent.agentProfiles.build.variant": "old"
+            }"#,
+        )
+        .unwrap();
+
+        let mut store = ConfigurationStore::new(path.clone()).unwrap();
+        assert_eq!(
+            store
+                .snapshot(Some("mrc-agent"))
+                .get("agentProfiles")
+                .and_then(|value| value.as_str()),
+            Some(r#"{"build":{"providerID":"opencode-go","id":"deepseek-v4.1-flash","variant":"low"}}"#)
+        );
+
+        store
+            .update_scoped(Some("mrc-agent"), "isolateAgentProfiles", serde_json::json!(true), Some("global"))
+            .unwrap();
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            saved["mrc-agent"]["agentProfiles"].as_str(),
+            Some(r#"{"build":{"providerID":"opencode-go","id":"deepseek-v4.1-flash","variant":"low"}}"#)
+        );
+        assert!(saved.pointer("/mrc-agent/agentProfiles/build").is_none());
+
+        let reloaded = ConfigurationStore::new(path).unwrap();
+        assert_eq!(
+            reloaded
+                .snapshot(Some("mrc-agent"))
+                .get("agentProfiles")
+                .and_then(|value| value.as_str()),
+            Some(r#"{"build":{"providerID":"opencode-go","id":"deepseek-v4.1-flash","variant":"low"}}"#)
+        );
+    }
+
+    #[test]
+    fn legacy_flattened_object_is_recovered_for_string_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{
+                "mrc-agent": {
+                    "agentProfiles": {
+                        "build": {
+                            "id": "deepseek-v4.1-flash",
+                            "providerID": "opencode-go",
+                            "variant": "low"
+                        }
+                    }
+                }
+            }"#,
+        )
+        .unwrap();
+        let mut store = ConfigurationStore::new(path).unwrap();
+        let mut defaults = Map::new();
+        defaults.insert("mrc-agent.agentProfiles".to_string(), Value::String(String::new()));
+        store.set_extension_defaults("mrc-agent", defaults);
+
+        let snapshot = store.snapshot(Some("mrc-agent"));
+        let raw = snapshot.get("agentProfiles").and_then(Value::as_str).unwrap();
+        let parsed: Value = serde_json::from_str(raw).unwrap();
+        assert_eq!(parsed["build"]["id"], "deepseek-v4.1-flash");
+        assert_eq!(parsed["build"]["variant"], "low");
+    }
+
+    #[test]
+    fn descendant_updates_do_not_override_leaf_setting() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{ "mrc-agent.agentProfiles": "{\"build\":{\"id\":\"m1\",\"providerID\":\"p\"}}" }"#,
+        )
+        .unwrap();
+        let mut store = ConfigurationStore::new(path).unwrap();
+        let changed = store
+            .update_scoped(
+                Some("mrc-agent"),
+                "agentProfiles.build",
+                serde_json::json!({ "id": "m2", "providerID": "p" }),
+                Some("global"),
+            )
+            .unwrap();
+        assert!(!changed);
+        assert_eq!(
+            store
+                .snapshot(Some("mrc-agent"))
+                .get("agentProfiles")
+                .and_then(|value| value.as_str()),
+            Some(r#"{"build":{"id":"m1","providerID":"p"}}"#)
+        );
     }
 
     #[test]

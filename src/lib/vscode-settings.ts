@@ -599,6 +599,15 @@ export function shouldTrimTrailingWhitespace(
   return settings.files.trimTrailingWhitespace;
 }
 
+function hasFlatAncestorKey(flat: Record<string, unknown>, key: string): boolean {
+  let separator = key.indexOf('.');
+  while (separator !== -1) {
+    if (Object.prototype.hasOwnProperty.call(flat, key.slice(0, separator))) return true;
+    separator = key.indexOf('.', separator + 1);
+  }
+  return false;
+}
+
 export function flattenToNestedConfig(flat: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(flat)) {
@@ -606,6 +615,7 @@ export function flattenToNestedConfig(flat: Record<string, unknown>): Record<str
       result[key] = value;
       continue;
     }
+    if (hasFlatAncestorKey(flat, key)) continue;
     const segments = key.split('.');
     let current = result;
     for (let index = 0; index < segments.length - 1; index += 1) {
