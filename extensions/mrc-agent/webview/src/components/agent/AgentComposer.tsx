@@ -26,6 +26,7 @@ import { WorkspacePermissionsMenu } from './WorkspacePermissionsMenu';
 interface AgentComposerProps {
   composer: string;
   setComposer: (value: string) => void;
+  agentColor?: string | null;
   composerHeight: number;
   setComposerHeight: React.Dispatch<React.SetStateAction<number>>;
   sending: boolean;
@@ -105,6 +106,7 @@ const COMPOSER_HEIGHT_MAX = 320;
 export function AgentComposer({
   composer,
   setComposer,
+  agentColor,
   composerHeight,
   setComposerHeight,
   sending,
@@ -183,7 +185,10 @@ export function AgentComposer({
     (activeModel ? activeModel.id : defaultModel?.name ?? 'Model');
 
   return (
-    <div className="agent-composer forge-composer">
+    <div
+      className={`agent-composer forge-composer${agentColor ? ' has-agent-color' : ''}`}
+      style={agentColor ? ({ '--agent-accent': agentColor } as React.CSSProperties) : undefined}
+    >
       <div
         className="forge-composer-resize-handle"
         role="separator"
@@ -539,7 +544,11 @@ export function AgentComposer({
               onClick={() => setAgentMenuOpen((open) => !open)}
               disabled={btwActive}
               aria-expanded={agentMenuOpen}
-              title={btwActive ? 'Agent mode changes are disabled in Ask mode' : 'Agent mode for this session'}
+              title={
+                btwActive
+                  ? 'Agent mode changes are disabled in Ask mode'
+                  : 'Agent mode for this session (Tab / Shift+Tab)'
+              }
             >
               <IconAdjustmentsHorizontal size={13} />
               <span className="forge-mode-label">{modeLabel}</span>
