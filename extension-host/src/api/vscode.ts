@@ -16,6 +16,7 @@ import {
   TextEdit,
   WorkspaceEdit,
   SnippetString,
+  SnippetTextEdit,
   TextEditorRevealType,
   TextEditorCursorStyle,
   TextEditorLineNumbersStyle,
@@ -147,10 +148,13 @@ import {
   ColorInformation,
   ColorPresentation,
   SemanticTokens,
+  SemanticTokensEdit,
+  SemanticTokensEdits,
   SemanticTokensBuilder,
   SemanticTokensLegend,
   ViewColumn,
   CodeActionKind,
+  CodeActionTriggerKind,
   InlineCompletionItem,
   InlineCompletionList,
   LinkedEditingRanges,
@@ -656,6 +660,12 @@ export const workspace = {
   get saveTextDocument() {
     return workspaceAPI.saveTextDocument.bind(workspaceAPI);
   },
+  get save() {
+    return workspaceAPI.save.bind(workspaceAPI);
+  },
+  get saveAs() {
+    return workspaceAPI.saveAs.bind(workspaceAPI);
+  },
   get applyEdit() {
     return workspaceAPI.applyEdit.bind(workspaceAPI);
   },
@@ -929,11 +939,17 @@ export const env: EnvironmentAPI = {
   get isNewAppInstall() {
     return environmentAPI.isNewAppInstall;
   },
+  get isAppPortable() {
+    return environmentAPI.isAppPortable;
+  },
   get isTelemetryEnabled() {
     return environmentAPI.isTelemetryEnabled;
   },
   get onDidChangeTelemetryEnabled() {
     return environmentAPI.onDidChangeTelemetryEnabled;
+  },
+  get onDidChangeShell() {
+    return environmentAPI.onDidChangeShell;
   },
   get logLevel() {
     return environmentAPI.logLevel;
@@ -1221,6 +1237,7 @@ export {
   TextEdit,
   WorkspaceEdit,
   SnippetString,
+  SnippetTextEdit,
   TextEditorRevealType,
   TextEditorCursorStyle,
   TextEditorLineNumbersStyle,
@@ -1317,10 +1334,13 @@ export {
   ColorInformation,
   ColorPresentation,
   SemanticTokens,
+  SemanticTokensEdit,
+  SemanticTokensEdits,
   SemanticTokensBuilder,
   SemanticTokensLegend,
   ViewColumn,
   CodeActionKind,
+  CodeActionTriggerKind,
   InlineCompletionItem,
   InlineCompletionList,
   LinkedEditingRanges,

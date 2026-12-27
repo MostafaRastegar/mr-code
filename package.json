@@ -15,9 +15,10 @@
   "type": "module",
   "scripts": {
     "prepare:formatters": "node scripts/copy-formatter-wasm.mjs",
-    "predev": "npm run prepare:formatters",
+    "build:extension-host": "tsc -p extension-host/tsconfig.json",
+    "predev": "npm run prepare:formatters && npm run build:extension-host",
     "dev": "next dev -p 1420",
-    "prebuild": "npm run prepare:formatters",
+    "prebuild": "npm run prepare:formatters && npm run build:extension-host",
     "build": "next build",
     "prepreview": "npm run prepare:formatters",
     "preview": "npx serve out",

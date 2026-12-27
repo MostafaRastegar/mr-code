@@ -42,6 +42,36 @@ describe('Extended VS Code API runtime', () => {
     vscode.initializeAPI(bridge as unknown as ExtensionHostBridge);
   });
 
+  it('normalizes code action kind metadata to string values', () => {
+    const languages = new LanguagesAPI(bridge as unknown as ExtensionHostBridge);
+    languages.setOwnerProvider(() => 'pub.test');
+    languages.registerCodeActionsProvider(
+      'typescript',
+      {
+        provideCodeActions() {
+          return [];
+        },
+      },
+      { providedCodeActionKinds: [{ value: 'quickfix' }, 'refactor'] }
+    );
+    const registration = bridge.sent.find(
+      (entry) => entry.type === 'registerCodeActionsProvider'
+    )?.payload;
+    expect(registration.metadata.providedCodeActionKinds).toEqual(['quickfix', 'refactor']);
+  });
+
+  it('exposes shell change events and workspace save helpers', async () => {
+    expect(typeof vscode.env.onDidChangeShell).toBe('function');
+    expect(vscode.env.onDidChangeShell(() => {})).toEqual(
+      expect.objectContaining({ dispose: expect.any(Function) })
+    );
+    expect(vscode.env.isAppPortable).toBe(false);
+    expect(vscode.CodeActionTriggerKind.Invoke).toBe(1);
+    expect(vscode.CodeActionTriggerKind.Automatic).toBe(2);
+    expect(typeof vscode.workspace.save).toBe('function');
+    expect(typeof vscode.workspace.saveAs).toBe('function');
+  });
+
   it('dispatches and serializes code actions, links, inlay hints and inline values', async () => {
     const commands = new CommandsAPI(bridge as unknown as ExtensionHostBridge);
     const languages = new LanguagesAPI(bridge as unknown as ExtensionHostBridge);

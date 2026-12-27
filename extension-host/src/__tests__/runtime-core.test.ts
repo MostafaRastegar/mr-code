@@ -21,6 +21,9 @@ import {
   MementoImpl,
   CancellationToken,
   RelativePattern,
+  EnvironmentVariableCollection,
+  EnvironmentVariableMutatorType,
+  FileSystemError,
 } from '../api/common';
 import { PersistentMemento } from '../extensions/storage';
 import { WorkspaceAPI } from '../api/workspace';
@@ -165,6 +168,44 @@ describe('Editor, Memento and common runtime', () => {
     builder.setEndOfLine(2);
     expect(builder.getEdits()).toHaveLength(3);
     expect(builder.getEndOfLine()).toBe(2);
+  });
+
+  it('uses standard FileSystemError codes', () => {
+    expect(FileSystemError.FileNotFound().code).toBe('FileNotFound');
+    expect(FileSystemError.FileExists().code).toBe('FileExists');
+    expect(FileSystemError.FileNotADirectory().code).toBe('FileNotADirectory');
+    expect(FileSystemError.FileIsADirectory().code).toBe('FileIsADirectory');
+    expect(FileSystemError.NoPermissions().code).toBe('NoPermissions');
+    expect(FileSystemError.Unavailable().code).toBe('Unavailable');
+  });
+
+  it('tracks global and scoped environment variable collections', () => {
+    const snapshots: unknown[] = [];
+    const collection = new EnvironmentVariableCollection((snapshot) => snapshots.push(snapshot));
+    collection.replace('GLOBAL', 'one');
+    const folder = Uri.file('/work/project');
+    const scoped = collection.getScoped({ workspaceFolder: { uri: folder } as any });
+    scoped.append('PATH', ':/extra');
+    scoped.prepend('PYTHONPATH', '/first:');
+
+    expect(collection.get('GLOBAL')).toEqual({
+      type: EnvironmentVariableMutatorType.Replace,
+      value: 'one',
+    });
+    expect(scoped.get('PATH')).toEqual({
+      type: EnvironmentVariableMutatorType.Append,
+      value: ':/extra',
+    });
+    expect(snapshots.length).toBe(3);
+    expect(collection.snapshot()).toEqual({
+      global: [['GLOBAL', { type: 1, value: 'one' }]],
+      scoped: {
+        '/work/project': [
+          ['PATH', { type: 2, value: ':/extra' }],
+          ['PYTHONPATH', { type: 3, value: '/first:' }],
+        ],
+      },
+    });
   });
 
   it('supports WorkspaceEdit entries and file operations', () => {

@@ -548,6 +548,27 @@ export class WorkspaceAPI {
     return results;
   }
 
+  async save(uri: Uri | string | { fsPath?: string; path?: string }): Promise<Uri | undefined> {
+    if (!uri) return undefined;
+    const target = uri instanceof Uri ? uri : TextDocument.coerceUri(uri);
+    const document = this.documentAPI?.getDocument(target);
+    if (!document) return undefined;
+    try {
+      const saved = await document.save();
+      return saved ? document.uri : undefined;
+    } catch (error) {
+      console.error('[Workspace] Failed to save document:', error);
+      return undefined;
+    }
+  }
+
+  async saveAs(
+    uri: Uri | string | { fsPath?: string; path?: string },
+    _options?: unknown
+  ): Promise<Uri | undefined> {
+    return this.save(uri);
+  }
+
   async saveTextDocument(document: TextDocument): Promise<boolean> {
     if (!document) return false;
     if (typeof (document as { save?: unknown }).save === 'function') {

@@ -1,5 +1,8 @@
 use crate::marketplace;
-use crate::session::{ExtensionContribution, ExtensionSnippet, InstalledExtension, SessionManager};
+use crate::session::{
+    ExtensionContribution, ExtensionSnippet, InstalledExtension, SessionManager,
+    VscodeExtensionCandidate,
+};
 use mrcode_core::AppDirectories;
 use mrcode_extension_host::ExtensionHostError;
 use serde_json::Value;
@@ -59,10 +62,17 @@ pub async fn get_extension_contributions(
 }
 
 #[tauri::command]
-pub async fn import_vscode_extensions(
+pub async fn list_vscode_extensions(
     session: State<'_, Arc<SessionManager>>,
+) -> Result<Vec<VscodeExtensionCandidate>, String> {
+    session.list_vscode_extensions().await
+}
+
+#[tauri::command]
+pub async fn import_vscode_extensions(
+    session: State<'_, Arc<SessionManager>>, extension_ids: Option<Vec<String>>,
 ) -> Result<Vec<String>, String> {
-    session.import_vscode_extensions().await
+    session.import_vscode_extensions(extension_ids).await
 }
 
 fn vscode_settings_candidates() -> Vec<PathBuf> {

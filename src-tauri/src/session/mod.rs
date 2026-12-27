@@ -18,7 +18,9 @@ pub(crate) mod webview;
 mod workspace;
 
 pub use contributions::ExtensionContributes;
-pub use extensions::{ExtensionContribution, ExtensionSnippet, InstalledExtension};
+pub use extensions::{
+    ExtensionContribution, ExtensionSnippet, InstalledExtension, VscodeExtensionCandidate,
+};
 pub(crate) use extensions::parse_jsonc;
 
 use globset::{Glob, GlobSet, GlobSetBuilder};
@@ -604,6 +606,7 @@ pub struct SessionManager {
     webview_views: Arc<RwLock<HashMap<String, webview::WebviewViewState>>>,
     webview_panels: Arc<RwLock<HashMap<String, webview::WebviewPanelState>>>,
     extension_terminals: Arc<RwLock<HashMap<String, String>>>,
+    extension_env_collections: Arc<RwLock<HashMap<String, Value>>>,
 }
 
 type PendingRequest<T> = (oneshot::Sender<T>, tokio::time::Instant);
@@ -786,6 +789,7 @@ impl SessionManager {
             webview_views: Arc::new(RwLock::new(HashMap::new())),
             webview_panels: Arc::new(RwLock::new(HashMap::new())),
             extension_terminals: Arc::new(RwLock::new(HashMap::new())),
+            extension_env_collections: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 

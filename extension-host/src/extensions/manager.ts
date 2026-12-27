@@ -723,7 +723,16 @@ export class ExtensionManager {
         }
         return resolved;
       },
-      environmentVariableCollection: new vscodeAPI.EnvironmentVariableCollection(),
+      environmentVariableCollection: new vscodeAPI.EnvironmentVariableCollection((snapshot) => {
+        void this.bridge
+          .send('updateEnvironmentVariableCollection', {
+            extensionId,
+            collection: snapshot,
+          })
+          .catch((error: unknown) => {
+            console.warn(`[ExtensionManager] Failed to update environment variables for ${extensionId}:`, error);
+          });
+      }),
       storagePath: storagePaths.workspace,
       storageUri: vscodeAPI.Uri.file(storagePaths.workspace),
       globalStoragePath: storagePaths.global,
@@ -850,6 +859,12 @@ export class ExtensionManager {
         }
         context.subscriptions.length = 0;
       }
+      void this.bridge
+        .send('updateEnvironmentVariableCollection', {
+          extensionId,
+          collection: { global: [], scoped: {} },
+        })
+        .catch(() => {});
       const current = this.extensions.get(extensionId);
       if (current && current.state === 'Activating') {
         this.transitionExtension(extensionId, 'Failed');
@@ -892,7 +907,7 @@ export class ExtensionManager {
         }
         const extensionModule = require(mainPath);
         if (typeof extensionModule.deactivate === 'function') {
-          await extensionModule.deactivate();
+          await extensionModule.deactivate(extension.context);
         }
       }
     } catch (error: any) {
@@ -900,6 +915,12 @@ export class ExtensionManager {
         `[ExtensionManager] Failed to deactivate ${extensionId}: ${error?.message || error}`
       );
     } finally {
+      void this.bridge
+        .send('updateEnvironmentVariableCollection', {
+          extensionId,
+          collection: { global: [], scoped: {} },
+        })
+        .catch(() => {});
       if (extension.context?.subscriptions) {
         for (const subscription of extension.context.subscriptions) {
           try {

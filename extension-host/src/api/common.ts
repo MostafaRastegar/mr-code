@@ -238,19 +238,19 @@ export enum FilePermission {
 
 export class FileSystemError extends Error {
   static FileExists(messageOrUri?: string | Uri): FileSystemError {
-    return new FileSystemError('EntryExists', messageOrUri);
+    return new FileSystemError('FileExists', messageOrUri);
   }
 
   static FileNotFound(messageOrUri?: string | Uri): FileSystemError {
-    return new FileSystemError('EntryNotFound', messageOrUri);
+    return new FileSystemError('FileNotFound', messageOrUri);
   }
 
   static FileNotADirectory(messageOrUri?: string | Uri): FileSystemError {
-    return new FileSystemError('EntryNotADirectory', messageOrUri);
+    return new FileSystemError('FileNotADirectory', messageOrUri);
   }
 
   static FileIsADirectory(messageOrUri?: string | Uri): FileSystemError {
-    return new FileSystemError('EntryIsADirectory', messageOrUri);
+    return new FileSystemError('FileIsADirectory', messageOrUri);
   }
 
   static NoPermissions(messageOrUri?: string | Uri): FileSystemError {
@@ -277,24 +277,79 @@ export enum EnvironmentVariableMutatorType {
   Prepend = 3,
 }
 
+export interface EnvironmentVariableMutation {
+  type: EnvironmentVariableMutatorType;
+  value: string;
+}
+
+export interface EnvironmentVariableCollectionSnapshot {
+  global: Array<[string, EnvironmentVariableMutation]>;
+  scoped: Record<string, Array<[string, EnvironmentVariableMutation]>>;
+}
+
 export class EnvironmentVariableCollection {
   persistent: boolean = true;
   description: string | { value: string } | undefined;
-  private variables = new Map<string, { type: EnvironmentVariableMutatorType; value: string }>();
+  private variables = new Map<string, EnvironmentVariableMutation>();
+  private scopedCollections = new Map<string, EnvironmentVariableCollection>();
+  private readonly root: EnvironmentVariableCollection;
+  private readonly onChange?: (snapshot: EnvironmentVariableCollectionSnapshot) => void;
+
+  constructor(
+    onChange?: (snapshot: EnvironmentVariableCollectionSnapshot) => void,
+    root?: EnvironmentVariableCollection,
+    private readonly scopeKey?: string
+  ) {
+    this.onChange = onChange;
+    this.root = root ?? this;
+  }
+
+  private notify(): void {
+    this.root.onChange?.(this.root.snapshot());
+  }
+
+  private scopeIdentifier(scope?: {
+    workspaceFolder?: { uri?: { fsPath?: string; path?: string; toString?: () => string } | string };
+  }): string {
+    const uri = scope?.workspaceFolder?.uri;
+    if (typeof uri === 'string') return uri;
+    if (uri && typeof uri === 'object') {
+      if (typeof uri.fsPath === 'string' && uri.fsPath) return uri.fsPath;
+      if (typeof uri.path === 'string' && uri.path) return uri.path;
+      if (typeof uri.toString === 'function') return uri.toString();
+    }
+    return '';
+  }
+
+  getScoped(scope?: {
+    workspaceFolder?: { uri?: { fsPath?: string; path?: string; toString?: () => string } | string };
+  }): EnvironmentVariableCollection {
+    const key = this.scopeIdentifier(scope);
+    if (!key) return this.root;
+    let collection = this.root.scopedCollections.get(key);
+    if (!collection) {
+      collection = new EnvironmentVariableCollection(undefined, this.root, key);
+      this.root.scopedCollections.set(key, collection);
+    }
+    return collection;
+  }
 
   replace(variable: string, value: string): void {
     this.variables.set(variable, { type: EnvironmentVariableMutatorType.Replace, value });
+    this.notify();
   }
 
   append(variable: string, value: string): void {
     this.variables.set(variable, { type: EnvironmentVariableMutatorType.Append, value });
+    this.notify();
   }
 
   prepend(variable: string, value: string): void {
     this.variables.set(variable, { type: EnvironmentVariableMutatorType.Prepend, value });
+    this.notify();
   }
 
-  get(variable: string): { type: EnvironmentVariableMutatorType; value: string } | undefined {
+  get(variable: string): EnvironmentVariableMutation | undefined {
     const entry = this.variables.get(variable);
     return entry ? { ...entry } : undefined;
   }
@@ -302,7 +357,7 @@ export class EnvironmentVariableCollection {
   forEach(
     callback: (
       variable: string,
-      mutator: { type: EnvironmentVariableMutatorType; value: string },
+      mutator: EnvironmentVariableMutation,
       collection: EnvironmentVariableCollection
     ) => void,
     thisArg?: unknown
@@ -313,14 +368,38 @@ export class EnvironmentVariableCollection {
   }
 
   delete(variable: string): void {
-    this.variables.delete(variable);
+    if (this.variables.delete(variable)) {
+      this.notify();
+    }
   }
 
   clear(): void {
-    this.variables.clear();
+    if (this.variables.size > 0) {
+      this.variables.clear();
+      this.notify();
+    }
   }
 
-  [Symbol.iterator](): Iterator<[string, { type: EnvironmentVariableMutatorType; value: string }]> {
+  snapshot(): EnvironmentVariableCollectionSnapshot {
+    const root = this.root;
+    const scoped: Record<string, Array<[string, EnvironmentVariableMutation]>> = {};
+    for (const [key, collection] of root.scopedCollections.entries()) {
+      if (collection.variables.size === 0) continue;
+      scoped[key] = Array.from(collection.variables.entries(), ([variable, mutator]) => [
+        variable,
+        { ...mutator },
+      ]);
+    }
+    return {
+      global: Array.from(root.variables.entries(), ([variable, mutator]) => [
+        variable,
+        { ...mutator },
+      ]),
+      scoped,
+    };
+  }
+
+  [Symbol.iterator](): Iterator<[string, EnvironmentVariableMutation]> {
     return this.variables.entries();
   }
 }
@@ -608,6 +687,21 @@ export class SemanticTokens {
   }
 }
 
+export class SemanticTokensEdit {
+  constructor(
+    public readonly start: number,
+    public readonly deleteCount: number,
+    public readonly data?: Uint32Array
+  ) {}
+}
+
+export class SemanticTokensEdits {
+  constructor(
+    public readonly edits: SemanticTokensEdit[],
+    public readonly resultId?: string
+  ) {}
+}
+
 // SemanticTokensBuilder class
 export class SemanticTokensBuilder {
   private _data: number[] = [];
@@ -682,6 +776,11 @@ export class CodeActionKind {
   contains(other: CodeActionKind): boolean {
     return this.value === other.value || other.value.startsWith(this.value + '.');
   }
+}
+
+export enum CodeActionTriggerKind {
+  Invoke = 1,
+  Automatic = 2,
 }
 
 // InlineCompletionItem class

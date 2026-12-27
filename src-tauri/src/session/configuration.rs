@@ -51,6 +51,9 @@ impl ConfigurationStore {
                 merged.entry(key.clone()).or_insert_with(|| value.clone());
             }
         }
+        for (key, value) in builtin_configuration_defaults() {
+            merged.insert(key, value);
+        }
         merged
     }
 
@@ -80,6 +83,9 @@ impl ConfigurationStore {
         merge_layer(&mut merged, &self.defaults_flat_map());
         merge_layer(&mut merged, &self.global);
         merge_layer(&mut merged, &self.workspace);
+        if merged.get("python.languageServer").and_then(Value::as_str) == Some("Default") {
+            merged.insert("python.languageServer".to_string(), Value::String("Jedi".to_string()));
+        }
         merged
     }
 
@@ -197,6 +203,12 @@ impl ConfigurationStore {
             .map_err(|e| format!("Failed to serialize workspace configuration: {}", e))?;
         atomic_write(path, &content)
     }
+}
+
+fn builtin_configuration_defaults() -> Map<String, Value> {
+    let mut defaults = Map::new();
+    defaults.insert("python.languageServer".to_string(), Value::String("Jedi".to_string()));
+    defaults
 }
 
 fn load_flat(path: &Path) -> Result<Map<String, Value>, String> {
@@ -361,6 +373,52 @@ fn atomic_write(path: &Path, content: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builtin_defaults_choose_jedi_but_user_settings_override() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let store = ConfigurationStore::new(path.clone()).unwrap();
+        assert_eq!(
+            store
+                .snapshot(Some("python"))
+                .get("languageServer")
+                .and_then(|value| value.as_str()),
+            Some("Jedi")
+        );
+
+        fs::write(&path, r#"{ "python.languageServer": "Default" }"#).unwrap();
+        let defaulted = ConfigurationStore::new(path.clone()).unwrap();
+        assert_eq!(
+            defaulted
+                .snapshot(Some("python"))
+                .get("languageServer")
+                .and_then(|value| value.as_str()),
+            Some("Jedi")
+        );
+
+        fs::write(&path, r#"{ "python.languageServer": "None" }"#).unwrap();
+        let reloaded = ConfigurationStore::new(path).unwrap();
+        assert_eq!(
+            reloaded
+                .snapshot(Some("python"))
+                .get("languageServer")
+                .and_then(|value| value.as_str()),
+            Some("None")
+        );
+
+        let mut fresh = ConfigurationStore::empty(dir.path().join("fresh.json"));
+        fresh
+            .update_scoped(Some("python"), "languageServer", serde_json::json!("None"), Some("global"))
+            .unwrap();
+        assert_eq!(
+            fresh
+                .snapshot(Some("python"))
+                .get("languageServer")
+                .and_then(|value| value.as_str()),
+            Some("None")
+        );
+    }
 
     #[test]
     fn update_rolls_back_memory_when_save_fails() {

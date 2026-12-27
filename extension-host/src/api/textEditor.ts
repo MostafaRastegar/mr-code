@@ -197,6 +197,27 @@ export class WorkspaceEdit {
   }
 }
 
+export class SnippetTextEdit {
+  readonly range: Range;
+  readonly snippet: SnippetString;
+  readonly annotationId?: string;
+
+  constructor(range: Range, snippet: SnippetString, annotationId?: string) {
+    this.range = range;
+    this.snippet = snippet;
+    this.annotationId = annotationId;
+  }
+
+  static is(candidate: unknown): candidate is SnippetTextEdit {
+    return (
+      !!candidate &&
+      typeof candidate === 'object' &&
+      'range' in candidate &&
+      'snippet' in candidate
+    );
+  }
+}
+
 export class SnippetString {
   value: string;
 

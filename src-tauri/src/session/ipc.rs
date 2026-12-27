@@ -143,6 +143,48 @@ async fn purge_stale_requests<T>(
     before - map.len()
 }
 
+fn apply_environment_mutations(target: &mut HashMap<String, String>, entries: Option<&Value>) {
+    let Some(Value::Array(items)) = entries else {
+        return;
+    };
+    for item in items {
+        let Some(pair) = item.as_array() else {
+            continue;
+        };
+        let Some(name) = pair.first().and_then(|value| value.as_str()) else {
+            continue;
+        };
+        let Some(mutator) = pair.get(1) else {
+            continue;
+        };
+        let kind = mutator.get("type").and_then(|value| value.as_u64()).unwrap_or(1);
+        let Some(value) = mutator.get("value").and_then(|value| value.as_str()) else {
+            continue;
+        };
+        match kind {
+            2 => {
+                let existing = target
+                    .get(name)
+                    .cloned()
+                    .or_else(|| std::env::var(name).ok())
+                    .unwrap_or_default();
+                target.insert(name.to_string(), format!("{}{}", existing, value));
+            }
+            3 => {
+                let existing = target
+                    .get(name)
+                    .cloned()
+                    .or_else(|| std::env::var(name).ok())
+                    .unwrap_or_default();
+                target.insert(name.to_string(), format!("{}{}", value, existing));
+            }
+            _ => {
+                target.insert(name.to_string(), value.to_string());
+            }
+        }
+    }
+}
+
 impl SessionManager {
     /// Spawn a background task that periodically removes stale pending requests.
     ///
@@ -352,6 +394,7 @@ impl SessionManager {
             webview_views: Arc::clone(&self.webview_views),
             webview_panels: Arc::clone(&self.webview_panels),
             extension_terminals: Arc::clone(&self.extension_terminals),
+            extension_env_collections: Arc::clone(&self.extension_env_collections),
         })
     }
 
@@ -624,21 +667,23 @@ impl SessionManager {
 
                     if let Some(registry) = self.app_handle.try_state::<CommandRegistry>() {
                         let existing = registry.get_command(command);
-                        let cmd_info = CommandInfo {
-                            id: command.to_string(),
-                            label: existing
-                                .as_ref()
-                                .map(|info| info.label.clone())
-                                .unwrap_or_else(|| command.to_string()),
-                            category: existing
-                                .as_ref()
-                                .and_then(|info| info.category.clone())
-                                .or_else(|| Some(owner.to_string())),
-                            owner: owner.to_string(),
-                            keybinding: existing.as_ref().and_then(|info| info.keybinding.clone()),
-                            when: existing.as_ref().and_then(|info| info.when.clone()),
-                        };
-                        let _ = registry.register_command(cmd_info);
+                        if existing.is_some() || owner == Self::CORE_COMMAND_OWNER {
+                            let cmd_info = CommandInfo {
+                                id: command.to_string(),
+                                label: existing
+                                    .as_ref()
+                                    .map(|info| info.label.clone())
+                                    .unwrap_or_else(|| command.to_string()),
+                                category: existing
+                                    .as_ref()
+                                    .and_then(|info| info.category.clone())
+                                    .or_else(|| Some(owner.to_string())),
+                                owner: owner.to_string(),
+                                keybinding: existing.as_ref().and_then(|info| info.keybinding.clone()),
+                                when: existing.as_ref().and_then(|info| info.when.clone()),
+                            };
+                            let _ = registry.register_command(cmd_info);
+                        }
                     }
 
                     Ok(json!({"success": true}))
@@ -697,6 +742,38 @@ impl SessionManager {
                     .await
                     .map_err(|e| format!("Clipboard task failed: {}", e))?
                     .map_err(|e| format!("Failed to write clipboard: {}", e))?;
+                Ok(json!({"success": true}))
+            }
+            "updateEnvironmentVariableCollection" => {
+                let extension_id = payload
+                    .get("extensionId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                if extension_id.is_empty() {
+                    return Err("Missing extensionId".to_string());
+                }
+                let collection = payload.get("collection").cloned().unwrap_or(Value::Null);
+                let has_global = collection
+                    .get("global")
+                    .and_then(|v| v.as_array())
+                    .map(|entries| !entries.is_empty())
+                    .unwrap_or(false);
+                let has_scoped = collection
+                    .get("scoped")
+                    .and_then(|v| v.as_object())
+                    .map(|entries| {
+                        entries.values().any(|value| {
+                            value.as_array().map(|items| !items.is_empty()).unwrap_or(false)
+                        })
+                    })
+                    .unwrap_or(false);
+                let mut collections = self.extension_env_collections.write().await;
+                if has_global || has_scoped {
+                    collections.insert(extension_id, collection);
+                } else {
+                    collections.remove(&extension_id);
+                }
                 Ok(json!({"success": true}))
             }
             "window-show-message" => {
@@ -1870,7 +1947,12 @@ impl SessionManager {
                 let dst = dest_validated.clone();
                 tokio::time::timeout(
                     Duration::from_secs(FILE_IO_TIMEOUT_SECS),
-                    tokio::task::spawn_blocking(move || std::fs::copy(&src, &dst)),
+                    tokio::task::spawn_blocking(move || {
+                        if let Some(parent) = dst.parent() {
+                            std::fs::create_dir_all(parent)?;
+                        }
+                        std::fs::copy(&src, &dst).map(|_| ())
+                    }),
                 )
                 .await
                 .map_err(|_| "Unavailable: File copy timed out".to_string())?
@@ -1963,7 +2045,7 @@ impl SessionManager {
                         .map(|value| value.to_string()),
                     _ => None,
                 };
-                let mut env: std::collections::HashMap<String, String> = HashMap::new();
+                let mut env = self.extension_environment_for_cwd(cwd.as_deref()).await;
                 if let Some(Value::Object(entries)) = options_value.get("env") {
                     for (key, value) in entries {
                         if let Some(text) = value.as_str() {
@@ -2542,6 +2624,37 @@ impl SessionManager {
                 Err(format!("NotSupported: The '{}' request is not supported", msg_type))
             }
         }
+    }
+
+    async fn extension_environment_for_cwd(&self, cwd: Option<&str>) -> HashMap<String, String> {
+        let workspace_folders = self.state.read().await.workspace_folders.clone();
+        let collections = self.extension_env_collections.read().await.clone();
+        let selected_folder = cwd.and_then(|path| {
+            workspace_folders
+                .iter()
+                .filter(|folder| std::path::Path::new(path).starts_with(folder.as_path()))
+                .max_by_key(|folder| folder.as_os_str().len())
+                .map(|folder| folder.to_string_lossy().to_string())
+        });
+        let mut ids: Vec<String> = collections.keys().cloned().collect();
+        ids.sort();
+        let mut env: HashMap<String, String> = HashMap::new();
+        for id in ids {
+            let Some(collection) = collections.get(&id) else {
+                continue;
+            };
+            apply_environment_mutations(&mut env, collection.get("global"));
+            if let Some(folder) = selected_folder.as_deref() {
+                if let Some(entries) = collection
+                    .get("scoped")
+                    .and_then(|value| value.as_object())
+                    .and_then(|scoped| scoped.get(folder))
+                {
+                    apply_environment_mutations(&mut env, Some(entries));
+                }
+            }
+        }
+        env
     }
 
     fn parse_host_command_result(response: Value) -> Result<Value, String> {

@@ -539,6 +539,7 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'uninstall_extension':
     case 'extension_execute_command':
     case 'trigger_extension_activation':
+    case 'list_vscode_extensions':
     case 'import_vscode_extensions':
     case 'import_vscode_settings':
     case 'sync_vscode_settings':

@@ -69,6 +69,7 @@ fn main() {
             get_extension_contributions,
             get_extension_snippets,
             trigger_extension_activation,
+            list_vscode_extensions,
             import_vscode_extensions,
             import_vscode_settings,
             sync_vscode_settings,

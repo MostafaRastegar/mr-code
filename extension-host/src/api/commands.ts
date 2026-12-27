@@ -26,7 +26,7 @@ export class CommandsAPI {
           );
           respond({ success: true, result });
         } catch (error: any) {
-          console.error(`[Commands] Error executing ${command}:`, error);
+          console.error(`[Commands] Error executing ${command}: ${error?.message || String(error)}`);
           respond({ success: false, error: error?.message || String(error) });
         }
       } else {

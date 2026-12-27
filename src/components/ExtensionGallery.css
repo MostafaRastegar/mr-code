@@ -259,6 +259,149 @@
   gap: 12px;
 }
 
+.vscode-import-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vscode-import-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.vscode-import-header h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.vscode-import-header p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vscode-import-actions,
+.vscode-import-footer-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vscode-import-panel .btn-installed {
+  cursor: pointer;
+  color: var(--color-text);
+}
+
+.vscode-import-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+
+.vscode-import-search input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--color-text);
+  font-size: 13px;
+}
+
+.vscode-import-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vscode-import-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  cursor: pointer;
+}
+
+.vscode-import-item.selected {
+  border-color: var(--accent-color);
+}
+
+.vscode-import-item input[type='checkbox'] {
+  margin-top: 3px;
+  accent-color: var(--accent-color);
+  cursor: pointer;
+}
+
+.vscode-import-item-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.vscode-import-item-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.vscode-import-status {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+.vscode-import-status.installed {
+  color: var(--accent-color);
+}
+
+.vscode-import-item .ext-description {
+  margin: 4px 0 0;
+}
+
+.vscode-import-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+  padding: 24px;
+}
+
+.vscode-import-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.vscode-import-panel button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .installed-extension {
   background: var(--bg-primary);
   border: 1px solid var(--border-color);

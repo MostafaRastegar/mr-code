@@ -75,6 +75,10 @@ function selectorLanguages(
   const languages = new Set<string>();
   const allLanguages = monaco.languages.getLanguages().map((language) => language.id);
   for (const filter of selector.filters) {
+    const scheme = filter.scheme?.trim();
+    if (scheme && scheme !== '*' && scheme !== 'file' && scheme !== 'untitled') {
+      continue;
+    }
     if (!filter.language || filter.language === '*') {
       for (const language of allLanguages) languages.add(language);
     } else {

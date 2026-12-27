@@ -10,6 +10,24 @@ import type {
   SignatureHelpProvider,
 } from '../types';
 
+function normalizeCodeActionKinds(value: unknown): string[] {
+  const entries = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+  const kinds: string[] = [];
+  for (const entry of entries) {
+    if (typeof entry === 'string') {
+      if (entry) kinds.push(entry);
+      continue;
+    }
+    if (entry && typeof entry === 'object') {
+      const kindValue = (entry as { value?: unknown }).value;
+      if (typeof kindValue === 'string' && kindValue) {
+        kinds.push(kindValue);
+      }
+    }
+  }
+  return kinds;
+}
+
 export class LanguageFeatureEditingRegistration {
   constructor(private readonly context: LanguageFeatureRegistrationContext) {}
 
@@ -91,18 +109,26 @@ export class LanguageFeatureEditingRegistration {
     selector: DocumentSelector,
     providerId: string,
     owner: string,
-    metadata?: { providedCodeActionKinds?: string[] },
+    metadata?: { providedCodeActionKinds?: unknown },
   ): Promise<string> {
+    const normalizedKinds = normalizeCodeActionKinds(metadata?.providedCodeActionKinds);
+    const normalizedMetadata = metadata
+      ? { ...metadata, providedCodeActionKinds: normalizedKinds }
+      : undefined;
     const provider: CodeActionProvider = {
       id: providerId,
       owner,
       selector,
-      code_action_kinds: metadata?.providedCodeActionKinds || [],
+      code_action_kinds: normalizedKinds,
     };
 
     const id = await languageFeaturesTransport.registerCodeActionsProvider(provider);
 
-    await this.context.monacoRegistrar.registerCodeActionsProvider(selector, providerId, metadata);
+    await this.context.monacoRegistrar.registerCodeActionsProvider(
+      selector,
+      providerId,
+      normalizedMetadata as { providedCodeActionKinds?: string[] } | undefined,
+    );
 
     logProviderRegistered('code action', id);
     return id;

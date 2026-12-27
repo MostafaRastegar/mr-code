@@ -15,8 +15,10 @@ export interface EnvironmentAPI {
   readonly uiKind: UIKind;
   readonly uriScheme: string;
   readonly isNewAppInstall: boolean;
+  readonly isAppPortable: boolean;
   readonly isTelemetryEnabled: boolean;
   readonly onDidChangeTelemetryEnabled: Event<boolean>;
+  readonly onDidChangeShell: Event<string>;
   readonly logLevel: LogLevel;
   readonly onDidChangeLogLevel: Event<LogLevel>;
   asExternalUri(target: Uri): Promise<Uri>;
@@ -59,11 +61,13 @@ class ClipboardImpl implements Clipboard {
 export class EnvironmentAPIImpl implements EnvironmentAPI {
   private _onDidChangeTelemetryEnabled = new EventEmitter<boolean>();
   private _onDidChangeLogLevel = new EventEmitter<LogLevel>();
+  private _onDidChangeShell = new EventEmitter<string>();
   private _clipboard: Clipboard;
   private _logLevel = LogLevel.Info;
 
   readonly onDidChangeTelemetryEnabled = this._onDidChangeTelemetryEnabled.event;
   readonly onDidChangeLogLevel = this._onDidChangeLogLevel.event;
+  readonly onDidChangeShell = this._onDidChangeShell.event;
 
   readonly appName = 'MRCode';
   readonly appRoot = '/';
@@ -72,10 +76,12 @@ export class EnvironmentAPIImpl implements EnvironmentAPI {
   readonly machineId = 'machine-' + Date.now();
   readonly sessionId = 'session-' + Date.now();
   readonly remoteName = undefined;
-  readonly shell = process.platform === 'win32' ? 'cmd.exe' : '/bin/bash';
+  readonly shell =
+    process.env.SHELL || (process.platform === 'win32' ? 'cmd.exe' : '/bin/bash');
   readonly uiKind = UIKind.Desktop;
   readonly uriScheme = 'vscode';
   readonly isNewAppInstall = false;
+  readonly isAppPortable = false;
   readonly isTelemetryEnabled = false;
 
   get logLevel(): LogLevel {

@@ -509,7 +509,11 @@ export async function initializeSession() {
               code:
                 diagnostic?.code === undefined || diagnostic?.code === null
                   ? undefined
-                  : String(diagnostic.code),
+                  : String(
+                      typeof diagnostic.code === 'object' && 'value' in diagnostic.code
+                        ? diagnostic.code.value
+                        : diagnostic.code,
+                    ),
               source: diagnostic?.source,
               message: diagnostic?.message ?? '',
               related_information: Array.isArray(diagnostic?.relatedInformation)

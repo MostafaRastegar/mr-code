@@ -43,6 +43,35 @@ export interface DocumentFilter {
 
 export type DocumentSelector = DocumentFilter[];
 
+function normalizeCodeActionKinds(value: unknown): string[] {
+  const entries = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+  const kinds: string[] = [];
+  for (const entry of entries) {
+    if (typeof entry === 'string') {
+      if (entry) kinds.push(entry);
+      continue;
+    }
+    if (entry && typeof entry === 'object') {
+      const kindValue = (entry as { value?: unknown }).value;
+      if (typeof kindValue === 'string' && kindValue) {
+        kinds.push(kindValue);
+      }
+    }
+  }
+  return kinds;
+}
+
+function normalizeCodeActionMetadata(metadata: unknown): Record<string, unknown> | undefined {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return undefined;
+  }
+  const record = { ...(metadata as Record<string, unknown>) };
+  if ('providedCodeActionKinds' in record) {
+    record.providedCodeActionKinds = normalizeCodeActionKinds(record.providedCodeActionKinds);
+  }
+  return record;
+}
+
 function normalizeSelector(selector: DocumentSelector | string | string[]): DocumentFilter[] {
   if (Array.isArray(selector)) {
     if (selector.length === 0) return [];
@@ -1604,7 +1633,8 @@ export class LanguagesAPI {
           throw new Error(`Unsupported provider type: ${providerType}`);
       }
     } catch (error) {
-      console.error(`[Languages] Provider ${providerType}.${method} failed:`, error);
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`[Languages] Provider ${providerType}.${method} failed: ${message}`);
       throw error;
     } finally {
       tokenSource.dispose();
@@ -2367,7 +2397,7 @@ export class LanguagesAPI {
       selector,
       provider,
       'codeAction',
-      { metadata },
+      { metadata: normalizeCodeActionMetadata(metadata) },
       ['provideCodeActions', 'resolveCodeAction']
     );
   }

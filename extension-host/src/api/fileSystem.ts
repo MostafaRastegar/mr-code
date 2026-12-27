@@ -65,43 +65,59 @@ export function hasCustomFileSystemProvider(scheme: string): boolean {
 function classifyProviderError(error: unknown, uri: Uri): FileSystemError {
   if (error instanceof FileSystemError) return error;
   const message = error instanceof Error ? error.message : String(error);
-  if (message.includes('EntryNotFound') || message.includes('FileNotFound')) {
+  const code = (error as { code?: unknown })?.code;
+  const haystack = `${typeof code === 'string' ? code : ''} ${message}`;
+  if (haystack.includes('EntryNotFound') || haystack.includes('FileNotFound')) {
     return FileSystemError.FileNotFound(uri.toString());
   }
-  if (message.includes('EntryExists') || message.includes('FileExists')) {
+  if (haystack.includes('EntryExists') || haystack.includes('FileExists')) {
     return FileSystemError.FileExists(uri.toString());
   }
-  if (message.includes('NoPermissions')) {
+  if (haystack.includes('NoPermissions')) {
     return FileSystemError.NoPermissions(uri.toString());
   }
-  if (message.includes('EntryIsADirectory')) {
+  if (haystack.includes('EntryIsADirectory') || haystack.includes('FileIsADirectory')) {
     return FileSystemError.FileIsADirectory(uri.toString());
   }
-  if (message.includes('EntryNotADirectory')) {
+  if (haystack.includes('EntryNotADirectory') || haystack.includes('FileNotADirectory')) {
     return FileSystemError.FileNotADirectory(uri.toString());
   }
   return error instanceof FileSystemError ? error : FileSystemError.Unavailable(uri.toString());
 }
 
 function classifyFsError(error: Error, uri: Uri): FileSystemError {
-  const msg = error.message || '';
-  if (msg.includes('No such file') || msg.includes('not found') || msg.includes('ENOENT')) {
+  const code = (error as unknown as { code?: unknown }).code;
+  const msg = `${typeof code === 'string' ? code : ''} ${error.message || ''}`;
+  if (
+    msg.includes('No such file') ||
+    msg.includes('not found') ||
+    msg.includes('ENOENT') ||
+    msg.includes('FileNotFound') ||
+    msg.includes('EntryNotFound')
+  ) {
     return FileSystemError.FileNotFound(uri.toString());
   }
-  if (msg.includes('Already exists') || msg.includes('EEXIST') || msg.includes('EntryExists')) {
+  if (
+    msg.includes('Already exists') ||
+    msg.includes('EEXIST') ||
+    msg.includes('EntryExists') ||
+    msg.includes('FileExists')
+  ) {
     return FileSystemError.FileExists(uri.toString());
   }
   if (
     msg.includes('Not a directory') ||
     msg.includes('ENOTDIR') ||
-    msg.includes('EntryNotADirectory')
+    msg.includes('EntryNotADirectory') ||
+    msg.includes('FileNotADirectory')
   ) {
     return FileSystemError.FileNotADirectory(uri.toString());
   }
   if (
     msg.includes('Is a directory') ||
     msg.includes('EISDIR') ||
-    msg.includes('EntryIsADirectory')
+    msg.includes('EntryIsADirectory') ||
+    msg.includes('FileIsADirectory')
   ) {
     return FileSystemError.FileIsADirectory(uri.toString());
   }

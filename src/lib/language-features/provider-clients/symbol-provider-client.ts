@@ -64,7 +64,7 @@ export class SymbolProviderClient extends BaseProviderClient {
     try {
       const result = await this.executeProviderCommand<any>(
         providerId,
-        'provideSemanticTokens',
+        'provideDocumentSemanticTokens',
         [uri],
       );
 
