@@ -1,6 +1,7 @@
 import { invoke } from '../tauri';
 
 import type {
+  CodeActionProvider,
   CodeLensProvider,
   ColorProvider,
   CompletionProvider,
@@ -8,9 +9,12 @@ import type {
   Diagnostic,
   DocumentFormattingProvider,
   DocumentHighlightProvider,
+  DocumentLinkProvider,
   DocumentSymbolsProvider,
   FoldingRangeProvider,
   HoverProvider,
+  InlineValuesProvider,
+  InlayHintsProvider,
   LinkedEditingRangeProvider,
   OnTypeFormattingProvider,
   RangeFormattingProvider,
@@ -94,12 +98,32 @@ export function registerLinkedEditingRangeProvider(provider: LinkedEditingRangeP
   return invoke<string>('register_linked_editing_range_provider', { provider });
 }
 
+export function registerCodeActionsProvider(provider: CodeActionProvider) {
+  return invoke<string>('register_code_action_provider', { provider });
+}
+
+export function registerDocumentLinkProvider(provider: DocumentLinkProvider) {
+  return invoke<string>('register_document_link_provider', { provider });
+}
+
+export function registerInlayHintsProvider(provider: InlayHintsProvider) {
+  return invoke<string>('register_inlay_hints_provider', { provider });
+}
+
+export function registerInlineValuesProvider(provider: InlineValuesProvider) {
+  return invoke<string>('register_inline_values_provider', { provider });
+}
+
 export function publishDiagnostics(uri: string, diagnostics: Diagnostic[]) {
   return invoke<void>('publish_diagnostics', { uri, diagnostics });
 }
 
 export function getDiagnostics(uri: string) {
   return invoke<Diagnostic[]>('get_diagnostics', { uri });
+}
+
+export function getAllDiagnostics() {
+  return invoke<Record<string, Diagnostic[]>>('get_all_diagnostics');
 }
 
 export function clearDiagnostics(owner: string) {

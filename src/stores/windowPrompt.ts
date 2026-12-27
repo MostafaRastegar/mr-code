@@ -7,6 +7,8 @@ export interface WindowPrompt {
   level: WindowPromptLevel;
   message: string;
   actions: string[];
+  detail?: string;
+  modal?: boolean;
   kind?: 'backend' | 'local';
   resolve?: (action?: string) => void;
   showCancelButton?: boolean;

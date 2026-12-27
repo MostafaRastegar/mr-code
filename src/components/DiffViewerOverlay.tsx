@@ -1,13 +1,21 @@
 'use client';
 
+import { useEffect } from 'react';
 import { diffStore, closeDiff } from '../stores/diffViewer';
 import { useStoreValue } from '../lib/hooks';
+import { pushEscapeLayer } from '../lib/escape-stack';
 import { IconX } from '@tabler/icons-react';
 import DiffViewer from './DiffViewer';
 import './DiffViewerOverlay.css';
 
 export default function DiffViewerOverlay() {
   const diffState = useStoreValue(diffStore);
+  const open = Boolean(diffState);
+
+  useEffect(() => {
+    if (!open) return;
+    return pushEscapeLayer(() => closeDiff());
+  }, [open]);
 
   if (!diffState) return null;
 

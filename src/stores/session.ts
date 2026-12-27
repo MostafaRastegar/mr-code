@@ -13,8 +13,8 @@ import { writable, derived, get } from '../lib/store';
 import { setStatusBarItems, type StatusBarItemState } from './statusbar';
 import { toastStore } from '../lib/error-handler';
 import { showWindowPrompt } from './windowPrompt';
-import { showQuickPick } from './quickPick';
-import { showInputBox } from './inputBox';
+import { showQuickPick, updateQuickPick } from './quickPick';
+import { showInputBox, updateInputBox } from './inputBox';
 import { showStatusBarMessage, clearStatusBarMessage } from './statusBarMessage';
 import { editorStore } from './editor';
 import { workspaceStore } from './workspace';
@@ -145,56 +145,7 @@ export async function initializeSession() {
       sessionUnlisten = null;
     }
 
-    // Initialize backend session
-    await sessionCommands.initialize();
-
-    // Load initial state
-    const state = await sessionCommands.getState<SessionState>();
-    sessionState.set(state);
-    setStatusBarItems(state.status_bar_items || []);
-    void restoreWorkspaceFromState(state);
-
-    console.log('[Session] Initial state loaded:', state);
-
-    /**
-     * Session Event Handler
-     *
-     * Receives events from the Tauri backend (Rust) and updates frontend state.
-     * Events are emitted via Tauri's event system, which preserves order within
-     * a single emit thread but does NOT guarantee ordering across concurrent
-     * emit() calls from different async tasks.
-     *
-     * EVENT ORDERING GUARANTEES:
-     *   - StateChanged is the authoritative source of truth for full state.
-     *     When received, it REPLACES the entire session state.
-     *   - Specific events (ExtensionLoaded, CommandsChanged, etc.) are
-     *     incremental updates that modify individual fields.
-     *   - If StateChanged arrives AFTER a specific event, the StateChanged
-     *     payload already includes the change (safe, no data loss).
-     *   - If StateChanged arrives BEFORE a specific event, the specific
-     *     event may apply a change that's already in the state (idempotent).
-     *   - If events are lost (frontend disconnect/reconnect), state becomes
-     *     stale until the next StateChanged event.
-     *
-     * STALE STATE SCENARIOS:
-     *   1. Extension host crashes: backend state shows extensions as active,
-     *      but they're actually dead. No event notifies frontend of crash.
-     *      User sees: commands fail silently when targeting dead extensions.
-     *
-     *   2. Frontend disconnects/reconnects: events emitted during disconnect
-     *      are lost. State from last StateChanged is used. If extensions
-     *      were loaded/unloaded during disconnect, frontend is stale.
-     *      Recovery: manually trigger a full state refresh on reconnect.
-     *
-     *   3. Partial event handling: if setStatusBarItems() throws after
-     *      sessionState.update() succeeds, the session store and status bar
-     *      store diverge. No rollback mechanism exists.
-     *
-     * CROSS-LAYER CONSISTENCY:
-     *   Frontend state is a DERIVATIVE of backend state. It should never be
-     *   treated as the source of truth. When in doubt, the backend state
-     *   (accessible via sessionCommands.getState()) is authoritative.
-     */
+    // Attach the event listener before backend initialization so startup events are not lost.
     sessionUnlisten = await listen(TauriEventName.session, (event: any) => {
       const { type, data } = event.payload;
 
@@ -364,14 +315,54 @@ export async function initializeSession() {
 
         case 'DocumentChanged': {
           const path = data.path as string;
+          const applyContent = async (content: string) => {
+            const open = editorStore.getState().openFiles.get(path);
+            if (!open) return;
+            if (open.content === content) return;
+            const { getLoadedMonaco } = await import('../lib/monaco-loader');
+            const { editorPathToUri } = await import('./editor');
+            const monaco = getLoadedMonaco();
+            if (monaco) {
+              const model = monaco.editor.getModel(monaco.Uri.parse(editorPathToUri(path)));
+              if (model && !model.isDisposed?.() && model.getValue() !== content) {
+                model.setValue(content);
+              }
+            }
+            editorStore.updateContent(path, content);
+            if (data.is_dirty === false) {
+              editorStore.markClean(path);
+            } else {
+              editorStore.markDirty(path);
+            }
+          };
           if (typeof data.content === 'string') {
-            editorStore.updateContent(path, data.content);
+            void applyContent(data.content);
           } else if (editorStore.getState().openFiles.has(path)) {
             void invoke<string>('read_file', { path })
-              .then((content) => editorStore.updateContent(path, content))
+              .then((content) => applyContent(content))
               .catch(() => {});
           }
-          editorStore.markClean(path);
+          break;
+        }
+
+        case 'TextDocumentContentUpdated': {
+          const uri = data.uri as string;
+          const content = data.content as string;
+          if (typeof uri !== 'string' || typeof content !== 'string') break;
+          const open = editorStore.getState().openFiles.get(uri);
+          if (open) {
+            void (async () => {
+              const { getLoadedMonaco } = await import('../lib/monaco-loader');
+              const monaco = getLoadedMonaco();
+              if (monaco) {
+                const model = monaco.editor.getModel(monaco.Uri.parse(uri));
+                if (model && !model.isDisposed?.() && model.getValue() !== content) {
+                  model.setValue(content);
+                }
+              }
+              editorStore.updateContent(uri, content);
+            })();
+          }
           break;
         }
 
@@ -405,6 +396,8 @@ export async function initializeSession() {
             level: (data.level || 'info') as 'info' | 'warning' | 'error',
             message: data.message,
             actions: data.actions || [],
+            detail: typeof data.detail === 'string' ? data.detail : undefined,
+            modal: !!data.modal,
           });
           break;
 
@@ -412,18 +405,56 @@ export async function initializeSession() {
           showQuickPick(data);
           break;
 
+        case 'QuickPickUpdated':
+          if (data?.id && data?.state) updateQuickPick(data.id, data.state);
+          break;
+
         case 'InputBoxRequest':
           showInputBox(data);
+          break;
+
+        case 'InputBoxUpdated':
+          if (data?.id && data?.state) updateInputBox(data.id, data.state);
+          break;
+
+        case 'ProgressStarted':
+          if (data?.id) {
+            void import('./progress').then(({ startProgress }) =>
+              startProgress({
+                id: data.id,
+                title: data.title ?? undefined,
+                location: data.location,
+                cancellable: Boolean(data.cancellable),
+              })
+            );
+          }
+          break;
+
+        case 'ProgressUpdated':
+          if (data?.id) {
+            void import('./progress').then(({ updateProgress }) =>
+              updateProgress(data.id, {
+                message: data.message ?? undefined,
+                increment: data.increment ?? undefined,
+              })
+            );
+          }
+          break;
+
+        case 'ProgressEnded':
+          if (data?.id) {
+            void import('./progress').then(({ endProgress }) => endProgress(data.id));
+          }
           break;
 
         case 'ExecuteCommandRequest':
           {
             (async () => {
               try {
-                await executeCommand(data.command, data.args || []);
+                const result = await executeCommand(data.command, data.args || [], true);
                 await invoke('window_execute_command_result', {
                   requestId: data.id,
-                  result: { success: true },
+                  result: { success: true, result: result === undefined ? null : result },
                 });
               } catch (err: any) {
                 await invoke('window_execute_command_result', {
@@ -447,20 +478,80 @@ export async function initializeSession() {
           handleProviderRegistered(data);
           break;
 
+        case 'ProviderUnregistered':
+          if (data?.provider_id) {
+            void import('../lib/language-features').then(({ languageFeaturesManager }) =>
+              languageFeaturesManager.unregisterProvider(data.provider_id)
+            );
+          }
+          break;
+
         case 'LanguageConfigurationChanged':
           handleLanguageConfigurationChanged(data);
           break;
 
         case 'DiagnosticsUpdated':
-          void import('../lib/language-features').then(({ languageFeaturesManager }) =>
-            languageFeaturesManager.publishDiagnostics(data.uri, data.diagnostics || [])
-          );
+          {
+            const rawDiagnostics = Array.isArray(data.diagnostics) ? data.diagnostics : [];
+            const normalized = rawDiagnostics.map((diagnostic: any) => ({
+              uri: data.uri,
+              range: {
+                start: {
+                  line: diagnostic?.range?.start?.line ?? 0,
+                  character: diagnostic?.range?.start?.character ?? 0,
+                },
+                end: {
+                  line: diagnostic?.range?.end?.line ?? 0,
+                  character: diagnostic?.range?.end?.character ?? 0,
+                },
+              },
+              severity: (Number(diagnostic?.severity) || 0) + 1,
+              code:
+                diagnostic?.code === undefined || diagnostic?.code === null
+                  ? undefined
+                  : String(
+                      typeof diagnostic.code === 'object' && 'value' in diagnostic.code
+                        ? diagnostic.code.value
+                        : diagnostic.code,
+                    ),
+              source: diagnostic?.source,
+              message: diagnostic?.message ?? '',
+              related_information: Array.isArray(diagnostic?.relatedInformation)
+                ? diagnostic.relatedInformation.map((info: any) => ({
+                    location: {
+                      uri:
+                        typeof info?.location?.uri === 'string'
+                          ? info.location.uri
+                          : info?.location?.uri?.toString?.() ?? data.uri,
+                      range: info?.location?.range,
+                    },
+                    message: info?.message ?? '',
+                  }))
+                : undefined,
+            }));
+            void import('../lib/language-features/monaco-conversions')
+              .then(({ updateMonacoDiagnostics }) => {
+                try {
+                  updateMonacoDiagnostics(data.uri, normalized);
+                } catch (error) {
+                  console.warn('[Session] Failed to apply diagnostics markers:', error);
+                }
+              })
+              .catch(() => {});
+            void import('../lib/language-features')
+              .then(({ languageFeaturesManager }) =>
+                languageFeaturesManager.publishDiagnostics(data.uri, normalized)
+              )
+              .catch((error) => {
+                console.warn('[Session] Failed to publish diagnostics:', error);
+              });
+          }
           break;
 
         case 'DiagnosticsCleared':
           if (data.uri) {
             void import('../lib/language-features').then(({ languageFeaturesManager }) =>
-              languageFeaturesManager.publishDiagnostics(data.uri, [])
+              languageFeaturesManager.clearDiagnosticsForUri(data.uri)
             );
           }
           break;
@@ -486,7 +577,59 @@ export async function initializeSession() {
       }
     });
 
+    // Initialize backend session
+    await sessionCommands.initialize();
+
+    // Load initial state
+    const state = await sessionCommands.getState<SessionState>();
+    sessionState.set(state);
+    setStatusBarItems(state.status_bar_items || []);
+    void restoreWorkspaceFromState(state);
+
+    console.log('[Session] Initial state loaded:', state);
+
+    /**
+     * Session Event Handler
+     *
+     * Receives events from the Tauri backend (Rust) and updates frontend state.
+     * Events are emitted via Tauri's event system, which preserves order within
+     * a single emit thread but does NOT guarantee ordering across concurrent
+     * emit() calls from different async tasks.
+     *
+     * EVENT ORDERING GUARANTEES:
+     *   - StateChanged is the authoritative source of truth for full state.
+     *     When received, it REPLACES the entire session state.
+     *   - Specific events (ExtensionLoaded, CommandsChanged, etc.) are
+     *     incremental updates that modify individual fields.
+     *   - If StateChanged arrives AFTER a specific event, the StateChanged
+     *     payload already includes the change (safe, no data loss).
+     *   - If StateChanged arrives BEFORE a specific event, the specific
+     *     event may apply a change that's already in the state (idempotent).
+     *   - If events are lost (frontend disconnect/reconnect), state becomes
+     *     stale until the next StateChanged event.
+     *
+     * STALE STATE SCENARIOS:
+     *   1. Extension host crashes: backend state shows extensions as active,
+     *      but they're actually dead. No event notifies frontend of crash.
+     *      User sees: commands fail silently when targeting dead extensions.
+     *
+     *   2. Frontend disconnects/reconnects: events emitted during disconnect
+     *      are lost. State from last StateChanged is used. If extensions
+     *      were loaded/unloaded during disconnect, frontend is stale.
+     *      Recovery: manually trigger a full state refresh on reconnect.
+     *
+     *   3. Partial event handling: if setStatusBarItems() throws after
+     *      sessionState.update() succeeds, the session store and status bar
+     *      store diverge. No rollback mechanism exists.
+     *
+     * CROSS-LAYER CONSISTENCY:
+     *   Frontend state is a DERIVATIVE of backend state. It should never be
+     *   treated as the source of truth. When in doubt, the backend state
+     *   (accessible via sessionCommands.getState()) is authoritative.
+     */
+
     console.log('[Session] Session initialized and listening for events');
+    refreshExtensionRuntimeContributions();
     void import('../lib/settings-sync').then(({ refreshSettingsFromBackend }) =>
       refreshSettingsFromBackend()
     );
@@ -635,7 +778,21 @@ async function handleProviderRegistered(data: any): Promise<void> {
         await languageFeaturesManager.registerReferencesProvider(selector, provider_id, owner);
         break;
       case 'codeAction':
-        console.log('[Session] Code action provider registered:', provider_id);
+        await languageFeaturesManager.registerCodeActionsProvider(
+          selector,
+          provider_id,
+          owner,
+          metadata || undefined
+        );
+        break;
+      case 'documentLink':
+        await languageFeaturesManager.registerDocumentLinkProvider(selector, provider_id, owner);
+        break;
+      case 'inlayHints':
+        await languageFeaturesManager.registerInlayHintsProvider(selector, provider_id, owner);
+        break;
+      case 'inlineValues':
+        await languageFeaturesManager.registerInlineValuesProvider(selector, provider_id, owner);
         break;
       case 'documentSymbol':
         await languageFeaturesManager.registerDocumentSymbolsProvider(selector, provider_id, owner);
@@ -668,6 +825,13 @@ async function handleProviderRegistered(data: any): Promise<void> {
           owner
         );
         break;
+      case 'linkedEditingRange':
+        await languageFeaturesManager.registerLinkedEditingRangeProvider(
+          selector,
+          provider_id,
+          owner
+        );
+        break;
       case 'foldingRange':
         await languageFeaturesManager.registerFoldingRangeProvider(selector, provider_id, owner);
         break;
@@ -690,6 +854,16 @@ async function handleProviderRegistered(data: any): Promise<void> {
         break;
       case 'semanticTokens':
         await languageFeaturesManager.registerSemanticTokensProvider(
+          selector,
+          provider_id,
+          owner,
+          metadata?.tokenTypes
+            ? { token_types: metadata.tokenTypes, token_modifiers: metadata.tokenModifiers || [] }
+            : { token_types: [], token_modifiers: [] }
+        );
+        break;
+      case 'rangeSemanticTokens':
+        await languageFeaturesManager.registerRangeSemanticTokensProvider(
           selector,
           provider_id,
           owner,
@@ -818,12 +992,20 @@ function refreshExtensionRuntimeContributions(): void {
 
 async function handleShowTextDocument(path: string, options?: any): Promise<void> {
   try {
-    const content = await invoke<string>('read_file', { path });
-    let language = 'plaintext';
-    try {
-      language = await invoke<string>('get_file_language', { path });
-    } catch {
-      language = 'plaintext';
+    const hasProvidedContent = typeof options?.content === 'string';
+    const content = hasProvidedContent
+      ? options.content
+      : await invoke<string>('read_file', { path });
+    let language =
+      typeof options?.languageId === 'string' && options.languageId
+        ? options.languageId
+        : 'plaintext';
+    if (!options?.languageId) {
+      try {
+        language = await invoke<string>('get_file_language', { path });
+      } catch {
+        language = 'plaintext';
+      }
     }
     editorStore.openFile(path, content, resolveLanguageForFile(path, language));
     if (options?.preserveFocus !== true) {

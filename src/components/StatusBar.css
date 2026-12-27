@@ -177,3 +177,9 @@
 .remote-indicator-label {
   display: inline-block;
 }
+
+.status-item .codicon[class*='codicon-'] {
+  font-size: 13px;
+  line-height: 1;
+  flex-shrink: 0;
+}

@@ -64,7 +64,7 @@ export class SymbolProviderClient extends BaseProviderClient {
     try {
       const result = await this.executeProviderCommand<any>(
         providerId,
-        'provideSemanticTokens',
+        'provideDocumentSemanticTokens',
         [uri],
       );
 
@@ -78,6 +78,32 @@ export class SymbolProviderClient extends BaseProviderClient {
       return null;
     } catch (error) {
       console.error('[LanguageFeatures] Semantic tokens provider error:', error);
+      return null;
+    }
+  }
+
+  async provideRangeSemanticTokens(
+    uri: string,
+    range: monaco.IRange,
+    providerId: string,
+  ): Promise<monaco.languages.SemanticTokens | null> {
+    try {
+      const result = await this.executeProviderCommand<any>(
+        providerId,
+        'provideDocumentRangeSemanticTokens',
+        [uri, toProviderRange(range)],
+      );
+
+      if (result && result.data) {
+        return {
+          data: new Uint32Array(result.data),
+          resultId: result.resultId,
+        };
+      }
+
+      return null;
+    } catch (error) {
+      console.error('[LanguageFeatures] Range semantic tokens provider error:', error);
       return null;
     }
   }

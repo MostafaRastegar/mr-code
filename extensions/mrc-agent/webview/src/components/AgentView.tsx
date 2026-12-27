@@ -106,6 +106,7 @@ import {
 import {
   deriveChanges,
   deriveContextUsage,
+  deriveTodos,
   formatTokenCount,
   type AgentTabId,
   type ChangeItem,
@@ -206,17 +207,17 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AgentTabId>('chat');
   const [autoContext, setAutoContext] = useState(() => {
-    if (typeof window === 'undefined') return { openTabs: true, gitChanges: true };
+    if (typeof window === 'undefined') return { openTabs: false, gitChanges: false };
     try {
-      const raw = window.localStorage.getItem('forge-agent-auto-context');
-      if (!raw) return { openTabs: true, gitChanges: true };
+      const raw = window.localStorage.getItem('forge-agent-auto-context-v2');
+      if (!raw) return { openTabs: false, gitChanges: false };
       const parsed = JSON.parse(raw) as Record<string, unknown>;
       return {
-        openTabs: parsed.openTabs !== false,
-        gitChanges: parsed.gitChanges !== false,
+        openTabs: parsed.openTabs === true,
+        gitChanges: parsed.gitChanges === true,
       };
     } catch {
-      return { openTabs: true, gitChanges: true };
+      return { openTabs: false, gitChanges: false };
     }
   });
   useEffect(() => {
@@ -443,13 +444,13 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   useEffect(() => {
     if (status.state !== 'ready') return;
     let cancelled = false;
-    void listSkills().then((items) => {
+    void listSkills(rootPath).then((items) => {
       if (!cancelled) setSkills(items);
     });
     return () => {
       cancelled = true;
     };
-  }, [status.state]);
+  }, [status.state, rootPath]);
 
   useEffect(() => {
     if (!activeForm && activeForms.length > 0) {
@@ -1075,6 +1076,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     activeSessionId,
     rootPath
   ).filter((item) => !item.sourceKeys.some((key) => resolvedKeys.has(key)));
+  const todos = useMemo(() => deriveTodos(displayMessages), [displayMessages]);
   const changeTotals = changeItems.reduce(
     (acc, item) => {
       acc.additions += item.additions ?? 0;
@@ -1174,7 +1176,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   }
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    window.localStorage.setItem('forge-agent-auto-context', JSON.stringify(autoContext));
+    window.localStorage.setItem('forge-agent-auto-context-v2', JSON.stringify(autoContext));
   }, [autoContext]);
 
   useEffect(() => {
@@ -1450,6 +1452,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
               handleExplainChanges={handleExplainChanges}
               handleReviewDiff={handleReviewDiff}
               onPermissionResolved={markPermissionChangesResolved}
+              todos={todos}
             />
           )}
 

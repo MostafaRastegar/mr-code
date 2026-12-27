@@ -74,6 +74,22 @@ impl CommandRegistry {
                 when: Some("activeEditor".to_string()),
             },
             CommandInfo {
+                id: "workbench.action.reopenClosedEditor".to_string(),
+                label: "View: Reopen Closed Editor".to_string(),
+                category: Some("View".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: Some("Ctrl+Shift+T".to_string()),
+                when: None,
+            },
+            CommandInfo {
+                id: "workbench.action.openRecent".to_string(),
+                label: "File: Open Recent...".to_string(),
+                category: Some("File".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: Some("Ctrl+Shift+R".to_string()),
+                when: None,
+            },
+            CommandInfo {
                 id: "view.toggleSidebar".to_string(),
                 label: "View: Toggle Sidebar".to_string(),
                 category: Some("View".to_string()),
@@ -440,6 +456,14 @@ impl CommandRegistry {
                 owner: "__builtin__".to_string(),
                 keybinding: Some("Ctrl+Shift+V".to_string()),
                 when: Some("activeEditorLangId == markdown".to_string()),
+            },
+            CommandInfo {
+                id: "html.togglePreview".to_string(),
+                label: "HTML: Toggle Live Preview".to_string(),
+                category: Some("HTML".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: Some("Ctrl+Shift+V".to_string()),
+                when: Some("activeEditorLangId == html".to_string()),
             },
         ];
 

@@ -1,0 +1,247 @@
+{
+  "name": "cpp-debugger",
+  "displayName": "C/C++ Debugger",
+  "description": "Native C/C++ debugging for MRCode and VS Code using the Debug Adapter Protocol and GDB's built-in DAP support.",
+  "version": "1.0.0",
+  "publisher": "mrcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Debuggers",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "c",
+    "cpp",
+    "c++",
+    "debug",
+    "debugger",
+    "gdb",
+    "dap"
+  ],
+  "main": "./dist/extension.js",
+  "extensionDependencies": [
+    "mrcode.cpp"
+  ],
+  "activationEvents": [
+    "onDebug",
+    "onDebugInitialConfigurations",
+    "onDebugResolve:cppdbg",
+    "onDebugDynamicConfigurations:cppdbg",
+    "onLanguage:c",
+    "onLanguage:cpp",
+    "onCommand:mrcode.cpp.debugFile"
+  ],
+  "contributes": {
+    "debuggers": [
+      {
+        "type": "cppdbg",
+        "label": "C/C++ Debugger",
+        "languages": [
+          "c",
+          "cpp"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Absolute path to the executable to debug. A C/C++ source file is also accepted and will be built when buildBeforeLaunch is enabled."
+              },
+              "sourceFile": {
+                "type": "string",
+                "description": "C/C++ source file to compile before launching."
+              },
+              "buildBeforeLaunch": {
+                "type": "boolean",
+                "default": true,
+                "description": "Build sourceFile with debug symbols before launching."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Arguments passed to the program."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory for the debugged program."
+              },
+              "environment": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "description": "Environment variables passed to the debugged program."
+              },
+              "stopAtEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Stop at the beginning of main after launch."
+              },
+              "MIMode": {
+                "type": "string",
+                "enum": [
+                  "gdb",
+                  "lldb"
+                ],
+                "default": "gdb",
+                "description": "Debugger backend. GDB with DAP support is supported natively."
+              },
+              "miDebuggerPath": {
+                "type": "string",
+                "description": "Path to the GDB executable. Defaults to gdb from PATH or mrcode.cpp.debug.debuggerPath."
+              },
+              "preLaunchTask": {
+                "type": "string",
+                "description": "Optional task reference kept for cpptools launch.json compatibility."
+              }
+            }
+          },
+          "attach": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Path to the executable to attach to."
+              },
+              "pid": {
+                "type": "string",
+                "description": "Process identifier to attach to."
+              },
+              "MIMode": {
+                "type": "string",
+                "enum": [
+                  "gdb",
+                  "lldb"
+                ],
+                "default": "gdb"
+              },
+              "miDebuggerPath": {
+                "type": "string",
+                "description": "Path to the GDB executable."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "cppdbg",
+            "request": "launch",
+            "name": "C/C++: Current File",
+            "program": "${fileDirname}/${fileBasenameNoExtension}",
+            "sourceFile": "${file}",
+            "buildBeforeLaunch": true,
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "stopAtEntry": false,
+            "MIMode": "gdb"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "C/C++: Current File",
+            "description": "Build and debug the active C/C++ file",
+            "body": {
+              "type": "cppdbg",
+              "request": "launch",
+              "name": "C/C++: Current File",
+              "program": "^\"\\${fileDirname}/\\${fileBasenameNoExtension}\"",
+              "sourceFile": "^\"\\${file}\"",
+              "buildBeforeLaunch": true,
+              "args": [],
+              "cwd": "^\"\\${workspaceFolder}\"",
+              "stopAtEntry": false,
+              "MIMode": "gdb"
+            }
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "mrcode.cpp.debugFile",
+        "title": "Debug C/C++ File",
+        "category": "C/C++"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "mrcode.cpp.debugFile",
+          "when": "resourceExtname == .c || resourceExtname == .cc || resourceExtname == .cpp || resourceExtname == .cxx",
+          "group": "cpp@3"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "mrcode.cpp.debugFile",
+          "when": "editorLangId == c || editorLangId == cpp",
+          "group": "cpp@3"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "mrcode.cpp.debugFile",
+          "when": "editorLangId == c || editorLangId == cpp",
+          "group": "1_run@0",
+          "title": "Debug",
+          "icon": "debug"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "mrcode.cpp.debugFile",
+        "key": "F5",
+        "when": "editorLangId == c || editorLangId == cpp"
+      }
+    ],
+    "configuration": {
+      "title": "C/C++ Debugger",
+      "properties": {
+        "mrcode.cpp.debug.debuggerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the GDB executable. Leave empty to use gdb from PATH. GDB 14 or newer with DAP support is required."
+        },
+        "mrcode.cpp.debug.stopAtEntry": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically stop at the beginning of main after launching."
+        },
+        "mrcode.cpp.debug.buildBeforeLaunch": {
+          "type": "boolean",
+          "default": true,
+          "description": "Compile the active C/C++ source file with debug symbols before launching the debugger."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,356 @@
+{
+  "name": "cpp",
+  "displayName": "C/C++",
+  "description": "Native C/C++ language support for MRCode and VS Code: bundled clangd IntelliSense, diagnostics, formatting, compiler discovery, building and running.",
+  "version": "1.0.0",
+  "publisher": "mrcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters",
+    "Linters"
+  ],
+  "keywords": [
+    "c",
+    "cpp",
+    "c++",
+    "clangd",
+    "intellisense",
+    "compiler"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:c",
+    "onLanguage:cpp",
+    "onCommand:mrcode.cpp.selectCompiler",
+    "onCommand:mrcode.cpp.buildFile",
+    "onCommand:mrcode.cpp.runFile",
+    "onCommand:mrcode.cpp.restartLanguageServer",
+    "onCommand:mrcode.cpp.showLanguageServerOutput"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "mrcode.cpp.selectCompiler",
+        "title": "Select Compiler",
+        "category": "C/C++"
+      },
+      {
+        "command": "mrcode.cpp.buildFile",
+        "title": "Build C/C++ File",
+        "category": "C/C++"
+      },
+      {
+        "command": "mrcode.cpp.runFile",
+        "title": "Run C/C++ File",
+        "category": "C/C++"
+      },
+      {
+        "command": "mrcode.cpp.restartLanguageServer",
+        "title": "Restart Language Server",
+        "category": "C/C++"
+      },
+      {
+        "command": "mrcode.cpp.showLanguageServerOutput",
+        "title": "Show Language Server Output",
+        "category": "C/C++"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "mrcode.cpp.buildFile",
+          "when": "resourceExtname == .c || resourceExtname == .cc || resourceExtname == .cpp || resourceExtname == .cxx",
+          "group": "cpp@1"
+        },
+        {
+          "command": "mrcode.cpp.runFile",
+          "when": "resourceExtname == .c || resourceExtname == .cc || resourceExtname == .cpp || resourceExtname == .cxx",
+          "group": "cpp@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "mrcode.cpp.buildFile",
+          "when": "editorLangId == c || editorLangId == cpp",
+          "group": "cpp@1"
+        },
+        {
+          "command": "mrcode.cpp.runFile",
+          "when": "editorLangId == c || editorLangId == cpp",
+          "group": "cpp@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "mrcode.cpp.runFile",
+          "when": "editorLangId == c || editorLangId == cpp",
+          "group": "1_run@1",
+          "title": "Run",
+          "icon": "play"
+        },
+        {
+          "command": "mrcode.cpp.buildFile",
+          "when": "editorLangId == c || editorLangId == cpp",
+          "group": "1_run@2",
+          "title": "Build",
+          "icon": "build"
+        },
+        {
+          "command": "editor.action.formatDocument",
+          "when": "editorLangId == c || editorLangId == cpp",
+          "group": "2_edit@1",
+          "title": "Format",
+          "icon": "format"
+        },
+        {
+          "command": "mrcode.cpp.selectCompiler",
+          "when": "editorLangId == c || editorLangId == cpp",
+          "group": "4_config@1",
+          "title": "Compiler",
+          "icon": "settings"
+        },
+        {
+          "command": "mrcode.cpp.restartLanguageServer",
+          "when": "editorLangId == c || editorLangId == cpp",
+          "group": "5_advanced@1",
+          "title": "Restart LSP",
+          "icon": "restart"
+        },
+        {
+          "command": "mrcode.cpp.showLanguageServerOutput",
+          "when": "editorLangId == c || editorLangId == cpp",
+          "group": "5_advanced@2",
+          "title": "LSP Output",
+          "icon": "terminal"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "mrcode.cpp.runFile",
+        "key": "Ctrl+F5",
+        "when": "editorLangId == c || editorLangId == cpp"
+      },
+      {
+        "command": "mrcode.cpp.buildFile",
+        "key": "Ctrl+Shift+B",
+        "when": "editorLangId == c || editorLangId == cpp"
+      },
+      {
+        "command": "mrcode.cpp.selectCompiler",
+        "key": "Ctrl+Alt+C",
+        "when": "editorLangId == c || editorLangId == cpp"
+      },
+      {
+        "command": "mrcode.cpp.restartLanguageServer",
+        "key": "Ctrl+Alt+L",
+        "when": "editorLangId == c || editorLangId == cpp"
+      },
+      {
+        "command": "mrcode.cpp.showLanguageServerOutput",
+        "key": "Ctrl+Alt+O",
+        "when": "editorLangId == c || editorLangId == cpp"
+      }
+    ],
+    "configuration": {
+      "title": "C/C++",
+      "properties": {
+        "mrcode.cpp.languageServer": {
+          "type": "string",
+          "enum": [
+            "clangd",
+            "none"
+          ],
+          "enumDescriptions": [
+            "Use the bundled clangd language server for completion, navigation, diagnostics and formatting.",
+            "Disable the C/C++ language server and its diagnostics."
+          ],
+          "default": "clangd",
+          "description": "C/C++ language server used for IntelliSense, diagnostics and formatting."
+        },
+        "mrcode.cpp.clangdPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to a clangd executable. Leave empty to use the bundled clangd and then clangd from PATH."
+        },
+        "mrcode.cpp.compilerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to a C/C++ compiler override (for example /usr/bin/g++). Leave empty to auto-detect gcc, g++, clang or clang++."
+        },
+        "mrcode.cpp.cCompilerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional C compiler path override. Takes precedence over compilerPath for C files."
+        },
+        "mrcode.cpp.cppCompilerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional C++ compiler path override. Takes precedence over compilerPath for C++ files."
+        },
+        "mrcode.cpp.cStandard": {
+          "type": "string",
+          "enum": [
+            "c11",
+            "c17",
+            "c23"
+          ],
+          "enumDescriptions": [
+            "Compile C files with the C11 standard.",
+            "Compile C files with the C17 standard.",
+            "Compile C files with the C23 standard."
+          ],
+          "default": "c17",
+          "description": "C language standard passed to the compiler and used by clangd fallback flags."
+        },
+        "mrcode.cpp.cppStandard": {
+          "type": "string",
+          "enum": [
+            "c++11",
+            "c++14",
+            "c++17",
+            "c++20",
+            "c++23"
+          ],
+          "enumDescriptions": [
+            "Compile C++ files with C++11.",
+            "Compile C++ files with C++14.",
+            "Compile C++ files with C++17.",
+            "Compile C++ files with C++20.",
+            "Compile C++ files with C++23."
+          ],
+          "default": "c++17",
+          "description": "C++ language standard passed to the compiler and used by clangd fallback flags."
+        },
+        "mrcode.cpp.includePath": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional include directories passed as -I flags and used for IntelliSense."
+        },
+        "mrcode.cpp.defines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Preprocessor macros passed as -D flags (for example FOO=1) and used for IntelliSense."
+        },
+        "mrcode.cpp.compileFlags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional compiler flags used for building and for generated clangd compile commands."
+        },
+        "mrcode.cpp.buildDirectory": {
+          "type": "string",
+          "default": "${workspaceFolder}/.mrcode/build",
+          "description": "Directory for built executables. Supports ${workspaceFolder}, ${fileDirname} and ${fileBasenameNoExtension}."
+        },
+        "mrcode.cpp.runArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Command-line arguments passed when running the C/C++ file."
+        },
+        "mrcode.cpp.compileCommandsDir": {
+          "type": "string",
+          "default": "",
+          "description": "Directory containing compile_commands.json. Leave empty to use the workspace root, workspace build directory, or a generated database from these settings."
+        },
+        "mrcode.cpp.backgroundIndex": {
+          "type": "boolean",
+          "default": true,
+          "description": "Let clangd index project files in the background for faster workspace symbol search."
+        },
+        "mrcode.cpp.clangTidy": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable clang-tidy diagnostics in clangd."
+        },
+        "mrcode.cpp.completionStyle": {
+          "type": "string",
+          "enum": [
+            "detailed",
+            "bundled"
+          ],
+          "enumDescriptions": [
+            "Show one completion item per semantically distinct completion with full type information.",
+            "Combine similar completion items such as function overloads."
+          ],
+          "default": "detailed",
+          "description": "clangd code completion granularity."
+        },
+        "mrcode.cpp.headerInsertion": {
+          "type": "string",
+          "enum": [
+            "iwyu",
+            "never"
+          ],
+          "enumDescriptions": [
+            "Insert the owning #include directive when accepting a completion.",
+            "Never insert #include directives automatically."
+          ],
+          "default": "iwyu",
+          "description": "Whether clangd inserts missing #include directives on completion."
+        },
+        "mrcode.cpp.fallbackStyle": {
+          "type": "string",
+          "enum": [
+            "LLVM",
+            "Google",
+            "Chromium",
+            "Mozilla",
+            "WebKit",
+            "Microsoft",
+            "GNU"
+          ],
+          "enumDescriptions": [
+            "Use the LLVM clang-format style.",
+            "Use the Google clang-format style.",
+            "Use the Chromium clang-format style.",
+            "Use the Mozilla clang-format style.",
+            "Use the WebKit clang-format style.",
+            "Use the Microsoft clang-format style.",
+            "Use the GNU clang-format style."
+          ],
+          "default": "LLVM",
+          "description": "clang-format style used when the project has no .clang-format file."
+        },
+        "mrcode.cpp.clangdArguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional command-line arguments passed to clangd."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node test/run.mjs",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository",
+    "vendor": "node scripts/fetch-clangd.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3"
+  }
+}

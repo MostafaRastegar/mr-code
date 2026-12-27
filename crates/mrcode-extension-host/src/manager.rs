@@ -293,14 +293,14 @@ impl ExtensionHostManager {
         thread::spawn(move || {
             let reader = BufReader::new(stdout);
             for line in reader.lines().map_while(Result::ok) {
-                info!(source = "stdout", "{}", line);
+                debug!(source = "stdout", "{}", line);
             }
         });
 
         thread::spawn(move || {
             let reader = BufReader::new(stderr);
             for line in reader.lines().map_while(Result::ok) {
-                warn!(source = "stderr", "{}", line);
+                debug!(source = "stderr", "{}", line);
             }
         });
 

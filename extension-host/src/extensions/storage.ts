@@ -3,6 +3,7 @@ import * as path from 'path';
 
 export class PersistentMemento {
   private data: Record<string, any> = {};
+  private syncKeys: string[] = [];
 
   constructor(private readonly filePath: string) {
     this.ensureDirectory();
@@ -27,6 +28,14 @@ export class PersistentMemento {
       this.data[key] = value;
     }
     await this.save();
+  }
+
+  setKeysForSync(keys: readonly string[]): void {
+    this.syncKeys = Array.isArray(keys) ? keys.filter((key): key is string => typeof key === 'string') : [];
+  }
+
+  getSyncKeys(): readonly string[] {
+    return [...this.syncKeys];
   }
 
   private ensureDirectory() {

@@ -64,6 +64,31 @@ export class MonacoSymbolRegistrar {
     );
   }
 
+  registerRangeSemanticTokensProvider(
+    selector: DocumentSelector,
+    providerId: string,
+    legend: SemanticTokensLegend,
+  ) {
+    const monaco = getLoadedMonaco();
+    if (!monaco) return;
+    registerForSelectorLanguages(this.context, selector, (language) =>
+      monaco.languages.registerDocumentRangeSemanticTokensProvider(language, {
+        getLegend: () => ({
+          tokenTypes: legend.token_types,
+          tokenModifiers: legend.token_modifiers,
+        }),
+        provideDocumentRangeSemanticTokens: async (model, range) => {
+          return this.context.providerClient.provideRangeSemanticTokens(
+            model.uri.toString(),
+            range,
+            providerId,
+          );
+        },
+      }),
+      `rangeSemanticTokens:${providerId}`
+    );
+  }
+
   registerColorProvider(selector: DocumentSelector, providerId: string) {
     const monaco = getLoadedMonaco();
     if (!monaco) return;

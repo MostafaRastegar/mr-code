@@ -1,7 +1,8 @@
 use mrcode_terminal::{
     TerminalError, TerminalInfo, TerminalManager, TerminalOptions, TerminalProfile,
 };
-use std::sync::Mutex;
+use crate::session::SessionManager;
+use std::sync::{Arc, Mutex};
 use tauri::State;
 
 #[tauri::command]
@@ -45,16 +46,50 @@ pub fn resize_terminal(
 }
 
 #[tauri::command]
-pub fn close_terminal(
-    terminal_id: String, terminal_manager: State<Mutex<TerminalManager>>,
+pub async fn close_terminal(
+    terminal_id: String, terminal_manager: State<'_, Mutex<TerminalManager>>,
+    session: State<'_, Arc<SessionManager>>,
 ) -> Result<(), String> {
-    let manager = terminal_manager
-        .lock()
-        .map_err(|e| {
-            TerminalError::CreationFailed(format!("Terminal manager lock poisoned: {}", e))
-        })
-        .map_err(|e| e.to_string())?;
-    manager.close_terminal(&terminal_id)
+    let result = {
+        let manager = terminal_manager
+            .lock()
+            .map_err(|e| {
+                TerminalError::CreationFailed(format!("Terminal manager lock poisoned: {}", e))
+            })
+            .map_err(|e| e.to_string())?;
+        manager.close_terminal(&terminal_id)
+    };
+    session.notify_extension_terminal_closed_by_manager(&terminal_id).await;
+    result
+}
+
+#[tauri::command]
+pub async fn extension_terminal_input(
+    terminal_id: String, data: String, session: State<'_, Arc<SessionManager>>,
+) -> Result<(), String> {
+    session.forward_extension_terminal_input(&terminal_id, &data).await
+}
+
+#[tauri::command]
+pub async fn extension_terminal_ready(
+    terminal_id: String, session: State<'_, Arc<SessionManager>>,
+) -> Result<(), String> {
+    session.forward_extension_terminal_ready(&terminal_id).await
+}
+
+#[tauri::command]
+pub async fn extension_terminal_resize(
+    terminal_id: String, cols: u16, rows: u16, session: State<'_, Arc<SessionManager>>,
+) -> Result<(), String> {
+    session.forward_extension_terminal_resize(&terminal_id, cols, rows).await
+}
+
+#[tauri::command]
+pub async fn extension_terminal_close(
+    terminal_id: String, session: State<'_, Arc<SessionManager>>,
+) -> Result<(), String> {
+    session.notify_extension_terminal_closed_by_manager(&terminal_id).await;
+    Ok(())
 }
 
 #[tauri::command]

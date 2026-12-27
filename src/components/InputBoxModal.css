@@ -88,3 +88,49 @@
 .inputbox-modal button.secondary:hover:not([disabled]) {
   background: var(--color-surface-hover);
 }
+
+.inputbox-prompt {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.inputbox-prompt-heading {
+  font-size: 14px !important;
+}
+
+.inputbox-step {
+  float: right;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin-top: -18px;
+}
+
+.inputbox-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inputbox-input-row input {
+  flex: 1;
+}
+
+.inputbox-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.inputbox-buttons button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.inputbox-validation {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-error, #f14c4c);
+}

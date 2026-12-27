@@ -1,10 +1,10 @@
 use crate::commands::{
     CodeActionProvider, CodeLensProvider, ColorProvider, CompletionProvider, DefinitionProvider,
-    DocumentFormattingProvider, DocumentHighlightProvider, DocumentSelector,
-    DocumentSymbolsProvider, FoldingRangeProvider, HoverProvider, LanguageFeaturesRegistry,
-    OnTypeFormattingProvider, RangeFormattingProvider, ReferencesProvider, RenameProvider,
-    SelectionRangeProvider, SemanticTokensLegend, SemanticTokensProvider, SignatureHelpProvider,
-    WorkspaceSymbolsProvider,
+    DocumentFormattingProvider, DocumentHighlightProvider, DocumentLinkProvider, DocumentSelector,
+    DocumentSymbolsProvider, FoldingRangeProvider, HoverProvider, InlineValuesProvider,
+    InlayHintsProvider, LanguageFeaturesRegistry, OnTypeFormattingProvider, RangeFormattingProvider, ReferencesProvider,
+    RenameProvider, SelectionRangeProvider, SemanticTokensLegend, SemanticTokensProvider,
+    SignatureHelpProvider, WorkspaceSymbolsProvider,
 };
 use serde_json::{json, Value};
 
@@ -16,7 +16,13 @@ pub(super) struct ProviderHandlerContext<'a> {
 pub(super) fn handle_register_provider(
     context: &ProviderHandlerContext, registry: &LanguageFeaturesRegistry,
 ) -> Result<Value, String> {
-    let provider_id = uuid::Uuid::new_v4().to_string();
+    let provider_id = context
+        .payload
+        .get("providerId")
+        .and_then(|v| v.as_str())
+        .filter(|value| !value.is_empty())
+        .map(|value| value.to_string())
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let owner =
         context.payload.get("owner").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
 
@@ -55,6 +61,9 @@ pub(super) fn handle_register_provider(
         "hover" => register_simple_provider!(HoverProvider, register_hover_provider),
         "definition" => register_simple_provider!(DefinitionProvider, register_definition_provider),
         "references" => register_simple_provider!(ReferencesProvider, register_references_provider),
+        "documentLink" => register_simple_provider!(DocumentLinkProvider, register_document_link_provider),
+        "inlayHints" => register_simple_provider!(InlayHintsProvider, register_inlay_hints_provider),
+        "inlineValues" => register_simple_provider!(InlineValuesProvider, register_inline_values_provider),
         "codeAction" => {
             let code_action_kinds = payload
                 .get("metadata")
@@ -125,7 +134,7 @@ pub(super) fn handle_register_provider(
             };
             registry.register_on_type_formatting_provider(provider)?;
         }
-        "semanticTokens" => {
+        "semanticTokens" | "rangeSemanticTokens" => {
             let legend_val = payload.get("legend");
             let legend = legend_val
                 .map(|l| SemanticTokensLegend {

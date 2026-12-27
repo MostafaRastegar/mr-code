@@ -48,6 +48,14 @@
   text-overflow: ellipsis;
 }
 
+.context-menu-shortcut {
+  flex-shrink: 0;
+  margin-left: 16px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  font-size: 11px;
+}
+
 .context-menu-separator {
   height: 1px;
   background-color: var(--color-border);

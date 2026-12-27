@@ -1,5 +1,6 @@
 import './fonts.css';
 import './globals.css';
+import './codicons.css';
 import '../app.css';
 
 export const metadata = {

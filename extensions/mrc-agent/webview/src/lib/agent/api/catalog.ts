@@ -1,5 +1,13 @@
 import { invoke } from '../../tauri';
-import type { OpenCodeAgent, OpenCodeCommand, OpenCodeModel, OpenCodeProvider, OpenCodeSkill } from './types';
+import type {
+  ConfigScope,
+  ConfigSourceResult,
+  OpenCodeAgent,
+  OpenCodeCommand,
+  OpenCodeModel,
+  OpenCodeProvider,
+  OpenCodeSkill,
+} from './types';
 
 export const catalogApi = {
 
@@ -23,20 +31,37 @@ export const catalogApi = {
     return invoke<{ data?: OpenCodeProvider[] }>('agent_list_providers');
   },
 
-  listSkills() {
-    return invoke<{ data?: OpenCodeSkill[] }>('agent_list_skills');
+  listSkills(directory?: string | null) {
+    return invoke<{ data?: OpenCodeSkill[] }>('agent_list_skills', {
+      directory: directory ?? null,
+    });
+  },
+
+  createSkill(input: {
+    scope: ConfigScope;
+    id: string;
+    name?: string;
+    description?: string;
+    content?: string;
+    directory?: string | null;
+  }) {
+    return invoke<{ path: string; id: string; scope: ConfigScope }>('agent_create_skill', input);
   },
 
   listProjects() {
     return invoke<unknown>('agent_list_projects');
   },
 
-  listMcp() {
-    return invoke<{ data?: unknown[] }>('agent_list_mcp');
+  listMcp(directory?: string | null) {
+    return invoke<{ data?: unknown[] }>('agent_list_mcp', {
+      directory: directory ?? null,
+    });
   },
 
-  listMcpResources() {
-    return invoke<{ data?: unknown }>('agent_list_mcp_resources');
+  listMcpResources(directory?: string | null) {
+    return invoke<{ data?: unknown }>('agent_list_mcp_resources', {
+      directory: directory ?? null,
+    });
   },
 
   listPlugins() {
@@ -61,12 +86,19 @@ export const catalogApi = {
     return invoke('agent_reload_config');
   },
 
-  getConfigSource() {
-    return invoke<{ path?: string; content?: string }>('agent_get_config_source');
+  getConfigSource(scope: ConfigScope = 'global', directory?: string | null) {
+    return invoke<ConfigSourceResult>('agent_get_config_source', {
+      scope,
+      directory: directory ?? null,
+    });
   },
 
-  saveConfigSource(content: string) {
-    return invoke<{ path?: string; content?: string }>('agent_save_config_source', { content });
+  saveConfigSource(content: string, scope: ConfigScope = 'global', directory?: string | null) {
+    return invoke<ConfigSourceResult>('agent_save_config_source', {
+      content,
+      scope,
+      directory: directory ?? null,
+    });
   },
 
 };

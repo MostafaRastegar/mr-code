@@ -348,6 +348,7 @@
         "containers.autoRefreshInterval": {
           "type": "number",
           "default": 8000,
+          "minimum": 2000,
           "description": "Auto refresh interval in milliseconds."
         }
       }

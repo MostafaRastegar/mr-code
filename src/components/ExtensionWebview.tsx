@@ -115,6 +115,12 @@ export default function ExtensionWebviewView({ viewId, title }: ExtensionWebview
   viewStateRef.current = state;
 
   useEffect(() => {
+    if (state?.html) {
+      setError(null);
+    }
+  }, [state?.html]);
+
+  useEffect(() => {
     let cancelled = false;
     setError(null);
     setResolving(!viewStateRef.current?.html);
@@ -171,7 +177,7 @@ export default function ExtensionWebviewView({ viewId, title }: ExtensionWebview
     [viewId]
   );
 
-  if (error) {
+  if (error && !state?.html) {
     return (
       <div className="extension-webview-placeholder extension-webview-error">
         <p>Failed to open {title || viewId}</p>

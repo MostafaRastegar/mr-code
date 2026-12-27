@@ -16,6 +16,7 @@ import {
   TextEdit,
   WorkspaceEdit,
   SnippetString,
+  SnippetTextEdit,
   TextEditorRevealType,
   TextEditorCursorStyle,
   TextEditorLineNumbersStyle,
@@ -71,10 +72,16 @@ import {
   TelemetryLogger,
 } from './env';
 import {
+  DebugConfigurationProviderTriggerKind,
   DebugAPI,
   TasksAPI,
   DebugSession,
   DebugConfiguration,
+  DebugAdapterDescriptor,
+  DebugAdapterExecutable,
+  DebugAdapterServer,
+  DebugAdapterNamedPipeServer,
+  DebugAdapterInlineImplementation,
   Task,
   TaskProvider,
   TaskDefinition,
@@ -84,6 +91,10 @@ import {
   CustomExecution,
   TaskRevealKind,
   TaskPanelKind,
+  TaskScope,
+  TaskExecution,
+  ShellQuoting,
+  ShellQuotedString,
   Breakpoint,
   SourceBreakpoint,
   FunctionBreakpoint,
@@ -124,6 +135,10 @@ import {
   InlayHint,
   InlayHintLabelPart,
   InlayHintKind,
+  InlineValueText,
+  InlineValueVariableLookup,
+  InlineValueEvaluatableExpression,
+  InlineValueContext,
   FoldingRange,
   FoldingRangeKind,
   SelectionRange,
@@ -133,10 +148,13 @@ import {
   ColorInformation,
   ColorPresentation,
   SemanticTokens,
+  SemanticTokensEdit,
+  SemanticTokensEdits,
   SemanticTokensBuilder,
   SemanticTokensLegend,
   ViewColumn,
   CodeActionKind,
+  CodeActionTriggerKind,
   InlineCompletionItem,
   InlineCompletionList,
   LinkedEditingRanges,
@@ -147,6 +165,19 @@ import {
   DocumentHighlight,
   DocumentHighlightKind,
   RelativePattern,
+  LanguageModelChatMessage,
+  LanguageModelChatMessageRole,
+  LanguageModelTextPart,
+  LanguageModelToolCallPart,
+  LanguageModelToolResultPart,
+  LanguageModelToolResult,
+  LanguageModelDataPart,
+  LanguageModelError,
+  DocumentDropOrPasteEditKind,
+  DocumentDropOrPasteEdit,
+  FileDecoration,
+  QuickInputButtons,
+  QuickPickItemKind,
 } from './common';
 import { ProgressAPI, QuickPickItem, QuickPick, InputBox } from './progress';
 import {
@@ -231,6 +262,7 @@ export function initializeAPI(bridge: ExtensionHostBridge) {
   commandsAPI = new CommandsAPI(bridge);
   workspaceAPI = new WorkspaceAPI(bridge);
   textDocumentAPI = new TextDocumentAPI(bridge);
+  workspaceAPI.setDocumentAPI(textDocumentAPI);
   textEditorAPI = new TextEditorAPI(bridge);
   textEditorAPI.setDocumentProvider((uri) => textDocumentAPI.openTextDocument(uri));
   languagesAPI = new LanguagesAPI(bridge);
@@ -249,12 +281,46 @@ export function initializeAPI(bridge: ExtensionHostBridge) {
   testingAPI = new TestingAPI(bridge);
   workspaceFSAPI = new WorkspaceFSAPI(bridge);
   textDocumentContentAPI = new TextDocumentContentAPI(bridge);
+  textDocumentAPI.setContentProviderResolver(async (uri) => {
+    const provided = await textDocumentContentAPI.provideContent(uri);
+    if (provided !== undefined) return provided;
+    if (uri.scheme !== 'file' && workspaceFSAPI.isWritableFileSystem(uri.scheme) !== undefined) {
+      try {
+        const bytes = await workspaceFSAPI.readFile(uri);
+        return new TextDecoder().decode(bytes);
+      } catch {
+        return undefined;
+      }
+    }
+    return undefined;
+  });
+  textDocumentContentAPI.setDocumentLookup(
+    (uri) => textDocumentAPI.getDocument(uri)?.rawText
+  );
+  languagesAPI.setOwnerProvider(() => commandsAPI.getCurrentExtensionId() ?? '__core__');
+  debugAPI.setDispatchRegistrar((command, handler) =>
+    commandsAPI.registerCommand(command, handler)
+  );
+  debugAPI.setOwnerProvider(() => commandsAPI.getCurrentExtensionId() ?? '__core__');
+  tasksAPI.setDispatchRegistrar((command, handler) =>
+    commandsAPI.registerCommand(command, handler)
+  );
+  tasksAPI.setOwnerProvider(() => commandsAPI.getCurrentExtensionId() ?? '__core__');
+  tasksAPI.setTerminalBridge(
+    (options) => terminalAPI.createTerminal(options),
+    (listener) => terminalAPI.onDidCloseTerminal(listener)
+  );
+  languagesAPI.setDispatchRegistrar((command, handler) =>
+    commandsAPI.registerCommand(command, handler)
+  );
+  languagesAPI.setDocumentResolver((uri) => textDocumentAPI.openTextDocument(uri));
 
   // Register built-in VS Code commands
   registerBuiltinCommands((command, handler) => commandsAPI.registerCommand(command, handler), {
     bridge,
     languagesAPI,
   });
+  commandsAPI.setTextEditorProvider(() => textEditorAPI.getActiveEditor());
 }
 
 /**
@@ -268,29 +334,31 @@ export function registerLoadedExtension<T = any>(
   isActive: boolean = false,
   exports?: T
 ): Extension<T> {
+  void isActive;
   return extensionsAPI.registerExtension(extensionId, extensionPath, packageJSON, exports as T);
 }
 
-/**
- * Update an extension's active state and exports after activation
- */
-export function updateExtensionActivation<T = any>(extensionId: string, exports: T): void {
-  const ext = extensionsAPI.getExtension<T>(extensionId);
-  if (ext) {
-    (ext as any)._isActive = true;
-    (ext as any)._exports = exports;
-  }
+export function setExtensionActivationHandler(
+  extensionId: string,
+  handler: () => Promise<unknown>
+): void {
+  extensionsAPI.setActivationHandler(extensionId, handler);
 }
 
-/**
- * Update an extension's exports without marking it as active (for failed activations)
- * This ensures getExtension().exports returns a usable value instead of undefined
- */
+export function updateExtensionActivation<T = any>(extensionId: string, exports: T): void {
+  extensionsAPI.setExtensionState(extensionId, true, exports);
+}
+
+export function markExtensionInactive(extensionId: string): void {
+  extensionsAPI.setExtensionState(extensionId, false);
+}
+
+export function unregisterLoadedExtension(extensionId: string): void {
+  extensionsAPI.unregisterExtension(extensionId);
+}
+
 export function _updateExtensionExports<T = any>(extensionId: string, exports: T): void {
-  const ext = extensionsAPI.getExtension<T>(extensionId);
-  if (ext) {
-    (ext as any)._exports = exports;
-  }
+  extensionsAPI.setExtensionExports(extensionId, exports);
 }
 
 /**
@@ -302,6 +370,29 @@ export const window = {
   },
   get visibleTextEditors() {
     return textEditorAPI.getAllEditors();
+  },
+  get activeNotebookEditor() {
+    return undefined;
+  },
+  get visibleNotebookEditors() {
+    return [];
+  },
+  get tabGroups() {
+    return {
+      all: [],
+      activeTabGroup: undefined,
+      onDidChangeTabs: () => ({ dispose: () => {} }),
+      onDidChangeActiveTabGroup: () => ({ dispose: () => {} }),
+    };
+  },
+  get onDidChangeActiveNotebookEditor() {
+    return () => ({ dispose: () => {} });
+  },
+  get onDidChangeNotebookEditorSelection() {
+    return () => ({ dispose: () => {} });
+  },
+  get onDidChangeNotebookEditorVisibleRanges() {
+    return () => ({ dispose: () => {} });
   },
   get showInformationMessage() {
     return windowAPI.showInformationMessage.bind(windowAPI);
@@ -352,30 +443,26 @@ export const window = {
     if (candidate && typeof candidate === 'object' && typeof candidate.getText === 'function') {
       document = candidate as unknown as TextDocument;
     } else {
-      const target =
-        typeof documentOrUri === 'string'
-          ? documentOrUri
-          : (candidate?.uri?.fsPath ??
-            candidate?.uri?.path ??
-            (documentOrUri as { fsPath?: string; path?: string } | null)?.fsPath ??
-            (documentOrUri as { path?: string } | null)?.path ??
-            '');
-      if (!target) {
+      if (!documentOrUri) {
         throw new Error('showTextDocument: invalid document or uri');
       }
-      document = await textDocumentAPI.openTextDocument(target);
+      document = await textDocumentAPI.openTextDocument(documentOrUri as any);
     }
 
     if (bridgeRef) {
+      const rawOptions = (options && typeof options === 'object' ? options : {}) as Record<string, unknown>;
+      const viewColumn = typeof options === 'number' ? options : rawOptions.viewColumn;
       try {
         await bridgeRef.request('showTextDocument', {
-          uri: document.uri.fsPath ?? document.fileName,
+          uri: document.uri.scheme === 'file' ? document.uri.fsPath : document.uri.toString(),
           options: {
-            preserveFocus: Boolean((options as { preserveFocus?: boolean } | null)?.preserveFocus),
+            ...rawOptions,
+            viewColumn,
+            preserveFocus: Boolean(rawOptions.preserveFocus),
           },
         });
-      } catch {
-        // Opening in the UI is best-effort; still return the document to the caller.
+      } catch (error) {
+        console.error('[Window] showTextDocument request failed:', error);
       }
     }
     return document;
@@ -405,6 +492,43 @@ export const window = {
   },
   get registerWebviewPanelSerializer() {
     return uiAPI.registerWebviewPanelSerializer.bind(uiAPI);
+  },
+  get registerFileDecorationProvider() {
+    return windowAPI.registerFileDecorationProvider.bind(windowAPI);
+  },
+  get showNotebookDocument() {
+    return async (document: any, _options?: any) => ({
+      document,
+      selection: undefined,
+      selections: [],
+      visibleRanges: [],
+      viewColumn: 1,
+      revealRange: () => {},
+      onDidChangeViewColumn: () => ({ dispose: () => {} }),
+      onDidChangeSelection: () => ({ dispose: () => {} }),
+      onDidChangeVisibleRanges: () => ({ dispose: () => {} }),
+    });
+  },
+  get registerTerminalLinkProvider() {
+    return (_provider: any) => ({ dispose: () => {} });
+  },
+  get registerTerminalQuickFixProvider() {
+    return (_provider: any) => ({ dispose: () => {} });
+  },
+  get onDidChangeTerminalState() {
+    return (_listener: any) => ({ dispose: () => {} });
+  },
+  get onDidWriteTerminalData() {
+    return (_listener: any) => ({ dispose: () => {} });
+  },
+  get onDidExecuteTerminalCommand() {
+    return (_listener: any) => ({ dispose: () => {} });
+  },
+  get onDidChangeTerminalShellIntegration() {
+    return (_listener: any) => ({ dispose: () => {} });
+  },
+  get onDidChangeActiveColorTheme() {
+    return (_listener: any) => ({ dispose: () => {} });
   },
   // Terminal
   get terminals() {
@@ -530,16 +654,17 @@ export const workspace = {
   get findFiles() {
     return workspaceAPI.findFiles.bind(workspaceAPI);
   },
-  async openTextDocument(uriOrPath: unknown): Promise<TextDocument> {
-    const candidate = uriOrPath as { fsPath?: string; path?: string } | string | null;
-    const target =
-      typeof candidate === 'string'
-        ? candidate
-        : candidate?.fsPath ?? candidate?.path ?? '';
-    return textDocumentAPI.openTextDocument(target);
+  async openTextDocument(uriOrPath: unknown, options?: unknown): Promise<TextDocument> {
+    return textDocumentAPI.openTextDocument(uriOrPath as any, options as any);
   },
   get saveTextDocument() {
     return workspaceAPI.saveTextDocument.bind(workspaceAPI);
+  },
+  get save() {
+    return workspaceAPI.save.bind(workspaceAPI);
+  },
+  get saveAs() {
+    return workspaceAPI.saveAs.bind(workspaceAPI);
   },
   get applyEdit() {
     return workspaceAPI.applyEdit.bind(workspaceAPI);
@@ -556,6 +681,27 @@ export const workspace = {
   },
   get onDidSaveTextDocument() {
     return workspaceAPI.onDidSaveTextDocument;
+  },
+  get onWillCreateFiles() {
+    return workspaceAPI.onWillCreateFiles;
+  },
+  get onDidCreateFiles() {
+    return workspaceAPI.onDidCreateFiles;
+  },
+  get onWillDeleteFiles() {
+    return workspaceAPI.onWillDeleteFiles;
+  },
+  get onDidDeleteFiles() {
+    return workspaceAPI.onDidDeleteFiles;
+  },
+  get onWillRenameFiles() {
+    return workspaceAPI.onWillRenameFiles;
+  },
+  get onDidRenameFiles() {
+    return workspaceAPI.onDidRenameFiles;
+  },
+  get updateWorkspaceFolders() {
+    return workspaceAPI.updateWorkspaceFolders.bind(workspaceAPI);
   },
   get onDidOpenTextDocument() {
     return workspaceAPI.onDidOpenTextDocument;
@@ -585,6 +731,36 @@ export const workspace = {
   },
   get registerTextDocumentContentProvider() {
     return textDocumentContentAPI.registerTextDocumentContentProvider.bind(textDocumentContentAPI);
+  },
+  get registerFileSystemProvider() {
+    return workspaceAPI.registerFileSystemProvider.bind(workspaceAPI);
+  },
+  get registerPortAttributesProvider() {
+    return workspaceAPI.registerPortAttributesProvider.bind(workspaceAPI);
+  },
+  get asRelativePath() {
+    return workspaceAPI.asRelativePath.bind(workspaceAPI);
+  },
+  get workspaceFile() {
+    return workspaceAPI.workspaceFile;
+  },
+  openNotebookDocument(uriOrType: any, content?: any) {
+    return notebooksAPI.openNotebookDocument(uriOrType, content);
+  },
+  get notebookDocuments() {
+    return notebooksAPI.notebookDocuments;
+  },
+  get onDidOpenNotebookDocument() {
+    return notebooksAPI.onDidOpenNotebookDocument;
+  },
+  get onDidCloseNotebookDocument() {
+    return notebooksAPI.onDidCloseNotebookDocument;
+  },
+  get onDidChangeNotebookDocument() {
+    return notebooksAPI.onDidChangeNotebookDocument;
+  },
+  get onDidSaveNotebookDocument() {
+    return notebooksAPI.onDidSaveNotebookDocument;
   },
   // Workspace trust
   get isTrusted() {
@@ -654,6 +830,9 @@ export const languages = {
   get registerDocumentSemanticTokensProvider() {
     return languagesAPI.registerDocumentSemanticTokensProvider.bind(languagesAPI);
   },
+  get registerDocumentRangeSemanticTokensProvider() {
+    return languagesAPI.registerDocumentRangeSemanticTokensProvider.bind(languagesAPI);
+  },
   get registerInlineCompletionItemProvider() {
     return languagesAPI.registerInlineCompletionItemProvider.bind(languagesAPI);
   },
@@ -678,8 +857,32 @@ export const languages = {
   get registerDeclarationProvider() {
     return languagesAPI.registerDeclarationProvider.bind(languagesAPI);
   },
+  get registerLinkedEditingRangeProvider() {
+    return languagesAPI.registerLinkedEditingRangeProvider.bind(languagesAPI);
+  },
+  get registerInlayHintsProvider() {
+    return languagesAPI.registerInlayHintsProvider.bind(languagesAPI);
+  },
+  get registerInlineValuesProvider() {
+    return languagesAPI.registerInlineValuesProvider.bind(languagesAPI);
+  },
+  get registerDocumentPasteEditProvider() {
+    return languagesAPI.registerDocumentPasteEditProvider.bind(languagesAPI);
+  },
+  match(selector: any, document: TextDocument) {
+    return languagesAPI.match(selector, document);
+  },
+  getLanguages() {
+    return languagesAPI.getLanguages();
+  },
+  get onDidChangeDiagnostics() {
+    return languagesAPI.onDidChangeDiagnostics;
+  },
   get setLanguageConfiguration() {
     return languagesAPI.setLanguageConfiguration.bind(languagesAPI);
+  },
+  get setTextDocumentLanguage() {
+    return languagesAPI.setTextDocumentLanguage.bind(languagesAPI);
   },
   get createLanguageStatusItem() {
     return languagesAPI.createLanguageStatusItem.bind(languagesAPI);
@@ -736,11 +939,17 @@ export const env: EnvironmentAPI = {
   get isNewAppInstall() {
     return environmentAPI.isNewAppInstall;
   },
+  get isAppPortable() {
+    return environmentAPI.isAppPortable;
+  },
   get isTelemetryEnabled() {
     return environmentAPI.isTelemetryEnabled;
   },
   get onDidChangeTelemetryEnabled() {
     return environmentAPI.onDidChangeTelemetryEnabled;
+  },
+  get onDidChangeShell() {
+    return environmentAPI.onDidChangeShell;
   },
   get logLevel() {
     return environmentAPI.logLevel;
@@ -808,6 +1017,12 @@ export const debug = {
   get registerDebugConfigurationProvider() {
     return debugAPI.registerDebugConfigurationProvider.bind(debugAPI);
   },
+  get registerDebugVisualizationTreeProvider() {
+    return debugAPI.registerDebugVisualizationTreeProvider.bind(debugAPI);
+  },
+  get registerDebugVisualizationProvider() {
+    return debugAPI.registerDebugVisualizationProvider.bind(debugAPI);
+  },
   get registerDebugAdapterDescriptorFactory() {
     return debugAPI.registerDebugAdapterDescriptorFactory.bind(debugAPI);
   },
@@ -857,7 +1072,7 @@ export const tasks = {
     return tasksAPI.registerTaskProvider.bind(tasksAPI);
   },
   get taskExecutions() {
-    return [];
+    return tasksAPI.taskExecutions;
   },
 };
 
@@ -907,6 +1122,9 @@ export const notebooks = {
   get createNotebookController() {
     return notebooksAPI.createNotebookController.bind(notebooksAPI);
   },
+  get registerNotebookCellStatusBarItemProvider() {
+    return () => ({ dispose: () => {} });
+  },
 };
 
 /**
@@ -927,14 +1145,61 @@ export const tests = {
   },
 };
 
-export interface LanguageModelChatMessage {
-  role: number;
-  content: string;
-}
+const registeredLmTools = new Map<string, any>();
+const registeredLmProviders = new Map<string, any>();
+const lmChangeEmitter = new EventEmitter<void>();
 
 export const lm = {
-  selectChatModels(_selector: any): Promise<any[]> {
+  selectChatModels(_selector?: any): Promise<any[]> {
     return Promise.resolve([]);
+  },
+  onDidChangeChatModels: lmChangeEmitter.event,
+  get tools(): readonly any[] {
+    return Array.from(registeredLmTools.entries()).map(([name, tool]) => ({
+      name,
+      description: typeof tool?.description === 'string' ? tool.description : '',
+      inputSchema: tool?.inputSchema,
+      tags: Array.isArray(tool?.tags) ? tool.tags : [],
+    }));
+  },
+  registerTool(id: string, tool: any): Disposable {
+    registeredLmTools.set(id, tool);
+    lmChangeEmitter.fire();
+    return new Disposable(() => {
+      if (registeredLmTools.get(id) === tool) {
+        registeredLmTools.delete(id);
+        lmChangeEmitter.fire();
+      }
+    });
+  },
+  registerLanguageModelChatProvider(vendor: string, provider: any): Disposable {
+    registeredLmProviders.set(`chat:${vendor}`, provider);
+    lmChangeEmitter.fire();
+    return new Disposable(() => {
+      if (registeredLmProviders.get(`chat:${vendor}`) === provider) {
+        registeredLmProviders.delete(`chat:${vendor}`);
+        lmChangeEmitter.fire();
+      }
+    });
+  },
+  registerMcpServerDefinitionProvider(id: string, provider: any): Disposable {
+    registeredLmProviders.set(`mcp:${id}`, provider);
+    return new Disposable(() => {
+      if (registeredLmProviders.get(`mcp:${id}`) === provider) {
+        registeredLmProviders.delete(`mcp:${id}`);
+      }
+    });
+  },
+  async invokeTool(name: string, options?: any): Promise<any> {
+    const tool = registeredLmTools.get(name);
+    if (!tool) {
+      throw new LanguageModelError(`Tool not found: ${name}`, 'NotFound');
+    }
+    const token = {
+      isCancellationRequested: false,
+      onCancellationRequested: () => new Disposable(() => {}),
+    };
+    return await tool.invoke(options, token);
   },
 };
 
@@ -972,6 +1237,7 @@ export {
   TextEdit,
   WorkspaceEdit,
   SnippetString,
+  SnippetTextEdit,
   TextEditorRevealType,
   TextEditorCursorStyle,
   TextEditorLineNumbersStyle,
@@ -999,6 +1265,12 @@ export {
   // Debug types
   DebugSession,
   DebugConfiguration,
+  DebugConfigurationProviderTriggerKind,
+  DebugAdapterDescriptor,
+  DebugAdapterExecutable,
+  DebugAdapterServer,
+  DebugAdapterNamedPipeServer,
+  DebugAdapterInlineImplementation,
   Breakpoint,
   SourceBreakpoint,
   FunctionBreakpoint,
@@ -1007,6 +1279,10 @@ export {
   TaskProvider,
   TaskDefinition,
   TaskGroup,
+  TaskScope,
+  TaskExecution,
+  ShellQuoting,
+  ShellQuotedString,
   ProcessExecution,
   ShellExecution,
   CustomExecution,
@@ -1045,6 +1321,10 @@ export {
   InlayHint,
   InlayHintLabelPart,
   InlayHintKind,
+  InlineValueText,
+  InlineValueVariableLookup,
+  InlineValueEvaluatableExpression,
+  InlineValueContext,
   FoldingRange,
   FoldingRangeKind,
   SelectionRange,
@@ -1054,10 +1334,13 @@ export {
   ColorInformation,
   ColorPresentation,
   SemanticTokens,
+  SemanticTokensEdit,
+  SemanticTokensEdits,
   SemanticTokensBuilder,
   SemanticTokensLegend,
   ViewColumn,
   CodeActionKind,
+  CodeActionTriggerKind,
   InlineCompletionItem,
   InlineCompletionList,
   LinkedEditingRanges,
@@ -1068,10 +1351,23 @@ export {
   DocumentHighlight,
   DocumentHighlightKind,
   RelativePattern,
+  LanguageModelChatMessage,
+  LanguageModelChatMessageRole,
+  LanguageModelTextPart,
+  LanguageModelToolCallPart,
+  LanguageModelToolResultPart,
+  LanguageModelToolResult,
+  LanguageModelDataPart,
+  LanguageModelError,
+  DocumentDropOrPasteEditKind,
+  DocumentDropOrPasteEdit,
+  FileDecoration,
   // Progress types
   QuickPickItem,
+  QuickPickItemKind,
   QuickPick,
   InputBox,
+  QuickInputButtons,
   // Language Status
   LanguageStatusItem,
   LanguageStatusSeverity,
@@ -1107,22 +1403,32 @@ export {
 };
 
 // Version info
-export const version = '1.93.0';
+export const version = '1.110.0';
 
 // Extension context type
 export interface ExtensionContext {
   subscriptions: { dispose(): any }[];
   extensionPath: string;
   extensionUri: Uri;
+  extension: Extension<unknown>;
   globalState: Memento;
   workspaceState: Memento;
   secrets: SecretStorageImpl;
   extensionMode: ExtensionMode;
   asAbsolutePath(relativePath: string): string;
+  storagePath?: string;
+  globalStoragePath: string;
+  logPath: string;
   storageUri?: Uri;
   globalStorageUri: Uri;
   logUri: Uri;
   environmentVariableCollection: EnvironmentVariableCollection;
+  languageModelAccessInformation?: Record<string, unknown>;
+}
+
+export enum EndOfLine {
+  LF = 1,
+  CRLF = 2,
 }
 
 // Enums for compatibility

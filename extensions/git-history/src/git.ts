@@ -968,6 +968,11 @@ export async function discardFile(root: string, file: string, untracked = false)
   }
 }
 
+export async function discardAll(root: string): Promise<void> {
+  await runGit(root, ['reset', '--hard', 'HEAD']);
+  await runGit(root, ['clean', '-fd']);
+}
+
 export async function commitChanges(
   root: string,
   message: string,

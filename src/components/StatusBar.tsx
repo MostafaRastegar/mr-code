@@ -33,6 +33,7 @@ import { toggleTerminalPanel } from '../lib/panel-actions';
 import { isTauriRuntime } from '../lib/tauri';
 import { remoteStore } from '../lib/browser/remote';
 import { showRemoteDialog } from '../stores/remoteDialog';
+import CodiconText, { stripCodiconSyntax } from './CodiconText';
 import './StatusBar.css';
 
 export default function StatusBar() {
@@ -249,14 +250,14 @@ export default function StatusBar() {
             className={`status-item${item.owner !== '__core__' ? ' extension' : ''}${
               item.command ? ' has-command' : ''
             }`}
-            title={item.tooltip ?? item.text}
+            title={stripCodiconSyntax(item.tooltip ?? item.text) || undefined}
             style={{
               color: item.color ?? 'inherit',
               backgroundColor: item.background_color ?? 'transparent',
             }}
             onClick={() => handleStatusBarCommand(item)}
           >
-            {item.text}
+            <CodiconText text={item.text} />
           </button>
         ))}
 
@@ -310,14 +311,14 @@ export default function StatusBar() {
             className={`status-item${item.owner !== '__core__' ? ' extension' : ''}${
               item.command ? ' has-command' : ''
             }`}
-            title={item.tooltip ?? item.text}
+            title={stripCodiconSyntax(item.tooltip ?? item.text) || undefined}
             style={{
               color: item.color ?? 'inherit',
               backgroundColor: item.background_color ?? 'transparent',
             }}
             onClick={() => handleStatusBarCommand(item)}
           >
-            {item.text}
+            <CodiconText text={item.text} />
           </button>
         ))}
 

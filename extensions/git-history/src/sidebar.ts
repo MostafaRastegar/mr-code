@@ -10,6 +10,7 @@ import type {
 import {
   checkoutBranch,
   commitChanges,
+  discardAll,
   discardFile,
   fetchRepo,
   getBranches,
@@ -360,6 +361,21 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
         await this.reportAction(async () => {
           const root = await this.requireRoot();
           await discardFile(root, message.file, message.untracked === true);
+        });
+        return;
+      }
+      case 'discardAll': {
+        if (
+          !(await this.confirm(
+            'Discard all changes? This reverts tracked files and removes untracked files.',
+            'Discard All'
+          ))
+        ) {
+          return;
+        }
+        await this.reportAction(async () => {
+          const root = await this.requireRoot();
+          await discardAll(root);
         });
         return;
       }

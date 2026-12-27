@@ -361,7 +361,8 @@ function changesHtml(): string {
       ? `<button class="tiny-btn" data-action="unstage-all" title="Unstage all changes">Unstage all</button>`
       : '') +
     (changes.length > 0
-      ? `<button class="tiny-btn" data-action="stage-all" title="Stage all changes">Stage all</button>`
+      ? `<button class="tiny-btn" data-action="stage-all" title="Stage all changes">Stage all</button>
+         <button class="tiny-btn danger" data-action="discard-all" title="Discard all changes">Discard all</button>`
       : '');
   const stageAllCommit = status.stagedCount === 0 && !status.clean;
   const commitLabel = stageAllCommit ? 'Stage All & Commit' : 'Commit';
@@ -677,6 +678,9 @@ function handleAction(el: HTMLElement): void {
       }
       return;
     }
+    case 'discard-all':
+      post({ type: 'discardAll' });
+      return;
     case 'stage-all':
       post({ type: 'stageAll' });
       return;

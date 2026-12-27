@@ -1,4 +1,4 @@
-import type { AgentMessage, AgentPermission } from '../../stores/agent';
+import type { AgentMessage, AgentMessagePart, AgentPermission } from '../../stores/agent';
 import {
   getFilesFromMetadata,
   getPermissionFiles,
@@ -317,6 +317,87 @@ export function deriveChanges(
   return order
     .map((key) => grouped.get(key))
     .filter((item): item is ChangeItem => Boolean(item));
+}
+
+export type TodoStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
+
+export interface TodoItem {
+  content: string;
+  status: TodoStatus;
+  priority?: string;
+}
+
+const TODO_STATUSES: TodoStatus[] = ['pending', 'in_progress', 'completed', 'cancelled'];
+
+function parseMaybeJson(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return undefined;
+  }
+}
+
+function normalizeTodoList(value: unknown): TodoItem[] | null {
+  const record = asRecord(value);
+  const rawList = Array.isArray(record?.todos)
+    ? record.todos
+    : Array.isArray(record?.items)
+      ? record.items
+      : Array.isArray(value)
+        ? value
+        : null;
+  if (!rawList) return null;
+  const items: TodoItem[] = [];
+  for (const entry of rawList) {
+    const item = asRecord(entry);
+    if (!item) continue;
+    const content =
+      typeof item.content === 'string'
+        ? item.content
+        : typeof item.title === 'string'
+          ? item.title
+          : typeof item.text === 'string'
+            ? item.text
+            : '';
+    if (!content.trim()) continue;
+    const rawStatus = typeof item.status === 'string' ? item.status.toLowerCase() : 'pending';
+    const status = TODO_STATUSES.includes(rawStatus as TodoStatus)
+      ? (rawStatus as TodoStatus)
+      : 'pending';
+    items.push({
+      content,
+      status,
+      priority: typeof item.priority === 'string' ? item.priority : undefined,
+    });
+  }
+  return items;
+}
+
+export function todosFromToolPart(part: AgentMessagePart): TodoItem[] | null {
+  if (!part || typeof part !== 'object' || part.type !== 'tool') return null;
+  const name = String(part.name ?? '').toLowerCase();
+  if (name !== 'todowrite' && name !== 'todo' && name !== 'todos') return null;
+  const state = asRecord(part.state) ?? {};
+  for (const candidate of [state.input, state.metadata, state.output]) {
+    const todos = normalizeTodoList(parseMaybeJson(candidate));
+    if (todos) return todos;
+  }
+  return null;
+}
+
+export function deriveTodos(messages: AgentMessage[]): TodoItem[] {
+  let latest: TodoItem[] | null = null;
+  for (const message of messages) {
+    const parts = Array.isArray(message.content) ? message.content : [];
+    for (const part of parts) {
+      const todos = todosFromToolPart(part as AgentMessagePart);
+      if (todos) latest = todos;
+    }
+  }
+  return latest ?? [];
 }
 
 export function getMessageTokenUsage(message: AgentMessage): TokenUsage | null {

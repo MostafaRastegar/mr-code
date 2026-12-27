@@ -90,12 +90,86 @@ pub struct Position {
     pub character: u32,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy)]
 pub enum DiagnosticSeverity {
     Error = 1,
     Warning = 2,
     Information = 3,
     Hint = 4,
+}
+
+impl Serialize for DiagnosticSeverity {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_u8(*self as u8)
+    }
+}
+
+impl<'de> Deserialize<'de> for DiagnosticSeverity {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct DiagnosticSeverityVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for DiagnosticSeverityVisitor {
+            type Value = DiagnosticSeverity;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a diagnostic severity from 1 to 4")
+            }
+
+            fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                match value {
+                    1 => Ok(DiagnosticSeverity::Error),
+                    2 => Ok(DiagnosticSeverity::Warning),
+                    3 => Ok(DiagnosticSeverity::Information),
+                    4 => Ok(DiagnosticSeverity::Hint),
+                    _ => Err(E::invalid_value(
+                        serde::de::Unexpected::Unsigned(value),
+                        &"a diagnostic severity from 1 to 4",
+                    )),
+                }
+            }
+
+            fn visit_i64<E>(self, value: i64) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                if value >= 0 {
+                    self.visit_u64(value as u64)
+                } else {
+                    Err(E::invalid_value(
+                        serde::de::Unexpected::Signed(value),
+                        &"a diagnostic severity from 1 to 4",
+                    ))
+                }
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                match value {
+                    "Error" => Ok(DiagnosticSeverity::Error),
+                    "Warning" => Ok(DiagnosticSeverity::Warning),
+                    "Information" => Ok(DiagnosticSeverity::Information),
+                    "Hint" => Ok(DiagnosticSeverity::Hint),
+                    _ => Err(E::invalid_value(
+                        serde::de::Unexpected::Str(value),
+                        &"a diagnostic severity from 1 to 4",
+                    )),
+                }
+            }
+        }
+
+        deserializer.deserialize_any(DiagnosticSeverityVisitor)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -138,6 +212,20 @@ pub struct CodeActionProvider {
     pub owner: String,
     pub selector: DocumentSelector,
     pub code_action_kinds: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocumentLinkProvider {
+    pub id: String,
+    pub owner: String,
+    pub selector: DocumentSelector,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InlayHintsProvider {
+    pub id: String,
+    pub owner: String,
+    pub selector: DocumentSelector,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -304,6 +392,8 @@ impl_owned_provider!(
     DefinitionProvider,
     CompletionProvider,
     CodeActionProvider,
+    DocumentLinkProvider,
+    InlayHintsProvider,
     SignatureHelpProvider,
     ReferencesProvider,
     CodeLensProvider,
@@ -327,6 +417,8 @@ impl_selectable_provider!(
     DefinitionProvider,
     CompletionProvider,
     CodeActionProvider,
+    DocumentLinkProvider,
+    InlayHintsProvider,
     SignatureHelpProvider,
     ReferencesProvider,
     CodeLensProvider,
@@ -366,6 +458,7 @@ pub struct LanguageFeaturesRegistry {
     definition_providers: Arc<RwLock<Vec<DefinitionProvider>>>,
     completion_providers: Arc<RwLock<Vec<CompletionProvider>>>,
     code_action_providers: Arc<RwLock<Vec<CodeActionProvider>>>,
+    document_link_providers: Arc<RwLock<Vec<DocumentLinkProvider>>>,
     signature_help_providers: Arc<RwLock<Vec<SignatureHelpProvider>>>,
     references_providers: Arc<RwLock<Vec<ReferencesProvider>>>,
     code_lens_providers: Arc<RwLock<Vec<CodeLensProvider>>>,
@@ -379,6 +472,7 @@ pub struct LanguageFeaturesRegistry {
     on_type_formatting_providers: Arc<RwLock<Vec<OnTypeFormattingProvider>>>,
     semantic_tokens_providers: Arc<RwLock<Vec<SemanticTokensProvider>>>,
     inline_values_providers: Arc<RwLock<Vec<InlineValuesProvider>>>,
+    inlay_hints_providers: Arc<RwLock<Vec<InlayHintsProvider>>>,
     color_providers: Arc<RwLock<Vec<ColorProvider>>>,
     selection_range_providers: Arc<RwLock<Vec<SelectionRangeProvider>>>,
     linked_editing_range_providers: Arc<RwLock<Vec<LinkedEditingRangeProvider>>>,
@@ -393,6 +487,7 @@ impl LanguageFeaturesRegistry {
             definition_providers: Arc::new(RwLock::new(Vec::new())),
             completion_providers: Arc::new(RwLock::new(Vec::new())),
             code_action_providers: Arc::new(RwLock::new(Vec::new())),
+            document_link_providers: Arc::new(RwLock::new(Vec::new())),
             signature_help_providers: Arc::new(RwLock::new(Vec::new())),
             references_providers: Arc::new(RwLock::new(Vec::new())),
             code_lens_providers: Arc::new(RwLock::new(Vec::new())),
@@ -406,6 +501,7 @@ impl LanguageFeaturesRegistry {
             on_type_formatting_providers: Arc::new(RwLock::new(Vec::new())),
             semantic_tokens_providers: Arc::new(RwLock::new(Vec::new())),
             inline_values_providers: Arc::new(RwLock::new(Vec::new())),
+            inlay_hints_providers: Arc::new(RwLock::new(Vec::new())),
             color_providers: Arc::new(RwLock::new(Vec::new())),
             selection_range_providers: Arc::new(RwLock::new(Vec::new())),
             linked_editing_range_providers: Arc::new(RwLock::new(Vec::new())),
@@ -474,6 +570,18 @@ impl LanguageFeaturesRegistry {
         code_action_providers,
         CodeActionProvider,
         "code action"
+    );
+    register_provider_method!(
+        register_document_link_provider,
+        document_link_providers,
+        DocumentLinkProvider,
+        "document link"
+    );
+    register_provider_method!(
+        register_inlay_hints_provider,
+        inlay_hints_providers,
+        InlayHintsProvider,
+        "inlay hints"
     );
     register_provider_method!(
         register_signature_help_provider,
@@ -577,6 +685,16 @@ impl LanguageFeaturesRegistry {
         get_code_action_providers,
         code_action_providers,
         CodeActionProvider
+    );
+    get_matching_provider_method!(
+        get_document_link_providers,
+        document_link_providers,
+        DocumentLinkProvider
+    );
+    get_matching_provider_method!(
+        get_inlay_hints_providers,
+        inlay_hints_providers,
+        InlayHintsProvider
     );
     get_matching_provider_method!(
         get_signature_help_providers,
@@ -704,12 +822,54 @@ impl LanguageFeaturesRegistry {
         Ok(())
     }
 
+    /// Remove one provider by its provider id from every registry list.
+    pub fn unregister_provider(&self, provider_id: &str) -> Result<(), String> {
+        let mut removed = false;
+        removed |= self.remove_provider_by_id(&self.hover_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.definition_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.completion_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.code_action_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.document_link_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.signature_help_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.references_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.code_lens_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.document_highlight_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.folding_range_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.rename_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.document_symbols_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.workspace_symbols_providers, provider_id)?;
+        removed |=
+            self.remove_provider_by_id(&self.document_formatting_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.range_formatting_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.on_type_formatting_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.semantic_tokens_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.inline_values_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.inlay_hints_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.color_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.selection_range_providers, provider_id)?;
+        removed |= self.remove_provider_by_id(&self.linked_editing_range_providers, provider_id)?;
+        if removed {
+            info!("Unregistered language provider: {}", provider_id);
+        }
+        Ok(())
+    }
+
+    fn remove_provider_by_id<T: OwnedProvider>(
+        &self, providers: &Arc<RwLock<Vec<T>>>, provider_id: &str,
+    ) -> Result<bool, String> {
+        let mut providers = providers.write().map_err(|e| e.to_string())?;
+        let before = providers.len();
+        providers.retain(|provider| provider.id() != provider_id);
+        Ok(providers.len() != before)
+    }
+
     /// Clear all providers from a specific owner (for cleanup)
     pub fn clear_owner_providers(&self, owner: &str) -> Result<(), String> {
         self.clear_owned_provider_list(&self.hover_providers, owner)?;
         self.clear_owned_provider_list(&self.definition_providers, owner)?;
         self.clear_owned_provider_list(&self.completion_providers, owner)?;
         self.clear_owned_provider_list(&self.code_action_providers, owner)?;
+        self.clear_owned_provider_list(&self.document_link_providers, owner)?;
         self.clear_owned_provider_list(&self.signature_help_providers, owner)?;
         self.clear_owned_provider_list(&self.references_providers, owner)?;
         self.clear_owned_provider_list(&self.code_lens_providers, owner)?;
@@ -723,6 +883,7 @@ impl LanguageFeaturesRegistry {
         self.clear_owned_provider_list(&self.on_type_formatting_providers, owner)?;
         self.clear_owned_provider_list(&self.semantic_tokens_providers, owner)?;
         self.clear_owned_provider_list(&self.inline_values_providers, owner)?;
+        self.clear_owned_provider_list(&self.inlay_hints_providers, owner)?;
         self.clear_owned_provider_list(&self.color_providers, owner)?;
         self.clear_owned_provider_list(&self.selection_range_providers, owner)?;
         self.clear_owned_provider_list(&self.linked_editing_range_providers, owner)?;
@@ -761,5 +922,36 @@ mod tests {
         assert!(simple_glob_match("file.rs", "file.rs"));
         assert!(simple_glob_match("anything", "*"));
         assert!(!simple_glob_match("test.py", "*.rs"));
+    }
+
+    #[test]
+    fn diagnostic_severity_uses_lsp_numbers() {
+        let raw = serde_json::json!({
+            "uri": "file:///tmp/main.py",
+            "range": {
+                "start": { "line": 0, "character": 0 },
+                "end": { "line": 0, "character": 1 }
+            },
+            "severity": 1,
+            "code": "E1",
+            "source": "python",
+            "message": "boom"
+        });
+        let diagnostic: Diagnostic = serde_json::from_value(raw).expect("diagnostic deserializes");
+        assert!(matches!(diagnostic.severity, DiagnosticSeverity::Error));
+        let encoded = serde_json::to_value(&diagnostic).expect("diagnostic serializes");
+        assert_eq!(encoded["severity"], serde_json::json!(1));
+
+        let named = serde_json::json!({
+            "uri": "file:///tmp/main.py",
+            "range": {
+                "start": { "line": 0, "character": 0 },
+                "end": { "line": 0, "character": 1 }
+            },
+            "severity": "Warning",
+            "message": "legacy"
+        });
+        let legacy: Diagnostic = serde_json::from_value(named).expect("legacy diagnostic deserializes");
+        assert!(matches!(legacy.severity, DiagnosticSeverity::Warning));
     }
 }

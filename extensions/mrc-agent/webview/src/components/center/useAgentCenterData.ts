@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   agentApi,
+  type ConfigScope,
   type OpenCodeAgent,
   type OpenCodeCommand,
   type OpenCodeModel,
@@ -20,12 +21,16 @@ import {
 } from '../../lib/agent/controller';
 import {
   deniedResources,
+  extractMcpServersFromConfig,
   isPolicyDenied,
   readConfigPolicies,
   setFeatureEnabledInConfig,
+  setMcpServerDisabledInConfig,
+  upsertMcpServerInConfig,
   type ConfigFeatureKind,
 } from '../../lib/agent/jsonc';
 import { agentStore } from '../../stores/agent';
+import { workspaceStore } from '../../stores/workspace';
 import { applyHostSettings, settingsStore, type AutoApproveSettings } from '../../lib/settings-store';
 import { request } from '../../vscode';
 import { useStoreSelector, useStoreValue } from '../../lib/hooks';
@@ -58,6 +63,15 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const status = useStoreSelector(agentStore, (s) => s.status);
+  const storeWorkspaceRoot = useStoreSelector(workspaceStore, (s) => s.rootPath);
+  const workspaceRoot = storeWorkspaceRoot ?? status.workspace ?? '';
+  const [scopePreference, setScopePreference] = useState<ConfigScope | null>(null);
+  const scope: ConfigScope = scopePreference ?? (workspaceRoot ? 'workspace' : 'global');
+  const setScope = (next: ConfigScope) => {
+    setScopePreference(next);
+    setConfigDraftDirty(false);
+    setError(null);
+  };
   const detection = useStoreSelector(agentStore, (s) => s.detection);
   const activeSessionId = useStoreSelector(agentStore, (s) => s.activeSessionId);
   const sessions = useStoreSelector(agentStore, (s) => s.sessions);
@@ -92,11 +106,33 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
   const [credentialIntegration, setCredentialIntegration] = useState('');
   const [credentialValue, setCredentialValue] = useState('');
   const [pluginUpdates, setPluginUpdates] = useState<Record<string, unknown>[] | null>(null);
-  const [configSource, setConfigSource] = useState<ConfigSourceState>({ path: '', content: '' });
+  const [configSources, setConfigSources] = useState<Record<ConfigScope, ConfigSourceState>>({
+    global: { path: '', content: '' },
+    workspace: { path: '', content: '' },
+  });
+  const configSource = configSources[scope];
   const [configDraft, setConfigDraft] = useState('');
   const [configDraftDirty, setConfigDraftDirty] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
   const [togglingFeature, setTogglingFeature] = useState<string | null>(null);
+  const [creatingFeature, setCreatingFeature] = useState(false);
+
+  async function fetchConfigSources(): Promise<Record<ConfigScope, ConfigSourceState>> {
+    const [globalResult, workspaceResult] = await Promise.all([
+      agentApi.getConfigSource('global', workspaceRoot || null),
+      workspaceRoot
+        ? agentApi
+            .getConfigSource('workspace', workspaceRoot)
+            .catch(() => ({ path: '', content: '', scope: 'workspace' as const }))
+        : Promise.resolve({ path: '', content: '', scope: 'workspace' as const }),
+    ]);
+    const next: Record<ConfigScope, ConfigSourceState> = {
+      global: normalizeConfigSource(globalResult),
+      workspace: normalizeConfigSource(workspaceResult),
+    };
+    setConfigSources(next);
+    return next;
+  }
 
   const activeSession = useMemo(
     () => sessions.find((session) => session.id === activeSessionId),
@@ -131,8 +167,10 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
         setConfigEntries(asArray(config));
       }
       if (target === 'config') {
-        const source = normalizeConfigSource(await agentApi.getConfigSource());
-        setConfigSource(source);
+        const source = normalizeConfigSource(
+          await agentApi.getConfigSource(scope, workspaceRoot || null)
+        );
+        setConfigSources((current) => ({ ...current, [scope]: source }));
         if (!configDraftDirty) {
           setConfigDraft(source.content);
         }
@@ -156,12 +194,11 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
         setCommands(asArray<OpenCodeCommand>(response?.data));
       }
       if (target === 'skills') {
-        const [response, sourceResponse] = await Promise.all([
-          agentApi.listSkills(),
-          agentApi.getConfigSource(),
+        const [response] = await Promise.all([
+          agentApi.listSkills(workspaceRoot || null),
+          fetchConfigSources(),
         ]);
         setSkills(asArray<OpenCodeSkill>(response?.data));
-        setConfigSource(normalizeConfigSource(sourceResponse));
       }
       if (target === 'integrations') {
         const [integrationResponse, credentialResponse] = await Promise.all([
@@ -172,13 +209,12 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
         setCredentials(asArray<Record<string, unknown>>(credentialResponse?.data));
       }
       if (target === 'mcp') {
-        const [serverResponse, resourceResponse, sourceResponse] = await Promise.all([
-          agentApi.listMcp(),
-          agentApi.listMcpResources(),
-          agentApi.getConfigSource(),
+        const [serverResponse, resourceResponse] = await Promise.all([
+          agentApi.listMcp(workspaceRoot || null),
+          agentApi.listMcpResources(workspaceRoot || null),
+          fetchConfigSources(),
         ]);
         setMcpServers(asArray(serverResponse?.data));
-        setConfigSource(normalizeConfigSource(sourceResponse));
         const resourcesData = resourceResponse?.data;
         if (Array.isArray(resourcesData)) {
           setMcpResources(resourcesData);
@@ -191,10 +227,13 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
       if (target === 'plugins') {
         const [response, sourceResponse] = await Promise.all([
           agentApi.listPlugins(),
-          agentApi.getConfigSource(),
+          agentApi.getConfigSource(scope, workspaceRoot || null),
         ]);
         setPlugins(asArray<Record<string, unknown>>(response?.data));
-        setConfigSource(normalizeConfigSource(sourceResponse));
+        setConfigSources((current) => ({
+          ...current,
+          [scope]: normalizeConfigSource(sourceResponse),
+        }));
         setPluginUpdates(null);
       }
       if (target === 'permissions') {
@@ -210,7 +249,7 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
   useEffect(() => {
     if (!visible) return;
     void loadTab(tab);
-  }, [visible, tab, status.state]);
+  }, [visible, tab, status.state, scope, workspaceRoot]);
 
   useEffect(() => {
     if (tab !== 'models') return;
@@ -387,13 +426,20 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
     setSavingConfig(true);
     setError(null);
     try {
-      const response = asRecord(await agentApi.saveConfigSource(configDraft));
+      const response = asRecord(
+        await agentApi.saveConfigSource(configDraft, scope, workspaceRoot || null)
+      );
       const content = typeof response.content === 'string' ? response.content : configDraft;
       const path = textValue(response.path, configSource.path);
-      setConfigSource({ path, content });
+      const nextSource = { path, content };
+      setConfigSources((current) => ({ ...current, [scope]: nextSource }));
       setConfigDraft(content);
       setConfigDraftDirty(false);
-      toastStore.show({ type: 'success', message: 'OpenCode config saved', duration: 2500 });
+      toastStore.show({
+        type: 'success',
+        message: `OpenCode ${scope} config saved`,
+        duration: 2500,
+      });
       void refreshCatalogs();
       await loadTab(tab);
     } catch (saveError) {
@@ -406,8 +452,10 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
   async function reloadConfigDraft() {
     setError(null);
     try {
-      const source = normalizeConfigSource(await agentApi.getConfigSource());
-      setConfigSource(source);
+      const source = normalizeConfigSource(
+        await agentApi.getConfigSource(scope, workspaceRoot || null)
+      );
+      setConfigSources((current) => ({ ...current, [scope]: source }));
       setConfigDraft(source.content);
       setConfigDraftDirty(false);
       toastStore.show({ type: 'info', message: 'Config reloaded from disk', duration: 2000 });
@@ -441,17 +489,41 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
     setTogglingFeature(key);
     setError(null);
     try {
-      const baseSource = configDraftDirty ? configDraft : configSource.content;
-      const nextSource = setFeatureEnabledInConfig(baseSource || '{}', kind, resource, enabled);
-      const response = asRecord(await agentApi.saveConfigSource(nextSource));
+      const scopeSource = configSources[scope];
+      let nextSource: string;
+      if (
+        kind === 'mcp' &&
+        extractMcpServersFromConfig(scopeSource.content)[resource]
+      ) {
+        nextSource = setMcpServerDisabledInConfig(
+          scopeSource.content,
+          resource,
+          !enabled
+        );
+      } else {
+        const baseSource =
+          tab === 'config' && configDraftDirty ? configDraft : scopeSource.content;
+        nextSource = setFeatureEnabledInConfig(
+          baseSource || '{}',
+          kind,
+          resource,
+          enabled
+        );
+      }
+      const response = asRecord(
+        await agentApi.saveConfigSource(nextSource, scope, workspaceRoot || null)
+      );
       const content = typeof response.content === 'string' ? response.content : nextSource;
-      const path = textValue(response.path, configSource.path);
-      setConfigSource({ path, content });
-      setConfigDraft(content);
-      setConfigDraftDirty(false);
+      const path = textValue(response.path, scopeSource.path);
+      const nextSourceState = { path, content };
+      setConfigSources((current) => ({ ...current, [scope]: nextSourceState }));
+      if (tab === 'config') {
+        setConfigDraft(content);
+        setConfigDraftDirty(false);
+      }
       toastStore.show({
         type: 'success',
-        message: `${kind === 'mcp' ? 'MCP server' : kind === 'skill' ? 'Skill' : 'Plugin'} ${enabled ? 'enabled' : 'disabled'}`,
+        message: `${kind === 'mcp' ? 'MCP server' : kind === 'skill' ? 'Skill' : 'Plugin'} ${enabled ? 'enabled' : 'disabled'} in ${scope}`,
         duration: 2500,
       });
       void refreshCatalogs();
@@ -463,41 +535,165 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
     }
   }
 
+  async function createSkill(input: {
+    id: string;
+    name?: string;
+    description?: string;
+    content?: string;
+  }): Promise<boolean> {
+    if (creatingFeature) return false;
+    if (scope === 'workspace' && !workspaceRoot) {
+      setError('Open a workspace folder before creating a workspace skill.');
+      return false;
+    }
+    setCreatingFeature(true);
+    setError(null);
+    try {
+      const result = await agentApi.createSkill({
+        scope,
+        id: input.id,
+        name: input.name,
+        description: input.description,
+        content: input.content,
+        directory: workspaceRoot || null,
+      });
+      toastStore.show({
+        type: 'success',
+        message: `Skill "${result.id}" created in ${scope}`,
+        duration: 2500,
+      });
+      void refreshCatalogs();
+      await loadTab('skills');
+      return true;
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : String(createError));
+      return false;
+    } finally {
+      setCreatingFeature(false);
+    }
+  }
+
+  async function createMcpServer(input: {
+    name: string;
+    config: Record<string, unknown>;
+  }): Promise<boolean> {
+    if (creatingFeature) return false;
+    const name = input.name.trim();
+    if (!name) {
+      setError('MCP server name is required.');
+      return false;
+    }
+    if (scope === 'workspace' && !workspaceRoot) {
+      setError('Open a workspace folder before creating a workspace MCP server.');
+      return false;
+    }
+    const scopeSource = configSources[scope];
+    if (extractMcpServersFromConfig(scopeSource.content)[name]) {
+      setError(`MCP server "${name}" already exists in ${scope} config.`);
+      return false;
+    }
+    setCreatingFeature(true);
+    setError(null);
+    try {
+      const nextSource = upsertMcpServerInConfig(
+        scopeSource.content || '{}',
+        name,
+        input.config
+      );
+      const response = asRecord(
+        await agentApi.saveConfigSource(nextSource, scope, workspaceRoot || null)
+      );
+      const content = typeof response.content === 'string' ? response.content : nextSource;
+      const path = textValue(response.path, scopeSource.path);
+      setConfigSources((current) => ({
+        ...current,
+        [scope]: { path, content },
+      }));
+      toastStore.show({
+        type: 'success',
+        message: `MCP server "${name}" added to ${scope} config`,
+        duration: 2500,
+      });
+      void refreshCatalogs();
+      await loadTab('mcp');
+      return true;
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : String(createError));
+      return false;
+    } finally {
+      setCreatingFeature(false);
+    }
+  }
+
   const configPolicies = readConfigPolicies(configSource.content);
   const configRecord = safeParseConfig(configSource.content);
   const mcpConfigMap = asRecord(configRecord.mcp);
 
-  const skillRows: Array<{
-    resource: string;
-    name: string;
-    description: string;
-    path: string;
-    enabled: boolean;
-  }> = [];
-  const seenSkills = new Set<string>();
+  function isInsideWorkspace(filePath: string): boolean {
+    if (!workspaceRoot || !filePath) return false;
+    const root = workspaceRoot.replace(/\\/g, '/').replace(/\/+$/, '');
+    const candidate = filePath.replace(/\\/g, '/');
+    return candidate === root || candidate.startsWith(`${root}/`);
+  }
+
+  const scopedPolicies: Record<ConfigScope, ReturnType<typeof readConfigPolicies>> = {
+    global: readConfigPolicies(configSources.global.content),
+    workspace: readConfigPolicies(configSources.workspace.content),
+  };
+  const scopedMcpConfig: Record<ConfigScope, Record<string, Record<string, unknown>>> = {
+    global: extractMcpServersFromConfig(configSources.global.content),
+    workspace: extractMcpServersFromConfig(configSources.workspace.content),
+  };
+
+  const skillRowsByScope: Record<
+    ConfigScope,
+    Array<{
+      resource: string;
+      name: string;
+      description: string;
+      path: string;
+      enabled: boolean;
+    }>
+  > = { global: [], workspace: [] };
+  const seenSkillsByScope: Record<ConfigScope, Set<string>> = {
+    global: new Set(),
+    workspace: new Set(),
+  };
   for (const skill of skills) {
     const resource = textValue(skill.id) || textValue(skill.name);
-    if (!resource || seenSkills.has(resource)) continue;
-    seenSkills.add(resource);
-    skillRows.push({
+    if (!resource) continue;
+    const skillPath = textValue(skill.path);
+    const skillScope: ConfigScope = isInsideWorkspace(skillPath) ? 'workspace' : 'global';
+    const seen = seenSkillsByScope[skillScope];
+    if (seen.has(resource)) continue;
+    seen.add(resource);
+    skillRowsByScope[skillScope].push({
       resource,
       name: textValue(skill.name) || resource,
       description: textValue(skill.description),
-      path: textValue(skill.path),
-      enabled: !isPolicyDenied(configPolicies, 'skill', resource),
+      path: skillPath,
+      enabled: !isPolicyDenied(scopedPolicies[skillScope], 'skill', resource),
     });
   }
-  for (const resource of deniedResources(configPolicies, 'skill')) {
-    if (seenSkills.has(resource)) continue;
-    seenSkills.add(resource);
-    skillRows.push({
-      resource,
-      name: resource,
-      description: 'Disabled by config policy',
-      path: '',
-      enabled: false,
-    });
+  for (const skillScope of ['global', 'workspace'] as ConfigScope[]) {
+    const seen = seenSkillsByScope[skillScope];
+    for (const resource of deniedResources(scopedPolicies[skillScope], 'skill')) {
+      if (seen.has(resource)) continue;
+      seen.add(resource);
+      skillRowsByScope[skillScope].push({
+        resource,
+        name: resource,
+        description: 'Disabled by config policy',
+        path: '',
+        enabled: false,
+      });
+    }
   }
+  const skillRows = skillRowsByScope[scope];
+  const skillScopeCounts = {
+    global: skillRowsByScope.global.length,
+    workspace: skillRowsByScope.workspace.length,
+  };
 
   const mcpApiMap = new Map<string, Record<string, unknown>>();
   for (const server of mcpServers) {
@@ -505,25 +701,62 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
     const name = textValue(record.name) || textValue(record.id);
     if (name) mcpApiMap.set(name, record);
   }
-  const mcpNames = new Set<string>();
-  for (const name of mcpApiMap.keys()) mcpNames.add(name);
-  for (const name of Object.keys(mcpConfigMap)) mcpNames.add(name);
-  for (const name of deniedResources(configPolicies, 'mcp')) mcpNames.add(name);
-  const mcpRows = Array.from(mcpNames).map((name) => {
-    const apiRecord = mcpApiMap.get(name);
-    const configEntry = asRecord(mcpConfigMap[name]);
-    const denied = isPolicyDenied(configPolicies, 'mcp', name);
-    const details = apiRecord ? mcpStatusDetails(apiRecord) : { status: '', error: '' };
-    const status = details.status || (denied ? 'disabled' : 'unknown');
-    return {
-      name,
-      status,
-      statusLabel: mcpStatusLabel(status),
-      error: details.error,
-      summary: mcpConfigSummary(configEntry),
-      enabled: !denied,
-    };
-  });
+  const workspaceMcpNames = new Set<string>([
+    ...Object.keys(scopedMcpConfig.workspace),
+    ...deniedResources(scopedPolicies.workspace, 'mcp'),
+  ]);
+  const globalMcpNames = new Set<string>();
+  for (const name of mcpApiMap.keys()) {
+    if (!workspaceMcpNames.has(name)) globalMcpNames.add(name);
+  }
+  for (const name of Object.keys(scopedMcpConfig.global)) {
+    if (!workspaceMcpNames.has(name)) globalMcpNames.add(name);
+  }
+  for (const name of deniedResources(scopedPolicies.global, 'mcp')) {
+    if (!workspaceMcpNames.has(name)) globalMcpNames.add(name);
+  }
+  const mcpNamesByScope: Record<ConfigScope, Set<string>> = {
+    global: globalMcpNames,
+    workspace: workspaceMcpNames,
+  };
+  const mcpRowsByScope: Record<
+    ConfigScope,
+    Array<{
+      name: string;
+      status: string;
+      statusLabel: string;
+      error: string;
+      summary: string;
+      enabled: boolean;
+    }>
+  > = { global: [], workspace: [] };
+  for (const mcpScope of ['global', 'workspace'] as ConfigScope[]) {
+    mcpRowsByScope[mcpScope] = Array.from(mcpNamesByScope[mcpScope]).map((name) => {
+      const apiRecord = mcpApiMap.get(name);
+      const configEntry = asRecord(scopedMcpConfig[mcpScope][name]);
+      const denied = isPolicyDenied(scopedPolicies[mcpScope], 'mcp', name);
+      const configDisabled = configEntry.disabled === true;
+      const details = apiRecord ? mcpStatusDetails(apiRecord) : { status: '', error: '' };
+      const status =
+        details.status ||
+        (denied || configDisabled ? 'disabled' : 'unknown');
+      return {
+        name,
+        status,
+        statusLabel: mcpStatusLabel(status),
+        error: details.error,
+        summary: mcpConfigSummary(configEntry),
+        enabled: !denied && !configDisabled,
+      };
+    });
+  }
+  const mcpRows = mcpRowsByScope[scope];
+  const mcpScopeCounts = {
+    global: mcpRowsByScope.global.length,
+    workspace: mcpRowsByScope.workspace.length,
+  };
+  const mcpNames = mcpNamesByScope[scope];
+  const seenSkills = seenSkillsByScope[scope];
 
   const mcpResourceRows = mcpResources.map((resource, index) => {
     const record = asRecord(resource);
@@ -607,6 +840,14 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
     saveConfigDraft,
     reloadConfigDraft,
     toggleFeature,
+    createSkill,
+    createMcpServer,
+    scope,
+    setScope,
+    workspaceRoot,
+    hasWorkspace: Boolean(workspaceRoot),
+    skillScopeCounts,
+    mcpScopeCounts,
     updateAutoApprove,
     autoApprove,
     autoApprovePending,
@@ -688,8 +929,8 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
     setCredentialValue,
     pluginUpdates,
     setPluginUpdates,
+    configSources,
     configSource,
-    setConfigSource,
     configDraft,
     setConfigDraft,
     configDraftDirty,
@@ -698,6 +939,7 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
     setSavingConfig,
     togglingFeature,
     setTogglingFeature,
+    creatingFeature,
   };
 }
 

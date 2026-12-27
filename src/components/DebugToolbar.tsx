@@ -1,48 +1,40 @@
 'use client';
-import { invoke } from '../lib/tauri';
-
-
 import { useStoreValue } from '../lib/hooks';
-import { debugSession } from '../lib/stores';
-import type { DebugSession } from '../lib/types';
+import { debugSession, debugState } from '../lib/stores';
+import { get } from '../lib/store';
+import { editorStore } from '../stores/editor';
+import { executeCommand } from '../lib/command-dispatcher';
+import { debugControl } from '../lib/debug-events';
 import { IconPlayerPause, IconPlayerPlay, IconPlayerSkipForward, IconPlayerStop, IconStepInto, IconStepOut } from '@tabler/icons-react';
 import './DebugToolbar.css';
 
 export default function DebugToolbar() {
   const session = useStoreValue(debugSession);
+  const state = useStoreValue(debugState);
   const sessionId = session?.id || null;
-  const currentState: 'Stopped' | 'Running' | 'Paused' | 'Terminated' = session?.state || 'Stopped';
+  const currentState = state;
 
   async function startDebug() {
     if (!sessionId) {
+      const editor = get(editorStore);
+      const tab = editor.tabs.find((entry) => entry.id === editor.activeTabId);
+      if (!tab?.path) {
+        return;
+      }
       try {
-        const id = await invoke<string>('create_debug_session', {
-          name: 'Debug Session',
-          adapterType: 'node',
-        });
-
-        await invoke('start_debugging', {
-          sessionId: id,
-          config: {
-            type: 'node',
-            request: 'launch',
-            name: 'Debug',
-            program: '${workspaceFolder}/index.js',
-          },
-        });
-
-        const newSession = await invoke<DebugSession>('get_debug_session', { sessionId: id });
-        debugSession.set(newSession);
-        console.log('[Debug] Started session:', id);
+        if (/\.(py|pyw)$/i.test(tab.path)) {
+          await executeCommand('mrcode.python.debugFile');
+        } else if (/\.(c|cc|cp|cpp|cxx|c\+\+)$/i.test(tab.path)) {
+          await executeCommand('mrcode.cpp.debugFile');
+        } else {
+          return;
+        }
       } catch (error) {
         console.error('[Debug] Failed to start:', error);
       }
     } else {
       try {
-        await invoke('continue_debugging', { sessionId });
-        const newSession = await invoke<DebugSession>('get_debug_session', { sessionId });
-        debugSession.set(newSession);
-        console.log('[Debug] Continued session');
+        await debugControl('continue');
       } catch (error) {
         console.error('[Debug] Failed to continue:', error);
       }
@@ -52,10 +44,7 @@ export default function DebugToolbar() {
   async function pauseDebug() {
     if (!sessionId) return;
     try {
-      await invoke('pause_debugging', { sessionId });
-      const newSession = await invoke<DebugSession>('get_debug_session', { sessionId });
-      debugSession.set(newSession);
-      console.log('[Debug] Paused');
+      await debugControl('pause');
     } catch (error) {
       console.error('[Debug] Failed to pause:', error);
     }
@@ -64,9 +53,7 @@ export default function DebugToolbar() {
   async function stopDebug() {
     if (!sessionId) return;
     try {
-      await invoke('stop_debugging', { sessionId });
-      debugSession.set(null);
-      console.log('[Debug] Stopped');
+      await debugControl('disconnect');
     } catch (error) {
       console.error('[Debug] Failed to stop:', error);
     }
@@ -75,8 +62,7 @@ export default function DebugToolbar() {
   async function stepOver() {
     if (!sessionId) return;
     try {
-      await invoke('step_over', { sessionId });
-      console.log('[Debug] Step over');
+      await debugControl('next');
     } catch (error) {
       console.error('[Debug] Failed to step over:', error);
     }
@@ -85,8 +71,7 @@ export default function DebugToolbar() {
   async function stepInto() {
     if (!sessionId) return;
     try {
-      await invoke('step_into', { sessionId });
-      console.log('[Debug] Step into');
+      await debugControl('stepIn');
     } catch (error) {
       console.error('[Debug] Failed to step into:', error);
     }
@@ -95,8 +80,7 @@ export default function DebugToolbar() {
   async function stepOut() {
     if (!sessionId) return;
     try {
-      await invoke('step_out', { sessionId });
-      console.log('[Debug] Step out');
+      await debugControl('stepOut');
     } catch (error) {
       console.error('[Debug] Failed to step out:', error);
     }

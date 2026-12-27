@@ -304,6 +304,130 @@ export function writeConfigPolicies(source: string, policies: ConfigPolicy[]): s
   return prefix + separator + insertion + source.slice(close);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function formatTopLevelValue(value: unknown, propertyIndent: string): string {
+  const body = JSON.stringify(value, null, 2) ?? 'null';
+  const lines = body.split('\n');
+  return lines
+    .map((line, index) => (index === 0 ? line : `${propertyIndent}${line}`))
+    .join('\n');
+}
+
+export function setTopLevelConfigValue(
+  source: string,
+  key: string,
+  value: unknown
+): string {
+  const parsed = parseJsonc<Record<string, unknown>>(source);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Config root must be a JSON object');
+  }
+  const { valid, noComments } = stripJsoncInternal(source);
+  const encodedKey = JSON.stringify(key);
+  if (!valid.trim()) {
+    const prefix = source.trim() ? `${source.replace(/\s+$/, '')}\n` : '';
+    return `${prefix}{\n  ${encodedKey}: ${formatTopLevelValue(value, '  ')}\n}\n`;
+  }
+  const { properties, close } = topLevelProperties(valid);
+  const existing = properties.find((property) => property.key === key);
+  if (existing) {
+    const propertyIndent = lineIndentAt(source, existing.keyStart);
+    const replacement = formatTopLevelValue(value, propertyIndent);
+    return source.slice(0, existing.valueStart) + replacement + source.slice(existing.valueEnd);
+  }
+  const firstProperty = properties[0];
+  const propertyIndent = firstProperty ? lineIndentAt(source, firstProperty.keyStart) : '  ';
+  const formatted = formatTopLevelValue(value, propertyIndent);
+  const beforeClose = noComments.slice(0, close).trimEnd();
+  const hasTrailingComma = beforeClose.endsWith(',');
+  if (properties.length > 0 && !hasTrailingComma) {
+    const lastProperty = properties[properties.length - 1];
+    const insertion = `,\n${propertyIndent}${encodedKey}: ${formatted}\n`;
+    return source.slice(0, lastProperty.valueEnd) + insertion + source.slice(lastProperty.valueEnd);
+  }
+  const insertion =
+    `${propertyIndent}${encodedKey}: ${formatted}` + (hasTrailingComma ? ',\n' : '\n');
+  const prefix = source.slice(0, close);
+  if (!prefix.trim()) {
+    return `{\n${insertion}}\n`;
+  }
+  const separator = prefix.endsWith('\n') ? '' : '\n';
+  return prefix + separator + insertion + source.slice(close);
+}
+
+function isMcpServerEntry(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value)) return false;
+  return typeof value.type === 'string' || 'url' in value || 'command' in value;
+}
+
+export function extractMcpServersFromConfig(
+  source: string
+): Record<string, Record<string, unknown>> {
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = parseJsonc<Record<string, unknown>>(source);
+  } catch {
+    return {};
+  }
+  if (!isRecord(parsed)) return {};
+  const mcp = isRecord(parsed.mcp) ? parsed.mcp : {};
+  const servers = isRecord(mcp.servers) ? mcp.servers : {};
+  const result: Record<string, Record<string, unknown>> = {};
+  for (const [name, entry] of Object.entries(servers)) {
+    if (isRecord(entry)) result[name] = entry;
+  }
+  for (const [name, entry] of Object.entries(mcp)) {
+    if (name === 'servers' || name === 'timeout') continue;
+    if (isMcpServerEntry(entry)) result[name] = entry;
+  }
+  return result;
+}
+
+function normalizeMcpSection(parsed: Record<string, unknown>): Record<string, unknown> {
+  const mcp = isRecord(parsed.mcp) ? { ...parsed.mcp } : {};
+  const servers = isRecord(mcp.servers) ? { ...mcp.servers } : {};
+  for (const [name, entry] of Object.entries(mcp)) {
+    if (name === 'servers' || name === 'timeout') continue;
+    if (isMcpServerEntry(entry)) {
+      servers[name] = entry;
+      delete mcp[name];
+    }
+  }
+  mcp.servers = servers;
+  return mcp;
+}
+
+export function upsertMcpServerInConfig(
+  source: string,
+  name: string,
+  config: Record<string, unknown>
+): string {
+  const parsed = parseJsonc<Record<string, unknown>>(source);
+  if (!isRecord(parsed)) throw new Error('Config root must be a JSON object');
+  const mcp = normalizeMcpSection(parsed);
+  const servers = isRecord(mcp.servers) ? { ...mcp.servers } : {};
+  servers[name] = config;
+  mcp.servers = servers;
+  return setTopLevelConfigValue(source, 'mcp', mcp);
+}
+
+export function setMcpServerDisabledInConfig(
+  source: string,
+  name: string,
+  disabled: boolean
+): string {
+  const servers = extractMcpServersFromConfig(source);
+  const existing = servers[name];
+  if (!existing) return source;
+  const next = { ...existing };
+  if (disabled) next.disabled = true;
+  else delete next.disabled;
+  return upsertMcpServerInConfig(source, name, next);
+}
+
 export function setFeatureEnabledInConfig(
   source: string,
   kind: ConfigFeatureKind,

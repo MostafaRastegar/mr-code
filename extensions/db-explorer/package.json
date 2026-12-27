@@ -88,11 +88,15 @@
         "dbExplorer.defaultPageSize": {
           "type": "number",
           "default": 100,
+          "minimum": 10,
+          "maximum": 1000,
           "description": "Default number of rows fetched per page in the table data view."
         },
         "dbExplorer.maxRows": {
           "type": "number",
           "default": 5000,
+          "minimum": 100,
+          "maximum": 50000,
           "description": "Maximum number of rows returned for an ad-hoc SQL query."
         },
         "dbExplorer.confirmDestructive": {

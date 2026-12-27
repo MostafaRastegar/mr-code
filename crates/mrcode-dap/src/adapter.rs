@@ -5,7 +5,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child as TokioChild, Command as TokioCommand};
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::{broadcast, oneshot, Mutex};
 use tracing::{error, info, instrument};
 
 /// State machine for the DAP debug adapter lifecycle.
@@ -80,6 +80,9 @@ pub struct DebugAdapter {
     pending_responses: PendingResponseMap,
     adapter_command: String,
     adapter_args: Vec<String>,
+    adapter_cwd: Option<String>,
+    adapter_env: HashMap<String, String>,
+    events: broadcast::Sender<Value>,
     sequence: Arc<Mutex<i32>>,
 }
 
@@ -100,6 +103,14 @@ impl DebugAdapter {
     /// - `adapter_command` — The command to spawn the debug adapter (e.g., "/usr/bin/gdb").
     /// - `adapter_args` — Arguments to pass to the adapter command.
     pub fn new(session: DebugSession, adapter_command: String, adapter_args: Vec<String>) -> Self {
+        Self::new_with_options(session, adapter_command, adapter_args, None, HashMap::new())
+    }
+
+    pub fn new_with_options(
+        session: DebugSession, adapter_command: String, adapter_args: Vec<String>,
+        adapter_cwd: Option<String>, adapter_env: HashMap<String, String>,
+    ) -> Self {
+        let (events, _) = broadcast::channel(512);
         Self {
             state: Arc::new(Mutex::new(DebugAdapterState::Stopped)),
             session,
@@ -108,8 +119,15 @@ impl DebugAdapter {
             pending_responses: Arc::new(Mutex::new(HashMap::new())),
             adapter_command,
             adapter_args,
+            adapter_cwd,
+            adapter_env,
+            events,
             sequence: Arc::new(Mutex::new(0)),
         }
+    }
+
+    pub fn subscribe_events(&self) -> broadcast::Receiver<Value> {
+        self.events.subscribe()
     }
 
     /// Validates and performs a state transition for the debug adapter.
@@ -192,6 +210,12 @@ impl DebugAdapter {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        if let Some(cwd) = &self.adapter_cwd {
+            cmd.current_dir(cwd);
+        }
+        for (key, value) in &self.adapter_env {
+            cmd.env(key, value);
+        }
 
         let mut child = match cmd.spawn() {
             Ok(child) => child,
@@ -232,6 +256,7 @@ impl DebugAdapter {
         let pending_clone = Arc::clone(&self.pending_responses);
         let state_clone = Arc::clone(&self.state);
         let session_id_clone = self.session.id.clone();
+        let events_clone = self.events.clone();
         tokio::spawn(async move {
             let mut reader = BufReader::new(stdout);
             let mut header_buf = String::new();
@@ -286,21 +311,27 @@ impl DebugAdapter {
                     }
                 };
 
-                if response.get("type").and_then(|t| t.as_str()) == Some("response") {
-                    if let Some(seq) = response.get("request_seq").and_then(|v| v.as_i64()) {
-                        let mut pending_guard = pending_clone.lock().await;
-                        if let Some(sender) = pending_guard.remove(&(seq as i32)) {
-                            if response.get("success").and_then(|s| s.as_bool()) == Some(true) {
-                                let _ = sender.send(Ok(response));
-                            } else {
-                                let message = response
-                                    .get("message")
-                                    .and_then(|m| m.as_str())
-                                    .unwrap_or("Unknown error");
-                                let _ = sender.send(Err(message.to_string()));
+                match response.get("type").and_then(|t| t.as_str()) {
+                    Some("response") => {
+                        if let Some(seq) = response.get("request_seq").and_then(|v| v.as_i64()) {
+                            let mut pending_guard = pending_clone.lock().await;
+                            if let Some(sender) = pending_guard.remove(&(seq as i32)) {
+                                if response.get("success").and_then(|s| s.as_bool()) == Some(true) {
+                                    let _ = sender.send(Ok(response));
+                                } else {
+                                    let message = response
+                                        .get("message")
+                                        .and_then(|m| m.as_str())
+                                        .unwrap_or("Unknown error");
+                                    let _ = sender.send(Err(message.to_string()));
+                                }
                             }
                         }
                     }
+                    Some("event") => {
+                        let _ = events_clone.send(response);
+                    }
+                    _ => {}
                 }
             }
 
@@ -461,6 +492,14 @@ impl DebugAdapter {
         Ok(())
     }
 
+    pub async fn request(&self, command: &str, arguments: Option<Value>) -> Result<Value, String> {
+        self.send_request(command, arguments).await
+    }
+
+    pub async fn configuration_done(&self) -> Result<Value, String> {
+        self.send_request("configurationDone", Some(serde_json::json!({}))).await
+    }
+
     #[instrument(skip(self))]
     pub async fn initialize(&self) -> Result<Value, String> {
         self.send_request(
@@ -567,6 +606,12 @@ impl DebugAdapter {
         )
         .await?;
         Ok(())
+    }
+
+    pub async fn custom_request(
+        &self, command: &str, arguments: Option<Value>,
+    ) -> Result<Value, String> {
+        self.send_request(command, arguments).await
     }
 
     pub async fn disconnect(&self) -> Result<(), String> {

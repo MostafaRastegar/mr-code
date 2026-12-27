@@ -7,6 +7,7 @@ export { AgentContextPanel } from './AgentContextPanel';
 export { AgentHeader } from './AgentHeader';
 export { AgentSetup } from './AgentSetup';
 export { AgentSessionBar } from './AgentSessionBar';
+export { AgentTodoPanel } from './AgentTodoPanel';
 export { FormModal } from './FormModal';
 export { MessageView } from './MessageView';
 export { MessagePartView } from './MessagePartView';

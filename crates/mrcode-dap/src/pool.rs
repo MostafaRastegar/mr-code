@@ -13,7 +13,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 use tracing::info;
 
-type AdapterConfigMap = Arc<RwLock<HashMap<String, (String, Vec<String>)>>>;
+type AdapterConfigMap = Arc<RwLock<HashMap<String, (String, Vec<String>, Option<String>, HashMap<String, String>)>>>;
 
 /// Information about a running debug adapter
 pub(crate) struct DebugAdapterInfo {
@@ -47,15 +47,26 @@ impl DebugAdapterPool {
         adapter_command: String,
         adapter_args: Vec<String>,
     ) {
+        self.register_adapter_with_options(adapter_type, adapter_command, adapter_args, None, HashMap::new()).await;
+    }
+
+    pub async fn register_adapter_with_options(
+        &self,
+        adapter_type: String,
+        adapter_command: String,
+        adapter_args: Vec<String>,
+        cwd: Option<String>,
+        env: HashMap<String, String>,
+    ) {
         let mut configs = self.configurations.write().await;
-        configs.insert(adapter_type.clone(), (adapter_command, adapter_args));
+        configs.insert(adapter_type.clone(), (adapter_command, adapter_args, cwd, env));
         info!(adapter_type = %adapter_type, "Registered adapter configuration");
     }
 
     /// Create and start a new debug session
     pub async fn create_session(&self, session: DebugSession) -> Result<Arc<DebugAdapter>, String> {
         // Get adapter configuration
-        let (command, args) = {
+        let (command, args, cwd, env) = {
             let configs = self.configurations.read().await;
             configs
                 .get(&session.adapter_type)
@@ -67,7 +78,7 @@ impl DebugAdapterPool {
         };
 
         // Create adapter
-        let adapter = Arc::new(DebugAdapter::new(session.clone(), command, args));
+        let adapter = Arc::new(DebugAdapter::new_with_options(session.clone(), command, args, cwd, env));
 
         // Start the adapter
         adapter.start().await?;

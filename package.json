@@ -1,6 +1,6 @@
 {
   "name": "mrcode",
-  "version": "0.4.0",
+  "version": "1.0.0",
   "description": "A fully hackable Visual Studio Code alternative. Built in Rust.",
   "keywords": [
     "vscode-alternative",
@@ -15,9 +15,10 @@
   "type": "module",
   "scripts": {
     "prepare:formatters": "node scripts/copy-formatter-wasm.mjs",
-    "predev": "npm run prepare:formatters",
+    "build:extension-host": "tsc -p extension-host/tsconfig.json",
+    "predev": "npm run prepare:formatters && npm run build:extension-host",
     "dev": "next dev -p 1420",
-    "prebuild": "npm run prepare:formatters",
+    "prebuild": "npm run prepare:formatters && npm run build:extension-host",
     "build": "next build",
     "prepreview": "npm run prepare:formatters",
     "preview": "npx serve out",
@@ -32,6 +33,8 @@
     "format": "prettier --write .",
     "download-node": "./scripts/download-node.sh --host",
     "download-node:all": "./scripts/download-node.sh --all",
+    "smoke:extensions": "node scripts/extension-runtime-smoke.mjs",
+    "guard:extensions": "node scripts/extension-compat-guard.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

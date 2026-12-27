@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   IconDownload,
   IconSearch,
@@ -9,9 +9,12 @@ import {
   IconUsers,
   IconPower,
   IconPlayerStop,
+  IconSettings,
 } from '@tabler/icons-react';
 import { extensionCommands, sessionCommands } from '../lib/contracts/commands';
+import { executeCommand } from '../lib/command-dispatcher';
 import { open } from '../lib/tauri';
+import { pushEscapeLayer } from '../lib/escape-stack';
 import './ExtensionGallery.css';
 
 export interface ExtensionGalleryProps {
@@ -39,6 +42,36 @@ interface InstalledExtension {
   publisher: string;
   description: string | null;
   path: string;
+  contributes?: {
+    configuration?: unknown;
+  } | null;
+}
+
+function hasExtensionConfiguration(extension: InstalledExtension): boolean {
+  const configuration = extension.contributes?.configuration;
+  if (!configuration) return false;
+  const entries = Array.isArray(configuration) ? configuration : [configuration];
+  return entries.some((entry) => {
+    if (!entry || typeof entry !== 'object') return false;
+    const properties = (entry as { properties?: unknown }).properties;
+    return Boolean(
+      properties &&
+        typeof properties === 'object' &&
+        !Array.isArray(properties) &&
+        Object.keys(properties).length > 0
+    );
+  });
+}
+
+interface VscodeExtensionCandidate {
+  id: string;
+  publisher: string;
+  name: string;
+  displayName?: string | null;
+  version: string;
+  description: string | null;
+  installedVersion?: string | null;
+  updateAvailable: boolean;
 }
 
 export default function ExtensionGallery({ visible = false, onClose }: ExtensionGalleryProps) {
@@ -55,6 +88,13 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
   const [uninstallingExt, setUninstallingExt] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [installingVsix, setInstallingVsix] = useState(false);
+  const [vscodeImportOpen, setVscodeImportOpen] = useState(false);
+  const [vscodeCandidates, setVscodeCandidates] = useState<VscodeExtensionCandidate[]>([]);
+  const [selectedVscodeIds, setSelectedVscodeIds] = useState<Set<string>>(() => new Set());
+  const [vscodeFilter, setVscodeFilter] = useState('');
+  const [loadingVscodeCandidates, setLoadingVscodeCandidates] = useState(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   async function loadInstalledExtensions() {
     try {
@@ -96,6 +136,11 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
     } finally {
       setLoading(false);
     }
+  }
+
+  function openExtensionSettings(extensionId: string) {
+    onClose();
+    void executeCommand('workbench.action.openSettings', [`@ext:${extensionId}`]);
   }
 
   async function toggleExtension(extensionId: string) {
@@ -195,17 +240,72 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
     }
   }
 
-  async function importFromVscode() {
+  async function openVscodeImport() {
+    setVscodeImportOpen(true);
+    setVscodeFilter('');
+    setSelectedVscodeIds(new Set());
+    setNotice(null);
+    setError(null);
+    setLoadingVscodeCandidates(true);
+    try {
+      const candidates =
+        await extensionCommands.listVscodeExtensions<VscodeExtensionCandidate>();
+      setVscodeCandidates(Array.isArray(candidates) ? candidates : []);
+    } catch (e) {
+      const message = `Failed to list VS Code extensions: ${e}`;
+      setError(message);
+      setVscodeCandidates([]);
+      console.error(message);
+    } finally {
+      setLoadingVscodeCandidates(false);
+    }
+  }
+
+  function closeVscodeImport() {
+    if (importing) return;
+    setVscodeImportOpen(false);
+    setSelectedVscodeIds(new Set());
+    setVscodeFilter('');
+  }
+
+  function toggleVscodeCandidate(id: string) {
+    setSelectedVscodeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function selectAllVisibleVscodeCandidates() {
+    setSelectedVscodeIds((prev) => {
+      const next = new Set(prev);
+      for (const candidate of filteredVscodeCandidates) {
+        next.add(candidate.id);
+      }
+      return next;
+    });
+  }
+
+  async function importSelectedFromVscode() {
+    if (selectedVscodeIds.size === 0) return;
     setImporting(true);
     setNotice(null);
     try {
-      const imported = await extensionCommands.importVscodeExtensions();
+      const importedRaw = await extensionCommands.importVscodeExtensions([...selectedVscodeIds]);
+      const imported = Array.isArray(importedRaw) ? importedRaw : [];
       await loadInstalledExtensions();
+      setVscodeImportOpen(false);
+      setSelectedVscodeIds(new Set());
+      setVscodeFilter('');
       setError(null);
       setNotice(
         imported.length > 0
-          ? `Imported ${imported.length} extension(s) from VS Code`
-          : 'No new extensions to import (already installed or none found)'
+          ? `Imported or updated ${imported.length} extension(s) from VS Code`
+          : 'Nothing imported: selected extensions are already up to date'
       );
     } catch (e) {
       const message = `Import failed: ${e}`;
@@ -215,6 +315,14 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
       setImporting(false);
     }
   }
+
+  const filteredVscodeCandidates = vscodeCandidates.filter((candidate) => {
+    const query = vscodeFilter.trim().toLowerCase();
+    if (!query) return true;
+    return `${candidate.id} ${candidate.displayName ?? ''} ${candidate.description ?? ''}`
+      .toLowerCase()
+      .includes(query);
+  });
 
   function isInstalled(ext: MarketplaceExtension): boolean {
     const extId = `${ext.publisher}.${ext.name}`;
@@ -233,9 +341,24 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
     }
   }
 
+  useEffect(() => {
+    if (!visible) return;
+    return pushEscapeLayer(() => {
+      if (vscodeImportOpen) {
+        if (!importing) closeVscodeImport();
+        return;
+      }
+      onCloseRef.current();
+    });
+  }, [visible, vscodeImportOpen, importing]);
+
   function handleOverlayClick(event: React.MouseEvent<HTMLDivElement>) {
     if (event.target === event.currentTarget) {
-      onClose();
+      if (vscodeImportOpen && !importing) {
+        closeVscodeImport();
+        return;
+      }
+      onCloseRef.current();
     }
   }
 
@@ -365,12 +488,119 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
               </button>
               <button
                 className="btn-installed"
-                onClick={() => void importFromVscode()}
-                disabled={importing}
+                onClick={() => void openVscodeImport()}
+                disabled={importing || loadingVscodeCandidates}
               >
                 {importing ? 'Importing...' : 'Import from VS Code'}
               </button>
             </div>
+            {vscodeImportOpen ? (
+              <div className="vscode-import-panel">
+                <div className="vscode-import-header">
+                  <div>
+                    <h3>Select extensions to import from VS Code</h3>
+                    <p>
+                      Choose which installed VS Code extensions should be copied into MRCode.
+                    </p>
+                  </div>
+                  <div className="vscode-import-actions">
+                    <button
+                      className="btn-installed"
+                      onClick={selectAllVisibleVscodeCandidates}
+                      disabled={loadingVscodeCandidates || filteredVscodeCandidates.length === 0}
+                    >
+                      Select all
+                    </button>
+                    <button
+                      className="btn-uninstall"
+                      onClick={() => setSelectedVscodeIds(new Set())}
+                      disabled={selectedVscodeIds.size === 0 || importing}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                <div className="vscode-import-search">
+                  <IconSearch size={16} />
+                  <input
+                    type="text"
+                    placeholder="Filter extensions..."
+                    value={vscodeFilter}
+                    onChange={(event) => setVscodeFilter(event.target.value)}
+                  />
+                </div>
+                {loadingVscodeCandidates ? (
+                  <div className="vscode-import-empty">Loading VS Code extensions...</div>
+                ) : filteredVscodeCandidates.length === 0 ? (
+                  <div className="vscode-import-empty">
+                    {vscodeCandidates.length === 0
+                      ? 'No VS Code extensions found in the VS Code extensions directory.'
+                      : 'No extensions match this filter.'}
+                  </div>
+                ) : (
+                  <div className="vscode-import-list">
+                    {filteredVscodeCandidates.map((candidate) => {
+                      const checked = selectedVscodeIds.has(candidate.id);
+                      const statusLabel = candidate.installedVersion
+                        ? candidate.updateAvailable
+                          ? `Update ${candidate.installedVersion} -> ${candidate.version}`
+                          : `Installed v${candidate.installedVersion}`
+                        : 'Not installed';
+                      return (
+                        <label
+                          key={candidate.id}
+                          className={`vscode-import-item${checked ? ' selected' : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleVscodeCandidate(candidate.id)}
+                            disabled={importing}
+                          />
+                          <div className="vscode-import-item-info">
+                            <div className="vscode-import-item-title">
+                              <strong>{candidate.displayName || candidate.name}</strong>
+                              <span className="ext-version">v{candidate.version}</span>
+                              <span
+                                className={`vscode-import-status${candidate.installedVersion ? ' installed' : ''}`}
+                              >
+                                {statusLabel}
+                              </span>
+                            </div>
+                            <div className="ext-id">{candidate.id}</div>
+                            {candidate.description && (
+                              <div className="ext-description">{candidate.description}</div>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="vscode-import-footer">
+                  <span>{selectedVscodeIds.size} selected</span>
+                  <div className="vscode-import-footer-actions">
+                    <button
+                      className="btn-installed"
+                      onClick={closeVscodeImport}
+                      disabled={importing}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      className="btn-install"
+                      onClick={() => void importSelectedFromVscode()}
+                      disabled={selectedVscodeIds.size === 0 || importing}
+                    >
+                      {importing
+                        ? 'Importing...'
+                        : `Import selected (${selectedVscodeIds.size})`}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
             {installedExtensions.map((ext) => (
               <div key={ext.id} className="installed-extension">
                 <div className="ext-info">
@@ -386,6 +616,16 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
                 </div>
 
                 <div className="ext-actions-row">
+                  {hasExtensionConfiguration(ext) && (
+                    <button
+                      className="btn-settings"
+                      onClick={() => openExtensionSettings(ext.id)}
+                      title="Open extension settings"
+                    >
+                      <IconSettings size={16} />
+                      Settings
+                    </button>
+                  )}
                   <button
                     className={`btn-toggle${activeExtensionIds.has(ext.id) ? ' enabled' : ''}`}
                     onClick={() => toggleExtension(ext.id)}
@@ -427,6 +667,8 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
                 <p>No extensions installed yet.</p>
                 <p>Browse the marketplace to install extensions.</p>
               </div>
+            )}
+              </>
             )}
           </div>
         )}

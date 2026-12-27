@@ -1,4 +1,5 @@
 import type * as monaco from 'monaco-editor';
+import { AdvancedProviderClient } from './provider-clients/advanced-provider-client';
 import { EditingProviderClient } from './provider-clients/editing-provider-client';
 import { FormattingProviderClient } from './provider-clients/formatting-provider-client';
 import { NavigationProviderClient } from './provider-clients/navigation-provider-client';
@@ -9,6 +10,7 @@ export class LanguageFeatureProviderClient {
   private readonly editingClient = new EditingProviderClient();
   private readonly formattingClient = new FormattingProviderClient();
   private readonly symbolClient = new SymbolProviderClient();
+  private readonly advancedClient = new AdvancedProviderClient();
 
   async provideHover(
     uri: string,
@@ -142,6 +144,14 @@ export class LanguageFeatureProviderClient {
     return this.symbolClient.provideSemanticTokens(uri, providerId);
   }
 
+  async provideRangeSemanticTokens(
+    uri: string,
+    range: monaco.IRange,
+    providerId: string,
+  ): Promise<monaco.languages.SemanticTokens | null> {
+    return this.symbolClient.provideRangeSemanticTokens(uri, range, providerId);
+  }
+
   async provideDocumentColors(
     uri: string,
     providerId: string,
@@ -171,5 +181,54 @@ export class LanguageFeatureProviderClient {
     providerId: string,
   ): Promise<monaco.languages.LinkedEditingRanges | null> {
     return this.navigationClient.provideLinkedEditingRanges(uri, position, providerId);
+  }
+
+  async provideCodeActions(
+    uri: string,
+    range: monaco.IRange,
+    context: monaco.languages.CodeActionContext,
+    providerId: string,
+  ): Promise<monaco.languages.CodeAction[] | null> {
+    return this.advancedClient.provideCodeActions(uri, range, context, providerId);
+  }
+
+  async resolveCodeAction(
+    uri: string,
+    action: monaco.languages.CodeAction,
+    providerId: string,
+  ): Promise<monaco.languages.CodeAction | null> {
+    return this.advancedClient.resolveCodeAction(uri, action, providerId);
+  }
+
+  async provideDocumentLinks(
+    uri: string,
+    providerId: string,
+  ): Promise<monaco.languages.ILink[] | null> {
+    return this.advancedClient.provideDocumentLinks(uri, providerId);
+  }
+
+  async resolveDocumentLink(
+    uri: string,
+    link: monaco.languages.ILink,
+    providerId: string,
+  ): Promise<monaco.languages.ILink | null> {
+    return this.advancedClient.resolveDocumentLink(uri, link, providerId);
+  }
+
+  async provideInlayHints(
+    uri: string,
+    range: monaco.IRange,
+    providerId: string,
+  ): Promise<monaco.languages.InlayHint[] | null> {
+    return this.advancedClient.provideInlayHints(uri, range, providerId);
+  }
+
+  async provideInlineValues(
+    uri: string,
+    range: monaco.IRange,
+    context: { frameId: number; stoppedLocation: monaco.IRange } | undefined,
+    providerId: string,
+  ): Promise<Array<{ range: monaco.IRange; text: string }>> {
+    return this.advancedClient.provideInlineValues(uri, range, context, providerId);
   }
 }

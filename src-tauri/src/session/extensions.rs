@@ -7,7 +7,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs;
 use std::io::{self, ErrorKind, Read};
 use mrcode_extension_host::IpcManager;
@@ -57,6 +57,19 @@ pub struct InstalledExtension {
 }
 
 #[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct VscodeExtensionCandidate {
+    pub id: String,
+    pub publisher: String,
+    pub name: String,
+    pub display_name: Option<String>,
+    pub version: String,
+    pub description: Option<String>,
+    pub installed_version: Option<String>,
+    pub update_available: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
 pub struct ExtensionContribution {
     pub extension_id: String,
     pub extension_name: String,
@@ -77,17 +90,21 @@ impl SessionManager {
             .map_err(|e| format!("Failed to read extensions directory: {}", e))?;
 
         let enabled_overrides = read_extension_enabled_state(&self.app_dirs.storage_dir);
+        let previously_active: HashSet<String> = {
+            let state = self.state.read().await;
+            state.active_extensions.iter().map(|ext| ext.id.clone()).collect()
+        };
         let mut extensions = Vec::new();
 
         for entry in entries {
             let entry = entry.map_err(|e| format!("Failed to read directory entry: {}", e))?;
             let path = entry.path();
 
-            if path.is_dir() {
+            if path.is_dir() && path.join("package.json").is_file() {
                 match self.read_extension_manifest(&path) {
                     Ok(mut info) => {
                         info.enabled = enabled_overrides.get(&info.id).copied().unwrap_or(false);
-                        info.active = false;
+                        info.active = info.enabled && previously_active.contains(&info.id);
                         if info.enabled {
                             self.register_extension_contributions(&path, &info.id).await;
                         } else {
@@ -227,27 +244,38 @@ impl SessionManager {
         }
     }
 
-    pub async fn import_vscode_extensions(&self) -> Result<Vec<String>, String> {
+    pub async fn list_vscode_extensions(&self) -> Result<Vec<VscodeExtensionCandidate>, String> {
         let target_dir = self.app_dirs.extensions_dir.clone();
-        let source_dir = std::env::var("VSCODE_EXTENSIONS_DIR")
-            .map(PathBuf::from)
-            .ok()
-            .or_else(|| {
-                std::env::var("HOME")
-                    .or_else(|_| std::env::var("USERPROFILE"))
-                    .ok()
-                    .map(|home| PathBuf::from(home).join(".vscode").join("extensions"))
-            })
-            .ok_or_else(|| "Could not resolve VS Code extensions directory".to_string())?;
+        let source_dir = resolve_vscode_extensions_dir()?;
+
+        tokio::task::spawn_blocking(move || list_vscode_extensions_from(&source_dir, &target_dir))
+            .await
+            .map_err(|e| format!("Task failed: {}", e))?
+    }
+
+    pub async fn import_vscode_extensions(
+        &self, extension_ids: Option<Vec<String>>,
+    ) -> Result<Vec<String>, String> {
+        let target_dir = self.app_dirs.extensions_dir.clone();
+        let source_dir = resolve_vscode_extensions_dir()?;
+        let selected = extension_ids.map(|ids| ids.into_iter().collect::<HashSet<String>>());
 
         let imported = tokio::task::spawn_blocking(move || {
-            import_vscode_extensions_from(&source_dir, &target_dir)
+            import_vscode_extensions_from_selected(&source_dir, &target_dir, selected.as_ref())
         })
         .await
         .map_err(|e| format!("Task failed: {}", e))??;
 
         if !imported.is_empty() {
             self.reload_extensions_after_install().await?;
+            for extension_id in &imported {
+                if let Err(err) = self.load_extension(extension_id).await {
+                    warn!(
+                        "[Extensions] Imported {} from VS Code but failed to activate it: {}",
+                        extension_id, err
+                    );
+                }
+            }
         }
 
         Ok(imported)
@@ -675,7 +703,17 @@ impl SessionManager {
 
         let payload = json!({ "extensionId": extension_id });
         self.ensure_extension_host_running().await?;
-        self.ipc_manager.request("main", "activate-extension", payload).await?;
+        let response = self.ipc_manager.request("main", "activate-extension", payload).await?;
+        if let Some(obj) = response.as_object() {
+            let success = obj.get("success").and_then(|value| value.as_bool()).unwrap_or(false);
+            if !success {
+                let error = obj
+                    .get("error")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("Extension activation failed");
+                return Err(error.to_string());
+            }
+        }
 
         Ok(())
     }
@@ -909,6 +947,16 @@ impl SessionManager {
             info!("[Extensions] Installed dependencies for {}: {:?}", installed.id, ids);
         }
 
+        self.set_extension_enabled(&installed.id, true).await;
+        for dependency_id in &installed.dependencies {
+            if self.app_dirs.extensions_dir.join(dependency_id).exists() {
+                self.set_extension_enabled(dependency_id, true).await;
+            }
+        }
+        for dependency in &dependency_installs {
+            self.set_extension_enabled(&dependency.id, true).await;
+        }
+
         self.reload_extensions_after_install().await?;
         self.emit_event(SessionEvent::ExtensionInstalled { extension_id: installed.id.clone() });
 
@@ -946,7 +994,7 @@ impl SessionManager {
                 let entry = entry.map_err(|e| format!("Failed to read directory entry: {}", e))?;
                 let path = entry.path();
 
-                if !path.is_dir() {
+                if !path.is_dir() || !path.join("package.json").is_file() {
                     continue;
                 }
 
@@ -1608,9 +1656,22 @@ fn register_extension_themes(
     count
 }
 
-fn import_vscode_extensions_from(
-    source_dir: &Path, target_dir: &Path,
-) -> Result<Vec<String>, String> {
+fn resolve_vscode_extensions_dir() -> Result<PathBuf, String> {
+    std::env::var("VSCODE_EXTENSIONS_DIR")
+        .map(PathBuf::from)
+        .ok()
+        .or_else(|| {
+            std::env::var("HOME")
+                .or_else(|_| std::env::var("USERPROFILE"))
+                .ok()
+                .map(|home| PathBuf::from(home).join(".vscode").join("extensions"))
+        })
+        .ok_or_else(|| "Could not resolve VS Code extensions directory".to_string())
+}
+
+fn read_vscode_extension_candidates(
+    source_dir: &Path,
+) -> Result<BTreeMap<String, (Version, PathBuf, serde_json::Value)>, String> {
     if !source_dir.exists() {
         return Err(format!(
             "VS Code extensions directory not found: {}",
@@ -1621,7 +1682,7 @@ fn import_vscode_extensions_from(
     let entries = fs::read_dir(source_dir)
         .map_err(|e| format!("Failed to read VS Code extensions directory: {}", e))?;
 
-    let mut candidates: HashMap<String, (Version, PathBuf)> = HashMap::new();
+    let mut candidates = BTreeMap::new();
 
     for entry in entries {
         let entry = match entry {
@@ -1654,25 +1715,150 @@ fn import_vscode_extensions_from(
         let extension_id = format!("{}.{}", publisher, name);
 
         let should_replace = match candidates.get(&extension_id) {
-            Some((existing_version, _)) => version > *existing_version,
+            Some((existing_version, _, _)) => version > *existing_version,
             None => true,
         };
         if should_replace {
-            candidates.insert(extension_id, (version, path));
+            candidates.insert(extension_id, (version, path, package_json));
         }
     }
+
+    Ok(candidates)
+}
+
+fn installed_extension_version(target_dir: &Path, extension_id: &str) -> Option<(String, Version)> {
+    let content = fs::read_to_string(target_dir.join(extension_id).join("package.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&content).ok()?;
+    let raw = value.get("version")?.as_str()?.to_string();
+    let version = Version::parse(&raw).unwrap_or_else(|_| Version::new(0, 0, 0));
+    Some((raw, version))
+}
+
+fn list_vscode_extensions_from(
+    source_dir: &Path, target_dir: &Path,
+) -> Result<Vec<VscodeExtensionCandidate>, String> {
+    let candidates = read_vscode_extension_candidates(source_dir)?;
+    let mut extensions = Vec::new();
+    for (extension_id, (version, _path, manifest)) in candidates {
+        let publisher = manifest
+            .get("publisher")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string();
+        let name = manifest
+            .get("name")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string();
+        let display_name = manifest
+            .get("displayName")
+            .and_then(|value| value.as_str())
+            .map(String::from);
+        let description = manifest
+            .get("description")
+            .and_then(|value| value.as_str())
+            .map(String::from);
+        let installed = installed_extension_version(target_dir, &extension_id);
+        let update_available = installed
+            .as_ref()
+            .map(|(_, installed_version)| version > *installed_version)
+            .unwrap_or(false);
+        extensions.push(VscodeExtensionCandidate {
+            id: extension_id,
+            publisher,
+            name,
+            display_name,
+            version: manifest
+                .get("version")
+                .and_then(|value| value.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            description,
+            installed_version: installed.map(|(raw, _)| raw),
+            update_available,
+        });
+    }
+    extensions.sort_by(|left, right| {
+        let left_name = left.display_name.as_deref().unwrap_or(&left.name).to_lowercase();
+        let right_name = right.display_name.as_deref().unwrap_or(&right.name).to_lowercase();
+        left_name.cmp(&right_name).then_with(|| left.id.cmp(&right.id))
+    });
+    Ok(extensions)
+}
+
+#[cfg(test)]
+fn import_vscode_extensions_from(
+    source_dir: &Path, target_dir: &Path,
+) -> Result<Vec<String>, String> {
+    import_vscode_extensions_from_selected(source_dir, target_dir, None)
+}
+
+fn import_vscode_extensions_from_selected(
+    source_dir: &Path, target_dir: &Path, selected: Option<&HashSet<String>>,
+) -> Result<Vec<String>, String> {
+    let candidates = read_vscode_extension_candidates(source_dir)?;
 
     fs::create_dir_all(target_dir)
         .map_err(|e| format!("Failed to create extensions directory: {}", e))?;
 
     let mut imported = Vec::new();
-    for (extension_id, (_version, source_path)) in candidates {
+    for (extension_id, (version, source_path, _manifest)) in candidates {
+        if let Some(selected) = selected {
+            if !selected.contains(&extension_id) {
+                continue;
+            }
+        }
         let destination = target_dir.join(&extension_id);
-        if destination.exists() {
+        let should_import = if !destination.exists() {
+            true
+        } else {
+            let installed_version = installed_extension_version(target_dir, &extension_id)
+                .map(|(_, version)| version)
+                .unwrap_or_else(|| Version::new(0, 0, 0));
+            if version > installed_version {
+                true
+            } else if version < installed_version {
+                false
+            } else {
+                directory_fingerprint(&source_path) != directory_fingerprint(&destination)
+            }
+        };
+        if !should_import {
             continue;
         }
-        match copy_dir_recursive(&source_path, &destination) {
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_nanos())
+            .unwrap_or(0);
+        let temp_destination =
+            target_dir.join(format!(".{}.import-{}-{}", extension_id, std::process::id(), stamp));
+        let backup_destination = target_dir.join(format!(".{}.backup", extension_id));
+
+        if let Err(err) = copy_dir_recursive(&source_path, &temp_destination) {
+            warn!("[Extensions] Failed to stage import {}: {}", extension_id, err);
+            let _ = remove_dir_if_exists(&temp_destination);
+            continue;
+        }
+
+        let had_destination = destination.exists();
+        if had_destination {
+            let _ = remove_dir_if_exists(&backup_destination);
+            if let Err(err) = fs::rename(&destination, &backup_destination) {
+                warn!(
+                    "[Extensions] Failed to stage existing {} for replacement: {}",
+                    extension_id, err
+                );
+                let _ = remove_dir_if_exists(&temp_destination);
+                continue;
+            }
+        }
+
+        match fs::rename(&temp_destination, &destination) {
             Ok(()) => {
+                if had_destination {
+                    let _ = remove_dir_if_exists(&backup_destination);
+                }
                 info!(
                     "[Extensions] Imported {} from {:?} to {:?}",
                     extension_id, source_path, destination
@@ -1680,14 +1866,50 @@ fn import_vscode_extensions_from(
                 imported.push(extension_id);
             }
             Err(err) => {
-                warn!("[Extensions] Failed to import {}: {}", extension_id, err);
-                let _ = remove_dir_if_exists(&destination);
+                warn!("[Extensions] Failed to install imported {}: {}", extension_id, err);
+                let _ = remove_dir_if_exists(&temp_destination);
+                if had_destination {
+                    let _ = fs::rename(&backup_destination, &destination);
+                }
             }
         }
     }
 
     imported.sort();
     Ok(imported)
+}
+
+fn directory_fingerprint(root: &Path) -> Option<String> {
+    fn collect(root: &Path, current: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
+        let mut entries: Vec<_> = fs::read_dir(current)?.collect::<std::io::Result<Vec<_>>>()?;
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
+            if entry.file_name() == ".git" {
+                continue;
+            }
+            let path = entry.path();
+            let file_type = entry.file_type()?;
+            if file_type.is_dir() {
+                collect(root, &path, files)?;
+            } else if file_type.is_file() {
+                files.push(path);
+            }
+        }
+        Ok(())
+    }
+
+    let mut files = Vec::new();
+    collect(root, root, &mut files).ok()?;
+    let mut hasher = Sha256::new();
+    for file in files {
+        let relative = file.strip_prefix(root).ok()?;
+        hasher.update(relative.to_string_lossy().as_bytes());
+        hasher.update([0u8]);
+        let bytes = fs::read(&file).ok()?;
+        hasher.update((bytes.len() as u64).to_le_bytes());
+        hasher.update(&bytes);
+    }
+    Some(format!("{:x}", hasher.finalize()))
 }
 
 fn copy_dir_recursive(source: &Path, destination: &Path) -> Result<(), String> {
@@ -1712,6 +1934,12 @@ fn copy_dir_recursive(source: &Path, destination: &Path) -> Result<(), String> {
             fs::copy(&source_path, &destination_path).map_err(|e| {
                 format!("Failed to copy {:?} to {:?}: {}", source_path, destination_path, e)
             })?;
+            #[cfg(unix)]
+            {
+                if let Ok(metadata) = fs::metadata(&source_path) {
+                    let _ = fs::set_permissions(&destination_path, metadata.permissions());
+                }
+            }
         }
     }
     Ok(())
@@ -1727,9 +1955,9 @@ fn extension_engine_warning(package_json: &serde_json::Value) -> Option<String> 
     let minor: u64 = parts.next().and_then(|value| value.parse().ok()).unwrap_or(0);
     let patch: u64 = parts.next().and_then(|value| value.parse().ok()).unwrap_or(0);
     let required = Version::new(major, minor, patch);
-    let supported = Version::new(1, 93, 0);
+    let supported = Version::new(1, 110, 0);
     if required > supported {
-        Some(format!("requires VS Code {} but MRCode emulates 1.93.0", raw))
+        Some(format!("requires VS Code {} but MRCode emulates 1.110.0", raw))
     } else {
         None
     }
@@ -2102,6 +2330,16 @@ fn install_vsix(vsix_path: String, extensions_root: PathBuf) -> Result<Installed
 
                 io::copy(&mut file, &mut outfile)
                     .map_err(|e| format!("Failed to extract file: {}", e))?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if let Some(mode) = file.unix_mode() {
+                        let _ = fs::set_permissions(
+                            &outpath,
+                            fs::Permissions::from_mode(mode & 0o777),
+                        );
+                    }
+                }
             }
         }
     }
@@ -2300,8 +2538,10 @@ mod tests {
 
     #[test]
     fn engine_warning_flags_newer_vscode() {
-        let newer = json!({"engines": {"vscode": "^1.105.0"}});
+        let newer = json!({"engines": {"vscode": "^1.115.0"}});
         assert!(extension_engine_warning(&newer).is_some());
+        let supported = json!({"engines": {"vscode": "^1.110.0"}});
+        assert!(extension_engine_warning(&supported).is_none());
         let older = json!({"engines": {"vscode": "^1.90.0"}});
         assert!(extension_engine_warning(&older).is_none());
     }
@@ -2393,6 +2633,127 @@ mod tests {
             fs::read_to_string(target.join("pub.ext").join("main.js")).unwrap(),
             "// 2.0.0"
         );
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn lists_vscode_extensions_and_imports_only_selected() {
+        let base =
+            std::env::temp_dir().join(format!("mrcode-import-select-test-{}", uuid::Uuid::new_v4()));
+        let source = base.join("source");
+        let target = base.join("target");
+        for (dir, publisher, name, version) in [
+            ("pub.one-1.0.0", "pub", "one", "1.0.0"),
+            ("pub.two-2.0.0", "pub", "two", "2.0.0"),
+        ] {
+            let path = source.join(dir);
+            fs::create_dir_all(&path).unwrap();
+            fs::write(
+                path.join("package.json"),
+                json!({
+                    "publisher": publisher,
+                    "name": name,
+                    "displayName": format!("Extension {}", name),
+                    "description": "desc",
+                    "version": version
+                })
+                .to_string(),
+            )
+            .unwrap();
+            fs::write(path.join("main.js"), format!("// {}", version)).unwrap();
+        }
+
+        let listed = list_vscode_extensions_from(&source, &target).unwrap();
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].id, "pub.one");
+        assert_eq!(listed[0].display_name.as_deref(), Some("Extension one"));
+        assert_eq!(listed[0].installed_version, None);
+        assert!(!listed[0].update_available);
+
+        let selected = HashSet::from(["pub.two".to_string()]);
+        let imported =
+            import_vscode_extensions_from_selected(&source, &target, Some(&selected)).unwrap();
+        assert_eq!(imported, vec!["pub.two".to_string()]);
+        assert!(!target.join("pub.one").exists());
+        assert_eq!(fs::read_to_string(target.join("pub.two/main.js")).unwrap(), "// 2.0.0");
+
+        let updated_path = source.join("pub.two-2.1.0");
+        fs::create_dir_all(&updated_path).unwrap();
+        fs::write(
+            updated_path.join("package.json"),
+            json!({
+                "publisher": "pub",
+                "name": "two",
+                "version": "2.1.0"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(updated_path.join("main.js"), "// 2.1.0").unwrap();
+
+        let listed = list_vscode_extensions_from(&source, &target).unwrap();
+        let two = listed.iter().find(|entry| entry.id == "pub.two").unwrap();
+        assert_eq!(two.version, "2.1.0");
+        assert_eq!(two.installed_version.as_deref(), Some("2.0.0"));
+        assert!(two.update_available);
+
+        let empty = HashSet::new();
+        let none = import_vscode_extensions_from_selected(&source, &target, Some(&empty)).unwrap();
+        assert!(none.is_empty());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn imports_updates_existing_extension_and_skips_unchanged() {
+        let base =
+            std::env::temp_dir().join(format!("mrcode-import-update-test-{}", uuid::Uuid::new_v4()));
+        let source = base.join("source");
+        let target = base.join("target");
+        let source_ext = source.join("pub.ext-1.0.0");
+        fs::create_dir_all(&source_ext).unwrap();
+        fs::write(
+            source_ext.join("package.json"),
+            json!({"publisher": "pub", "name": "ext", "version": "1.0.0"}).to_string(),
+        )
+        .unwrap();
+        fs::write(source_ext.join("main.js"), "// v1").unwrap();
+
+        let first = import_vscode_extensions_from(&source, &target).unwrap();
+        assert_eq!(first, vec!["pub.ext".to_string()]);
+        assert_eq!(fs::read_to_string(target.join("pub.ext/main.js")).unwrap(), "// v1");
+
+        let second = import_vscode_extensions_from(&source, &target).unwrap();
+        assert!(second.is_empty());
+
+        fs::write(
+            source_ext.join("package.json"),
+            json!({"publisher": "pub", "name": "ext", "version": "1.0.0"}).to_string(),
+        )
+        .unwrap();
+        fs::write(source_ext.join("main.js"), "// v1 rebuilt").unwrap();
+        let third = import_vscode_extensions_from(&source, &target).unwrap();
+        assert_eq!(third, vec!["pub.ext".to_string()]);
+        assert_eq!(fs::read_to_string(target.join("pub.ext/main.js")).unwrap(), "// v1 rebuilt");
+
+        fs::write(
+            source_ext.join("package.json"),
+            json!({"publisher": "pub", "name": "ext", "version": "1.1.0"}).to_string(),
+        )
+        .unwrap();
+        fs::write(source_ext.join("main.js"), "// v1.1").unwrap();
+        let fourth = import_vscode_extensions_from(&source, &target).unwrap();
+        assert_eq!(fourth, vec!["pub.ext".to_string()]);
+        assert_eq!(fs::read_to_string(target.join("pub.ext/main.js")).unwrap(), "// v1.1");
+
+        let leftovers: Vec<_> = fs::read_dir(&target)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .filter(|name| name.starts_with('.'))
+            .collect();
+        assert!(leftovers.is_empty());
 
         let _ = fs::remove_dir_all(&base);
     }

@@ -61,6 +61,22 @@ export const BUILTIN_COMMANDS: BuiltinCommandInfo[] = [
     when: 'activeEditor',
   },
   {
+    id: 'workbench.action.reopenClosedEditor',
+    label: 'View: Reopen Closed Editor',
+    category: 'View',
+    owner: '__builtin__',
+    keybinding: 'Ctrl+Shift+T',
+    when: null,
+  },
+  {
+    id: 'workbench.action.openRecent',
+    label: 'File: Open Recent...',
+    category: 'File',
+    owner: '__builtin__',
+    keybinding: 'Ctrl+Shift+R',
+    when: null,
+  },
+  {
     id: 'view.toggleSidebar',
     label: 'View: Toggle Sidebar',
     category: 'View',
@@ -428,6 +444,14 @@ export const BUILTIN_COMMANDS: BuiltinCommandInfo[] = [
     keybinding: 'Ctrl+Shift+V',
     when: 'activeEditorLangId == markdown',
   },
+  {
+    id: 'html.togglePreview',
+    label: 'HTML: Toggle Live Preview',
+    category: 'HTML',
+    owner: '__builtin__',
+    keybinding: 'Ctrl+Shift+V',
+    when: 'activeEditorLangId == html',
+  },
 ];
 
 export function builtinKeybindings(platform: string): BuiltinKeybinding[] {
@@ -458,6 +482,20 @@ export function builtinKeybindings(platform: string): BuiltinKeybinding[] {
       command: 'file.closeAll',
       key: '{MOD}+K {MOD}+W',
       when: 'activeEditor',
+      platform: null,
+      owner: '__builtin__',
+    },
+    {
+      command: 'workbench.action.reopenClosedEditor',
+      key: '{MOD}+Shift+T',
+      when: null,
+      platform: null,
+      owner: '__builtin__',
+    },
+    {
+      command: 'workbench.action.openRecent',
+      key: '{MOD}+Shift+R',
+      when: null,
       platform: null,
       owner: '__builtin__',
     },
@@ -507,6 +545,13 @@ export function builtinKeybindings(platform: string): BuiltinKeybinding[] {
       command: 'markdown.togglePreview',
       key: '{MOD}+Shift+V',
       when: 'activeEditorLangId == markdown',
+      platform: null,
+      owner: '__builtin__',
+    },
+    {
+      command: 'html.togglePreview',
+      key: '{MOD}+Shift+V',
+      when: 'activeEditorLangId == html',
       platform: null,
       owner: '__builtin__',
     },
@@ -743,7 +788,7 @@ export const BUILTIN_MENU_ITEMS: BuiltinMenuItem[] = [
   {
     command: 'file.delete',
     location: 'explorer/context',
-    when: null,
+    when: 'explorerBackgroundContext != true',
     group: '2_workspace',
     title: 'Delete',
     icon: null,
@@ -753,7 +798,7 @@ export const BUILTIN_MENU_ITEMS: BuiltinMenuItem[] = [
   {
     command: 'file.rename',
     location: 'explorer/context',
-    when: null,
+    when: 'explorerBackgroundContext != true',
     group: '2_workspace',
     title: 'Rename',
     icon: null,
@@ -763,7 +808,7 @@ export const BUILTIN_MENU_ITEMS: BuiltinMenuItem[] = [
   {
     command: 'explorer.cut',
     location: 'explorer/context',
-    when: null,
+    when: 'explorerBackgroundContext != true',
     group: '5_cutcopypaste',
     title: 'Cut',
     icon: null,
@@ -773,7 +818,7 @@ export const BUILTIN_MENU_ITEMS: BuiltinMenuItem[] = [
   {
     command: 'explorer.copy',
     location: 'explorer/context',
-    when: null,
+    when: 'explorerBackgroundContext != true',
     group: '5_cutcopypaste',
     title: 'Copy',
     icon: null,
@@ -793,7 +838,7 @@ export const BUILTIN_MENU_ITEMS: BuiltinMenuItem[] = [
   {
     command: 'explorer.duplicate',
     location: 'explorer/context',
-    when: null,
+    when: 'explorerBackgroundContext != true',
     group: '5_cutcopypaste',
     title: 'Duplicate',
     icon: null,
@@ -803,7 +848,7 @@ export const BUILTIN_MENU_ITEMS: BuiltinMenuItem[] = [
   {
     command: 'copyFilePath',
     location: 'explorer/context',
-    when: null,
+    when: 'explorerBackgroundContext != true',
     group: '5_cutcopypaste',
     title: 'Copy Path',
     icon: null,
@@ -813,7 +858,7 @@ export const BUILTIN_MENU_ITEMS: BuiltinMenuItem[] = [
   {
     command: 'copyRelativeFilePath',
     location: 'explorer/context',
-    when: null,
+    when: 'explorerBackgroundContext != true',
     group: '5_cutcopypaste',
     title: 'Copy Relative Path',
     icon: null,

@@ -1,0 +1,110 @@
+.html-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--editor-bg);
+}
+
+.html-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 32px;
+  padding: 0 10px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+}
+
+.html-preview-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.html-preview-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-success, #3fb950);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-success, #3fb950) 22%, transparent);
+  flex-shrink: 0;
+}
+
+.html-preview-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary, var(--color-text-secondary));
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+}
+
+.html-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.html-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.html-preview-btn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.html-preview-frame-wrap {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  background: #ffffff;
+}
+
+.html-preview-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #ffffff;
+}
+
+.html-preview-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  background: var(--editor-bg);
+  font-size: 13px;
+  padding: 16px;
+  text-align: center;
+}
+
+.html-preview-message.error {
+  color: var(--color-error, #f85149);
+}

@@ -67,3 +67,20 @@ documentation/site/
 # Generated WASM tokenizer assets (npm run wasm:build)
 public/monaco-wasm/
 public/formatters/
+
+# Python debugger vendored debugpy and cache
+extensions/python-debugger/vendor/
+extensions/python-debugger/.cache/
+
+# C/C++ vendored clangd and cache
+extensions/cpp/vendor/
+extensions/cpp/.cache/
+
+# Local extension packaging artifacts
+extensions/python/*.vsix
+extensions/python-debugger/*.vsix
+extensions/cpp/*.vsix
+extensions/cpp-debugger/*.vsix
+
+# Extension local build output
+.mrcode/

@@ -1,9 +1,5 @@
-/**
- * VS Code Workspace API
- *
- * Handles workspace folder management, file operations, and configuration
- */
-
+import * as nodePath from 'path';
+import * as nodeFs from 'fs';
 import { ExtensionHostBridge } from '../bridge';
 import {
   Event,
@@ -14,64 +10,41 @@ import {
   WorkspaceFoldersChangeEvent,
 } from './events';
 import { Uri } from './uri';
-import { WorkspaceEdit, TextEdit } from './textEditor';
-import { Range, TextDocument } from './textDocument';
-import * as path from 'path';
-import * as fs from 'fs';
-
-// Types for workspace edit serialization
-interface WorkspaceEditEntry {
-  uri: string;
-  range: {
-    start: { line: number; character: number };
-    end: { line: number; character: number };
-  };
-  newText: string;
-}
-
-interface FileOperation {
-  uri: string;
-  options?: {
-    overwrite?: boolean;
-    ignoreIfExists?: boolean;
-    ignoreIfNotExists?: boolean;
-    recursive?: boolean;
-  };
-}
-
-interface RenameOperation {
-  oldUri: string;
-  newUri: string;
-  options?: {
-    overwrite?: boolean;
-    ignoreIfExists?: boolean;
-  };
-}
+import { WorkspaceEdit } from './textEditor';
+import { Range, TextDocument, asRange, TextDocumentAPI } from './textDocument';
+import { ConfigurationTarget } from './common';
+import { registerCustomFileSystemProvider } from './fileSystem';
 
 export interface OpenTextDocumentResult {
-  uri: { fsPath: string; scheme: string };
+  uri: Uri;
   fileName: string;
   getText: () => string;
   lineCount: number;
 }
 
 export interface WorkspaceFolder {
-  uri: { fsPath: string; scheme: string };
+  uri: Uri;
   name: string;
   index: number;
 }
 
 export interface WorkspaceConfigurationProxy {
-  get: <T>(key: string, defaultValue?: T) => T;
-  has: (key: string) => boolean;
-  update: (
+  get<T>(key: string, defaultValue?: T): T;
+  has(key: string): boolean;
+  update(
     key: string,
     value: unknown,
-    configurationTarget?: string | number | boolean
-  ) => Promise<void>;
-  inspect: <T>(key: string) => Record<string, unknown> | undefined;
+    configurationTarget?: boolean | ConfigurationTarget | string | number | null
+  ): Promise<void>;
+  inspect<T>(key: string): Record<string, unknown> | undefined;
   [key: string]: unknown;
 }
+
+export type ConfigurationScope =
+  | Uri
+  | { uri?: Uri; languageId?: string }
+  | string
+  | undefined;
 
 interface ConfigurationLayers {
   defaults: Record<string, unknown>;
@@ -86,7 +59,14 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
+function cloneLayer(value: unknown): Record<string, unknown> {
+  return { ...asRecord(value) };
+}
+
 function readNestedValue(record: Record<string, unknown>, path: string): unknown {
+  if (Object.prototype.hasOwnProperty.call(record, path)) {
+    return record[path];
+  }
   const segments = path.split('.').filter(Boolean);
   let current: unknown = record;
   for (const segment of segments) {
@@ -116,7 +96,12 @@ function flattenConfigurationTree(
     }
     if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
       const object = entry as Record<string, unknown>;
-      if (object && Object.keys(object).length > 0 && !Object.keys(object).some((key) => key.includes('.') || key.startsWith('['))) {
+      if (
+        object &&
+        Object.keys(object).length > 0 &&
+        !Object.keys(object).some((key) => key.includes('.') || key.startsWith('[')) &&
+        !Object.keys(object).some((key) => key === 'default' || key === 'type')
+      ) {
         flattenConfigurationTree(object, fullKey, out);
         continue;
       }
@@ -126,8 +111,74 @@ function flattenConfigurationTree(
   return out;
 }
 
+function globToRegExp(pattern: string): RegExp {
+  const normalized = (pattern || '**/*').replace(/\\/g, '/');
+  let regex = '^';
+  for (let index = 0; index < normalized.length; index += 1) {
+    const character = normalized[index];
+    if (character === '*') {
+      if (normalized[index + 1] === '*') {
+        index += 1;
+        if (normalized[index + 1] === '/') {
+          index += 1;
+          regex += '(?:.*/)?';
+        } else {
+          regex += '.*';
+        }
+      } else {
+        regex += '[^/]*';
+      }
+    } else if (character === '?') {
+      regex += '[^/]';
+    } else if (character === '{') {
+      const end = normalized.indexOf('}', index);
+      if (end > index) {
+        const options = normalized
+          .slice(index + 1, end)
+          .split(',')
+          .map((option) => option.replace(/[.+^${}()|[\]\\]/g, '\\$&'));
+        regex += `(?:${options.join('|')})`;
+        index = end;
+      } else {
+        regex += '\\{';
+      }
+    } else {
+      regex += character.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    }
+  }
+  regex += '$';
+  return new RegExp(regex);
+}
+
+function splitTopLevelPatterns(value: string | undefined): string[] {
+  if (!value) return [];
+  const patterns: string[] = [];
+  let current = '';
+  let depth = 0;
+  for (const character of value) {
+    if (character === '{' || character === '[') depth += 1;
+    if (character === '}' || character === ']') depth = Math.max(0, depth - 1);
+    if (character === ',' && depth === 0) {
+      if (current.trim()) patterns.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += character;
+  }
+  if (current.trim()) patterns.push(current.trim());
+  return patterns;
+}
+
+function scopeLanguageId(scope: ConfigurationScope): string | undefined {
+  if (!scope || typeof scope === 'string') return undefined;
+  if (scope instanceof Uri) return undefined;
+  const candidate = scope as { languageId?: unknown };
+  return typeof candidate.languageId === 'string' ? candidate.languageId : undefined;
+}
+
 export class WorkspaceAPI {
   private workspaceFolders: WorkspaceFolder[] = [];
+  private documentAPI?: TextDocumentAPI;
   private configurationData: Record<string, unknown> = {};
   private configurationLayers: ConfigurationLayers = {
     defaults: {},
@@ -138,7 +189,6 @@ export class WorkspaceAPI {
   private fileWatchers = new Map<string, FileSystemWatcherImpl>();
   private initialLoad: Promise<void>;
 
-  // Event emitters
   private _onDidChangeTextDocument = new EventEmitter<TextDocumentChangeEvent>();
   private _onDidSaveTextDocument = new EventEmitter<TextDocument>();
   private _onDidOpenTextDocument = new EventEmitter<TextDocument>();
@@ -147,8 +197,13 @@ export class WorkspaceAPI {
   private _onDidChangeConfiguration = new EventEmitter<ConfigurationChangeEvent>();
   private _onDidGrantWorkspaceTrust = new EventEmitter<void>();
   private _onWillSaveTextDocument = new EventEmitter<{ document: TextDocument; reason?: number }>();
+  private _onWillCreateFiles = new EventEmitter<{ files: Uri[]; waitUntil(thenable: Promise<unknown>): void }>();
+  private _onDidCreateFiles = new EventEmitter<{ files: Uri[] }>();
+  private _onWillDeleteFiles = new EventEmitter<{ files: Uri[]; waitUntil(thenable: Promise<unknown>): void }>();
+  private _onDidDeleteFiles = new EventEmitter<{ files: Uri[] }>();
+  private _onWillRenameFiles = new EventEmitter<{ files: Array<{ oldUri: Uri; newUri: Uri }>; waitUntil(thenable: Promise<unknown>): void }>();
+  private _onDidRenameFiles = new EventEmitter<{ files: Array<{ oldUri: Uri; newUri: Uri }> }>();
 
-  // Events
   readonly onDidChangeTextDocument = this._onDidChangeTextDocument.event;
   readonly onDidSaveTextDocument = this._onDidSaveTextDocument.event;
   readonly onDidOpenTextDocument = this._onDidOpenTextDocument.event;
@@ -157,13 +212,16 @@ export class WorkspaceAPI {
   readonly onDidChangeConfiguration = this._onDidChangeConfiguration.event;
   readonly onDidGrantWorkspaceTrust = this._onDidGrantWorkspaceTrust.event;
   readonly onWillSaveTextDocument = this._onWillSaveTextDocument.event;
-
-  // Workspace trust - always trusted for now
+  readonly onWillCreateFiles = this._onWillCreateFiles.event;
+  readonly onDidCreateFiles = this._onDidCreateFiles.event;
+  readonly onWillDeleteFiles = this._onWillDeleteFiles.event;
+  readonly onDidDeleteFiles = this._onDidDeleteFiles.event;
+  readonly onWillRenameFiles = this._onWillRenameFiles.event;
+  readonly onDidRenameFiles = this._onDidRenameFiles.event;
   readonly isTrusted: boolean = true;
 
   constructor(private bridge: ExtensionHostBridge) {
     this.setupEventListeners();
-    // Request workspace folders from main app
     this.initialLoad = Promise.all([
       this.loadWorkspaceFolders(),
       this.loadConfiguration(),
@@ -174,12 +232,16 @@ export class WorkspaceAPI {
     await this.initialLoad;
   }
 
+  setDocumentAPI(api: TextDocumentAPI): void {
+    this.documentAPI = api;
+  }
+
   private setupEventListeners(): void {
-    this.bridge.on('textDocumentChanged', (data: TextDocumentChangeEvent) => {
+    this.bridge.on('workspaceTextDocumentChanged', (data: TextDocumentChangeEvent) => {
       this._onDidChangeTextDocument.fire(data);
     });
 
-    this.bridge.on('textDocumentSaved', (data: TextDocument) => {
+    this.bridge.on('workspaceTextDocumentSaved', (data: TextDocument) => {
       this._onDidSaveTextDocument.fire(data);
     });
 
@@ -187,11 +249,11 @@ export class WorkspaceAPI {
       this._onWillSaveTextDocument.fire(data);
     });
 
-    this.bridge.on('textDocumentOpened', (data: TextDocument) => {
+    this.bridge.on('workspaceTextDocumentOpened', (data: TextDocument) => {
       this._onDidOpenTextDocument.fire(data);
     });
 
-    this.bridge.on('textDocumentClosed', (data: TextDocument) => {
+    this.bridge.on('workspaceTextDocumentClosed', (data: TextDocument) => {
       this._onDidCloseTextDocument.fire(data);
     });
 
@@ -203,14 +265,7 @@ export class WorkspaceAPI {
       'configurationChanged',
       async (data: { section?: string; key?: string; keys?: string[] }) => {
         await this.loadConfiguration();
-        const section: string | undefined = data?.section || undefined;
-        const key: string | undefined = data?.key || undefined;
-        const explicitKeys = Array.isArray(data?.keys)
-          ? data.keys.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
-          : [];
-        const changedPath = [section, key].filter(Boolean).join('.');
-        const changedPaths = explicitKeys.length > 0 ? explicitKeys : changedPath ? [changedPath] : [];
-
+        const changedPaths = this.changedConfigurationPaths(data);
         this._onDidChangeConfiguration.fire({
           affectsConfiguration: (testSection?: string) => {
             if (!testSection) {
@@ -219,9 +274,13 @@ export class WorkspaceAPI {
             if (changedPaths.length === 0) {
               return true;
             }
-            return changedPaths.some(
-              (path) => path === testSection || path.startsWith(`${testSection}.`)
-            );
+            return changedPaths.some((changedPath) => {
+              return (
+                changedPath === testSection ||
+                changedPath.startsWith(`${testSection}.`) ||
+                testSection.startsWith(`${changedPath}.`)
+              );
+            });
           },
         });
       }
@@ -232,7 +291,31 @@ export class WorkspaceAPI {
     });
   }
 
-  private async loadConfiguration() {
+  private changedConfigurationPaths(data: {
+    section?: string;
+    key?: string;
+    keys?: string[];
+  }): string[] {
+    const explicitKeys = Array.isArray(data?.keys)
+      ? data.keys.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+      : [];
+    if (explicitKeys.length > 0) {
+      return explicitKeys;
+    }
+    const section = data?.section?.trim();
+    const key = data?.key?.trim();
+    if (section && key) {
+      if (key === section || key.startsWith(`${section}.`)) {
+        return [key];
+      }
+      return [`${section}.${key}`];
+    }
+    if (key) return [key];
+    if (section) return [section];
+    return [];
+  }
+
+  private async loadConfiguration(): Promise<void> {
     try {
       const response = (await this.bridge.request('workspace-get-configuration', {
         section: null,
@@ -248,17 +331,18 @@ export class WorkspaceAPI {
       this.configurationData = asRecord(response?.config);
       if (response?.flat) {
         this.configurationLayers = {
-          defaults: asRecord(response.flat.defaults),
-          global: asRecord(response.flat.global),
-          workspace: asRecord(response.flat.workspace),
-          effective: asRecord(response.flat.effective),
+          defaults: cloneLayer(response.flat.defaults),
+          global: cloneLayer(response.flat.global),
+          workspace: cloneLayer(response.flat.workspace),
+          effective: cloneLayer(response.flat.effective),
         };
       } else {
+        const flat = flattenConfigurationTree(this.configurationData);
         this.configurationLayers = {
           defaults: {},
           global: {},
           workspace: {},
-          effective: flattenConfigurationTree(this.configurationData),
+          effective: flat,
         };
       }
     } catch (error) {
@@ -273,47 +357,41 @@ export class WorkspaceAPI {
     }
   }
 
-  private async loadWorkspaceFolders() {
+  private async loadWorkspaceFolders(): Promise<void> {
     try {
       const response = await this.bridge.request('workspace-get-folders', {});
-      // Handle response - it's already an array from Tauri
-      const folders = Array.isArray(response) ? response : [];
-      this.workspaceFolders = folders.map((folderPath: string, index: number) => ({
-        uri: {
-          fsPath: folderPath,
-          scheme: 'file',
-        },
-        name: path.basename(folderPath),
-        index,
-      }));
+      const paths = Array.isArray(response) ? response : [];
+      this.workspaceFolders = paths
+        .filter((folderPath): folderPath is string => typeof folderPath === 'string' && !!folderPath)
+        .map((folderPath, index) => ({
+          uri: Uri.file(folderPath),
+          name: nodePath.basename(folderPath),
+          index,
+        }));
     } catch (error) {
       console.error('[Workspace] Failed to load workspace folders:', error);
       this.workspaceFolders = [];
     }
   }
 
-  private async reloadWorkspaceFolders() {
+  private async reloadWorkspaceFolders(): Promise<void> {
     const previous = this.workspaceFolders;
     await this.loadWorkspaceFolders();
     const previousRoots = new Set(previous.map((folder) => folder.uri.fsPath));
     const nextRoots = new Set(this.workspaceFolders.map((folder) => folder.uri.fsPath));
     const event: WorkspaceFoldersChangeEvent = {
-      added: this.workspaceFolders.filter((folder) => !previousRoots.has(folder.uri.fsPath)),
-      removed: previous.filter((folder) => !nextRoots.has(folder.uri.fsPath)),
+      added: this.workspaceFolders.filter((folder) => !previousRoots.has(folder.uri.fsPath)) as any,
+      removed: previous.filter((folder) => !nextRoots.has(folder.uri.fsPath)) as any,
     };
-    this._onDidChangeWorkspaceFolders.fire(event);
+    if (event.added.length > 0 || event.removed.length > 0) {
+      this._onDidChangeWorkspaceFolders.fire(event);
+    }
   }
 
-  /**
-   * Get workspace folders
-   */
   get folders(): readonly WorkspaceFolder[] | undefined {
     return this.workspaceFolders.length > 0 ? this.workspaceFolders : undefined;
   }
 
-  /**
-   * Get workspace name
-   */
   get name(): string | undefined {
     if (this.workspaceFolders.length > 0) {
       return this.workspaceFolders[0].name;
@@ -321,9 +399,6 @@ export class WorkspaceAPI {
     return undefined;
   }
 
-  /**
-   * Get workspace root path (deprecated, use workspaceFolders instead)
-   */
   get rootPath(): string | undefined {
     if (this.workspaceFolders.length > 0) {
       return this.workspaceFolders[0].uri.fsPath;
@@ -331,14 +406,58 @@ export class WorkspaceAPI {
     return undefined;
   }
 
-  getWorkspaceFolder(uri: string | { fsPath?: string; path?: string }): WorkspaceFolder | undefined {
+  get workspaceFile(): Uri | undefined {
+    return undefined;
+  }
+
+  private fileSystemProviders = new Map<string, any>();
+  private portAttributesProviders: any[] = [];
+
+  registerPortAttributesProvider(selector: any, provider: any, _token?: any): Disposable {
+    const entry = { selector, provider };
+    this.portAttributesProviders.push(entry);
+    return new Disposable(() => {
+      this.portAttributesProviders = this.portAttributesProviders.filter((item) => item !== entry);
+    });
+  }
+
+  registerFileSystemProvider(scheme: string, provider: any, options?: { isCaseSensitive?: boolean; isReadonly?: boolean }): Disposable {
+    return registerCustomFileSystemProvider(scheme, provider, options);
+  }
+
+  asRelativePath(pathOrUri: string | Uri, includeWorkspaceFolder?: boolean): string {
+    const rawPath =
+      typeof pathOrUri === 'string'
+        ? pathOrUri
+        : pathOrUri instanceof Uri
+          ? pathOrUri.fsPath
+          : (pathOrUri as { fsPath?: string; path?: string })?.fsPath ??
+            (pathOrUri as { path?: string })?.path ??
+            '';
+    if (!rawPath) return '';
+    for (const folder of this.workspaceFolders) {
+      const root = folder.uri.fsPath;
+      if (!root) continue;
+      const prefix = root.endsWith(nodePath.sep) ? root : `${root}${nodePath.sep}`;
+      if (rawPath === root) {
+        return includeWorkspaceFolder ? folder.name : '';
+      }
+      if (rawPath.startsWith(prefix)) {
+        const relative = rawPath.slice(prefix.length).split(nodePath.sep).join('/');
+        return includeWorkspaceFolder ? `${folder.name}/${relative}` : relative;
+      }
+    }
+    return rawPath;
+  }
+
+  getWorkspaceFolder(uri: Uri | string | { fsPath?: string; path?: string }): WorkspaceFolder | undefined {
     const fsPath = typeof uri === 'string' ? uri : uri.fsPath ?? uri.path ?? '';
     if (!fsPath) return undefined;
     let bestMatch: WorkspaceFolder | undefined;
     for (const folder of this.workspaceFolders) {
       const root = folder.uri.fsPath;
       if (!root) continue;
-      const normalizedRoot = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+      const normalizedRoot = root.endsWith(nodePath.sep) ? root : `${root}${nodePath.sep}`;
       if (fsPath === root || fsPath.startsWith(normalizedRoot)) {
         if (!bestMatch || root.length > bestMatch.uri.fsPath.length) {
           bestMatch = folder;
@@ -348,50 +467,126 @@ export class WorkspaceAPI {
     return bestMatch;
   }
 
-  /**
-   * Find files in workspace
-   */
   async findFiles(
-    include: string,
-    exclude?: string,
-    maxResults?: number
-  ): Promise<{ fsPath: string; scheme: string }[]> {
-    const result = (await this.bridge.request('workspace-find-files', {
-      include,
-      exclude,
-      maxResults,
-    })) as { files: string[] };
-
-    return result.files.map((file: string) => ({
-      fsPath: file,
-      scheme: 'file',
-    }));
-  }
-
-  /**
-   * Open a text document
-   */
-  async openTextDocument(uri: string | { fsPath: string }): Promise<OpenTextDocumentResult> {
-    const filePath = typeof uri === 'string' ? uri : uri.fsPath;
-
-    const content = fs.readFileSync(filePath, 'utf-8');
-
-    return {
-      uri: { fsPath: filePath, scheme: 'file' },
-      fileName: filePath,
-      getText: () => content,
-      lineCount: content.split('\n').length,
-    };
-  }
-
-  /**
-   * Save a text document
-   */
-  async saveTextDocument(document: { fileName: string; getText: () => string }): Promise<boolean> {
+    include: string | { pattern?: string; base?: string; baseUri?: Uri },
+    exclude?: string | null,
+    maxResults?: number,
+    token?: { isCancellationRequested?: boolean }
+  ): Promise<Uri[]> {
+    const includePattern =
+      typeof include === 'string'
+        ? include
+        : include && typeof include.pattern === 'string'
+          ? include.pattern
+          : '**/*';
+    const excludePattern =
+      typeof exclude === 'string' ? exclude : undefined;
+    const requestedMax = typeof maxResults === 'number' && maxResults > 0 ? maxResults : 5000;
     try {
+      const result = (await this.bridge.request('workspace-find-files', {
+        include: includePattern,
+        exclude: excludePattern,
+        maxResults: requestedMax,
+      })) as { files?: string[] } | null;
+      if (token?.isCancellationRequested) return [];
+      const files = result?.files;
+      if (Array.isArray(files)) {
+        return files.map((file) => Uri.file(file));
+      }
+    } catch (error) {
+      console.warn('[Workspace] Host findFiles failed, using local fallback:', error);
+    }
+    return this.findFilesLocally(includePattern, excludePattern, requestedMax, token);
+  }
+
+  private async findFilesLocally(
+    includePattern: string,
+    excludePattern: string | undefined,
+    maxResults: number,
+    token?: { isCancellationRequested?: boolean }
+  ): Promise<Uri[]> {
+    const includeRegex = globToRegExp(includePattern);
+    const excludePatterns = splitTopLevelPatterns(excludePattern);
+    const excludeRegexes = excludePatterns.map(globToRegExp);
+    const roots = this.workspaceFolders.map((folder) => folder.uri.fsPath);
+    if (roots.length === 0 && this.rootPath) roots.push(this.rootPath);
+    const results: Uri[] = [];
+    const skipDirectories = new Set(['node_modules', '.git']);
+    let visited = 0;
+    const maxVisited = 50000;
+
+    const walk = async (root: string, dir: string): Promise<void> => {
+      if (results.length >= maxResults || visited >= maxVisited) return;
+      if (token?.isCancellationRequested) return;
+      let entries: nodeFs.Dirent[];
+      try {
+        entries = await nodeFs.promises.readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (results.length >= maxResults || visited >= maxVisited) return;
+        if (token?.isCancellationRequested) return;
+        visited += 1;
+        if (entry.isDirectory() && skipDirectories.has(entry.name)) continue;
+        const fullPath = nodePath.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          await walk(root, fullPath);
+        } else if (entry.isFile()) {
+          const relative = nodePath.relative(root, fullPath).split(nodePath.sep).join('/');
+          if (!includeRegex.test(relative)) continue;
+          if (excludeRegexes.some((regex) => regex.test(relative))) continue;
+          results.push(Uri.file(fullPath));
+        }
+      }
+    };
+
+    for (const root of roots) {
+      await walk(root, root);
+      if (results.length >= maxResults || token?.isCancellationRequested) break;
+    }
+    return results;
+  }
+
+  async save(uri: Uri | string | { fsPath?: string; path?: string }): Promise<Uri | undefined> {
+    if (!uri) return undefined;
+    const target = uri instanceof Uri ? uri : TextDocument.coerceUri(uri);
+    const document = this.documentAPI?.getDocument(target);
+    if (!document) return undefined;
+    try {
+      const saved = await document.save();
+      return saved ? document.uri : undefined;
+    } catch (error) {
+      console.error('[Workspace] Failed to save document:', error);
+      return undefined;
+    }
+  }
+
+  async saveAs(
+    uri: Uri | string | { fsPath?: string; path?: string },
+    _options?: unknown
+  ): Promise<Uri | undefined> {
+    return this.save(uri);
+  }
+
+  async saveTextDocument(document: TextDocument): Promise<boolean> {
+    if (!document) return false;
+    if (typeof (document as { save?: unknown }).save === 'function') {
+      try {
+        return await document.save();
+      } catch (error) {
+        console.error('[Workspace] Failed to save document:', error);
+        return false;
+      }
+    }
+    try {
+      const getText = (document as { getText?: () => string }).getText;
+      const content = typeof getText === 'function' ? getText.call(document) : '';
+      const uri = (document as { uri?: Uri; fileName?: string }).uri;
+      const filePath = uri?.fsPath ?? (document as { fileName?: string }).fileName ?? '';
       await this.bridge.request('workspace-save-document', {
-        path: document.fileName,
-        content: document.getText(),
+        path: filePath,
+        content,
       });
       return true;
     } catch (error) {
@@ -400,89 +595,92 @@ export class WorkspaceAPI {
     }
   }
 
-  /**
-   * Apply a workspace edit
-   * This allows making edits to multiple files at once
-   */
-  async applyEdit(edit: WorkspaceEdit): Promise<boolean> {
-    console.log('[Workspace] Applying workspace edit');
-
+  async applyEdit(edit: WorkspaceEdit, token?: { isCancellationRequested?: boolean }): Promise<boolean> {
+    if (!edit || typeof edit.entries !== 'function') {
+      return false;
+    }
     try {
-      // Serialize the workspace edit
-      const edits: WorkspaceEditEntry[] = [];
-
-      for (const [uri, textEdits] of edit.entries()) {
-        const uriObj = uri as unknown as { path?: string; fsPath?: string };
-        const uriPath = typeof uri === 'string' ? uri : uriObj.path || uriObj.fsPath || '';
-
-        for (const textEdit of textEdits) {
-          edits.push({
-            uri: uriPath,
-            range: {
-              start: {
-                line: textEdit.range.start.line,
-                character: textEdit.range.start.character,
-              },
-              end: {
-                line: textEdit.range.end.line,
-                character: textEdit.range.end.character,
-              },
+      for (const [uriEntry, textEdits] of edit.entries()) {
+        if (token?.isCancellationRequested) return false;
+        const uri = Uri.isUri(uriEntry) ? uriEntry : TextDocument.coerceUri(uriEntry);
+        if (!Array.isArray(textEdits) || textEdits.length === 0) continue;
+        const payloadEdits = textEdits.map((textEdit) => ({
+          range: {
+            start: {
+              line: textEdit.range.start.line,
+              character: textEdit.range.start.character,
             },
-            newText: textEdit.newText,
+            end: {
+              line: textEdit.range.end.line,
+              character: textEdit.range.end.character,
+            },
+          },
+          newText: textEdit.newText,
+        }));
+        const document = this.documentAPI?.getDocument(uri);
+        if (document) {
+          const baseContent = document.rawText;
+          const previousVersion = document.version;
+          const sortedEdits = [...textEdits].sort((left, right) => {
+            const startLine = right.range.start.line - left.range.start.line;
+            if (startLine !== 0) return startLine;
+            return right.range.start.character - left.range.start.character;
+          });
+          const contentChanges = document.applyContentChanges(
+            sortedEdits.map((textEdit) => ({
+              range: textEdit.range,
+              text: textEdit.newText,
+            }))
+          );
+          const result = (await this.bridge.request('applyEdits', {
+            uri: uri.scheme === 'file' ? uri.fsPath : uri.toString(),
+            edits: payloadEdits,
+            baseContent,
+            inMemory: true,
+          })) as { content?: string; version?: number } | null;
+          if (result?.content !== undefined && result.content !== document.rawText) {
+            document.setTextInternal(result.content);
+          }
+          document.version =
+            typeof result?.version === 'number' ? result.version : previousVersion + 1;
+          document.isDirty = true;
+          this._onDidChangeTextDocument.fire({ document, contentChanges: contentChanges as any });
+        } else {
+          await this.bridge.request('applyEdits', {
+            uri: uri.scheme === 'file' ? uri.fsPath : uri.toString(),
+            edits: payloadEdits,
+            inMemory: false,
           });
         }
       }
 
-      // Also handle file operations (create, delete, rename)
-      const createFiles: FileOperation[] = [];
-      const deleteFiles: FileOperation[] = [];
-      const renameFiles: RenameOperation[] = [];
-
-      // Check if edit has file operations (VS Code 1.48+)
-      if (
-        typeof (edit as unknown as { _fileOperations?: unknown })._fileOperations !== 'undefined'
-      ) {
-        const fileOps = (
-          edit as unknown as {
-            _fileOperations: Map<
-              string,
-              { type: string; newUri?: string; options?: FileOperation['options'] }
-            >;
-          }
-        )._fileOperations;
-        for (const [opUri, op] of fileOps) {
-          if (op.type === 'create') {
-            createFiles.push({
-              uri: opUri,
-              options: op.options,
+      if (typeof edit.getFileOperationEntries === 'function') {
+        for (const operation of edit.getFileOperationEntries()) {
+          if (token?.isCancellationRequested) return false;
+          const targetPath = operation.uri.fsPath || operation.uri.toString();
+          if (operation.type === 'create') {
+            await this.bridge.request('fsWriteFile', {
+              uri: targetPath,
+              content: Array.from(Buffer.from('', 'utf-8')),
             });
-          } else if (op.type === 'delete') {
-            deleteFiles.push({
-              uri: opUri,
-              options: op.options,
+            this._onDidCreateFiles.fire({ files: [operation.uri] });
+          } else if (operation.type === 'delete') {
+            await this.bridge.request('fsDelete', {
+              uri: targetPath,
+              options: operation.options || {},
             });
-          } else if (op.type === 'rename') {
-            renameFiles.push({
-              oldUri: opUri,
-              newUri: op.newUri ?? '',
-              options: op.options,
+            this._onDidDeleteFiles.fire({ files: [operation.uri] });
+          } else if (operation.type === 'rename' && operation.newUri) {
+            await this.bridge.request('fsRename', {
+              oldUri: targetPath,
+              newUri: operation.newUri.fsPath || operation.newUri.toString(),
+            });
+            this._onDidRenameFiles.fire({
+              files: [{ oldUri: operation.uri, newUri: operation.newUri }],
             });
           }
         }
       }
-
-      const result = (await this.bridge.request('workspace-apply-edit', {
-        edits,
-        createFiles,
-        deleteFiles,
-        renameFiles,
-      })) as { success: boolean; failureReason?: string };
-
-      if (!result.success) {
-        console.error('[Workspace] Apply edit failed:', result.failureReason);
-        return false;
-      }
-
       return true;
     } catch (error) {
       console.error('[Workspace] Failed to apply workspace edit:', error);
@@ -490,11 +688,8 @@ export class WorkspaceAPI {
     }
   }
 
-  /**
-   * Get configuration
-   */
-  getConfiguration(section?: string): WorkspaceConfigurationProxy {
-    return WorkspaceConfiguration(this, section);
+  getConfiguration(section?: string, scope?: ConfigurationScope): WorkspaceConfigurationProxy {
+    return WorkspaceConfiguration(this, section, scope);
   }
 
   private fullConfigurationKey(section: string | undefined, key: string): string {
@@ -512,47 +707,104 @@ export class WorkspaceAPI {
   }
 
   private layerValue<T>(layer: Record<string, unknown>, key: string): T | undefined {
-    return Object.prototype.hasOwnProperty.call(layer, key) ? (layer[key] as T) : undefined;
+    if (Object.prototype.hasOwnProperty.call(layer, key)) {
+      return layer[key] as T;
+    }
+    return undefined;
   }
 
-  getConfigurationValue(section: string | undefined, key: string, defaultValue?: unknown): unknown {
-    if (!key) {
-      return defaultValue;
+  private languageOverrideValue(languageId: string | undefined, fullKey: string): unknown {
+    if (!languageId) return undefined;
+    for (const layer of [
+      this.configurationLayers.effective,
+      this.configurationLayers.workspace,
+      this.configurationLayers.global,
+      this.configurationLayers.defaults,
+    ]) {
+      const override = layer[`[${languageId}]`];
+      if (override && typeof override === 'object' && !Array.isArray(override)) {
+        const found = readNestedValue(override as Record<string, unknown>, fullKey);
+        if (found !== undefined) return found;
+      }
     }
+    return undefined;
+  }
+
+  private findEffectiveValue(fullKey: string, rawKey: string, section?: string): unknown {
     const effective = this.configurationLayers.effective;
-    const fullKey = this.fullConfigurationKey(section, key);
     if (Object.prototype.hasOwnProperty.call(effective, fullKey)) {
       return effective[fullKey];
     }
-    if (Object.prototype.hasOwnProperty.call(effective, key)) {
-      return effective[key];
+    if (Object.prototype.hasOwnProperty.call(effective, rawKey)) {
+      return effective[rawKey];
+    }
+    const nested = readNestedValue(effective, fullKey);
+    if (nested !== undefined) {
+      return nested;
     }
     const normalizedSection = section?.trim();
     if (normalizedSection) {
       const sectionValue = this.layerValue<unknown>(effective, normalizedSection);
       if (sectionValue && typeof sectionValue === 'object' && !Array.isArray(sectionValue)) {
         const sectionRecord = sectionValue as Record<string, unknown>;
-        if (Object.prototype.hasOwnProperty.call(sectionRecord, key)) {
-          return sectionRecord[key];
+        if (Object.prototype.hasOwnProperty.call(sectionRecord, rawKey)) {
+          return sectionRecord[rawKey];
         }
-        const nested = readNestedValue(sectionRecord, key);
-        if (nested !== undefined) {
-          return nested;
+        const nestedSection = readNestedValue(sectionRecord, rawKey);
+        if (nestedSection !== undefined) {
+          return nestedSection;
         }
       }
     }
-    return defaultValue;
+    return undefined;
   }
 
-  getConfigurationInspect(section: string | undefined, key: string): Record<string, unknown> {
+  getConfigurationValue(
+    section: string | undefined,
+    key: string,
+    defaultValue?: unknown,
+    scope?: ConfigurationScope
+  ): unknown {
+    if (!key) {
+      return defaultValue;
+    }
     const fullKey = this.fullConfigurationKey(section, key);
-    const workspaceValue = this.layerValue(this.configurationLayers.workspace, fullKey);
+    const languageValue = this.languageOverrideValue(scopeLanguageId(scope), fullKey);
+    if (languageValue !== undefined) {
+      return languageValue;
+    }
+    const value = this.findEffectiveValue(fullKey, key, section);
+    return value !== undefined ? value : defaultValue;
+  }
+
+  getConfigurationInspect(
+    section: string | undefined,
+    key: string,
+    scope?: ConfigurationScope
+  ): Record<string, unknown> {
+    const fullKey = this.fullConfigurationKey(section, key);
+    const languageId = scopeLanguageId(scope);
+    const inspectLayer = (layer: Record<string, unknown>): unknown => {
+      if (Object.prototype.hasOwnProperty.call(layer, fullKey)) {
+        return layer[fullKey];
+      }
+      return readNestedValue(layer, fullKey);
+    };
+    const languageValue = this.languageOverrideValue(languageId, fullKey);
     return {
       key: fullKey,
-      defaultValue: this.layerValue(this.configurationLayers.defaults, fullKey),
-      globalValue: this.layerValue(this.configurationLayers.global, fullKey),
-      workspaceValue,
-      workspaceFolderValue: workspaceValue,
+      defaultValue: inspectLayer(this.configurationLayers.defaults),
+      globalValue: inspectLayer(this.configurationLayers.global),
+      workspaceValue: inspectLayer(this.configurationLayers.workspace),
+      workspaceFolderValue: inspectLayer(this.configurationLayers.workspace),
+      defaultLanguageValue: languageValue,
+      globalLanguageValue: languageId
+        ? readNestedValue(asRecord(this.configurationLayers.global[`[${languageId}]`]), fullKey)
+        : undefined,
+      workspaceLanguageValue: languageId
+        ? readNestedValue(asRecord(this.configurationLayers.workspace[`[${languageId}]`]), fullKey)
+        : undefined,
+      languageIds: languageId ? [languageId] : undefined,
     };
   }
 
@@ -560,11 +812,10 @@ export class WorkspaceAPI {
     section: string | undefined,
     key: string,
     value: unknown,
-    configurationTarget?: string | number | boolean
+    configurationTarget?: boolean | ConfigurationTarget | string | number | null
   ): Promise<void> {
     const payloadValue = value === undefined ? null : value;
     const target = this.normalizeConfigurationTarget(configurationTarget);
-
     await this.bridge.request('workspace-update-configuration', {
       section: section ?? null,
       key,
@@ -575,35 +826,34 @@ export class WorkspaceAPI {
   }
 
   private normalizeConfigurationTarget(
-    target: string | number | boolean | undefined
+    target: boolean | ConfigurationTarget | string | number | null | undefined
   ): string | null {
     if (target === undefined || target === null) {
       return null;
     }
-    if (target === true || target === 1 || target === 'global') {
+    if (target === true || target === ConfigurationTarget.Global || target === 1 || target === 'global') {
       return 'global';
     }
-    if (target === false || target === 2 || target === 'workspace') {
+    if (target === false || target === ConfigurationTarget.Workspace || target === 2 || target === 'workspace') {
       return 'workspace';
     }
-    if (target === 3 || target === 'workspaceFolder' || target === 'workspace_folder') {
+    if (target === ConfigurationTarget.WorkspaceFolder || target === 3 || target === 'workspaceFolder' || target === 'workspace_folder') {
       return 'workspaceFolder';
     }
     return typeof target === 'string' && target ? target : null;
   }
 
-  /**
-   * Create file system watcher
-   */
   createFileSystemWatcher(
-    globPattern: string,
+    globPattern: string | { pattern?: string; base?: string },
     ignoreCreateEvents?: boolean,
     ignoreChangeEvents?: boolean,
     ignoreDeleteEvents?: boolean
   ): FileSystemWatcherImpl {
-    const pattern = globPattern || '**/*';
+    const pattern =
+      typeof globPattern === 'string'
+        ? globPattern || '**/*'
+        : globPattern?.pattern || '**/*';
     const watcherId = `fsWatcher_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-
     void this.bridge
       .request('workspace-register-watcher', {
         id: watcherId,
@@ -612,10 +862,9 @@ export class WorkspaceAPI {
         ignoreChangeEvents: !!ignoreChangeEvents,
         ignoreDeleteEvents: !!ignoreDeleteEvents,
       })
-      .catch((error: any) => {
+      .catch((error: unknown) => {
         console.error('[Workspace] Failed to register file watcher:', error);
       });
-
     const watcher = new FileSystemWatcherImpl(
       this,
       this.bridge,
@@ -624,24 +873,57 @@ export class WorkspaceAPI {
       !!ignoreChangeEvents,
       !!ignoreDeleteEvents
     );
-
     this.fileWatchers.set(watcherId, watcher);
     return watcher;
   }
 
-  private handleFileSystemWatcherEvent(payload: { id?: string; event?: string; path?: string }) {
-    const id = payload?.id;
-    const event = payload?.event;
-    const pathValue = payload?.path;
-    if (!id || !event || !pathValue) {
-      return;
-    }
-
+  private handleFileSystemWatcherEvent(payload: { id?: string; event?: string; path?: string }): void {
+    const { id, event, path: pathValue } = payload || {};
+    if (!id || !event || !pathValue) return;
     const watcher = this.fileWatchers.get(id);
     watcher?.handleHostEvent(event, pathValue);
+    const uri = Uri.file(pathValue);
+    if (event === 'created') {
+      this._onDidCreateFiles.fire({ files: [uri] });
+    } else if (event === 'deleted') {
+      this._onDidDeleteFiles.fire({ files: [uri] });
+    }
   }
 
-  removeWatcher(id: string) {
+  async updateWorkspaceFolders(
+    start: number,
+    deleteCount: number | null | undefined,
+    ...folderPaths: Array<{ uri: Uri; name?: string }>
+  ): Promise<boolean> {
+    const removals = deleteCount && deleteCount > 0
+      ? this.workspaceFolders.slice(start, start + deleteCount)
+      : [];
+    for (const folder of removals) {
+      try {
+        await this.bridge.request('workspace-remove-folder', {
+          uri: folder.uri.toString(),
+          path: folder.uri.fsPath,
+        });
+      } catch (error) {
+        console.error('[Workspace] Failed to remove workspace folder:', error);
+        return false;
+      }
+    }
+    for (const folder of folderPaths) {
+      try {
+        await this.bridge.request('workspace-add-folder', {
+          uri: folder.uri.toString(),
+          path: folder.uri.fsPath,
+        });
+      } catch (error) {
+        console.error('[Workspace] Failed to add workspace folder:', error);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  removeWatcher(id: string): void {
     this.fileWatchers.delete(id);
   }
 }
@@ -665,147 +947,100 @@ class FileSystemWatcherImpl implements Disposable {
     private ignoreDelete: boolean
   ) {}
 
-  handleHostEvent(event: string, path: string) {
-    if (!path) {
-      return;
-    }
-
-    const uri = Uri.file(path);
-
-    switch (event) {
-      case 'created':
-        if (!this.ignoreCreate) {
-          this._onDidCreate.fire(uri);
-        }
-        break;
-      case 'changed':
-        if (!this.ignoreChange) {
-          this._onDidChange.fire(uri);
-        }
-        break;
-      case 'deleted':
-        if (!this.ignoreDelete) {
-          this._onDidDelete.fire(uri);
-        }
-        break;
-      default:
-        break;
+  handleHostEvent(event: string, pathValue: string): void {
+    if (!pathValue) return;
+    const uri = Uri.file(pathValue);
+    if (event === 'created' && !this.ignoreCreate) {
+      this._onDidCreate.fire(uri);
+    } else if (event === 'changed' && !this.ignoreChange) {
+      this._onDidChange.fire(uri);
+    } else if (event === 'deleted' && !this.ignoreDelete) {
+      this._onDidDelete.fire(uri);
     }
   }
 
   dispose(): void {
-    if (this.disposed) {
-      return;
-    }
-
+    if (this.disposed) return;
     this.disposed = true;
     this.workspace.removeWatcher(this.id);
-
     void this.bridge
       .request('workspace-unregister-watcher', { id: this.id })
-      .catch((error: any) => {
+      .catch((error: unknown) => {
         console.error('[Workspace] Failed to unregister file watcher:', error);
       });
-
     this._onDidCreate.dispose();
     this._onDidChange.dispose();
     this._onDidDelete.dispose();
   }
 }
 
-// Empty configuration proxy for undefined configuration values
-// This allows chained access like config.pylance.indexing.subkey to return undefined
-// instead of throwing "Cannot read properties of undefined"
-const EMPTY_CONFIG: Record<string, unknown> = new Proxy(
-  {},
-  {
-    get(_target: Record<string, unknown>, prop: string | symbol): unknown {
-      // Return undefined for primitive conversions and known methods
-      if (typeof prop === 'symbol') return undefined;
-      if (prop === 'toString' || prop === 'valueOf' || prop === 'toJSON') return () => undefined;
-      // Return itself for any other property access to support deep chaining
-      return EMPTY_CONFIG;
-    },
-    has(): boolean {
-      return false;
-    },
-  }
-);
-
 class WorkspaceConfigurationImpl {
   constructor(
     private workspace: WorkspaceAPI,
-    private section?: string
+    private section?: string,
+    private scope?: ConfigurationScope
   ) {}
 
   get<T = unknown>(key: string, defaultValue?: T): T {
-    const value = this.workspace.getConfigurationValue(this.section, key, defaultValue);
-    // Return the value or default - don't use EMPTY_CONFIG here as it breaks array methods
-    // Extensions are expected to handle undefined config values
-    return value as T;
+    return this.workspace.getConfigurationValue(
+      this.section,
+      key,
+      defaultValue,
+      this.scope
+    ) as T;
   }
 
   has(key: string): boolean {
-    return this.workspace.getConfigurationValue(this.section, key, undefined) !== undefined;
+    return (
+      this.workspace.getConfigurationValue(this.section, key, undefined, this.scope) !==
+      undefined
+    );
   }
 
   update(
     key: string,
     value: unknown,
-    configurationTarget?: string | number | boolean
+    configurationTarget?: boolean | ConfigurationTarget | string | number | null
   ): Promise<void> {
-    return this.workspace.updateConfiguration(this.section, key, value, configurationTarget);
+    return this.workspace.updateConfiguration(
+      this.section,
+      key,
+      value,
+      configurationTarget
+    );
   }
 
-  inspect<T>(key: string):
-    | {
-        key: string;
-        defaultValue?: T;
-        globalValue?: T;
-        workspaceValue?: T;
-        workspaceFolderValue?: T;
-        defaultLanguageValue?: T;
-        globalLanguageValue?: T;
-        workspaceLanguageValue?: T;
-        workspaceFolderLanguageValue?: T;
-        languageIds?: string[];
-      }
-    | undefined {
-    const inspected = this.workspace.getConfigurationInspect(this.section, key);
-    return {
-      key: inspected.key as string,
-      defaultValue: inspected.defaultValue as T | undefined,
-      globalValue: inspected.globalValue as T | undefined,
-      workspaceValue: inspected.workspaceValue as T | undefined,
-      workspaceFolderValue: inspected.workspaceFolderValue as T | undefined,
-    };
+  inspect<T>(key: string): Record<string, unknown> | undefined {
+    const inspected = this.workspace.getConfigurationInspect(this.section, key, this.scope);
+    return inspected as Record<string, unknown>;
+  }
+
+  toJSON(): Record<string, unknown> {
+    const target = this.workspace.getConfigurationValue(
+      this.section,
+      '',
+      undefined,
+      this.scope
+    );
+    return asRecord(target);
   }
 }
 
-/**
- * Create a WorkspaceConfiguration with Proxy support for bracket notation access
- * VS Code allows both config.get('key') and config['key'] access patterns
- */
 function WorkspaceConfiguration(
   workspace: WorkspaceAPI,
-  section?: string
+  section?: string,
+  scope?: ConfigurationScope
 ): WorkspaceConfigurationProxy {
-  const impl = new WorkspaceConfigurationImpl(workspace, section);
-
+  const impl = new WorkspaceConfigurationImpl(workspace, section, scope);
   return new Proxy(impl as unknown as WorkspaceConfigurationProxy, {
     get(_target: WorkspaceConfigurationProxy, prop: string | symbol): unknown {
-      // Handle known methods first
       if (prop === 'get') return impl.get.bind(impl);
       if (prop === 'has') return impl.has.bind(impl);
       if (prop === 'update') return impl.update.bind(impl);
       if (prop === 'inspect') return impl.inspect.bind(impl);
-
-      // Handle symbol properties (like Symbol.toStringTag)
+      if (prop === 'toJSON') return impl.toJSON.bind(impl);
+      if (prop === 'then') return undefined;
       if (typeof prop === 'symbol') return undefined;
-
-      // For any other property access, use get() to retrieve the value
-      // This enables config['pylance'] style access
-      // Note: impl.get() already returns EMPTY_CONFIG for undefined values
       return impl.get(prop);
     },
     has(_target: WorkspaceConfigurationProxy, prop: string | symbol): boolean {

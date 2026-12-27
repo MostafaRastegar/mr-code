@@ -38,7 +38,7 @@ export class FormattingProviderClient extends BaseProviderClient {
     try {
       const result = await this.executeProviderCommand<any>(
         providerId,
-        'provideRangeFormattingEdits',
+        'provideDocumentRangeFormattingEdits',
         [uri, toProviderRange(range), options],
       );
 

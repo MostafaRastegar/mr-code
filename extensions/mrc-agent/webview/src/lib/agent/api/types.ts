@@ -111,6 +111,14 @@ export interface AgentInboxItem {
   [key: string]: unknown;
 }
 
+export type ConfigScope = 'global' | 'workspace';
+
+export interface ConfigSourceResult {
+  path: string;
+  content: string;
+  scope: ConfigScope;
+}
+
 export interface SessionListOptions {
   directory?: string;
   parentId?: string;

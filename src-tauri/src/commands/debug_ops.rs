@@ -3,8 +3,9 @@ use mrcode_dap::DebugAdapterPool;
 use mrcode_dap::{
     Breakpoint, DebugManager, DebugSession, DebugState, LaunchRequestArguments, SourceBreakpoint,
 };
+use serde_json::{json, Value};
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{Emitter, State};
 use tokio::sync::RwLock;
 
 #[tauri::command]
@@ -143,6 +144,7 @@ pub async fn continue_debugging(
 #[tauri::command]
 pub async fn stop_debugging(
     debug_manager: State<'_, Mutex<DebugManager>>, debug_pool: State<'_, RwLock<DebugAdapterPool>>,
+    app_handle: tauri::AppHandle,
     session_id: String,
 ) -> Result<(), String> {
     {
@@ -161,10 +163,27 @@ pub async fn stop_debugging(
         let manager = debug_manager
             .lock()
             .map_err(|e| DapError::Io(format!("Failed to acquire debug manager lock: {}", e)))?;
-        manager.terminate_session(&session_id).map_err(|e| e.to_string())?;
+        let _ = manager.terminate_session(&session_id);
     }
 
+    let _ = app_handle.emit("debug-session-terminated", json!({ "sessionId": session_id }));
+
     Ok(())
+}
+
+#[tauri::command]
+pub async fn debug_dap_request(
+    debug_pool: State<'_, RwLock<DebugAdapterPool>>,
+    session_id: String,
+    command: String,
+    arguments: Option<Value>,
+) -> Result<Value, String> {
+    let pool = debug_pool.read().await;
+    let adapter = pool
+        .get_adapter(&session_id)
+        .await
+        .ok_or_else(|| format!("Debug session '{}' not found", session_id))?;
+    adapter.request(&command, arguments).await
 }
 
 #[tauri::command]
@@ -213,14 +232,34 @@ pub async fn step_out(
 }
 
 #[tauri::command]
-pub fn set_breakpoints(
-    debug_manager: State<Mutex<DebugManager>>, file_path: String,
+pub async fn set_breakpoints(
+    debug_manager: State<'_, Mutex<DebugManager>>,
+    debug_pool: State<'_, RwLock<DebugAdapterPool>>,
+    file_path: String,
     breakpoints: Vec<SourceBreakpoint>,
 ) -> Result<(), String> {
-    let manager = debug_manager
-        .lock()
-        .map_err(|e| DapError::Io(format!("Failed to acquire debug manager lock: {}", e)))?;
-    manager.set_breakpoints(file_path, breakpoints).map_err(|e| e.to_string())
+    {
+        let manager = debug_manager
+            .lock()
+            .map_err(|e| DapError::Io(format!("Failed to acquire debug manager lock: {}", e)))?;
+        manager
+            .set_breakpoints(file_path.clone(), breakpoints.clone())
+            .map_err(|e| e.to_string())?;
+    }
+    let pool = debug_pool.read().await;
+    for session_id in pool.list_sessions().await {
+        if let Some(adapter) = pool.get_adapter(&session_id).await {
+            let source = json!({
+                "name": std::path::Path::new(&file_path)
+                    .file_name()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or(""),
+                "path": file_path,
+            });
+            let _ = adapter.set_breakpoints(source, breakpoints.clone()).await;
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]

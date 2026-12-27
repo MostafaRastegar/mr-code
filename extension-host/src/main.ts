@@ -34,8 +34,13 @@ class ExtensionHost {
     // Set up message handlers
     this.setupMessageHandlers();
 
-    // Notify Tauri that we're ready to accept activation requests
-    // Send this BEFORE loading extensions so Rust knows we're connected
+    await this.syncInitialWorkspaceState();
+
+    // Load installed extensions before signaling readiness so activation
+    // requests and view resolution can find their manifests and providers.
+    await this.extensionManager.loadExtensions();
+    console.log('[ExtensionHost] Extensions loaded');
+
     console.error('[ExtensionHost] Sending ready signal...');
     try {
       await this.bridge.send('extension-host-ready', { ready: true });
@@ -44,16 +49,31 @@ class ExtensionHost {
       console.error('[ExtensionHost] Failed to send ready signal:', error);
     }
 
-    // Load installed extensions
-    await this.extensionManager.loadExtensions();
-    console.log('[ExtensionHost] Extensions loaded');
+    await this.extensionManager.activateImmediateExtensions();
+    console.log('[ExtensionHost] Immediate extensions activated');
 
     // Signal startup finished to trigger onStartupFinished activations
-    // This should happen after initial extensions are loaded
     await this.extensionManager.signalStartupFinished();
     console.log('[ExtensionHost] Startup finished signal sent');
 
     console.log('[ExtensionHost] Ready');
+  }
+
+  private async syncInitialWorkspaceState() {
+    try {
+      const snapshot = (await this.bridge.request('workspace-get-open-documents', {})) as {
+        documents?: unknown[];
+        activeEditor?: string | null;
+      } | null;
+      for (const document of snapshot?.documents ?? []) {
+        this.bridge.emit('textDocumentOpened', document);
+      }
+      if (snapshot?.activeEditor) {
+        this.bridge.emit('activeEditorChanged', { uri: snapshot.activeEditor });
+      }
+    } catch (error) {
+      console.error('[ExtensionHost] Failed to sync initial workspace state:', error);
+    }
   }
 
   private setupMessageHandlers() {

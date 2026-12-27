@@ -9,6 +9,7 @@ import { formatEditorDocument } from './formatters';
 import { toggleTerminalPanel } from './panel-actions';
 import { activeActivity, requestExplorerFocus, requestSearchMode } from './activity-store';
 import { loadExtensionViewLayout } from './extension-contributions';
+import { setPendingSettingsQuery } from './settings-navigation';
 import { resetZoom, zoomIn, zoomOut } from './zoom';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
@@ -26,6 +27,8 @@ import {
   WindowEventName,
   dispatchWindowEvent,
 } from './contracts/events';
+import { openRecentProjectsMenu } from '../stores/recentProjectsMenu';
+import { reopenLastClosedEditor } from './recent-closed-editors';
 
 type CommandHandler = (args?: any[]) => void | Promise<void>;
 type ExplorerResourceType = 'file' | 'directory';
@@ -891,55 +894,25 @@ async function duplicateExplorerItems(args: any[] = []) {
   refreshWorkspace();
 }
 
-async function openAgentView(): Promise<void> {
+async function focusContributedView(viewId: string): Promise<boolean> {
   try {
     const layout = await loadExtensionViewLayout();
     const container = layout.containers.find((item) =>
-      item.views.some((view) => view.id === 'mrc-agent.view')
+      item.views.some((view) => view.id === viewId)
     );
-    activeActivity.set(container?.key ?? 'ext:mrcode.mrc-agent:mrc-agent');
+    if (!container) {
+      return false;
+    }
+    activeActivity.set(container.key);
+    dispatchWindowEvent(WindowEventName.showSidebar);
+    return true;
   } catch (error) {
-    console.error('[CommandDispatcher] Failed to resolve agent view container:', error);
+    console.error(`[CommandDispatcher] Failed to resolve view container for ${viewId}:`, error);
+    return false;
   }
-  dispatchWindowEvent(WindowEventName.showSidebar);
-}
-
-async function addSelectionToChatFromEditor(): Promise<void> {
-  const editor = getMonacoInstance();
-  const state = get(editorStore);
-  const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
-  const model = editor?.getModel();
-  const selection = editor?.getSelection();
-  const text = model && selection && !selection.isEmpty() ? model.getValueInRange(selection) : '';
-  if (!activeTab || !text.trim()) return;
-  const file = state.openFiles.get(activeTab.path);
-  await extensionCommands.executeCommand('mrc-agent.addSelectionToChat', [
-    {
-      path: activeTab.path,
-      text,
-      languageId: file?.language,
-    },
-  ]);
-}
-
-async function addActiveFileToChat(): Promise<void> {
-  const state = get(editorStore);
-  const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
-  if (!activeTab) return;
-  const file = state.openFiles.get(activeTab.path);
-  await extensionCommands.executeCommand('mrc-agent.addFileToChat', [
-    {
-      path: activeTab.path,
-      languageId: file?.language,
-    },
-  ]);
 }
 
 const builtinCommandHandlers: Record<string, CommandHandler> = {
-  'mrc-agent.openView': () => openAgentView(),
-  'mrc-agent.view.focus': () => openAgentView(),
-  'mrc-agent.addSelectionToChat': () => addSelectionToChatFromEditor(),
-  'mrc-agent.addFileToChat': () => addActiveFileToChat(),
   'explorer.newFile': (args) => createExplorerFile(args),
   'explorer.newFolder': (args) => createExplorerFolder(args),
   'file.save': () => saveActiveFile(),
@@ -974,7 +947,15 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'view.toggleSidebar': () => dispatchWindowEvent(WindowEventName.toggleSidebar),
   'workbench.action.toggleSidebarVisibility': () =>
     dispatchWindowEvent(WindowEventName.toggleSidebar),
-  'workbench.action.openRecent': () => dispatchWindowEvent(WindowEventName.openRecent),
+  'workbench.action.openRecent': () => {
+    activeActivity.set('explorer');
+    dispatchWindowEvent(WindowEventName.showSidebar);
+    openRecentProjectsMenu();
+    dispatchWindowEvent(WindowEventName.openRecent);
+  },
+  'workbench.action.reopenClosedEditor': () => {
+    void reopenLastClosedEditor();
+  },
   'view.togglePanel': () => dispatchWindowEvent(WindowEventName.togglePanel),
   cursorMove: (args) => runEditorCommand('cursorMove', args?.[0] ?? args),
   'editor.action.copyLinesDownAction': () =>
@@ -1014,6 +995,11 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
     if (!state.activeTabId) return;
     editorStore.toggleMarkdownPreview(state.activeTabId);
   },
+  'html.togglePreview': () => {
+    const state = get(editorStore);
+    if (!state.activeTabId) return;
+    editorStore.toggleHtmlPreview(state.activeTabId);
+  },
   'actions.find': () => runEditorAction('actions.find'),
   'workbench.action.showCommands': () => dispatchWindowEvent(WindowEventName.showCommandPalette),
   'workbench.action.quickOpen': () => dispatchWindowEvent(WindowEventName.showQuickOpen),
@@ -1029,7 +1015,17 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   },
   'workbench.view.scm': () => focusActivity('scm'),
   'workbench.view.extensions': () => dispatchWindowEvent(WindowEventName.openExtensions),
-  'workbench.action.openSettings': () => dispatchWindowEvent(WindowEventName.openSettings),
+  'workbench.action.openSettings': (args) => {
+    const first = args?.[0];
+    const query =
+      typeof first === 'string'
+        ? first
+        : first && typeof first === 'object' && typeof first.query === 'string'
+          ? first.query
+          : undefined;
+    setPendingSettingsQuery(query);
+    dispatchWindowEvent(WindowEventName.openSettings);
+  },
   'workbench.action.reloadWindow': () => window.location.reload(),
   'workbench.action.nextEditor': () => editorStore.cycleTab(1),
   'workbench.action.previousEditor': () => editorStore.cycleTab(-1),
@@ -1042,15 +1038,25 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'workbench.action.zoomReset': () => resetZoom(),
 };
 
-export async function executeCommand(commandId: string, args: any[] = []) {
+export async function executeCommand(
+  commandId: string,
+  args: any[] = [],
+  rethrow = false
+): Promise<any> {
   try {
     const handler = builtinCommandHandlers[commandId];
     if (handler) {
-      await handler(args);
-      return;
+      return await handler(args);
     }
 
-    await extensionCommands.executeCommand(commandId, args);
+    if (commandId.endsWith('.focus')) {
+      const viewId = commandId.slice(0, -'.focus'.length);
+      if (viewId && (await focusContributedView(viewId))) {
+        return true;
+      }
+    }
+
+    return await extensionCommands.executeCommand(commandId, args);
   } catch (error) {
     console.error(`[CommandDispatcher] Failed to execute command ${commandId}:`, error);
     const message = error instanceof Error ? error.message : String(error);
@@ -1059,5 +1065,9 @@ export async function executeCommand(commandId: string, args: any[] = []) {
       message: `Command failed: ${message}`,
       duration: 4000,
     });
+    if (rethrow) {
+      throw error;
+    }
+    return undefined;
   }
 }

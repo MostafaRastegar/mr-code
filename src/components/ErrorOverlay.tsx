@@ -1,6 +1,8 @@
 'use client';
 
+import { useEffect } from 'react';
 import { clearAppError, type AppErrorState } from '../stores/appError';
+import { pushEscapeLayer } from '../lib/escape-stack';
 import './ErrorOverlay.css';
 
 export interface ErrorOverlayProps {
@@ -8,6 +10,8 @@ export interface ErrorOverlayProps {
 }
 
 export default function ErrorOverlay({ error }: ErrorOverlayProps) {
+  useEffect(() => pushEscapeLayer(() => clearAppError()), []);
+
   function reloadApp() {
     window.location.reload();
   }

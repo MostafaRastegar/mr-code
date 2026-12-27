@@ -1,29 +1,76 @@
 import { promises as fs } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
+import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import type { ApiClient } from './client';
-import { asRecord, asString, canonicalizeDirectory, encodeParams, sleep, errorMessage } from '../util';
-import { defaultConfigPath, validateJsonc } from '../jsonc';
+import { asRecord, canonicalizeDirectory, encodeParams, sleep, errorMessage } from '../util';
+import { validateJsonc } from '../jsonc';
+
+export type ConfigScope = 'global' | 'workspace';
+
+export interface ConfigSourceResult {
+  path: string;
+  content: string;
+  scope: ConfigScope;
+}
+
+export interface CreateSkillInput {
+  scope?: ConfigScope;
+  id: string;
+  name?: string;
+  description?: string;
+  content?: string;
+  directory?: string | null;
+}
+
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    await fs.access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export class CatalogApi {
   constructor(private readonly client: ApiClient) {}
 
-  private async configFilePath(): Promise<string> {
-    try {
-      const config = await this.getConfig();
-      if (Array.isArray(config)) {
-        for (let index = config.length - 1; index >= 0; index -= 1) {
-          const entry = asRecord(config[index]);
-          if (entry?.type === 'document') {
-            const path = asString(entry.path);
-            if (path && path.trim()) return path;
-          }
-        }
+  private globalConfigDir(): string {
+    const configHome = process.env.XDG_CONFIG_HOME;
+    if (configHome) return join(configHome, 'opencode');
+    const home = process.env.HOME || homedir();
+    return join(home, '.config', 'opencode');
+  }
+
+  private workspaceRoot(directory?: string | null): string {
+    const root = String(directory ?? this.client.workspace() ?? '').trim();
+    if (!root) throw new Error('Open a workspace folder before using workspace scope');
+    return root;
+  }
+
+  private async resolveConfigPath(
+    scope: ConfigScope = 'global',
+    directory?: string | null
+  ): Promise<string> {
+    if (scope === 'workspace') {
+      const root = this.workspaceRoot(directory);
+      const candidates = [
+        join(root, 'opencode.jsonc'),
+        join(root, 'opencode.json'),
+        join(root, '.opencode', 'opencode.jsonc'),
+        join(root, '.opencode', 'opencode.json'),
+      ];
+      for (const candidate of candidates) {
+        if (await fileExists(candidate)) return candidate;
       }
-    } catch {
-      // Fall back to the default path.
+      return candidates[0];
     }
-    return defaultConfigPath();
+    const dir = this.globalConfigDir();
+    for (const name of ['opencode.jsonc', 'opencode.json']) {
+      const candidate = join(dir, name);
+      if (await fileExists(candidate)) return candidate;
+    }
+    return join(dir, 'opencode.jsonc');
   }
 
   listAgents(): Promise<unknown> {
@@ -46,16 +93,25 @@ export class CatalogApi {
     return this.client.request('GET', this.client.withLocation('/api/provider'));
   }
 
-  listSkills(): Promise<unknown> {
-    return this.client.request('GET', this.client.withLocation('/api/skill'));
+  listSkills(directory?: string | null): Promise<unknown> {
+    return this.client.request(
+      'GET',
+      this.client.withLocation('/api/skill', directory ?? undefined)
+    );
   }
 
-  listMcp(): Promise<unknown> {
-    return this.client.request('GET', this.client.withLocation('/api/mcp'));
+  listMcp(directory?: string | null): Promise<unknown> {
+    return this.client.request(
+      'GET',
+      this.client.withLocation('/api/mcp', directory ?? undefined)
+    );
   }
 
-  listMcpResources(): Promise<unknown> {
-    return this.client.request('GET', this.client.withLocation('/api/mcp/resource'));
+  listMcpResources(directory?: string | null): Promise<unknown> {
+    return this.client.request(
+      'GET',
+      this.client.withLocation('/api/mcp/resource', directory ?? undefined)
+    );
   }
 
   listPlugins(): Promise<unknown> {
@@ -84,8 +140,12 @@ export class CatalogApi {
     return result;
   }
 
-  async getConfigSource(): Promise<{ path: string; content: string }> {
-    const path = await this.configFilePath();
+  async getConfigSource(
+    scope: ConfigScope = 'global',
+    directory?: string | null
+  ): Promise<ConfigSourceResult> {
+    const normalizedScope: ConfigScope = scope === 'workspace' ? 'workspace' : 'global';
+    const path = await this.resolveConfigPath(normalizedScope, directory);
     let content = '';
     try {
       content = await fs.readFile(path, 'utf8');
@@ -94,12 +154,17 @@ export class CatalogApi {
         throw new Error(`Failed to read OpenCode config: ${errorMessage(error)}`);
       }
     }
-    return { path, content };
+    return { path, content, scope: normalizedScope };
   }
 
-  async saveConfigSource(content: string): Promise<{ path: string; content: string }> {
+  async saveConfigSource(
+    content: string,
+    scope: ConfigScope = 'global',
+    directory?: string | null
+  ): Promise<ConfigSourceResult> {
     validateJsonc(content);
-    const path = await this.configFilePath();
+    const normalizedScope: ConfigScope = scope === 'workspace' ? 'workspace' : 'global';
+    const path = await this.resolveConfigPath(normalizedScope, directory);
     await fs.mkdir(dirname(path), { recursive: true });
     const tempPath = `${path}.tmp-${randomUUID()}`;
     await fs.writeFile(tempPath, content, 'utf8');
@@ -110,7 +175,40 @@ export class CatalogApi {
       throw new Error(`Failed to save OpenCode config: ${errorMessage(error)}`);
     }
     await this.reloadConfig();
-    return { path, content };
+    return { path, content, scope: normalizedScope };
+  }
+
+  async createSkill(input: CreateSkillInput): Promise<{
+    path: string;
+    id: string;
+    scope: ConfigScope;
+  }> {
+    const scope: ConfigScope = input.scope === 'workspace' ? 'workspace' : 'global';
+    const id = String(input.id ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    if (!id) throw new Error('Skill ID must contain letters or numbers');
+    if (id.length > 64) throw new Error('Skill ID must be 64 characters or fewer');
+    const baseDir =
+      scope === 'workspace'
+        ? join(this.workspaceRoot(input.directory), '.opencode', 'skills')
+        : join(this.globalConfigDir(), 'skills');
+    const filePath = join(baseDir, id, 'SKILL.md');
+    if (await fileExists(filePath)) {
+      throw new Error(`Skill "${id}" already exists in ${scope} scope`);
+    }
+    const displayName = String(input.name ?? '').trim() || id;
+    const description = String(input.description ?? '').trim();
+    const content = String(input.content ?? '').replace(/\r\n/g, '\n').trim();
+    const lines = ['---', `name: ${JSON.stringify(displayName)}`];
+    if (description) lines.push(`description: ${JSON.stringify(description)}`);
+    lines.push('---', '', content, '');
+    await fs.mkdir(dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, lines.join('\n'), 'utf8');
+    await this.reloadConfig();
+    return { path: filePath, id, scope };
   }
 
   findFiles(query: string, directory?: string | null, fileType?: string | null): Promise<unknown> {

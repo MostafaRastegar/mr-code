@@ -52,7 +52,7 @@
     storeها و controller) با شیم‌های `vscode`/`tauri`.
   - DiffViewer سبک و داخلی بدون Monaco.
   - پل `vscode.ts` سازگار با VS Code (`acquireVsCodeApi`) و MRCode (fallback).
-- خروجی: `extensions/mrc-agent/mrc-agent-1.0.0.vsix`.
+- خروجی: `extensions/mrc-agent/mrc-agent-1.1.0.vsix`.
 
 ## ۳. حذف Agent داخلی از دسکتاپ MRCode
 - حذف فایل‌های `src/components/Agent*`، `src/components/agent/*`، `src/lib/agent/*`،

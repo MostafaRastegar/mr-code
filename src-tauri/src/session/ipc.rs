@@ -1,16 +1,22 @@
 use super::{SessionEvent, SessionManager, TextEditPayload};
-use crate::commands::{CommandInfo, CommandRegistry, LanguageFeaturesRegistry};
+use crate::commands::{
+    CommandInfo, CommandRegistry, DebugAdapterDescriptorFactory, DebugConfigurationProvider,
+    DebugConfigurationRegistry, LanguageFeaturesRegistry,
+};
+use mrcode_dap::{DebugAdapterPool, DebugManager, DebugState};
 use mrcode_extension_host::IncomingRequestHandler;
 use mrcode_extension_host::PathValidator;
+use mrcode_terminal::{TerminalManager, TerminalOptions};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tauri::path::BaseDirectory;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tokio::sync::oneshot;
 use tokio::time::{sleep, Duration};
 use tracing::{debug, error, info, warn};
@@ -62,6 +68,23 @@ pub fn cleanup_stale_sockets() {
     }
 }
 
+fn uri_scheme(value: &str) -> Option<String> {
+    if value.len() >= 2 && value.as_bytes()[1] == b':' && value.as_bytes()[0].is_ascii_alphabetic() && value.len() == 2 || (value.len() >= 3 && value.as_bytes()[1] == b':' && matches!(value.as_bytes()[2], b'/' | b'\\')) {
+        return None;
+    }
+    let colon = value.find(':')?;
+    let scheme = &value[..colon];
+    if scheme.is_empty()
+        || !scheme.chars().all(|character| character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.'))
+    {
+        return None;
+    }
+    if value[..colon].chars().all(|character| character.is_ascii_alphabetic()) && colon == 1 {
+        return None;
+    }
+    Some(scheme.to_ascii_lowercase())
+}
+
 fn classify_io_error(error: &io::Error) -> &'static str {
     match error.kind() {
         io::ErrorKind::NotFound => "EntryNotFound",
@@ -77,6 +100,39 @@ fn fs_error(code: &str, message: &str) -> String {
     format!("{}: {}", code, message)
 }
 
+fn open_external_target(target: &str) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        let mut command = Command::new("xdg-open");
+        command.arg(target);
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = Command::new("open");
+        command.arg(target);
+        command
+    };
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = Command::new("cmd");
+        command.args(["/C", "start", "", target]);
+        command
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        let _ = target;
+        return Err("Opening external URIs is not supported on this platform".to_string());
+    }
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Failed to open external target: {}", e))
+}
+
 async fn purge_stale_requests<T>(
     pending: &tokio::sync::RwLock<HashMap<String, (oneshot::Sender<T>, tokio::time::Instant)>>,
     cutoff: tokio::time::Instant,
@@ -85,6 +141,48 @@ async fn purge_stale_requests<T>(
     let before = map.len();
     map.retain(|_, (_, created)| *created > cutoff);
     before - map.len()
+}
+
+fn apply_environment_mutations(target: &mut HashMap<String, String>, entries: Option<&Value>) {
+    let Some(Value::Array(items)) = entries else {
+        return;
+    };
+    for item in items {
+        let Some(pair) = item.as_array() else {
+            continue;
+        };
+        let Some(name) = pair.first().and_then(|value| value.as_str()) else {
+            continue;
+        };
+        let Some(mutator) = pair.get(1) else {
+            continue;
+        };
+        let kind = mutator.get("type").and_then(|value| value.as_u64()).unwrap_or(1);
+        let Some(value) = mutator.get("value").and_then(|value| value.as_str()) else {
+            continue;
+        };
+        match kind {
+            2 => {
+                let existing = target
+                    .get(name)
+                    .cloned()
+                    .or_else(|| std::env::var(name).ok())
+                    .unwrap_or_default();
+                target.insert(name.to_string(), format!("{}{}", existing, value));
+            }
+            3 => {
+                let existing = target
+                    .get(name)
+                    .cloned()
+                    .or_else(|| std::env::var(name).ok())
+                    .unwrap_or_default();
+                target.insert(name.to_string(), format!("{}{}", value, existing));
+            }
+            _ => {
+                target.insert(name.to_string(), value.to_string());
+            }
+        }
+    }
 }
 
 impl SessionManager {
@@ -229,13 +327,17 @@ impl SessionManager {
     pub async fn ensure_extension_host_started(&self) -> Result<(), String> {
         self.ensure_extension_host_running().await?;
 
-        if !self.auto_start_loaded.swap(true, Ordering::SeqCst) {
-            if let Err(e) = self.load_auto_start_extensions().await {
-                self.auto_start_loaded.store(false, Ordering::SeqCst);
-                return Err(e);
-            }
+        if self.auto_start_loaded.load(Ordering::SeqCst) {
+            return Ok(());
         }
 
+        let _guard = self.auto_start_lock.lock().await;
+        if self.auto_start_loaded.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+
+        self.load_auto_start_extensions().await?;
+        self.auto_start_loaded.store(true, Ordering::SeqCst);
         Ok(())
     }
 
@@ -267,6 +369,8 @@ impl SessionManager {
             active_output_channel: Arc::clone(&self.active_output_channel),
             configuration: Arc::clone(&self.configuration),
             document_versions: Arc::clone(&self.document_versions),
+            open_documents: Arc::clone(&self.open_documents),
+            active_editor: Arc::clone(&self.active_editor),
             editor_decorations: Arc::clone(&self.editor_decorations),
             decoration_types: Arc::clone(&self.decoration_types),
             extension_watchers: Arc::clone(&self.extension_watchers),
@@ -286,8 +390,11 @@ impl SessionManager {
             extension_host_entry: Arc::clone(&self.extension_host_entry),
             extension_host_start_lock: Arc::clone(&self.extension_host_start_lock),
             auto_start_loaded: Arc::clone(&self.auto_start_loaded),
+            auto_start_lock: Arc::clone(&self.auto_start_lock),
             webview_views: Arc::clone(&self.webview_views),
             webview_panels: Arc::clone(&self.webview_panels),
+            extension_terminals: Arc::clone(&self.extension_terminals),
+            extension_env_collections: Arc::clone(&self.extension_env_collections),
         })
     }
 
@@ -560,21 +667,23 @@ impl SessionManager {
 
                     if let Some(registry) = self.app_handle.try_state::<CommandRegistry>() {
                         let existing = registry.get_command(command);
-                        let cmd_info = CommandInfo {
-                            id: command.to_string(),
-                            label: existing
-                                .as_ref()
-                                .map(|info| info.label.clone())
-                                .unwrap_or_else(|| command.to_string()),
-                            category: existing
-                                .as_ref()
-                                .and_then(|info| info.category.clone())
-                                .or_else(|| Some(owner.to_string())),
-                            owner: owner.to_string(),
-                            keybinding: existing.as_ref().and_then(|info| info.keybinding.clone()),
-                            when: existing.as_ref().and_then(|info| info.when.clone()),
-                        };
-                        let _ = registry.register_command(cmd_info);
+                        if existing.is_some() || owner == Self::CORE_COMMAND_OWNER {
+                            let cmd_info = CommandInfo {
+                                id: command.to_string(),
+                                label: existing
+                                    .as_ref()
+                                    .map(|info| info.label.clone())
+                                    .unwrap_or_else(|| command.to_string()),
+                                category: existing
+                                    .as_ref()
+                                    .and_then(|info| info.category.clone())
+                                    .or_else(|| Some(owner.to_string())),
+                                owner: owner.to_string(),
+                                keybinding: existing.as_ref().and_then(|info| info.keybinding.clone()),
+                                when: existing.as_ref().and_then(|info| info.when.clone()),
+                            };
+                            let _ = registry.register_command(cmd_info);
+                        }
                     }
 
                     Ok(json!({"success": true}))
@@ -620,6 +729,53 @@ impl SessionManager {
                 self.show_os_notification(title, body, level).await?;
                 Ok(json!({"success": true}))
             }
+            "clipboardReadText" => {
+                let text = tokio::task::spawn_blocking(crate::commands::read_clipboard_text)
+                    .await
+                    .map_err(|e| format!("Clipboard task failed: {}", e))?
+                    .map_err(|e| format!("Failed to read clipboard: {}", e))?;
+                Ok(json!({"text": text}))
+            }
+            "clipboardWriteText" => {
+                let text = payload.get("text").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                tokio::task::spawn_blocking(move || crate::commands::write_clipboard_text(text))
+                    .await
+                    .map_err(|e| format!("Clipboard task failed: {}", e))?
+                    .map_err(|e| format!("Failed to write clipboard: {}", e))?;
+                Ok(json!({"success": true}))
+            }
+            "updateEnvironmentVariableCollection" => {
+                let extension_id = payload
+                    .get("extensionId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                if extension_id.is_empty() {
+                    return Err("Missing extensionId".to_string());
+                }
+                let collection = payload.get("collection").cloned().unwrap_or(Value::Null);
+                let has_global = collection
+                    .get("global")
+                    .and_then(|v| v.as_array())
+                    .map(|entries| !entries.is_empty())
+                    .unwrap_or(false);
+                let has_scoped = collection
+                    .get("scoped")
+                    .and_then(|v| v.as_object())
+                    .map(|entries| {
+                        entries.values().any(|value| {
+                            value.as_array().map(|items| !items.is_empty()).unwrap_or(false)
+                        })
+                    })
+                    .unwrap_or(false);
+                let mut collections = self.extension_env_collections.write().await;
+                if has_global || has_scoped {
+                    collections.insert(extension_id, collection);
+                } else {
+                    collections.remove(&extension_id);
+                }
+                Ok(json!({"success": true}))
+            }
             "window-show-message" => {
                 let message =
                     payload.get("message").and_then(|v| v.as_str()).unwrap_or_default().to_string();
@@ -633,6 +789,12 @@ impl SessionManager {
                     payload.get("message").and_then(|v| v.as_str()).unwrap_or_default().to_string();
                 let level =
                     payload.get("type").and_then(|v| v.as_str()).unwrap_or("info").to_string();
+                let detail = payload
+                    .get("detail")
+                    .and_then(|v| v.as_str())
+                    .filter(|value| !value.is_empty())
+                    .map(|value| value.to_string());
+                let modal = payload.get("modal").and_then(|v| v.as_bool()).unwrap_or(false);
                 let actions_vec: Vec<String> = payload
                     .get("actions")
                     .and_then(|v| v.as_array())
@@ -643,13 +805,12 @@ impl SessionManager {
 
                 let has_actions = !actions_vec.is_empty();
 
-                self.emit_event(SessionEvent::WindowMessage {
-                    level: level.clone(),
-                    message: message.clone(),
-                    actions: if has_actions { Some(actions_vec.clone()) } else { None },
-                });
-
-                if !has_actions {
+                if !has_actions && !modal {
+                    self.emit_event(SessionEvent::WindowMessage {
+                        level,
+                        message,
+                        actions: None,
+                    });
                     return Ok(json!({"action": null}));
                 }
 
@@ -666,6 +827,8 @@ impl SessionManager {
                     level: level.clone(),
                     message: message.clone(),
                     actions: actions_vec.clone(),
+                    detail,
+                    modal,
                 });
 
                 let result = match tokio::time::timeout(
@@ -719,6 +882,23 @@ impl SessionManager {
                 self.emit_event(SessionEvent::OpenSettings);
                 Ok(json!({"success": true}))
             }
+            "openExternal" => {
+                let target = payload
+                    .get("uri")
+                    .or_else(|| payload.get("url"))
+                    .and_then(|v| v.as_str())
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(|| "Missing external URI".to_string())?;
+                tokio::time::timeout(
+                    Duration::from_secs(5),
+                    tokio::task::spawn_blocking(move || open_external_target(&target)),
+                )
+                .await
+                .map_err(|_| "Unavailable: Open external URI timed out".to_string())?
+                .map_err(|e| format!("Unavailable: {}", e))??;
+                Ok(json!({"success": true}))
+            }
             "openTextDocument" => {
                 let path = payload
                     .get("path")
@@ -751,10 +931,13 @@ impl SessionManager {
                     .map_err(|e| format!("Invalid edits payload: {}", e))?;
                 let end_of_line =
                     payload.get("endOfLine").and_then(|v| v.as_i64()).map(|v| v as i32);
+                let base_content = payload.get("baseContent").and_then(|v| v.as_str());
+                let in_memory =
+                    payload.get("inMemory").and_then(|v| v.as_bool()).unwrap_or(false);
 
-                let original = self.read_document_content(path).await?;
-                let updated = Self::apply_text_edits(&original, &mut edits, end_of_line)?;
-                let version = self.persist_document(path, &updated).await?;
+                let (updated, version) = self
+                    .apply_document_edits(path, base_content, &mut edits, end_of_line, in_memory)
+                    .await?;
 
                 Ok(json!({ "success": true, "version": version, "content": updated }))
             }
@@ -772,9 +955,12 @@ impl SessionManager {
                     .map(|range| TextEditPayload { range, new_text: plain.clone() })
                     .collect();
 
-                let original = self.read_document_content(path).await?;
-                let updated = Self::apply_text_edits(&original, &mut edits, None)?;
-                let version = self.persist_document(path, &updated).await?;
+                let base_content = payload.get("baseContent").and_then(|v| v.as_str());
+                let in_memory =
+                    payload.get("inMemory").and_then(|v| v.as_bool()).unwrap_or(false);
+                let (updated, version) = self
+                    .apply_document_edits(path, base_content, &mut edits, None, in_memory)
+                    .await?;
 
                 Ok(json!({ "success": true, "version": version, "content": updated }))
             }
@@ -951,7 +1137,6 @@ impl SessionManager {
             "window-show-quick-pick" => {
                 let items =
                     payload.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-
                 let options =
                     payload.get("options").and_then(|v| v.as_object()).cloned().unwrap_or_default();
 
@@ -964,9 +1149,48 @@ impl SessionManager {
                     options.get("matchOnDescription").and_then(|v| v.as_bool()).unwrap_or(false);
                 let match_on_detail =
                     options.get("matchOnDetail").and_then(|v| v.as_bool()).unwrap_or(false);
+                let value = options.get("value").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let buttons = options
+                    .get("buttons")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                let active_indices = options
+                    .get("activeIndices")
+                    .and_then(|v| v.as_array())
+                    .map(|values| {
+                        values
+                            .iter()
+                            .filter_map(|value| value.as_u64().map(|n| n as usize))
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                let selected_indices = options
+                    .get("selectedIndices")
+                    .and_then(|v| v.as_array())
+                    .map(|values| {
+                        values
+                            .iter()
+                            .filter_map(|value| value.as_u64().map(|n| n as usize))
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                let busy = options.get("busy").and_then(|v| v.as_bool()).unwrap_or(false);
+                let enabled = options.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                let step = options.get("step").and_then(|v| v.as_u64()).map(|v| v as u32);
+                let total_steps =
+                    options.get("totalSteps").and_then(|v| v.as_u64()).map(|v| v as u32);
+                let ignore_focus_out =
+                    options.get("ignoreFocusOut").and_then(|v| v.as_bool()).unwrap_or(false);
+                let host_mode = options.get("hostMode").and_then(|v| v.as_bool()).unwrap_or(false);
 
                 let (tx, rx) = oneshot::channel();
-                let request_id = Uuid::new_v4().to_string();
+                let request_id = payload
+                    .get("requestId")
+                    .and_then(|v| v.as_str())
+                    .filter(|value| !value.is_empty())
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| Uuid::new_v4().to_string());
                 {
                     let mut pending = self.pending_quick_pick_requests.write().await;
                     pending.insert(request_id.clone(), (tx, tokio::time::Instant::now()));
@@ -980,6 +1204,16 @@ impl SessionManager {
                     title,
                     match_on_description,
                     match_on_detail,
+                    value,
+                    buttons,
+                    active_indices,
+                    selected_indices,
+                    busy,
+                    enabled,
+                    step,
+                    total_steps,
+                    ignore_focus_out,
+                    host_mode,
                 });
 
                 let selection = match tokio::time::timeout(
@@ -999,10 +1233,30 @@ impl SessionManager {
 
                 Ok(json!({ "selected": selection }))
             }
+            "window-update-quick-pick" => {
+                let request_id = payload
+                    .get("requestId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let state = payload.get("state").cloned().unwrap_or(Value::Null);
+                let is_pending =
+                    self.pending_quick_pick_requests.read().await.contains_key(&request_id);
+                if is_pending && !request_id.is_empty() {
+                    self.emit_event(SessionEvent::QuickPickUpdated {
+                        id: request_id,
+                        state,
+                    });
+                }
+                Ok(json!({ "success": true }))
+            }
             "window-show-input-box" => {
                 let prompt = payload.get("prompt").and_then(|v| v.as_str()).map(|s| s.to_string());
-                let place_holder =
-                    payload.get("placeHolder").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let place_holder = payload
+                    .get("placeHolder")
+                    .or_else(|| payload.get("placeholder"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
                 let value = payload.get("value").and_then(|v| v.as_str()).map(|s| s.to_string());
                 let password = payload.get("password").and_then(|v| v.as_bool()).unwrap_or(false);
                 let value_selection =
@@ -1015,9 +1269,35 @@ impl SessionManager {
                             None
                         }
                     });
+                let validation_message = payload
+                    .get("validationMessage")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                let title = payload.get("title").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let step = payload.get("step").and_then(|v| v.as_u64()).map(|v| v as u32);
+                let total_steps = payload
+                    .get("totalSteps")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32);
+                let busy = payload.get("busy").and_then(|v| v.as_bool()).unwrap_or(false);
+                let enabled = payload.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                let ignore_focus_out = payload
+                    .get("ignoreFocusOut")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let buttons = payload
+                    .get("buttons")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
 
                 let (tx, rx) = oneshot::channel();
-                let request_id = Uuid::new_v4().to_string();
+                let request_id = payload
+                    .get("requestId")
+                    .and_then(|v| v.as_str())
+                    .filter(|value| !value.is_empty())
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| Uuid::new_v4().to_string());
                 {
                     let mut pending = self.pending_input_requests.write().await;
                     pending.insert(request_id.clone(), (tx, tokio::time::Instant::now()));
@@ -1030,6 +1310,14 @@ impl SessionManager {
                     value: value.clone(),
                     password,
                     value_selection,
+                    validation_message,
+                    title,
+                    step,
+                    total_steps,
+                    busy,
+                    enabled,
+                    ignore_focus_out,
+                    buttons,
                 });
 
                 let result: Option<String> = match tokio::time::timeout(
@@ -1048,6 +1336,23 @@ impl SessionManager {
                 }
 
                 Ok(json!({ "value": result }))
+            }
+            "window-update-input-box" => {
+                let request_id = payload
+                    .get("requestId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let state = payload.get("state").cloned().unwrap_or(Value::Null);
+                let is_pending =
+                    self.pending_input_requests.read().await.contains_key(&request_id);
+                if is_pending && !request_id.is_empty() {
+                    self.emit_event(SessionEvent::InputBoxUpdated {
+                        id: request_id,
+                        state,
+                    });
+                }
+                Ok(json!({ "success": true }))
             }
             "output-channel-append" => {
                 let channel = payload
@@ -1110,6 +1415,7 @@ impl SessionManager {
                 let version = self.persist_document(path, content).await?;
                 Ok(json!({"success": true, "version": version}))
             }
+            "workspace-get-open-documents" => Ok(self.get_open_documents_snapshot().await),
             "workspace-get-configuration" => {
                 let section = payload.get("section").and_then(|v| v.as_str());
                 let store = self.configuration.read().await;
@@ -1213,6 +1519,24 @@ impl SessionManager {
                     }
                 }
                 Ok(json!(folders))
+            }
+            "workspace-add-folder" => {
+                let path = payload
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .or_else(|| payload.get("uri").and_then(|v| v.as_str()))
+                    .ok_or_else(|| "Missing workspace folder path".to_string())?;
+                self.add_workspace_folder_from_uri(path).await?;
+                Ok(json!({"success": true}))
+            }
+            "workspace-remove-folder" => {
+                let path = payload
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .or_else(|| payload.get("uri").and_then(|v| v.as_str()))
+                    .ok_or_else(|| "Missing workspace folder path".to_string())?;
+                self.remove_workspace_folder_by_uri(path).await?;
+                Ok(json!({"success": true}))
             }
             "secretGet" => {
                 let extension_id = payload
@@ -1623,7 +1947,12 @@ impl SessionManager {
                 let dst = dest_validated.clone();
                 tokio::time::timeout(
                     Duration::from_secs(FILE_IO_TIMEOUT_SECS),
-                    tokio::task::spawn_blocking(move || std::fs::copy(&src, &dst)),
+                    tokio::task::spawn_blocking(move || {
+                        if let Some(parent) = dst.parent() {
+                            std::fs::create_dir_all(parent)?;
+                        }
+                        std::fs::copy(&src, &dst).map(|_| ())
+                    }),
                 )
                 .await
                 .map_err(|_| "Unavailable: File copy timed out".to_string())?
@@ -1637,11 +1966,274 @@ impl SessionManager {
 
                 Ok(json!({ "success": true }))
             }
-            "startProgress" => Err("NotSupported: Progress API is not yet implemented".to_string()),
-            "updateProgress" => {
-                Err("NotSupported: Progress API is not yet implemented".to_string())
+            "createExtensionTerminal" => {
+                let host_terminal_id = payload
+                    .get("terminalId")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| "Missing terminalId".to_string())?
+                    .to_string();
+                let name = payload
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Terminal")
+                    .to_string();
+                let manager_id = format!("extpty-{}", Uuid::new_v4());
+                {
+                    let mut map = self.extension_terminals.write().await;
+                    map.insert(host_terminal_id, manager_id.clone());
+                }
+                let _ = self.app_handle.emit(
+                    "terminal-created",
+                    json!({
+                        "id": manager_id,
+                        "name": name,
+                        "extensionPty": true,
+                    }),
+                );
+                Ok(json!({ "terminalId": manager_id }))
             }
-            "endProgress" => Err("NotSupported: Progress API is not yet implemented".to_string()),
+            "terminalData" => {
+                let host_terminal_id = payload
+                    .get("terminalId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let data = payload
+                    .get("data")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let manager_id = {
+                    let map = self.extension_terminals.read().await;
+                    map.get(host_terminal_id).cloned()
+                };
+                if let Some(manager_id) = manager_id {
+                    let _ = self.app_handle.emit(
+                        &format!("terminal-data:{}", manager_id),
+                        json!({ "data": data }),
+                    );
+                }
+                Ok(json!({ "success": true }))
+            }
+            "createTerminal" => {
+                let host_terminal_id = payload
+                    .get("terminalId")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| "Missing terminalId".to_string())?
+                    .to_string();
+                let options_value = payload.get("options").cloned().unwrap_or_else(|| json!({}));
+                let name = options_value
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .map(|value| value.to_string());
+                let shell_path = options_value
+                    .get("shellPath")
+                    .and_then(|v| v.as_str())
+                    .map(|value| value.to_string());
+                let shell_args: Vec<String> = match options_value.get("shellArgs") {
+                    Some(Value::Array(items)) => items
+                        .iter()
+                        .filter_map(|item| item.as_str().map(|value| value.to_string()))
+                        .collect(),
+                    Some(Value::String(value)) => vec![value.clone()],
+                    _ => Vec::new(),
+                };
+                let cwd_value = options_value.get("cwd");
+                let cwd = match cwd_value {
+                    Some(Value::String(value)) => Some(value.clone()),
+                    Some(Value::Object(object)) => object
+                        .get("fsPath")
+                        .and_then(|v| v.as_str())
+                        .map(|value| value.to_string()),
+                    _ => None,
+                };
+                let mut env = self.extension_environment_for_cwd(cwd.as_deref()).await;
+                if let Some(Value::Object(entries)) = options_value.get("env") {
+                    for (key, value) in entries {
+                        if let Some(text) = value.as_str() {
+                            env.insert(key.clone(), text.to_string());
+                        }
+                    }
+                }
+                let options = TerminalOptions {
+                    name: name.clone(),
+                    shell_path,
+                    shell_args,
+                    cwd,
+                    env,
+                    profile_id: None,
+                };
+                let app_handle = self.app_handle.clone();
+                let manager_id = tokio::task::spawn_blocking(move || {
+                    use tauri::Manager;
+                    let terminal_manager =
+                        app_handle.state::<std::sync::Mutex<TerminalManager>>();
+                    let manager = terminal_manager.lock().map_err(|e| {
+                        format!("Terminal manager lock poisoned: {}", e)
+                    })?;
+                    manager.create_terminal_with_options(options)
+                })
+                .await
+                .map_err(|e| format!("Terminal creation task failed: {}", e))??;
+                {
+                    let mut map = self.extension_terminals.write().await;
+                    map.insert(host_terminal_id, manager_id.clone());
+                }
+                let display_name = name.unwrap_or_else(|| "Terminal".to_string());
+                let _ = self.app_handle.emit(
+                    "terminal-created",
+                    json!({ "id": manager_id, "name": display_name }),
+                );
+                Ok(json!({ "terminalId": manager_id }))
+            }
+            "terminalSendText" => {
+                let host_terminal_id = payload
+                    .get("terminalId")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| "Missing terminalId".to_string())?
+                    .to_string();
+                let text = payload
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let should_execute =
+                    payload.get("shouldExecute").and_then(|v| v.as_bool()).unwrap_or(true);
+                let manager_id = {
+                    let map = self.extension_terminals.read().await;
+                    map.get(&host_terminal_id).cloned()
+                }
+                .ok_or_else(|| format!("Terminal not found: {}", host_terminal_id))?;
+                let data = if should_execute && !text.ends_with('\n') {
+                    format!("{}\n", text)
+                } else {
+                    text
+                };
+                let app_handle = self.app_handle.clone();
+                tokio::task::spawn_blocking(move || {
+                    use tauri::Manager;
+                    let terminal_manager =
+                        app_handle.state::<std::sync::Mutex<TerminalManager>>();
+                    let manager = terminal_manager.lock().map_err(|e| {
+                        format!("Terminal manager lock poisoned: {}", e)
+                    })?;
+                    manager.write_to_terminal(&manager_id, &data)
+                })
+                .await
+                .map_err(|e| format!("Terminal write task failed: {}", e))??;
+                Ok(json!({ "success": true }))
+            }
+            "terminalShow" => {
+                let host_terminal_id = payload
+                    .get("terminalId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let manager_id = {
+                    let map = self.extension_terminals.read().await;
+                    map.get(&host_terminal_id).cloned()
+                };
+                if let Some(id) = manager_id {
+                    let _ = self.app_handle.emit("terminal-show", json!({ "id": id }));
+                }
+                Ok(json!({ "success": true }))
+            }
+            "terminalHide" => {
+                let host_terminal_id = payload
+                    .get("terminalId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let manager_id = {
+                    let map = self.extension_terminals.read().await;
+                    map.get(&host_terminal_id).cloned()
+                };
+                if let Some(id) = manager_id {
+                    let _ = self.app_handle.emit("terminal-hide", json!({ "id": id }));
+                }
+                Ok(json!({ "success": true }))
+            }
+            "terminalDispose" => {
+                let host_terminal_id = payload
+                    .get("terminalId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let manager_id = {
+                    let mut map = self.extension_terminals.write().await;
+                    map.remove(&host_terminal_id)
+                };
+                if let Some(id) = manager_id {
+                    let app_handle = self.app_handle.clone();
+                    let id_for_close = id.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        use tauri::Manager;
+                        let terminal_manager =
+                            app_handle.state::<std::sync::Mutex<TerminalManager>>();
+                        if let Ok(manager) = terminal_manager.lock() {
+                            let _ = manager.close_terminal(&id_for_close);
+                        };
+                    })
+                    .await;
+                    let _ = self.app_handle.emit(
+                        &format!("terminal-closed:{}", id),
+                        json!({}),
+                    );
+                }
+                Ok(json!({ "success": true }))
+            }
+            "startProgress" => {
+                let progress_id = payload
+                    .get("progressId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let location = payload.get("location").cloned().unwrap_or(Value::Null);
+                let title = payload
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .map(|value| value.to_string());
+                let cancellable =
+                    payload.get("cancellable").and_then(|v| v.as_bool()).unwrap_or(false);
+                if !progress_id.is_empty() {
+                    self.emit_event(SessionEvent::ProgressStarted {
+                        id: progress_id,
+                        location,
+                        title,
+                        cancellable,
+                    });
+                }
+                Ok(json!({"success": true}))
+            }
+            "reportProgress" | "updateProgress" => {
+                let progress_id = payload
+                    .get("progressId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let message = payload
+                    .get("message")
+                    .and_then(|v| v.as_str())
+                    .map(|value| value.to_string());
+                let increment = payload.get("increment").and_then(|v| v.as_f64());
+                if !progress_id.is_empty() {
+                    self.emit_event(SessionEvent::ProgressUpdated {
+                        id: progress_id,
+                        message,
+                        increment,
+                    });
+                }
+                Ok(json!({"success": true}))
+            }
+            "endProgress" => {
+                let progress_id = payload
+                    .get("progressId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                if !progress_id.is_empty() {
+                    self.emit_event(SessionEvent::ProgressEnded { id: progress_id });
+                }
+                Ok(json!({"success": true}))
+            }
             "createFileSystemWatcher" => {
                 Err("NotSupported: Per-extension file watchers are not yet implemented. Use workspace.registerWatcher() instead.".to_string())
             }
@@ -1652,13 +2244,16 @@ impl SessionManager {
             | "registerHoverProvider"
             | "registerDefinitionProvider"
             | "registerReferenceProvider"
+            | "registerReferencesProvider"
             | "registerCodeActionsProvider"
+            | "registerDocumentLinkProvider"
+            | "registerInlayHintsProvider"
+            | "registerInlineValuesProvider"
             | "registerDocumentSymbolProvider"
             | "registerFormattingProvider"
             | "registerRenameProvider"
             | "registerSignatureHelpProvider"
             | "registerCodeLensProvider"
-            | "registerDocumentLinkProvider"
             | "registerColorProvider"
             | "registerFoldingRangeProvider"
             | "registerSelectionRangeProvider"
@@ -1666,10 +2261,12 @@ impl SessionManager {
             | "registerRangeFormattingProvider"
             | "registerOnTypeFormattingProvider"
             | "registerSemanticTokensProvider"
+            | "registerDocumentRangeSemanticTokensProvider"
             | "registerInlineCompletionProvider"
             | "registerImplementationProvider"
             | "registerTypeDefinitionProvider"
             | "registerDeclarationProvider"
+            | "registerLinkedEditingRangeProvider"
             | "registerWorkspaceSymbolProvider"
             | "registerCallHierarchyProvider"
             | "registerTypeHierarchyProvider" => {
@@ -1677,14 +2274,16 @@ impl SessionManager {
                     "registerCompletionProvider" => "completion",
                     "registerHoverProvider" => "hover",
                     "registerDefinitionProvider" => "definition",
-                    "registerReferenceProvider" => "references",
+                    "registerReferenceProvider" | "registerReferencesProvider" => "references",
                     "registerCodeActionsProvider" => "codeAction",
+                    "registerDocumentLinkProvider" => "documentLink",
+                    "registerInlayHintsProvider" => "inlayHints",
+                    "registerInlineValuesProvider" => "inlineValues",
                     "registerDocumentSymbolProvider" => "documentSymbol",
                     "registerFormattingProvider" => "formatting",
                     "registerRenameProvider" => "rename",
                     "registerSignatureHelpProvider" => "signatureHelp",
                     "registerCodeLensProvider" => "codeLens",
-                    "registerDocumentLinkProvider" => "documentLink",
                     "registerColorProvider" => "color",
                     "registerFoldingRangeProvider" => "foldingRange",
                     "registerSelectionRangeProvider" => "selectionRange",
@@ -1692,10 +2291,12 @@ impl SessionManager {
                     "registerRangeFormattingProvider" => "rangeFormatting",
                     "registerOnTypeFormattingProvider" => "onTypeFormatting",
                     "registerSemanticTokensProvider" => "semanticTokens",
+                    "registerDocumentRangeSemanticTokensProvider" => "rangeSemanticTokens",
                     "registerInlineCompletionProvider" => "inlineCompletion",
                     "registerImplementationProvider" => "implementation",
                     "registerTypeDefinitionProvider" => "typeDefinition",
                     "registerDeclarationProvider" => "declaration",
+                    "registerLinkedEditingRangeProvider" => "linkedEditingRange",
                     "registerWorkspaceSymbolProvider" => "workspaceSymbol",
                     "registerCallHierarchyProvider" => "callHierarchy",
                     "registerTypeHierarchyProvider" => "typeHierarchy",
@@ -1737,6 +2338,47 @@ impl SessionManager {
                 } else {
                     Ok(json!({"success": true}))
                 }
+            }
+            "registerTextDocumentContentProvider"
+            | "unregisterTextDocumentContentProvider" => Ok(json!({ "success": true })),
+            "textDocumentContentUpdated" => {
+                let uri = payload
+                    .get("uri")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let content = payload
+                    .get("content")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                if !uri.is_empty() {
+                    self.emit_event(SessionEvent::TextDocumentContentUpdated {
+                        uri,
+                        content,
+                    });
+                }
+                Ok(json!({ "success": true }))
+            }
+            "registerDocumentPasteEditProvider" => Ok(json!({ "success": true })),
+            "unregisterLanguageProvider" => {
+                let provider_id = payload
+                    .get("providerId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                if !provider_id.is_empty() {
+                    if let Some(registry) =
+                        self.app_handle.try_state::<LanguageFeaturesRegistry>()
+                    {
+                        if let Err(err) = registry.unregister_provider(provider_id) {
+                            warn!("[SessionManager] Failed to unregister provider {}: {}", provider_id, err);
+                        }
+                    }
+                    self.emit_event(SessionEvent::ProviderUnregistered {
+                        provider_id: provider_id.to_string(),
+                    });
+                }
+                Ok(json!({ "success": true }))
             }
             "setLanguageConfiguration" => {
                 let language = payload.get("language").and_then(|v| v.as_str()).unwrap_or_default();
@@ -1794,7 +2436,22 @@ impl SessionManager {
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| "Missing uri for openFile".to_string())?;
 
-                // Open the file in the editor via the existing document mechanism
+                if let Some((content, language_id)) = self.virtual_document_content(uri).await? {
+                    let mut options = payload
+                        .get("options")
+                        .cloned()
+                        .filter(|value| !value.is_null())
+                        .unwrap_or_else(|| json!({}));
+                    if let Some(object) = options.as_object_mut() {
+                        object.insert("content".to_string(), json!(content));
+                        object.insert("languageId".to_string(), json!(language_id));
+                    }
+                    self.emit_event(SessionEvent::OpenFile {
+                        path: uri.to_string(),
+                        options: Some(options),
+                    });
+                    return Ok(json!({"success": true}));
+                }
                 self.open_text_document(uri).await?;
                 self.emit_event(SessionEvent::OpenFile {
                     path: uri.to_string(),
@@ -1807,7 +2464,22 @@ impl SessionManager {
                     .get("uri")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| "Missing document uri".to_string())?;
-                let options = payload.get("options").cloned().filter(|value| !value.is_null());
+                let mut options = payload.get("options").cloned().filter(|value| !value.is_null());
+                if let Some((content, language_id)) = self.virtual_document_content(uri).await? {
+                    let mut merged = options
+                        .take()
+                        .unwrap_or_else(|| json!({}));
+                    if let Some(object) = merged.as_object_mut() {
+                        object.insert("content".to_string(), json!(content));
+                        object.insert("languageId".to_string(), json!(language_id));
+                    }
+                    options = Some(merged);
+                    self.emit_event(SessionEvent::OpenFile {
+                        path: uri.to_string(),
+                        options,
+                    });
+                    return Ok(json!({"success": true}));
+                }
                 let document = self.open_text_document(uri).await?;
                 self.emit_event(SessionEvent::OpenFile {
                     path: uri.to_string(),
@@ -1817,19 +2489,128 @@ impl SessionManager {
             }
             "registerDebugConfigurationProvider" => {
                 let provider_id = payload
-                    .get("id")
+                    .get("providerId")
+                    .or_else(|| payload.get("id"))
                     .and_then(|v| v.as_str())
+                    .filter(|value| !value.is_empty())
                     .map(|s| s.to_string())
                     .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+                let owner = payload
+                    .get("owner")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(Self::CORE_COMMAND_OWNER)
+                    .to_string();
+                let debug_type = payload
+                    .get("debugType")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                if let Some(registry) = self.app_handle.try_state::<DebugConfigurationRegistry>() {
+                    let provider = DebugConfigurationProvider {
+                        id: provider_id.clone(),
+                        owner,
+                        debug_type,
+                    };
+                    registry.register_debug_configuration_provider(provider)?;
+                }
                 Ok(json!({ "providerId": provider_id }))
             }
-            | "registerDebugAdapterDescriptorFactory"
-            | "registerDebugAdapterTrackerFactory"
-            | "registerTaskProvider"
-            | "registerAuthProvider"
-            | "registerTextDocumentContentProvider"
-            | "registerNotebookContentProvider"
+            "unregisterDebugConfigurationProvider" => {
+                let provider_id = payload
+                    .get("providerId")
+                    .or_else(|| payload.get("id"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                if let Some(registry) = self.app_handle.try_state::<DebugConfigurationRegistry>() {
+                    let _ = registry.unregister_debug_configuration_provider(provider_id);
+                }
+                Ok(json!({ "success": true }))
+            }
+            "registerDebugAdapterDescriptorFactory" => {
+                let provider_id = payload
+                    .get("providerId")
+                    .or_else(|| payload.get("id"))
+                    .and_then(|v| v.as_str())
+                    .filter(|value| !value.is_empty())
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+                let owner = payload
+                    .get("owner")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(Self::CORE_COMMAND_OWNER)
+                    .to_string();
+                let debug_type = payload
+                    .get("debugType")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                if let Some(registry) = self.app_handle.try_state::<DebugConfigurationRegistry>() {
+                    let factory = DebugAdapterDescriptorFactory {
+                        id: provider_id.clone(),
+                        owner,
+                        debug_type,
+                    };
+                    registry.register_debug_adapter_descriptor_factory(factory)?;
+                }
+                Ok(json!({ "providerId": provider_id }))
+            }
+            "unregisterDebugAdapterDescriptorFactory" => {
+                let provider_id = payload
+                    .get("providerId")
+                    .or_else(|| payload.get("id"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                if let Some(registry) = self.app_handle.try_state::<DebugConfigurationRegistry>() {
+                    let _ = registry.unregister_debug_adapter_descriptor_factory(provider_id);
+                }
+                Ok(json!({ "success": true }))
+            }
+            "registerDebugAdapterTrackerFactory" | "unregisterDebugAdapterTrackerFactory" => {
+                Ok(json!({ "success": true, "providerId": payload.get("providerId") }))
+            }
+            "registerTaskProvider" | "unregisterTaskProvider" => {
+                Ok(json!({ "success": true }))
+            }
+            "registerNotebookContentProvider"
+            | "unregisterNotebookContentProvider"
+            | "createNotebookController"
+            | "disposeNotebookController"
+            | "updateNotebookAffinity"
+            | "notebookCellExecutionStart"
+            | "notebookCellExecutionEnd"
+            | "notebookCellClearOutput"
+            | "notebookCellReplaceOutput"
+            | "notebookCellAppendOutput"
+            | "notebookCellReplaceOutputItems"
+            | "notebookCellAppendOutputItems"
             | "registerWebviewSerializer" => {
+                Ok(json!({ "success": true }))
+            }
+            "startDebugging" => self.start_debugging_from_extension(payload).await,
+            "stopDebugging" => self.stop_debugging_from_extension(payload).await,
+            "debugCustomRequest" => {
+                let session_id = payload
+                    .get("sessionId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let command = payload
+                    .get("command")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let args = payload.get("args").cloned();
+                let pool_state = self.app_handle.state::<tokio::sync::RwLock<DebugAdapterPool>>();
+                let adapter = pool_state.inner().read().await.get_adapter(session_id).await;
+                if let Some(adapter) = adapter {
+                    let response = adapter.custom_request(command, args).await?;
+                    Ok(json!({ "response": response }))
+                } else {
+                    Ok(json!({ "response": null }))
+                }
+            }
+            "debugGetProtocolBreakpoint" => Ok(json!({ "protocolBreakpoint": null })),
+            "debugConsoleAppend" | "debugConsoleAppendLine" => Ok(json!({ "success": true })),
+            "addBreakpoints" | "removeBreakpoints" => Ok(json!({ "success": true })),
+            "registerAuthProvider" => {
                 warn!(
                     "[SessionManager] Extension API not yet implemented: {}",
                     msg_type
@@ -1842,6 +2623,566 @@ impl SessionManager {
             _ => {
                 warn!("[SessionManager] Unhandled request type: {}", msg_type);
                 Err(format!("NotSupported: The '{}' request is not supported", msg_type))
+            }
+        }
+    }
+
+    async fn extension_environment_for_cwd(&self, cwd: Option<&str>) -> HashMap<String, String> {
+        let workspace_folders = self.state.read().await.workspace_folders.clone();
+        let collections = self.extension_env_collections.read().await.clone();
+        let selected_folder = cwd.and_then(|path| {
+            workspace_folders
+                .iter()
+                .filter(|folder| std::path::Path::new(path).starts_with(folder.as_path()))
+                .max_by_key(|folder| folder.as_os_str().len())
+                .map(|folder| folder.to_string_lossy().to_string())
+        });
+        let mut ids: Vec<String> = collections.keys().cloned().collect();
+        ids.sort();
+        let mut env: HashMap<String, String> = HashMap::new();
+        for id in ids {
+            let Some(collection) = collections.get(&id) else {
+                continue;
+            };
+            apply_environment_mutations(&mut env, collection.get("global"));
+            if let Some(folder) = selected_folder.as_deref() {
+                if let Some(entries) = collection
+                    .get("scoped")
+                    .and_then(|value| value.as_object())
+                    .and_then(|scoped| scoped.get(folder))
+                {
+                    apply_environment_mutations(&mut env, Some(entries));
+                }
+            }
+        }
+        env
+    }
+
+    fn parse_host_command_result(response: Value) -> Result<Value, String> {
+        if let Some(object) = response.as_object() {
+            if object.get("success").and_then(|value| value.as_bool()) == Some(false) {
+                let error = object
+                    .get("error")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("Extension command failed");
+                return Err(error.to_string());
+            }
+            return Ok(object.get("result").cloned().unwrap_or(Value::Null));
+        }
+        Ok(response)
+    }
+
+    async fn invoke_host_command_value(
+        &self, command: &str, args: Vec<Value>,
+    ) -> Result<Value, String> {
+        let response = self
+            .ipc_manager
+            .request(
+                "main",
+                "executeCommand",
+                json!({ "command": command, "args": args }),
+            )
+            .await?;
+        Self::parse_host_command_result(response)
+    }
+
+    async fn start_debugging_from_extension(&self, payload: Value) -> Result<Value, String> {
+        let folder = payload.get("folder").cloned().unwrap_or(Value::Null);
+        let name_or_config = payload.get("nameOrConfiguration").cloned().unwrap_or(Value::Null);
+        let mut config = if name_or_config.is_object() {
+            name_or_config
+        } else {
+            let requested = name_or_config.as_str().unwrap_or_default();
+            let registry = self.app_handle.try_state::<DebugConfigurationRegistry>();
+            let mut found = None;
+            if let Some(registry) = registry {
+                for (_, launch) in registry.get_all_launch_configurations() {
+                    if let Some(entry) =
+                        launch.configurations.iter().find(|config| config.name == requested)
+                    {
+                        found = serde_json::to_value(entry).ok();
+                        break;
+                    }
+                }
+            }
+            found.ok_or_else(|| format!("Debug configuration '{}' not found", requested))?
+        };
+        let debug_type = config
+            .get("type")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string();
+        if debug_type.is_empty() {
+            return Err("Debug configuration is missing a type".to_string());
+        }
+        let name = config
+            .get("name")
+            .and_then(|value| value.as_str())
+            .unwrap_or("Debug")
+            .to_string();
+
+        let (providers, factories) = {
+            let registry = self.app_handle.try_state::<DebugConfigurationRegistry>();
+            if let Some(registry) = registry {
+                (
+                    registry.get_debug_configuration_providers(&debug_type),
+                    registry.get_debug_adapter_descriptor_factories(&debug_type),
+                )
+            } else {
+                (Vec::new(), Vec::new())
+            }
+        };
+
+        for provider in &providers {
+            let resolved = self
+                .invoke_host_command_value(
+                    &format!("{}.resolveDebugConfiguration", provider.id),
+                    vec![folder.clone(), config.clone()],
+                )
+                .await?;
+            if resolved.is_null() {
+                return Ok(json!({ "success": false, "cancelled": true }));
+            }
+            config = resolved;
+        }
+        for provider in &providers {
+            let resolved = self
+                .invoke_host_command_value(
+                    &format!("{}.resolveDebugConfigurationWithSubstitutedVariables", provider.id),
+                    vec![folder.clone(), config.clone()],
+                )
+                .await?;
+            if resolved.is_null() {
+                return Ok(json!({ "success": false, "cancelled": true }));
+            }
+            config = resolved;
+        }
+
+        let debug_manager_state = self.app_handle.state::<std::sync::Mutex<DebugManager>>();
+        let session_id = {
+            let manager = debug_manager_state
+                .lock()
+                .map_err(|error| format!("Debug manager lock poisoned: {}", error))?;
+            manager.create_session(name.clone(), debug_type.clone())?
+        };
+        let session = {
+            let manager = debug_manager_state
+                .lock()
+                .map_err(|error| format!("Debug manager lock poisoned: {}", error))?;
+            manager.get_session(&session_id)?
+        };
+
+        let session_json = json!({
+            "id": session_id,
+            "type": debug_type,
+            "name": name,
+            "workspaceFolder": folder,
+            "configuration": config,
+        });
+        let mut descriptor = Value::Null;
+        for factory in &factories {
+            let result = self
+                .invoke_host_command_value(
+                    &format!("{}.createDebugAdapterDescriptor", factory.id),
+                    vec![session_json.clone(), Value::Null],
+                )
+                .await?;
+            if !result.is_null() {
+                descriptor = result;
+                break;
+            }
+        }
+        if descriptor.is_null() {
+            let _ = debug_manager_state.lock().map(|manager| {
+                let _ = manager.terminate_session(&session_id);
+            });
+            return Ok(json!({
+                "success": false,
+                "error": format!("No debug adapter descriptor for '{}'", debug_type),
+            }));
+        }
+        let descriptor_type = descriptor
+            .get("type")
+            .and_then(|value| value.as_str())
+            .unwrap_or("executable");
+        if descriptor_type != "executable" {
+            let _ = debug_manager_state.lock().map(|manager| {
+                let _ = manager.terminate_session(&session_id);
+            });
+            return Ok(json!({
+                "success": false,
+                "error": format!("Unsupported debug adapter descriptor type '{}'", descriptor_type),
+            }));
+        }
+        let command = descriptor
+            .get("command")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string();
+        let args = descriptor
+            .get("args")
+            .and_then(|value| value.as_array())
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(|value| value.as_str().map(|s| s.to_string()))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let options = descriptor.get("options");
+        let adapter_cwd = options
+            .and_then(|value| value.get("cwd"))
+            .and_then(|value| value.as_str())
+            .map(|value| value.to_string());
+        let adapter_env: HashMap<String, String> = options
+            .and_then(|value| value.get("env"))
+            .and_then(|value| value.as_object())
+            .map(|map| {
+                map.iter()
+                    .filter_map(|(key, value)| {
+                        value.as_str().map(|text| (key.clone(), text.to_string()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let pool_state = self.app_handle.state::<tokio::sync::RwLock<DebugAdapterPool>>();
+        pool_state
+            .inner()
+            .read()
+            .await
+            .register_adapter_with_options(
+                debug_type.clone(),
+                command,
+                args,
+                adapter_cwd,
+                adapter_env,
+            )
+            .await;
+        let adapter = pool_state.inner().read().await.create_session(session.clone()).await?;
+        adapter.initialize().await?;
+        let mut events_rx = adapter.subscribe_events();
+        let request = config
+            .get("request")
+            .and_then(|value| value.as_str())
+            .unwrap_or("launch")
+            .to_string();
+        let config_clone = config.clone();
+        let adapter_for_start = adapter.clone();
+        let start_future = async move {
+            if request == "attach" {
+                adapter_for_start.attach(config_clone).await
+            } else {
+                adapter_for_start.launch(config_clone).await
+            }
+        };
+        tokio::pin!(start_future);
+        let mut initialized_seen = false;
+        #[allow(unused_assignments)]
+        let mut launch_result: Result<(), String> = Ok(());
+        loop {
+            tokio::select! {
+                result = &mut start_future => {
+                    launch_result = result;
+                    break;
+                }
+                event = events_rx.recv() => {
+                    match event {
+                        Ok(event) => {
+                            let event_name = event.get("event").and_then(|value| value.as_str()).unwrap_or("");
+                            if event_name == "initialized" {
+                                initialized_seen = true;
+                                let _ = self.apply_session_breakpoints(&adapter).await;
+                                let _ = adapter.configuration_done().await;
+                            } else {
+                                self.emit_debug_event(&session_id, event_name, event.get("body").cloned().unwrap_or(Value::Null));
+                            }
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                            warn!("Debug event stream lagged; skipped {} events", skipped);
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                            launch_result = Err("Debug adapter event stream closed".to_string());
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        let _ = initialized_seen;
+        if let Err(error) = launch_result {
+            let _ = pool_state.inner().read().await.stop_session(&session_id).await;
+            let _ = debug_manager_state.lock().map(|manager| {
+                let _ = manager.terminate_session(&session_id);
+            });
+            return Ok(json!({ "success": false, "error": error }));
+        }
+        {
+            let manager = debug_manager_state
+                .lock()
+                .map_err(|error| format!("Debug manager lock poisoned: {}", error))?;
+            manager.update_session_state(&session_id, DebugState::Running)?;
+        }
+        let app_handle = self.app_handle.clone();
+        let session_id_for_events = session_id.clone();
+        tokio::spawn(async move {
+            loop {
+                match events_rx.recv().await {
+                    Ok(event) => {
+                        let event_name = event
+                            .get("event")
+                            .and_then(|value| value.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let body = event.get("body").cloned().unwrap_or(Value::Null);
+                        let _ = app_handle.emit(
+                            "debug-event",
+                            json!({
+                                "sessionId": session_id_for_events,
+                                "event": event_name,
+                                "body": body,
+                            }),
+                        );
+                        if event_name == "terminated" {
+                            let _ = app_handle.emit(
+                                "debug-session-terminated",
+                                json!({ "sessionId": session_id_for_events }),
+                            );
+                            break;
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+        let event_payload = json!({
+            "id": session_id,
+            "type": debug_type,
+            "name": name,
+            "workspaceFolder": folder,
+            "configuration": config,
+        });
+        let _ = self.app_handle.emit(
+            "debug-session-started",
+            json!({
+                "sessionId": session_id,
+                "name": event_payload.get("name").cloned().unwrap_or(Value::Null),
+                "type": debug_type,
+                "configuration": event_payload.get("configuration").cloned().unwrap_or(Value::Null),
+            }),
+        );
+        if self.ipc_manager.is_connected("main").await {
+            let _ = self
+                .ipc_manager
+                .request("main", "debugSessionStarted", event_payload)
+                .await;
+        }
+        Ok(json!({ "success": true, "sessionId": session_id }))
+    }
+
+    fn emit_debug_event(&self, session_id: &str, event: &str, body: Value) {
+        let _ = self.app_handle.emit(
+            "debug-event",
+            json!({ "sessionId": session_id, "event": event, "body": body }),
+        );
+    }
+
+    async fn apply_session_breakpoints(&self, adapter: &mrcode_dap::DebugAdapter) -> Result<(), String> {
+        let breakpoints = {
+            let debug_manager_state = self.app_handle.state::<std::sync::Mutex<DebugManager>>();
+            let manager = debug_manager_state
+                .lock()
+                .map_err(|error| format!("Debug manager lock poisoned: {}", error))?;
+            manager.get_all_breakpoints().unwrap_or_default()
+        };
+        for (file_path, entries) in breakpoints {
+            let source_breakpoints: Vec<mrcode_dap::SourceBreakpoint> = entries
+                .into_iter()
+                .filter_map(|breakpoint| {
+                    breakpoint.line.map(|line| mrcode_dap::SourceBreakpoint {
+                        line,
+                        column: breakpoint.column,
+                        condition: None,
+                        hit_condition: None,
+                        log_message: None,
+                    })
+                })
+                .collect();
+            let source = json!({
+                "name": std::path::Path::new(&file_path)
+                    .file_name()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or(""),
+                "path": file_path,
+            });
+            let _ = adapter.set_breakpoints(source, source_breakpoints).await;
+        }
+        Ok(())
+    }
+
+    async fn stop_debugging_from_extension(&self, payload: Value) -> Result<Value, String> {
+        let session_id = payload
+            .get("sessionId")
+            .and_then(|value| value.as_str())
+            .filter(|value| !value.is_empty())
+            .map(|value| value.to_string());
+        let Some(session_id) = session_id else {
+            return Ok(json!({ "success": true }));
+        };
+        let debug_manager_state = self.app_handle.state::<std::sync::Mutex<DebugManager>>();
+        let session = {
+            let manager = debug_manager_state
+                .lock()
+                .map_err(|error| format!("Debug manager lock poisoned: {}", error))?;
+            manager.get_session(&session_id).ok()
+        };
+        {
+            let pool_state = self.app_handle.state::<tokio::sync::RwLock<DebugAdapterPool>>();
+            if let Some(adapter) = pool_state.inner().read().await.get_adapter(&session_id).await {
+                let _ = adapter.disconnect().await;
+            }
+            let _ = pool_state.inner().read().await.stop_session(&session_id).await;
+        }
+        {
+            let manager = debug_manager_state
+                .lock()
+                .map_err(|error| format!("Debug manager lock poisoned: {}", error))?;
+            let _ = manager.terminate_session(&session_id);
+        }
+        let _ = self.app_handle.emit(
+            "debug-session-terminated",
+            json!({ "sessionId": session_id }),
+        );
+        if let Some(session) = session {
+            if self.ipc_manager.is_connected("main").await {
+                let event_payload = json!({
+                    "id": session.id,
+                    "type": session.adapter_type,
+                    "name": session.name,
+                    "configuration": { "type": session.adapter_type, "name": session.name, "request": "launch" },
+                });
+                let _ = self
+                    .ipc_manager
+                    .request("main", "debugSessionTerminated", event_payload)
+                    .await;
+            }
+        }
+        Ok(json!({ "success": true }))
+    }
+
+    async fn request_text_document_content(&self, uri: &str) -> Result<String, String> {
+        let response = self
+            .ipc_manager
+            .request("main", "provideTextDocumentContent", json!({ "uri": uri }))
+            .await?;
+        if let Some(content) = response.get("content").and_then(|value| value.as_str()) {
+            return Ok(content.to_string());
+        }
+        if let Some(error) = response.get("error").and_then(|value| value.as_str()) {
+            return Err(error.to_string());
+        }
+        Err(format!("No content provider for {}", uri))
+    }
+
+    async fn virtual_document_content(
+        &self, uri: &str,
+    ) -> Result<Option<(String, String)>, String> {
+        let scheme = uri_scheme(uri);
+        let Some(scheme) = scheme else {
+            return Ok(None);
+        };
+        if scheme == "file" {
+            return Ok(None);
+        }
+        let content = if let Some(snapshot) = self.open_documents.read().await.get(uri).cloned() {
+            snapshot
+                .get("text")
+                .and_then(|value| value.as_str())
+                .map(|value| value.to_string())
+                .unwrap_or_default()
+        } else {
+            self.request_text_document_content(uri).await?
+        };
+        let language_id = Self::detect_language_id(uri).to_string();
+        Ok(Some((content, language_id)))
+    }
+
+    async fn host_terminal_id_for_manager(&self, manager_id: &str) -> Option<String> {
+        let map = self.extension_terminals.read().await;
+        map.iter()
+            .find(|(_, value)| value.as_str() == manager_id)
+            .map(|(key, _)| key.clone())
+    }
+
+    pub async fn forward_extension_terminal_input(
+        &self, manager_id: &str, data: &str,
+    ) -> Result<(), String> {
+        let Some(host_terminal_id) = self.host_terminal_id_for_manager(manager_id).await else {
+            return Err(format!("Extension terminal not found: {}", manager_id));
+        };
+        self.ipc_manager
+            .request(
+                "main",
+                "terminalInput",
+                json!({ "terminalId": host_terminal_id, "data": data }),
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn forward_extension_terminal_ready(&self, manager_id: &str) -> Result<(), String> {
+        let Some(host_terminal_id) = self.host_terminal_id_for_manager(manager_id).await else {
+            return Err(format!("Extension terminal not found: {}", manager_id));
+        };
+        self.ipc_manager
+            .request(
+                "main",
+                "terminalReady",
+                json!({ "terminalId": host_terminal_id }),
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn forward_extension_terminal_resize(
+        &self, manager_id: &str, cols: u16, rows: u16,
+    ) -> Result<(), String> {
+        let Some(host_terminal_id) = self.host_terminal_id_for_manager(manager_id).await else {
+            return Err(format!("Extension terminal not found: {}", manager_id));
+        };
+        self.ipc_manager
+            .request(
+                "main",
+                "terminalDimensions",
+                json!({ "terminalId": host_terminal_id, "cols": cols, "rows": rows }),
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn notify_extension_terminal_closed_by_manager(&self, manager_id: &str) {
+        let host_terminal_id = {
+            let mut map = self.extension_terminals.write().await;
+            let key = map
+                .iter()
+                .find(|(_, value)| value.as_str() == manager_id)
+                .map(|(key, _)| key.clone());
+            if let Some(key) = key.as_ref() {
+                map.remove(key);
+            }
+            key
+        };
+        if let Some(host_terminal_id) = host_terminal_id {
+            if self.ipc_manager.is_connected("main").await {
+                let _ = self
+                    .ipc_manager
+                    .request(
+                        "main",
+                        "terminalClosed",
+                        json!({ "terminalId": host_terminal_id }),
+                    )
+                    .await;
             }
         }
     }
@@ -1918,6 +3259,15 @@ mod tests {
         assert!(map.contains_key("fresh"));
         assert!(!map.contains_key("stale"));
         assert!(stale_rx.await.is_err());
+    }
+
+    #[test]
+    fn uri_scheme_detects_virtual_and_file_uris() {
+        assert_eq!(uri_scheme("untitled:Untitled-1"), Some("untitled".to_string()));
+        assert_eq!(uri_scheme("file:///tmp/a.txt"), Some("file".to_string()));
+        assert_eq!(uri_scheme("memory:/doc"), Some("memory".to_string()));
+        assert_eq!(uri_scheme("/tmp/a.txt"), None);
+        assert_eq!(uri_scheme("C:\\Users\\a.txt"), None);
     }
 
     #[test]

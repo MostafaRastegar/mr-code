@@ -135,6 +135,8 @@
         "git-history.maxEntries": {
           "type": "number",
           "default": 200,
+          "minimum": 1,
+          "maximum": 5000,
           "description": "Maximum number of commits to load in history views."
         },
         "git-history.showAvatars": {

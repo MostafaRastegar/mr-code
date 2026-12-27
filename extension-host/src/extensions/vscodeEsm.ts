@@ -66,7 +66,7 @@ export function ensureEsmVscodePackage(extensionsDir: string, api: object): void
     const names = exportableNames(api);
     const packageJson = {
       name: 'vscode',
-      version: '1.93.0',
+      version: '1.110.0',
       type: 'module',
       main: './index.mjs',
       exports: {

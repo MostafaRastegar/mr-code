@@ -1,0 +1,454 @@
+{
+  "name": "python",
+  "displayName": "Python",
+  "description": "Native Python language support for MRCode and VS Code: BasedPyright language server, interpreter discovery, running, linting, formatting, testing and diagnostics.",
+  "version": "1.0.0",
+  "publisher": "mrcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters",
+    "Testing"
+  ],
+  "keywords": [
+    "python",
+    "basedpyright",
+    "ruff",
+    "interpreter",
+    "pytest",
+    "unittest"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:python",
+    "onCommand:mrcode.python.selectInterpreter",
+    "onCommand:mrcode.python.refreshInterpreters",
+    "onCommand:mrcode.python.createEnvironment",
+    "onCommand:mrcode.python.installPackages",
+    "onCommand:mrcode.python.runFile",
+    "onCommand:mrcode.python.runSelection",
+    "onCommand:mrcode.python.startRepl",
+    "onCommand:mrcode.python.restartLanguageServer",
+    "onCommand:mrcode.python.showLanguageServerOutput",
+    "onCommand:mrcode.python.organizeImports",
+    "onCommand:mrcode.python.fixAll",
+    "onCommand:mrcode.python.lintFile",
+    "onCommand:mrcode.python.runTests",
+    "onCommand:mrcode.python.runCurrentTestFile",
+    "onStartupFinished",
+    "onView:mrcode.python.testingView"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "python",
+        "aliases": [
+          "Python",
+          "py"
+        ],
+        "extensions": [
+          ".py",
+          ".pyi",
+          ".pyw"
+        ],
+        "filenames": [
+          "SConstruct",
+          "SConscript"
+        ],
+        "firstLine": "^#!\\s*.*python.*"
+      }
+    ],
+    "commands": [
+      {
+        "command": "mrcode.python.selectInterpreter",
+        "title": "Select Interpreter",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.refreshInterpreters",
+        "title": "Refresh Interpreters",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.createEnvironment",
+        "title": "Create Environment (venv)",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.installPackages",
+        "title": "Install Packages",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.runFile",
+        "title": "Run Python File",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.runSelection",
+        "title": "Run Selection/Line in Terminal",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.startRepl",
+        "title": "Start REPL",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.restartLanguageServer",
+        "title": "Restart Language Server",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.showLanguageServerOutput",
+        "title": "Show Language Server Output",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.organizeImports",
+        "title": "Organize Imports",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.fixAll",
+        "title": "Fix All (Ruff)",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.lintFile",
+        "title": "Lint Current File (Ruff)",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.runTests",
+        "title": "Run Tests",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.runCurrentTestFile",
+        "title": "Run Tests in Current File",
+        "category": "Python"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "mrcode.python.runFile",
+          "when": "resourceExtname == .py",
+          "group": "python@1"
+        },
+        {
+          "command": "mrcode.python.runCurrentTestFile",
+          "when": "resourceExtname == .py",
+          "group": "python@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "mrcode.python.runSelection",
+          "when": "editorLangId == python",
+          "group": "python@1"
+        },
+        {
+          "command": "mrcode.python.organizeImports",
+          "when": "editorLangId == python",
+          "group": "python@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "mrcode.python.runFile",
+          "when": "editorLangId == python",
+          "group": "1_run@1",
+          "title": "Run",
+          "icon": "play"
+        },
+        {
+          "command": "mrcode.python.runSelection",
+          "when": "editorLangId == python",
+          "group": "1_run@2",
+          "title": "Run Selection",
+          "icon": "selection"
+        },
+        {
+          "command": "mrcode.python.startRepl",
+          "when": "editorLangId == python",
+          "group": "1_run@4",
+          "title": "REPL",
+          "icon": "terminal"
+        },
+        {
+          "command": "editor.action.formatDocument",
+          "when": "editorLangId == python",
+          "group": "2_edit@1",
+          "title": "Format",
+          "icon": "format"
+        },
+        {
+          "command": "mrcode.python.fixAll",
+          "when": "editorLangId == python",
+          "group": "2_edit@2",
+          "title": "Fix All",
+          "icon": "fix"
+        },
+        {
+          "command": "mrcode.python.lintFile",
+          "when": "editorLangId == python",
+          "group": "2_edit@3",
+          "title": "Lint",
+          "icon": "check"
+        },
+        {
+          "command": "mrcode.python.runTests",
+          "when": "editorLangId == python",
+          "group": "3_test@1",
+          "title": "Run Tests",
+          "icon": "test"
+        },
+        {
+          "command": "mrcode.python.runCurrentTestFile",
+          "when": "editorLangId == python",
+          "group": "3_test@2",
+          "title": "Run Test File",
+          "icon": "test"
+        },
+        {
+          "command": "mrcode.python.selectInterpreter",
+          "when": "editorLangId == python",
+          "group": "4_config@1",
+          "title": "Interpreter",
+          "icon": "settings"
+        },
+        {
+          "command": "mrcode.python.restartLanguageServer",
+          "when": "editorLangId == python",
+          "group": "5_advanced@1",
+          "title": "Restart LSP",
+          "icon": "restart"
+        },
+        {
+          "command": "mrcode.python.showLanguageServerOutput",
+          "when": "editorLangId == python",
+          "group": "5_advanced@2",
+          "title": "LSP Output",
+          "icon": "terminal"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "mrcode.python.runFile",
+        "key": "Ctrl+F5",
+        "when": "editorLangId == python"
+      },
+      {
+        "command": "mrcode.python.runSelection",
+        "key": "Shift+Enter",
+        "when": "editorLangId == python"
+      },
+      {
+        "command": "mrcode.python.startRepl",
+        "key": "Ctrl+Alt+R",
+        "when": "editorLangId == python"
+      },
+      {
+        "command": "mrcode.python.fixAll",
+        "key": "Ctrl+Alt+F",
+        "when": "editorLangId == python"
+      },
+      {
+        "command": "mrcode.python.lintFile",
+        "key": "Ctrl+Alt+K",
+        "when": "editorLangId == python"
+      },
+      {
+        "command": "mrcode.python.runTests",
+        "key": "Ctrl+Alt+U",
+        "when": "editorLangId == python"
+      },
+      {
+        "command": "mrcode.python.runCurrentTestFile",
+        "key": "Ctrl+Shift+Alt+U",
+        "when": "editorLangId == python"
+      },
+      {
+        "command": "mrcode.python.selectInterpreter",
+        "key": "Ctrl+Alt+P",
+        "when": "editorLangId == python"
+      },
+      {
+        "command": "mrcode.python.restartLanguageServer",
+        "key": "Ctrl+Alt+L",
+        "when": "editorLangId == python"
+      },
+      {
+        "command": "mrcode.python.showLanguageServerOutput",
+        "key": "Ctrl+Alt+O",
+        "when": "editorLangId == python"
+      }
+    ],
+    "configuration": {
+      "title": "Python",
+      "properties": {
+        "mrcode.python.languageServer": {
+          "type": "string",
+          "enum": [
+            "basedpyright",
+            "none"
+          ],
+          "enumDescriptions": [
+            "Use the bundled BasedPyright language server for completion, navigation and type diagnostics.",
+            "Disable the Python language server and its diagnostics."
+          ],
+          "default": "basedpyright",
+          "description": "Python language server used for completion, navigation and type diagnostics."
+        },
+        "mrcode.python.defaultInterpreterPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the Python interpreter to use when no workspace interpreter has been selected."
+        },
+        "mrcode.python.terminal.activateEnvironment": {
+          "type": "boolean",
+          "default": true,
+          "description": "Add the selected interpreter environment to integrated terminals."
+        },
+        "mrcode.python.analysis.typeCheckingMode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "basic",
+            "standard",
+            "strict",
+            "all",
+            "recommended"
+          ],
+          "enumDescriptions": [
+            "Disable type checking diagnostics.",
+            "Check for common type errors with minimal noise.",
+            "Use standard type checking with additional checks.",
+            "Use strict type checking for maximum safety.",
+            "Enable all available type checking rules.",
+            "Use BasedPyright's recommended balance of checks."
+          ],
+          "default": "basic",
+          "description": "BasedPyright type checking mode."
+        },
+        "mrcode.python.analysis.diagnosticMode": {
+          "type": "string",
+          "enum": [
+            "openFilesOnly",
+            "workspace"
+          ],
+          "enumDescriptions": [
+            "Analyze only Python files that are currently open.",
+            "Analyze all Python files in the workspace."
+          ],
+          "default": "openFilesOnly",
+          "description": "Controls which files are analyzed for diagnostics."
+        },
+        "mrcode.python.analysis.extraPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional import search paths."
+        },
+        "mrcode.python.analysis.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Glob patterns excluded from analysis."
+        },
+        "mrcode.python.linting.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run Ruff lint checks on Python files when Ruff is available."
+        },
+        "mrcode.python.linting.executable": {
+          "type": "string",
+          "default": "ruff",
+          "description": "Reserved for future external Ruff CLI support; linting uses bundled Ruff WASM."
+        },
+        "mrcode.python.testing.framework": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "pytest",
+            "unittest"
+          ],
+          "enumDescriptions": [
+            "Detect pytest or unittest automatically.",
+            "Run tests with pytest.",
+            "Run tests with unittest."
+          ],
+          "default": "auto",
+          "description": "Python test framework."
+        },
+        "mrcode.python.testing.pytestPath": {
+          "type": "string",
+          "default": "pytest",
+          "description": "Path or module used to run pytest."
+        },
+        "mrcode.python.linting.select": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "E4",
+            "E7",
+            "E9",
+            "F"
+          ],
+          "description": "Ruff lint rule selectors (for example [\"E4\", \"E7\", \"E9\", \"F\", \"I\"])."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "mrcode-python",
+          "title": "Python",
+          "icon": "media/python.svg"
+        }
+      ]
+    },
+    "views": {
+      "mrcode-python": [
+        {
+          "id": "mrcode.python.testingView",
+          "type": "webview",
+          "name": "Testing",
+          "contextualTitle": "Python Testing"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node test/run.mjs",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository",
+    "vendor": "node scripts/fetch-server.mjs"
+  },
+  "dependencies": {
+    "@astral-sh/ruff-wasm-nodejs": "0.17.8",
+    "basedpyright": "1.40.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3"
+  }
+}

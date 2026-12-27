@@ -2,7 +2,7 @@
   "name": "mrc-agent",
   "displayName": "MRCode Agent",
   "description": "OpenCode agent sidebar and Agent Center for MRCode and VS Code.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "mrcode",
   "license": "MIT",
   "engines": {
@@ -158,6 +158,10 @@
           "enum": [
             "ask",
             "allow"
+          ],
+          "enumDescriptions": [
+            "Ask before reading files unless auto-approval allows them.",
+            "Legacy allow mode: behave like Auto Approve \u2192 Read project files."
           ],
           "default": "ask",
           "description": "Legacy file-read permission policy. When set to allow, it behaves like Auto Approve \u2192 Read project files."

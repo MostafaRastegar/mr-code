@@ -48,11 +48,14 @@ function readAutoApproveSettings(
   const raw: Record<string, unknown> = {};
   const hasWorkspace = Boolean(currentWorkspaceRoot());
   for (const key of AUTO_APPROVE_KEYS) {
-    if (isWorkspaceAutoApproveKey(key) && hasWorkspace) {
-      const value = inspectLayerValue(config, `autoApprove.${key}`);
-      raw[key] = typeof value === 'boolean' ? value : false;
-    } else if (isWorkspaceAutoApproveKey(key)) {
-      raw[key] = config.get<boolean>(`autoApprove.${key}`, false);
+    if (isWorkspaceAutoApproveKey(key)) {
+      const workspaceValue = hasWorkspace
+        ? inspectLayerValue(config, `autoApprove.${key}`)
+        : undefined;
+      raw[key] =
+        typeof workspaceValue === 'boolean'
+          ? workspaceValue
+          : inspectGlobalValue(config, `autoApprove.${key}`);
     } else {
       raw[key] = inspectGlobalValue(config, `autoApprove.${key}`);
     }

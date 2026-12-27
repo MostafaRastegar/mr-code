@@ -35,4 +35,4 @@ npm run build
 npm run package
 ```
 
-Install the generated `mrc-agent-1.0.0.vsix` in MRCode/VS Code and reload the window after host changes. See `skills/references/development.md` for architecture details and extension points.
+Install the generated `mrc-agent-1.1.0.vsix` in MRCode/VS Code and reload the window after host changes. See `skills/references/development.md` for architecture details and extension points.

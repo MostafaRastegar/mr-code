@@ -115,16 +115,21 @@ impl PathValidator {
 
     /// Validate and normalize a path from a URI
     pub fn validate_path(&self, uri: &str) -> Result<PathBuf, String> {
-        let path_str = if let Some(rest) = uri.strip_prefix("file:///") {
-            rest
-        } else if let Some(after_slashes) = uri.strip_prefix("file://") {
-            if let Some(slash_pos) = after_slashes.find('/') {
+        let path_str = if let Some(after_slashes) = uri.strip_prefix("file://") {
+            if after_slashes.starts_with('/') {
+                let stripped = &after_slashes[1..];
+                if stripped.as_bytes().get(1) == Some(&b':') {
+                    stripped
+                } else {
+                    after_slashes
+                }
+            } else if let Some(slash_pos) = after_slashes.find('/') {
                 &after_slashes[slash_pos..]
             } else {
                 after_slashes
             }
-        } else if uri.starts_with("file:/") {
-            &uri[5..]
+        } else if let Some(rest) = uri.strip_prefix("file:") {
+            rest
         } else {
             uri
         };
@@ -287,6 +292,19 @@ mod tests {
         // Parent directory traversal should fail
         let parent_attack = "file:///../../../etc/passwd";
         assert!(validator.validate_path(parent_attack).is_err());
+    }
+
+    #[test]
+    fn test_validate_standard_file_uri() {
+        let mut validator = PathValidator::new();
+        let current_dir = env::current_dir().unwrap();
+        validator.add_workspace_folder(current_dir.clone());
+
+        let file_path = current_dir.join("Cargo.toml");
+        if file_path.exists() {
+            let uri = format!("file://{}", file_path.display());
+            assert_eq!(validator.validate_path(&uri).unwrap(), fs::canonicalize(&file_path).unwrap());
+        }
     }
 
     #[test]

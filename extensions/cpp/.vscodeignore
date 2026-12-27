@@ -1,0 +1,12 @@
+src/**
+scripts/**
+test/**
+vendor/**
+.cache/**
+build.mjs
+tsconfig.json
+package-lock.json
+.vscodeignore
+**/*.ts
+**/*.map
+node_modules/**

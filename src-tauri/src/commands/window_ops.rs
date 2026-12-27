@@ -59,6 +59,90 @@ pub async fn window_input_box_submit(
     session.resolve_input_box(&request_id, value).await
 }
 
+#[tauri::command]
+pub async fn window_quick_pick_value(
+    session: State<'_, Arc<SessionManager>>, request_id: String, value: String,
+) -> Result<(), String> {
+    session
+        .forward_extension_host_event(
+            "quickPickValueChanged",
+            serde_json::json!({ "requestId": request_id, "value": value }),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn window_quick_pick_active(
+    session: State<'_, Arc<SessionManager>>, request_id: String, indices: Vec<usize>,
+) -> Result<(), String> {
+    session
+        .forward_extension_host_event(
+            "quickPickActiveChanged",
+            serde_json::json!({ "requestId": request_id, "indices": indices }),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn window_quick_pick_selection(
+    session: State<'_, Arc<SessionManager>>, request_id: String, indices: Vec<usize>,
+) -> Result<(), String> {
+    session
+        .forward_extension_host_event(
+            "quickPickSelectionChanged",
+            serde_json::json!({ "requestId": request_id, "indices": indices }),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn window_quick_pick_button(
+    session: State<'_, Arc<SessionManager>>, request_id: String, button_index: usize,
+) -> Result<(), String> {
+    session
+        .forward_extension_host_event(
+            "quickPickButtonTriggered",
+            serde_json::json!({ "requestId": request_id, "buttonIndex": button_index }),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn window_input_box_change(
+    session: State<'_, Arc<SessionManager>>, request_id: String, value: String,
+) -> Result<(), String> {
+    session
+        .forward_extension_host_event(
+            "inputBoxValueChanged",
+            serde_json::json!({ "requestId": request_id, "value": value }),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn window_input_box_button(
+    session: State<'_, Arc<SessionManager>>, request_id: String, button_index: usize,
+) -> Result<(), String> {
+    session
+        .forward_extension_host_event(
+            "inputBoxButtonTriggered",
+            serde_json::json!({ "requestId": request_id, "buttonIndex": button_index }),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn window_progress_cancel(
+    session: State<'_, Arc<SessionManager>>, progress_id: String,
+) -> Result<(), String> {
+    session
+        .forward_extension_host_event(
+            "progressCancelled",
+            serde_json::json!({ "progressId": progress_id }),
+        )
+        .await
+}
+
 /// Resolve a pending execute command request
 #[tauri::command]
 pub async fn window_execute_command_result(

@@ -23,8 +23,51 @@ export enum MessageType {
   Error = 'error',
 }
 
+export interface MessageOptions {
+  modal?: boolean;
+  detail?: string;
+}
+
+export interface MessageItem {
+  title: string;
+  isCloseAffordance?: boolean;
+}
+
+function isMessageItem(value: unknown): value is MessageItem {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    typeof (value as { title?: unknown }).title === 'string'
+  );
+}
+
+function isMessageOptions(value: unknown): value is MessageOptions {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  if ('title' in value) {
+    return false;
+  }
+  const keys = Object.keys(value);
+  return keys.length === 0 || keys.every((key) => key === 'modal' || key === 'detail');
+}
+
 export class WindowAPI {
+  registerFileDecorationProvider(provider: any): { dispose(): void } {
+    const entry = { provider };
+    this.fileDecorationProviders.push(entry);
+    return {
+      dispose: () => {
+        this.fileDecorationProviders = this.fileDecorationProviders.filter(
+          (item) => item !== entry
+        );
+      },
+    };
+  }
+
   private uriHandlers: Array<{ handleUri(uri: unknown): unknown }> = [];
+  private fileDecorationProviders: any[] = [];
 
   // Event emitters
   private _onDidChangeActiveTextEditor = new EventEmitter<TextEditorEventInfo | undefined>();
@@ -106,75 +149,77 @@ export class WindowAPI {
     };
   }
 
-  /**
-   * Show an information message
-   */
-  async showInformationMessage(message: string, ...items: string[]): Promise<string | undefined> {
-    console.error('[Window] Info:', message);
-
-    if (items.length === 0) {
-      // Just show the message
+  private async showMessage(
+    type: MessageType,
+    message: string,
+    args: unknown[]
+  ): Promise<string | MessageItem | undefined> {
+    let rest = args;
+    let options: MessageOptions = {};
+    if (rest.length > 0 && isMessageOptions(rest[0])) {
+      options = rest[0];
+      rest = rest.slice(1);
+    }
+    const items = rest.filter(
+      (item): item is string | MessageItem =>
+        typeof item === 'string' || isMessageItem(item)
+    );
+    if (items.length === 0 && !options.modal) {
       await this.bridge.send('window-show-message', {
-        type: MessageType.Info,
+        type,
         message,
+        detail: options.detail,
       });
       return undefined;
     }
-
-    // Show message with actions
+    const actions = items.map((item) => (typeof item === 'string' ? item : item.title));
     const result = (await this.bridge.request('window-show-message-with-actions', {
-      type: MessageType.Info,
+      type,
       message,
-      actions: items,
-    })) as { action?: string } | null;
+      actions,
+      modal: options.modal === true,
+      detail: options.detail,
+    })) as { action?: string | null } | null;
+    const action = result?.action;
+    if (action === undefined || action === null) {
+      return undefined;
+    }
+    return items.find((item) =>
+      typeof item === 'string' ? item === action : item.title === action
+    );
+  }
 
-    return result?.action;
+  /**
+   * Show an information message
+   */
+  async showInformationMessage(
+    message: string,
+    ...args: unknown[]
+  ): Promise<string | MessageItem | undefined> {
+    console.error('[Window] Info:', message);
+    return this.showMessage(MessageType.Info, message, args);
   }
 
   /**
    * Show a warning message
    */
-  async showWarningMessage(message: string, ...items: string[]): Promise<string | undefined> {
+  async showWarningMessage(
+    message: string,
+    ...args: unknown[]
+  ): Promise<string | MessageItem | undefined> {
     console.error('[Window] Warning:', message);
-
-    if (items.length === 0) {
-      await this.bridge.send('window-show-message', {
-        type: MessageType.Warning,
-        message,
-      });
-      return undefined;
-    }
-
-    const result = (await this.bridge.request('window-show-message-with-actions', {
-      type: MessageType.Warning,
-      message,
-      actions: items,
-    })) as { action?: string } | null;
-
-    return result?.action;
+    return this.showMessage(MessageType.Warning, message, args);
   }
 
   /**
    * Show an error message
    */
-  async showErrorMessage(message: string, ...items: string[]): Promise<string | undefined> {
+  async showErrorMessage(
+    message: string,
+    ...args: unknown[]
+  ): Promise<string | MessageItem | undefined> {
     console.error('[Window] Error:', message);
-
-    if (items.length === 0) {
-      await this.bridge.send('window-show-message', {
-        type: MessageType.Error,
-        message,
-      });
-      return undefined;
-    }
-
-    const result = (await this.bridge.request('window-show-message-with-actions', {
-      type: MessageType.Error,
-      message,
-      actions: items,
-    })) as { action?: string } | null;
-
-    return result?.action;
+    return this.showMessage(MessageType.Error, message, args);
   }
 
   /**
@@ -213,8 +258,8 @@ export class WindowAPI {
   /**
    * Create an output channel
    */
-  createOutputChannel(name: string): OutputChannel {
-    return new OutputChannel(name, this.bridge);
+  createOutputChannel(name: string, options?: { log?: boolean }): OutputChannel {
+    return new OutputChannel(name, this.bridge, options);
   }
 
   /**
@@ -367,10 +412,29 @@ export interface WorkspaceFolder {
  * Output Channel
  */
 export class OutputChannel {
+  private _onDidChangeLogLevel = new EventEmitter<number>();
+  private _logLevel = 3;
+  private _log = false;
+
+  readonly onDidChangeLogLevel = this._onDidChangeLogLevel.event;
+
   constructor(
     private name: string,
-    private bridge: ExtensionHostBridge
-  ) {}
+    private bridge: ExtensionHostBridge,
+    options?: { log?: boolean }
+  ) {
+    this._log = Boolean(options?.log);
+  }
+
+  get logLevel(): number {
+    return this._logLevel;
+  }
+
+  set logLevel(value: number) {
+    if (value === this._logLevel) return;
+    this._logLevel = value;
+    this._onDidChangeLogLevel.fire(value);
+  }
 
   append(value: string): void {
     this.bridge.send('output-channel-append', {
@@ -403,6 +467,7 @@ export class OutputChannel {
   }
 
   dispose(): void {
+    this._onDidChangeLogLevel.dispose();
     this.bridge.send('output-channel-dispose', {
       channel: this.name,
     });

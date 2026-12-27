@@ -225,7 +225,7 @@ impl MenuRegistry {
             MenuItem {
                 command: "file.delete".to_string(),
                 location: Some("explorer/context".to_string()),
-                when: None,
+                when: Some("explorerBackgroundContext != true".to_string()),
                 group: Some("2_workspace".to_string()),
                 title: Some("Delete".to_string()),
                 icon: None,
@@ -235,7 +235,7 @@ impl MenuRegistry {
             MenuItem {
                 command: "file.rename".to_string(),
                 location: Some("explorer/context".to_string()),
-                when: None,
+                when: Some("explorerBackgroundContext != true".to_string()),
                 group: Some("2_workspace".to_string()),
                 title: Some("Rename".to_string()),
                 icon: None,
@@ -245,7 +245,7 @@ impl MenuRegistry {
             MenuItem {
                 command: "explorer.cut".to_string(),
                 location: Some("explorer/context".to_string()),
-                when: None,
+                when: Some("explorerBackgroundContext != true".to_string()),
                 group: Some("5_cutcopypaste".to_string()),
                 title: Some("Cut".to_string()),
                 icon: None,
@@ -255,7 +255,7 @@ impl MenuRegistry {
             MenuItem {
                 command: "explorer.copy".to_string(),
                 location: Some("explorer/context".to_string()),
-                when: None,
+                when: Some("explorerBackgroundContext != true".to_string()),
                 group: Some("5_cutcopypaste".to_string()),
                 title: Some("Copy".to_string()),
                 icon: None,
@@ -275,7 +275,7 @@ impl MenuRegistry {
             MenuItem {
                 command: "explorer.duplicate".to_string(),
                 location: Some("explorer/context".to_string()),
-                when: None,
+                when: Some("explorerBackgroundContext != true".to_string()),
                 group: Some("5_cutcopypaste".to_string()),
                 title: Some("Duplicate".to_string()),
                 icon: None,
@@ -285,7 +285,7 @@ impl MenuRegistry {
             MenuItem {
                 command: "copyFilePath".to_string(),
                 location: Some("explorer/context".to_string()),
-                when: None,
+                when: Some("explorerBackgroundContext != true".to_string()),
                 group: Some("5_cutcopypaste".to_string()),
                 title: Some("Copy Path".to_string()),
                 icon: None,
@@ -295,7 +295,7 @@ impl MenuRegistry {
             MenuItem {
                 command: "copyRelativeFilePath".to_string(),
                 location: Some("explorer/context".to_string()),
-                when: None,
+                when: Some("explorerBackgroundContext != true".to_string()),
                 group: Some("5_cutcopypaste".to_string()),
                 title: Some("Copy Relative Path".to_string()),
                 icon: None,

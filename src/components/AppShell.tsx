@@ -29,6 +29,8 @@ import {
 } from '../lib/app-shell/controller';
 import { workspaceStore } from '../stores/workspace';
 import { initializeEditorFileSync } from '../lib/editor-file-sync';
+import { initializeExtensionEditorSync } from '../lib/extension-editor-sync';
+import { initializeEditorSessionPersistence } from '../lib/editor-session-persistence';
 
 import { startupPhase } from '../stores/startup';
 import { startupController } from '../lib/startup/controller';
@@ -49,6 +51,7 @@ const LocalInputBoxModal = lazy(() => import('./LocalInputBoxModal'));
 const DiffViewerOverlay = lazy(() => import('./DiffViewerOverlay'));
 const ErrorOverlay = lazy(() => import('./ErrorOverlay'));
 const ExtensionWebviewPanels = lazy(() => import('./ExtensionWebviewPanels'));
+const ProgressOverlay = lazy(() => import('./ProgressOverlay'));
 
 export default function AppShell() {
   const theme = useStoreSelector(settingsStore, (s) => s.theme.colorTheme);
@@ -127,6 +130,21 @@ export default function AppShell() {
   }, []);
 
   useEffect(() => {
+    const dispose = initializeExtensionEditorSync();
+    return () => dispose();
+  }, []);
+
+  useEffect(() => {
+    let dispose: (() => void) | undefined;
+    void import('../lib/debug-events').then(({ initializeDebugEvents }) =>
+      initializeDebugEvents().then((disposer) => {
+        dispose = disposer;
+      })
+    );
+    return () => dispose?.();
+  }, []);
+
+  useEffect(() => {
     void import('../lib/theme').then(({ applyColorThemeSelection }) =>
       applyColorThemeSelection(theme, colorCustomizations)
     );
@@ -138,6 +156,7 @@ export default function AppShell() {
   }, []);
 
   useEffect(() => {
+    const disposeEditorSession = initializeEditorSessionPersistence();
     const phase = startupPhase.getState();
     if (phase === 'Booting' || phase === 'Mounted' || phase === 'ShellReady') {
       startupController.markMounted();
@@ -187,6 +206,7 @@ export default function AppShell() {
     return () => {
       window.removeEventListener('error', handleWindowError);
       window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+      disposeEditorSession();
       appShellController.destroy();
     };
   }, [appShellController]);
@@ -314,6 +334,7 @@ export default function AppShell() {
           />
         )}
         <ExtensionWebviewPanels />
+        <ProgressOverlay />
       </Suspense>
     </main>
   );

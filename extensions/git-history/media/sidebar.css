@@ -261,6 +261,10 @@ body {
   color: var(--gh-accent);
 }
 
+.tiny-btn.danger {
+  color: var(--gh-danger, var(--color-error, #f87171));
+}
+
 .card {
   margin: 8px 8px 4px;
   padding: 8px 9px;

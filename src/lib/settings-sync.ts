@@ -32,8 +32,7 @@ async function fetchEffectiveConfiguration(): Promise<Record<string, unknown> | 
     const themes = await loadThemeReferences();
     const current = settingsStore.getState();
     const merged = { ...settingsToVscodeJson(current), ...effective };
-    const next = vscodeJsonToSettings(merged, themes, { includeUnknown: false });
-    next.extra = current.extra;
+    const next = vscodeJsonToSettings(merged, themes);
     settingsStore.setFromBackend(next);
     lastKnownFlat = settingsToVscodeJson(next);
     return effective;

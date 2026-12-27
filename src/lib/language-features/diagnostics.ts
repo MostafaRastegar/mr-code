@@ -24,7 +24,11 @@ export class LanguageFeatureDiagnostics {
       'diagnostics-changed',
       (event) => {
         const [uri, diagnostics] = event.payload;
-        updateMonacoDiagnostics(uri, diagnostics);
+        try {
+          updateMonacoDiagnostics(uri, diagnostics);
+        } catch (error) {
+          console.warn('[LanguageFeatures] Failed to update diagnostics:', error);
+        }
       }
     );
     this.unlisteners.push(onDiagnosticsChanged);
@@ -36,6 +40,21 @@ export class LanguageFeatureDiagnostics {
       });
     });
     this.unlisteners.push(onDiagnosticsCleared);
+
+    try {
+      const all = await languageFeaturesTransport.getAllDiagnostics();
+      if (all && typeof all === 'object') {
+        for (const [uri, diagnostics] of Object.entries(all)) {
+          if (Array.isArray(diagnostics)) {
+            try {
+              updateMonacoDiagnostics(uri, diagnostics);
+            } catch {}
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('[LanguageFeatures] Failed to sync diagnostics:', error);
+    }
   }
 
   dispose(): void {

@@ -363,6 +363,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn user_settings_are_stored_and_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, r#"{ "mrcode.python.languageServer": "none" }"#).unwrap();
+        let store = ConfigurationStore::new(path).unwrap();
+        assert_eq!(
+            store
+                .snapshot(Some("mrcode.python"))
+                .get("languageServer")
+                .and_then(|value| value.as_str()),
+            Some("none")
+        );
+
+        let mut fresh = ConfigurationStore::empty(dir.path().join("fresh.json"));
+        fresh
+            .update_scoped(Some("mrcode.python"), "languageServer", serde_json::json!("none"), Some("global"))
+            .unwrap();
+        assert_eq!(
+            fresh
+                .snapshot(Some("mrcode.python"))
+                .get("languageServer")
+                .and_then(|value| value.as_str()),
+            Some("none")
+        );
+    }
+
+    #[test]
     fn update_rolls_back_memory_when_save_fails() {
         let dir = tempfile::tempdir().unwrap();
         let blocking_file = dir.path().join("not-a-directory");

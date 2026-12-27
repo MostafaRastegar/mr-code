@@ -45,11 +45,20 @@ export class NavigationProviderClient extends BaseProviderClient {
       ]);
 
       if (result) {
+        const locations = Array.isArray(result) ? result : [result];
+        const valid = locations.filter(
+          (location: any) =>
+            location &&
+            typeof location.uri === 'string' &&
+            location.range &&
+            location.range.start &&
+            location.range.end,
+        );
+        const converted = valid.map((location) => convertLocationToMonaco(location));
         if (Array.isArray(result)) {
-          return result.map((location) => convertLocationToMonaco(location));
+          return converted;
         }
-
-        return convertLocationToMonaco(result);
+        return converted[0] ?? null;
       }
 
       return null;
@@ -73,7 +82,16 @@ export class NavigationProviderClient extends BaseProviderClient {
       ]);
 
       if (result && Array.isArray(result)) {
-        return result.map((location) => convertLocationToMonaco(location));
+        return result
+          .filter(
+            (location: any) =>
+              location &&
+              typeof location.uri === 'string' &&
+              location.range &&
+              location.range.start &&
+              location.range.end,
+          )
+          .map((location) => convertLocationToMonaco(location));
       }
 
       return null;

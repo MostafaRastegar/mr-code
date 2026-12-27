@@ -32,7 +32,18 @@ export const routes: Record<string, RpcRoute> = {
   },
 
   agent_list_skills: async (args, deps) => {
-      return deps.manager.listSkills();
+      return deps.manager.listSkills(value(args, 'directory'));
+  },
+
+  agent_create_skill: async (args, deps) => {
+      return deps.manager.createSkill({
+        scope: value(args, 'scope', 'global') as 'global' | 'workspace',
+        id: String(args.id ?? ''),
+        name: typeof args.name === 'string' ? args.name : undefined,
+        description: typeof args.description === 'string' ? args.description : undefined,
+        content: typeof args.content === 'string' ? args.content : undefined,
+        directory: value(args, 'directory'),
+      });
   },
 
   agent_list_projects: async (args, deps) => {
@@ -40,11 +51,11 @@ export const routes: Record<string, RpcRoute> = {
   },
 
   agent_list_mcp: async (args, deps) => {
-      return deps.manager.listMcp();
+      return deps.manager.listMcp(value(args, 'directory'));
   },
 
   agent_list_mcp_resources: async (args, deps) => {
-      return deps.manager.listMcpResources();
+      return deps.manager.listMcpResources(value(args, 'directory'));
   },
 
   agent_list_plugins: async (args, deps) => {

@@ -11,20 +11,23 @@ type CommandHandler = (...args: any[]) => any;
 export class CommandsAPI {
   private commands = new Map<string, { owner: string; handler: CommandHandler }>();
   private currentExtensionId: string | null = null;
+  private textEditorProvider?: () => any;
 
   constructor(private bridge: ExtensionHostBridge) {
     // Listen for command execution requests from main app
     this.bridge.on('executeCommand', async (payload: any, respond: Function) => {
-      const { command, args } = payload;
+      const { command, args } = payload || {};
 
       const record = this.commands.get(command);
       if (record) {
         try {
-          const result = await this.runWithExtension(record.owner, async () => record.handler(...(args || [])));
+          const result = await this.runWithExtension(record.owner, async () =>
+            await record.handler(...(Array.isArray(args) ? args : []))
+          );
           respond({ success: true, result });
         } catch (error: any) {
-          console.error(`[Commands] Error executing ${command}:`, error);
-          respond({ success: false, error: error.message });
+          console.error(`[Commands] Error executing ${command}: ${error?.message || String(error)}`);
+          respond({ success: false, error: error?.message || String(error) });
         }
       } else {
         console.warn(`[Commands] Command not found: ${command}`);
@@ -59,41 +62,49 @@ export class CommandsAPI {
     };
   }
 
+  setTextEditorProvider(provider: () => any): void {
+    this.textEditorProvider = provider;
+  }
+
+  getCurrentExtensionId(): string | null {
+    return this.currentExtensionId;
+  }
+
   /**
    * Register a text editor command
    */
   registerTextEditorCommand(
     command: string,
-    callback: (textEditor: any, edit: any, ...args: any[]) => void
+    callback: (textEditor: any, edit: any, ...args: any[]) => void | Promise<void>
   ): { dispose: () => void } {
-    // For now, treat it the same as regular command
-    // In the future, we'll pass actual TextEditor and TextEditorEdit objects
-    return this.registerCommand(command, callback);
+    return this.registerCommand(command, async (...args: any[]) => {
+      const editor = this.textEditorProvider?.();
+      if (!editor) {
+        return undefined;
+      }
+      const result = await editor.edit(async (editBuilder: any) => {
+        await callback(editor, editBuilder, ...args);
+      });
+      return result;
+    });
   }
 
   /**
    * Execute a command
    */
   async executeCommand<T = any>(command: string, ...args: any[]): Promise<T> {
-    console.error(`[Commands] Executing: ${command}`);
-
-    // Check if it's a local command first
     const record = this.commands.get(command);
     if (record) {
-      return this.runWithExtension(record.owner, async () => record.handler(...args));
+      return this.runWithExtension(record.owner, async () => await record.handler(...args));
     }
-
-    // Otherwise, ask main app to execute it
-    const result = await this.bridge.request('executeCommandRequest', {
+    const result = (await this.bridge.request('executeCommandRequest', {
       command,
       args,
-    }) as { success: boolean; error?: string; result?: T };
-
-    if (!result.success) {
-      throw new Error(result.error || `Failed to execute command: ${command}`);
+    })) as { success?: boolean; error?: string; result?: T } | null;
+    if (!result || result.success === false) {
+      throw new Error(result?.error || `Failed to execute command: ${command}`);
     }
-
-    return result.result as T;
+    return (result.result ?? undefined) as T;
   }
 
   /**

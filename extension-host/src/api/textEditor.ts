@@ -1,11 +1,27 @@
-/**
- * TextEditor API
- *
- * Represents an editor that is attached to a document
- */
-
 import { ExtensionHostBridge } from '../bridge';
-import { TextDocument, Position, Range } from './textDocument';
+import {
+  TextDocument,
+  Position,
+  Range,
+  TextDocumentContentChangeEvent,
+} from './textDocument';
+import { Uri } from './uri';
+
+function normalizeRange(location: Position | Range | Selection): Range {
+  if (location instanceof Range) {
+    return new Range(location.start, location.end);
+  }
+  if (location && typeof location === 'object' && 'start' in location && 'end' in location) {
+    const candidate = location as unknown as Range;
+    return new Range(candidate.start, candidate.end);
+  }
+  const position = location as Position;
+  return new Range(position, position);
+}
+
+function editUriKey(uri: Uri): string {
+  return uri.toString();
+}
 
 export class Selection extends Range {
   public readonly anchor: Position;
@@ -21,18 +37,18 @@ export class Selection extends Range {
   ) {
     let anchor: Position;
     let active: Position;
-
     if (anchorOrAnchorLine instanceof Position && activeOrAnchorCharacter instanceof Position) {
       anchor = anchorOrAnchorLine;
       active = activeOrAnchorCharacter;
     } else if (typeof anchorOrAnchorLine === 'number' && typeof activeOrAnchorCharacter === 'number') {
       anchor = new Position(anchorOrAnchorLine, activeOrAnchorCharacter);
-      active = new Position(activeLine!, activeCharacter!);
+      active = new Position(activeLine ?? 0, activeCharacter ?? 0);
     } else {
       throw new Error('Invalid Selection constructor arguments');
     }
-
-    super(anchor.isBefore(active) ? anchor : active, anchor.isAfter(active) ? anchor : active);
+    const start = anchor.isBefore(active) ? anchor : active;
+    const end = anchor.isAfter(active) ? anchor : active;
+    super(start, end);
     this.anchor = anchor;
     this.active = active;
   }
@@ -68,53 +84,137 @@ export class TextEdit {
   }
 
   static setEndOfLine(eol: number): TextEdit {
-    return new TextEdit(new Range(new Position(0, 0), new Position(0, 0)), '');
+    const edit = new TextEdit(new Range(new Position(0, 0), new Position(0, 0)), '');
+    (edit as TextEdit & { _eol?: number })._eol = eol;
+    return edit;
   }
 }
 
+export interface FileOperationOptions {
+  overwrite?: boolean;
+  ignoreIfExists?: boolean;
+  ignoreIfNotExists?: boolean;
+  recursive?: boolean;
+}
+
+interface FileOperationEntry {
+  type: 'create' | 'delete' | 'rename';
+  options?: FileOperationOptions;
+  newUri?: Uri;
+}
+
 export class WorkspaceEdit {
-  private _edits = new Map<string, TextEdit[]>();
-
-  entries(): [{ path: string }, TextEdit[]][] {
-    const result: [{ path: string }, TextEdit[]][] = [];
-    for (const [path, edits] of this._edits.entries()) {
-      result.push([{ path }, edits]);
-    }
-    return result;
-  }
-
-  set(uri: { path: string }, edits: TextEdit[]): void {
-    this._edits.set(uri.path, edits);
-  }
-
-  get(uri: { path: string }): TextEdit[] | undefined {
-    return this._edits.get(uri.path);
-  }
-
-  has(uri: { path: string }): boolean {
-    return this._edits.has(uri.path);
-  }
-
-  delete(uri: { path: string }): boolean {
-    return this._edits.delete(uri.path);
-  }
-
-  replace(uri: { path: string }, range: Range, newText: string): void {
-    const edits = this._edits.get(uri.path) || [];
-    edits.push(new TextEdit(range, newText));
-    this._edits.set(uri.path, edits);
-  }
-
-  insert(uri: { path: string }, position: Position, newText: string): void {
-    this.replace(uri, new Range(position, position), newText);
-  }
-
-  deleteEdit(uri: { path: string }, range: Range): void {
-    this.replace(uri, range, '');
-  }
+  private _edits = new Map<string, { uri: Uri; edits: TextEdit[] }>();
+  private _fileOperations = new Map<string, FileOperationEntry>();
 
   get size(): number {
     return this._edits.size;
+  }
+
+  entries(): [Uri, TextEdit[]][] {
+    return Array.from(this._edits.values()).map((entry) => [
+      entry.uri,
+      entry.edits,
+    ]);
+  }
+
+  set(uri: Uri, edits: TextEdit[]): void {
+    this._edits.set(editUriKey(uri), {
+      uri,
+      edits: Array.isArray(edits) ? [...edits] : [],
+    });
+  }
+
+  get(uri: Uri): TextEdit[] | undefined {
+    return this._edits.get(editUriKey(uri))?.edits;
+  }
+
+  has(uri: Uri): boolean {
+    return this._edits.has(editUriKey(uri));
+  }
+
+  delete(uri: Uri, range: Range): void {
+    this.replace(uri, range, '');
+  }
+
+  replace(uri: Uri, range: Range, newText: string): void {
+    const key = editUriKey(uri);
+    const existing = this._edits.get(key);
+    if (existing) {
+      existing.edits.push(new TextEdit(range, newText));
+    } else {
+      this._edits.set(key, { uri, edits: [new TextEdit(range, newText)] });
+    }
+  }
+
+  insert(uri: Uri, position: Position, newText: string): void {
+    this.replace(uri, new Range(position, position), newText);
+  }
+
+  deleteEdit(uri: Uri, range: Range): void {
+    this.replace(uri, range, '');
+  }
+
+  createFile(uri: Uri, options?: FileOperationOptions): void {
+    this._fileOperations.set(editUriKey(uri), { type: 'create', options });
+  }
+
+  deleteFile(uri: Uri, options?: FileOperationOptions): void {
+    this._fileOperations.set(editUriKey(uri), { type: 'delete', options });
+  }
+
+  renameFile(oldUri: Uri, newUri: Uri, options?: FileOperationOptions): void {
+    this._fileOperations.set(editUriKey(oldUri), {
+      type: 'rename',
+      options,
+      newUri,
+    });
+  }
+
+  getFileOperations(): Array<[Uri, FileOperationEntry]> {
+    const entries: Array<[Uri, FileOperationEntry]> = [];
+    for (const [key, operation] of this._fileOperations.entries()) {
+      const uri = Uri.isUri(key) ? (key as unknown as Uri) : Uri.parse(key);
+      entries.push([uri, operation]);
+    }
+    return entries;
+  }
+
+  getFileOperationEntries(): Array<{ uri: Uri; type: FileOperationEntry['type']; options?: FileOperationOptions; newUri?: Uri }> {
+    const result: Array<{ uri: Uri; type: FileOperationEntry['type']; options?: FileOperationOptions; newUri?: Uri }> = [];
+    for (const entry of this._edits.values()) {
+      void entry;
+    }
+    for (const [uri, operation] of this._fileOperations.entries()) {
+      result.push({
+        uri: Uri.parse(uri),
+        type: operation.type,
+        options: operation.options,
+        newUri: operation.newUri,
+      });
+    }
+    return result;
+  }
+}
+
+export class SnippetTextEdit {
+  readonly range: Range;
+  readonly snippet: SnippetString;
+  readonly annotationId?: string;
+
+  constructor(range: Range, snippet: SnippetString, annotationId?: string) {
+    this.range = range;
+    this.snippet = snippet;
+    this.annotationId = annotationId;
+  }
+
+  static is(candidate: unknown): candidate is SnippetTextEdit {
+    return (
+      !!candidate &&
+      typeof candidate === 'object' &&
+      'range' in candidate &&
+      'snippet' in candidate
+    );
   }
 }
 
@@ -131,7 +231,7 @@ export class SnippetString {
   }
 
   appendTabstop(number: number = 0): SnippetString {
-    this.value += '$' + number;
+    this.value += `$${number}`;
     return this;
   }
 
@@ -142,15 +242,15 @@ export class SnippetString {
     if (typeof value === 'function') {
       const nested = new SnippetString();
       value(nested);
-      this.value += '${' + number + ':' + nested.value + '}';
+      this.value += `\${${number}:${nested.value}}`;
     } else {
-      this.value += '${' + number + ':' + value + '}';
+      this.value += `\${${number}:${value}}`;
     }
     return this;
   }
 
   appendChoice(values: string[], number: number = 0): SnippetString {
-    this.value += '${' + number + '|' + values.join(',') + '|}';
+    this.value += `\${${number}|${values.join(',')}|}`;
     return this;
   }
 
@@ -161,9 +261,9 @@ export class SnippetString {
     if (typeof defaultValue === 'function') {
       const nested = new SnippetString();
       defaultValue(nested);
-      this.value += '${' + name + ':' + nested.value + '}';
+      this.value += `\${${name}:${nested.value}}`;
     } else {
-      this.value += '${' + name + ':' + defaultValue + '}';
+      this.value += `\${${name}:${defaultValue}}`;
     }
     return this;
   }
@@ -173,7 +273,7 @@ export enum TextEditorRevealType {
   Default = 0,
   InCenter = 1,
   InCenterIfOutsideViewport = 2,
-  AtTop = 3
+  AtTop = 3,
 }
 
 export enum TextEditorCursorStyle {
@@ -182,13 +282,13 @@ export enum TextEditorCursorStyle {
   Underline = 3,
   LineThin = 4,
   BlockOutline = 5,
-  UnderlineThin = 6
+  UnderlineThin = 6,
 }
 
 export enum TextEditorLineNumbersStyle {
   Off = 0,
   On = 1,
-  Relative = 2
+  Relative = 2,
 }
 
 export interface TextEditorDecorationType {
@@ -204,7 +304,7 @@ class TextEditorDecorationTypeImpl implements TextEditorDecorationType {
   ) {
     void this.bridge.send('registerDecorationType', {
       key: this.key,
-      options: this.options || {}
+      options: this.options || {},
     });
   }
 
@@ -221,6 +321,7 @@ export interface DecorationOptions {
 
 export class TextEditor {
   private bridge: ExtensionHostBridge;
+  public viewColumn?: number;
 
   constructor(
     bridge: ExtensionHostBridge,
@@ -228,23 +329,80 @@ export class TextEditor {
     public selection: Selection,
     public selections: Selection[],
     public visibleRanges: Range[],
-    public options: TextEditorOptions
+    public options: TextEditorOptions,
+    viewColumn?: number
   ) {
     this.bridge = bridge;
+    this.viewColumn = viewColumn;
   }
 
-  async edit(callback: (editBuilder: TextEditorEdit) => void): Promise<boolean> {
+  private emitDocumentChange(changes: TextDocumentContentChangeEvent[]): void {
+    const bridge = this.bridge as ExtensionHostBridge & {
+      emit?: (event: string, ...args: unknown[]) => boolean;
+    };
+    if (typeof bridge.emit === 'function') {
+      bridge.emit('workspaceTextDocumentChanged', {
+        document: this.document,
+        contentChanges: changes,
+      });
+    }
+  }
+
+  async edit(callback: (editBuilder: TextEditorEdit) => void | Promise<void>): Promise<boolean> {
     const editBuilder = new TextEditorEdit();
-    callback(editBuilder);
+    try {
+      await callback(editBuilder);
+    } catch (error) {
+      console.error('[TextEditor] Edit callback failed:', error);
+      return false;
+    }
 
     try {
-      const result = await this.bridge.request('applyEdits', {
-        uri: this.document.uri.fsPath,
-        edits: editBuilder.getEdits(),
-        endOfLine: editBuilder.getEndOfLine()
-      }) as { content?: string; version?: number } | null;
-      if (result?.content) {
-        this.document.updateContent(result.content, result?.version);
+      const edits = editBuilder.getEdits();
+      if (edits.length === 0 && editBuilder.getEndOfLine() === undefined) {
+        return true;
+      }
+      const baseContent = this.document.rawText;
+      const sortedEdits = [...edits].sort((left, right) => {
+        const startLine = right.range.start.line - left.range.start.line;
+        if (startLine !== 0) return startLine;
+        return right.range.start.character - left.range.start.character;
+      });
+      const result = (await this.bridge.request('applyEdits', {
+        uri: this.document.uri.scheme === 'file' ? this.document.uri.fsPath : this.document.uri.toString(),
+        edits,
+        endOfLine: editBuilder.getEndOfLine(),
+        baseContent,
+        inMemory: true,
+      })) as { content?: string; version?: number } | null;
+      const changes: TextDocumentContentChangeEvent[] = [];
+      if (result?.content !== undefined) {
+        for (const edit of sortedEdits) {
+          changes.push(
+            new TextDocumentContentChangeEvent(edit.newText, edit.range, undefined, undefined)
+          );
+        }
+        const applied = this.document.applyContentChanges(
+          sortedEdits.map((edit) => ({ range: edit.range, text: edit.newText }))
+        );
+        if (this.document.rawText !== result.content) {
+          const previousRange = new Range(
+            0,
+            0,
+            this.document.lineCount - 1,
+            this.document.lineAt(this.document.lineCount - 1).text.length
+          );
+          this.document.setTextInternal(result.content);
+          changes.length = 0;
+          changes.push(new TextDocumentContentChangeEvent(result.content, previousRange));
+        } else {
+          changes.length = 0;
+          changes.push(...applied);
+        }
+        this.document.version =
+          typeof result.version === 'number' ? result.version : this.document.version + 1;
+        this.document.isDirty = true;
+        this.emitDocumentChange(changes);
       }
       return true;
     } catch (error) {
@@ -259,13 +417,24 @@ export class TextEditor {
   ): Promise<boolean> {
     try {
       const snippetText = typeof snippet === 'string' ? snippet : snippet.value;
-      const result = await this.bridge.request('insertSnippet', {
-        uri: this.document.uri.fsPath,
+      const result = (await this.bridge.request('insertSnippet', {
+        uri: this.document.uri.scheme === 'file' ? this.document.uri.fsPath : this.document.uri.toString(),
         snippet: snippetText,
-        location
-      }) as { content?: string; version?: number } | null;
-      if (result?.content) {
-        this.document.updateContent(result.content, result?.version);
+        location,
+        baseContent: this.document.rawText,
+        inMemory: true,
+      })) as { content?: string; version?: number } | null;
+      if (result?.content !== undefined) {
+        const previousRange = new Range(
+          0,
+          0,
+          this.document.lineCount - 1,
+          this.document.lineAt(this.document.lineCount - 1).text.length
+        );
+        this.document.updateContent(result.content, result.version, true);
+        this.emitDocumentChange([
+          new TextDocumentContentChangeEvent(result.content, previousRange),
+        ]);
       }
       return true;
     } catch (error) {
@@ -280,11 +449,10 @@ export class TextEditor {
       console.warn('[TextEditor] setDecorations called without a valid decoration type');
       return;
     }
-
     void this.bridge.send('setDecorations', {
       uri: this.document.uri.fsPath,
       key,
-      decorations: rangesOrOptions
+      decorations: rangesOrOptions,
     });
   }
 
@@ -292,20 +460,20 @@ export class TextEditor {
     this.bridge.send('revealRange', {
       uri: this.document.uri.fsPath,
       range,
-      revealType
+      revealType,
     });
   }
 
   hide(): void {
     this.bridge.send('hideEditor', {
-      uri: this.document.uri.fsPath
+      uri: this.document.uri.fsPath,
     });
   }
 
   show(column?: number): void {
     this.bridge.send('showEditor', {
       uri: this.document.uri.fsPath,
-      column
+      column,
     });
   }
 }
@@ -315,20 +483,18 @@ export class TextEditorEdit {
   private endOfLine?: number;
 
   replace(location: Position | Range | Selection, value: string): void {
-    const range = this.toRange(location);
-    this.edits.push({ range, newText: value });
+    this.edits.push({ range: normalizeRange(location), newText: value });
   }
 
   insert(location: Position, value: string): void {
     this.edits.push({
       range: new Range(location, location),
-      newText: value
+      newText: value,
     });
   }
 
   delete(location: Range | Selection): void {
-    const range = this.toRange(location);
-    this.edits.push({ range, newText: '' });
+    this.edits.push({ range: normalizeRange(location), newText: '' });
   }
 
   setEndOfLine(endOfLine: number): void {
@@ -342,36 +508,71 @@ export class TextEditorEdit {
   getEndOfLine(): number | undefined {
     return this.endOfLine;
   }
-
-  private toRange(location: Position | Range | Selection): Range {
-    if ('start' in location && 'end' in location) {
-      return new Range(location.start, location.end);
-    }
-    return new Range(location, location);
-  }
 }
 
-/**
- * TextEditorAPI manages text editors
- */
 export class TextEditorAPI {
   private editors = new Map<string, TextEditor>();
   private activeEditor: TextEditor | undefined;
-  private documentProvider?: (uri: string) => Promise<TextDocument | undefined>;
+  private documentProvider?: (uri: string | Uri) => Promise<TextDocument | undefined>;
   private pendingEditors = new Map<string, Promise<TextEditor | undefined>>();
 
   constructor(private bridge: ExtensionHostBridge) {
     this.setupListeners();
   }
 
-  setDocumentProvider(provider: (uri: string) => Promise<TextDocument | undefined>): void {
+  setDocumentProvider(provider: (uri: string | Uri) => Promise<TextDocument | undefined>): void {
     this.documentProvider = provider;
   }
 
+  private changeActiveEditor(editor: TextEditor | undefined): void {
+    if (this.activeEditor === editor) {
+      return;
+    }
+    this.activeEditor = editor;
+    this.bridge.emit('activeTextEditorChanged', editor);
+  }
+
   private setupListeners(): void {
+    this.bridge.on('textDocumentOpened', () => {});
+    this.bridge.on('workspaceTextDocumentChanged', (data: any) => {
+      const uri = data?.document?.uri?.fsPath ?? data?.document?.uri?.path;
+      if (!uri) return;
+      const editor = this.editors.get(uri);
+      if (editor && data.document) {
+        editor.document.setTextInternal(data.document.getText?.() ?? data.document.rawText ?? '');
+      }
+    });
+
     this.bridge.on('activeEditorChanged', (data: any) => {
-      const editor = this.editors.get(data.uri);
-      this.activeEditor = editor;
+      const rawUri = data?.uri ?? data;
+      const uri = typeof rawUri === 'string' ? rawUri : rawUri?.fsPath ?? rawUri?.path ?? '';
+      if (!uri) {
+        this.changeActiveEditor(undefined);
+        return;
+      }
+      void this.resolveEditor(uri, data)
+        .then((editor) => {
+          if (editor) {
+            if (typeof data?.viewColumn === 'number') {
+              editor.viewColumn = data.viewColumn;
+            }
+            this.changeActiveEditor(editor);
+          }
+        })
+        .catch((error) => {
+          console.error('[TextEditor] Failed to resolve active editor:', error);
+        });
+    });
+
+    this.bridge.on('workspaceTextDocumentClosed', (document: any) => {
+      const uri = document?.uri?.fsPath ?? document?.uri?.path;
+      if (!uri) return;
+      const editor = this.editors.get(uri);
+      if (!editor) return;
+      this.editors.delete(uri);
+      if (this.activeEditor === editor) {
+        this.changeActiveEditor(undefined);
+      }
     });
 
     this.bridge.on('selectionChanged', (data: any) => {
@@ -383,7 +584,7 @@ export class TextEditorAPI {
         this.applySelection(existing, data);
         return;
       }
-      void this.resolveEditor(data.uri)
+      void this.resolveEditor(data.uri, data)
         .then((editor) => {
           if (editor) {
             this.applySelection(editor, data);
@@ -397,12 +598,21 @@ export class TextEditorAPI {
     this.bridge.on('visibleRangesChanged', (data: any) => {
       const editor = this.editors.get(data.uri);
       if (editor && Array.isArray(data.ranges)) {
-        editor.visibleRanges = data.ranges;
+        editor.visibleRanges = data.ranges.map((range: unknown) => {
+          const record = range as { start?: { line: number; character: number }; end?: { line: number; character: number } };
+          if (record?.start && record?.end) {
+            return new Range(
+              new Position(record.start.line, record.start.character),
+              new Position(record.end.line, record.end.character)
+            );
+          }
+          return new Range(0, 0, 0, 0);
+        });
       }
     });
   }
 
-  private async resolveEditor(uri: string): Promise<TextEditor | undefined> {
+  private async resolveEditor(uri: string, data?: any): Promise<TextEditor | undefined> {
     const existing = this.editors.get(uri);
     if (existing) {
       return existing;
@@ -419,12 +629,16 @@ export class TextEditorAPI {
         if (!document) {
           return undefined;
         }
-        const current = this.editors.get(uri);
+        const key = document.uri.fsPath || uri;
+        const current = this.editors.get(key);
         if (current) {
           return current;
         }
         const editor = this.createEditor(document);
-        this.editors.set(document.uri.fsPath || uri, editor);
+        if (typeof data?.viewColumn === 'number') {
+          editor.viewColumn = data.viewColumn;
+        }
+        this.editors.set(key, editor);
         return editor;
       })
       .finally(() => {
@@ -453,6 +667,12 @@ export class TextEditorAPI {
     if (value.start && value.end) {
       const start = this.toPosition(value.start, 0, 0);
       const end = this.toPosition(value.end, 0, 0);
+      if ('anchor' in value && 'active' in value) {
+        return new Selection(
+          this.toPosition(value.anchor, start.line, start.character),
+          this.toPosition(value.active, end.line, end.character)
+        );
+      }
       return new Selection(start, end);
     }
     return undefined;
@@ -471,34 +691,35 @@ export class TextEditorAPI {
     editor.selection = selection;
     editor.selections = selections.length > 0 ? selections : [selection];
 
-    if (this.activeEditor !== editor) {
-      this.activeEditor = editor;
-      this.bridge.emit('activeTextEditorChanged', editor);
-    }
+    this.changeActiveEditor(editor);
     this.bridge.emit('textEditorSelectionChanged', {
       textEditor: editor,
       selections: editor.selections,
-      kind: undefined
+      kind: undefined,
     });
   }
 
   createEditor(document: TextDocument): TextEditor {
-    const zeroPos = new Position(0, 0);
+    const zeroPosition = new Position(0, 0);
+    const selection = new Selection(zeroPosition, zeroPosition);
+    const lastLine = document.lineCount > 0 ? document.lineCount - 1 : 0;
+    const endPosition = new Position(lastLine, document.lineAt(lastLine).text.length);
     const editor = new TextEditor(
       this.bridge,
       document,
-      new Selection(zeroPos, zeroPos),
-      [],
-      [],
+      selection,
+      [selection],
+      [new Range(zeroPosition, endPosition)],
       {
         tabSize: 4,
         insertSpaces: true,
         cursorStyle: 1,
-        lineNumbers: 1
-      }
+        lineNumbers: 1,
+      },
+      1
     );
 
-    this.editors.set(document.uri.fsPath, editor);
+    this.editors.set(document.uri.fsPath || document.uri.toString(), editor);
     return editor;
   }
 
@@ -514,8 +735,8 @@ export class TextEditorAPI {
     return Array.from(this.editors.values());
   }
 
-  setActiveEditor(editor: TextEditor): void {
-    this.activeEditor = editor;
+  setActiveEditor(editor: TextEditor | undefined): void {
+    this.changeActiveEditor(editor);
   }
 
   createDecorationType(options: any): TextEditorDecorationType {

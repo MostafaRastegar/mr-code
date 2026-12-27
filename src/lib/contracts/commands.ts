@@ -38,6 +38,7 @@ export const TauriCommandName = {
   extensionTreeGetItem: 'extension_tree_get_item',
   extensionExecuteCommand: 'extension_execute_command',
   triggerExtensionActivation: 'trigger_extension_activation',
+  listVscodeExtensions: 'list_vscode_extensions',
   importVscodeExtensions: 'import_vscode_extensions',
 } as const;
 
@@ -124,8 +125,13 @@ export const extensionCommands = {
       value: value ?? null,
     });
   },
-  importVscodeExtensions() {
-    return invoke<string[]>(TauriCommandName.importVscodeExtensions);
+  listVscodeExtensions<T>() {
+    return invoke<T[]>(TauriCommandName.listVscodeExtensions);
+  },
+  importVscodeExtensions(extensionIds?: string[]) {
+    return invoke<string[]>(TauriCommandName.importVscodeExtensions, {
+      extensionIds: extensionIds ?? null,
+    });
   },
   treeGetChildren<T>(viewId: string, element: unknown) {
     return invoke<T[]>(TauriCommandName.extensionTreeGetChildren, {

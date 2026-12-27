@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { settingsStore, type Settings } from '../lib/settings-store';
 import { showConfirmPrompt } from '../stores/windowPrompt';
 import { focusTrap } from '../lib/focus-trap';
@@ -9,11 +9,27 @@ import { IconX } from '@tabler/icons-react';
 import { ZOOM_LEVELS, setZoom, zoomStore } from '../lib/zoom';
 import { importVscodeSettings } from '../lib/settings-import';
 import { settingsToVscodeJson, vscodeJsonToSettings } from '../lib/vscode-settings';
+import { consumePendingSettingsQuery } from '../lib/settings-navigation';
+import {
+  buildExtensionSettingsSections,
+  findExtensionSectionForQuery,
+} from '../lib/extension-settings';
+import { installedExtensions } from '../stores/session';
+import ExtensionSettingsPanel from './ExtensionSettingsPanel';
 import './SettingsModal.css';
 
-type SettingsTab = 'editor' | 'theme' | 'terminal' | 'git' | 'json';
+type CoreSettingsTab = 'editor' | 'theme' | 'terminal' | 'git' | 'json';
+type SettingsTab = CoreSettingsTab | `extension:${string}`;
 
-const tabKeys: SettingsTab[] = ['editor', 'theme', 'terminal', 'git', 'json'];
+const coreTabKeys: CoreSettingsTab[] = ['editor', 'theme', 'terminal', 'git', 'json'];
+
+const coreTabLabels: Record<CoreSettingsTab, string> = {
+  editor: 'Editor',
+  theme: 'Theme',
+  terminal: 'Terminal',
+  git: 'Git',
+  json: 'JSON',
+};
 
 export interface SettingsModalProps {
   visible?: boolean;
@@ -23,6 +39,19 @@ export interface SettingsModalProps {
 export default function SettingsModal({ visible = false, onClose }: SettingsModalProps) {
   const storeSettings = useStoreValue(settingsStore);
   const zoom = useStoreValue(zoomStore);
+  const installed = useStoreValue(installedExtensions);
+  const extensionSections = useMemo(
+    () => buildExtensionSettingsSections(installed || []),
+    [installed]
+  );
+  const extensionTabKeys = useMemo(
+    () => extensionSections.map((section) => `extension:${section.id}` as const),
+    [extensionSections]
+  );
+  const tabKeys = useMemo<SettingsTab[]>(
+    () => [...coreTabKeys, ...extensionTabKeys],
+    [extensionTabKeys]
+  );
   const [settings, setSettings] = useState<Settings>(() =>
     JSON.parse(JSON.stringify(storeSettings))
   );
@@ -37,6 +66,13 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
+  const activeExtensionId = activeTab.startsWith('extension:')
+    ? activeTab.slice('extension:'.length)
+    : null;
+  const activeExtensionSection = activeExtensionId
+    ? extensionSections.find((section) => section.id === activeExtensionId)
+    : undefined;
+
   useEffect(() => {
     setSettings(JSON.parse(JSON.stringify(storeSettings)));
   }, [storeSettings]);
@@ -49,6 +85,30 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
     const trap = focusTrap(node, { onEscape: () => onCloseRef.current() });
     return () => trap.destroy();
   }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const query = consumePendingSettingsQuery();
+    if (!query) return;
+    const section = findExtensionSectionForQuery(query, extensionSections);
+    if (section) {
+      setActiveTab(`extension:${section.id}`);
+      setImportNotice(null);
+      return;
+    }
+    setActiveTab('json');
+    setImportNotice(`Opened settings JSON for "${query}"`);
+  }, [visible, extensionSections]);
+
+  useEffect(() => {
+    if (!visible) return;
+    if (
+      activeTab.startsWith('extension:') &&
+      !extensionSections.some((section) => `extension:${section.id}` === activeTab)
+    ) {
+      setActiveTab('editor');
+    }
+  }, [visible, activeTab, extensionSections]);
 
   useEffect(() => {
     if (!visible) return;
@@ -70,6 +130,26 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
       const next = JSON.parse(JSON.stringify(prev)) as Settings;
       updater(next);
       return next;
+    });
+  }
+
+  function setExtensionSetting(key: string, value: unknown) {
+    updateSettings((draft) => {
+      draft.extra[key] = value;
+    });
+  }
+
+  function resetExtensionSetting(key: string) {
+    updateSettings((draft) => {
+      delete draft.extra[key];
+    });
+  }
+
+  function resetExtensionSettings(keys: string[]) {
+    updateSettings((draft) => {
+      for (const key of keys) {
+        delete draft.extra[key];
+      }
     });
   }
 
@@ -184,51 +264,43 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
             tabIndex={0}
             onKeyDown={handleTabKeyDown}
           >
-            <button
-              className={`tab-btn${activeTab === 'editor' ? ' active' : ''}`}
-              role="tab"
-              aria-selected={activeTab === 'editor'}
-              tabIndex={activeTab === 'editor' ? 0 : -1}
-              onClick={() => setActiveTab('editor')}
-            >
-              Editor
-            </button>
-            <button
-              className={`tab-btn${activeTab === 'theme' ? ' active' : ''}`}
-              role="tab"
-              aria-selected={activeTab === 'theme'}
-              tabIndex={activeTab === 'theme' ? 0 : -1}
-              onClick={() => setActiveTab('theme')}
-            >
-              Theme
-            </button>
-            <button
-              className={`tab-btn${activeTab === 'terminal' ? ' active' : ''}`}
-              role="tab"
-              aria-selected={activeTab === 'terminal'}
-              tabIndex={activeTab === 'terminal' ? 0 : -1}
-              onClick={() => setActiveTab('terminal')}
-            >
-              Terminal
-            </button>
-            <button
-              className={`tab-btn${activeTab === 'git' ? ' active' : ''}`}
-              role="tab"
-              aria-selected={activeTab === 'git'}
-              tabIndex={activeTab === 'git' ? 0 : -1}
-              onClick={() => setActiveTab('git')}
-            >
-              Git
-            </button>
-            <button
-              className={`tab-btn${activeTab === 'json' ? ' active' : ''}`}
-              role="tab"
-              aria-selected={activeTab === 'json'}
-              tabIndex={activeTab === 'json' ? 0 : -1}
-              onClick={() => setActiveTab('json')}
-            >
-              JSON
-            </button>
+            {coreTabKeys.map((tab) => (
+              <button
+                key={tab}
+                className={`tab-btn${activeTab === tab ? ' active' : ''}`}
+                role="tab"
+                aria-selected={activeTab === tab}
+                tabIndex={activeTab === tab ? 0 : -1}
+                onClick={() => setActiveTab(tab)}
+              >
+                {coreTabLabels[tab]}
+              </button>
+            ))}
+            {extensionSections.length > 0 && (
+              <>
+                <div className="settings-sidebar-divider" role="separator" />
+                <div className="settings-sidebar-heading">Extensions</div>
+                {extensionSections.map((section) => {
+                  const tab = `extension:${section.id}` as const;
+                  return (
+                    <button
+                      key={section.id}
+                      className={`tab-btn${activeTab === tab ? ' active' : ''}`}
+                      role="tab"
+                      aria-selected={activeTab === tab}
+                      tabIndex={activeTab === tab ? 0 : -1}
+                      title={`${section.id}${section.enabled ? '' : ' (disabled)'}`}
+                      onClick={() => setActiveTab(tab)}
+                    >
+                      <span className="settings-tab-label">{section.title}</span>
+                      {!section.enabled && (
+                        <span className="settings-tab-badge">Off</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </>
+            )}
           </div>
 
           <div className="settings-panel" role="tabpanel" aria-label={`${activeTab} settings`}>
@@ -533,10 +605,21 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
                   <code>search.exclude</code>, <code>git.autofetch</code>,{' '}
                   <code>git.confirmSync</code>, <code>json.validate.enable</code>, and{' '}
                   <code>[language]</code> overrides. Extension settings such as{' '}
-                  <code>mrc-agent.*</code> are preserved. Edit the settings as JSON and click Save
+                  <code>mrc-agent.*</code> are also preserved here, and each installed extension
+                  has its own settings tab in the sidebar. Edit the settings as JSON and click Save
                   to apply.
                 </p>
               </>
+            )}
+
+            {activeTab.startsWith('extension:') && activeExtensionSection && (
+              <ExtensionSettingsPanel
+                section={activeExtensionSection}
+                settings={settings}
+                onChange={setExtensionSetting}
+                onReset={resetExtensionSetting}
+                onResetAll={resetExtensionSettings}
+              />
             )}
           </div>
         </div>

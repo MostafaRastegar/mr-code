@@ -359,6 +359,7 @@ class WebviewImpl implements Webview {
   private _html = '';
   private _options: WebviewOptions;
   private _onDidReceiveMessage = new EventEmitter<unknown>();
+  private _pendingSends = new Set<Promise<unknown>>();
 
   readonly onDidReceiveMessage = this._onDidReceiveMessage.event;
   readonly cspSource = 'mrcode-ext: http://mrcode-ext.localhost';
@@ -415,7 +416,7 @@ class WebviewImpl implements Webview {
   private send(action: string, payload: Record<string, unknown>): Promise<unknown> {
     const idKey = this.kind === 'view' ? 'viewId' : 'panelId';
     const type = this.kind === 'view' ? `webviewView:${action}` : `webviewPanel:${action}`;
-    return this.bridge
+    const pending = this.bridge
       .send(type, {
         ...payload,
         [idKey]: this.targetId,
@@ -424,6 +425,17 @@ class WebviewImpl implements Webview {
       .catch((error) => {
         console.error(`[Webview] Failed to send ${type}:`, error);
       });
+    this._pendingSends.add(pending);
+    void pending.then(() => {
+      this._pendingSends.delete(pending);
+    });
+    return pending;
+  }
+
+  async flushPending(): Promise<void> {
+    while (this._pendingSends.size > 0) {
+      await Promise.all(Array.from(this._pendingSends));
+    }
   }
 }
 
@@ -580,6 +592,10 @@ class WebviewViewImpl implements WebviewView {
     this._webview.fireMessage(message);
   }
 
+  flushPending(): Promise<void> {
+    return this._webview.flushPending();
+  }
+
   setVisible(visible: boolean): void {
     if (this._visible === visible) return;
     this._visible = visible;
@@ -643,6 +659,7 @@ export class UIAPI {
             )
           );
         });
+        await (view as WebviewViewImpl).flushPending();
         respond?.({ success: true });
       } catch (error) {
         respond?.({
