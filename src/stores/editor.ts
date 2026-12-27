@@ -105,7 +105,13 @@ interface EditorState {
 }
 
 export function editorPathToUri(path: string): string {
-  return path.startsWith('untitled:') ? path : `file://${path}`;
+  if (/^[A-Za-z]:[\\/]/.test(path)) {
+    return `file://${path}`;
+  }
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(path)) {
+    return path;
+  }
+  return `file://${path}`;
 }
 
 function syncActiveGroup(state: EditorState): void {

@@ -16,6 +16,7 @@ export interface TerminalProps {
   terminalId: string;
   onClose?: () => void;
   visible?: boolean;
+  extensionPty?: boolean;
 }
 
 function getTerminalTheme(_theme: string): Record<string, string> {
@@ -36,6 +37,7 @@ export default function Terminal({
   terminalId,
   onClose,
   visible = true,
+  extensionPty = false,
 }: TerminalProps) {
   const terminalContainerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<XTerm | null>(null);
@@ -93,7 +95,7 @@ export default function Terminal({
       if (notifyBackend && ready && (terminal.cols !== lastCols || terminal.rows !== lastRows)) {
         lastCols = terminal.cols;
         lastRows = terminal.rows;
-        invoke('resize_terminal', {
+        invoke(extensionPty ? 'extension_terminal_resize' : 'resize_terminal', {
           terminalId: terminalId,
           cols: terminal.cols,
           rows: terminal.rows,
@@ -171,9 +173,18 @@ export default function Terminal({
         lastCols = terminal?.cols ?? 0;
         lastRows = terminal?.rows ?? 0;
         ready = true;
-        invoke('terminal_ready', { terminalId }).catch((err) => {
-          console.error('Failed to signal terminal ready:', err);
-        });
+        if (extensionPty) {
+          invoke('extension_terminal_ready', { terminalId }).catch(() => {});
+          invoke('extension_terminal_resize', {
+            terminalId,
+            cols: terminal?.cols ?? 80,
+            rows: terminal?.rows ?? 24,
+          }).catch(() => {});
+        } else {
+          invoke('terminal_ready', { terminalId }).catch((err) => {
+            console.error('Failed to signal terminal ready:', err);
+          });
+        }
       }, 10);
 
       const closedUnlisten = await listen(`terminal-closed:${terminalId}`, () => {
@@ -187,10 +198,9 @@ export default function Terminal({
 
       // Handle user input
       terminal.onData((data) => {
-        // Send input to backend
-        invoke('write_to_terminal', {
+        invoke(extensionPty ? 'extension_terminal_input' : 'write_to_terminal', {
           terminalId: terminalId,
-          data: data,
+          ...(extensionPty ? { data } : { data }),
         }).catch((err) => {
           console.error('Failed to write to terminal:', err);
         });
@@ -242,9 +252,11 @@ export default function Terminal({
       }
       terminalRef.current = null;
       fitAddonRef.current = null;
-      invoke('close_terminal', { terminalId }).catch(() => {});
+      invoke(extensionPty ? 'extension_terminal_close' : 'close_terminal', {
+        terminalId,
+      }).catch(() => {});
     };
-  }, [terminalId]);
+  }, [terminalId, extensionPty]);
 
   return (
     <div className="terminal-wrapper" role="application" aria-label="Terminal">

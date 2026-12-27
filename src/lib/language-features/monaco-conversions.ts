@@ -45,6 +45,44 @@ export function convertDocumentSymbol(symbol: any): monaco.languages.DocumentSym
   };
 }
 
+export function convertWorkspaceEditToMonaco(
+  edit: any,
+): monaco.languages.WorkspaceEdit | undefined {
+  if (!edit || typeof edit !== 'object') return undefined;
+  const monaco = requireMonaco();
+  const edits: Array<monaco.languages.IWorkspaceTextEdit | monaco.languages.IWorkspaceFileEdit> = [];
+  const changes = edit.changes && typeof edit.changes === 'object' ? edit.changes : {};
+  for (const [uri, textEdits] of Object.entries(changes)) {
+    const resource = monaco.Uri.parse(uri);
+    for (const textEdit of Array.isArray(textEdits) ? (textEdits as any[]) : []) {
+      edits.push({
+        resource,
+        versionId: undefined,
+        textEdit: {
+          range: convertRangeToMonaco(textEdit.range),
+          text: textEdit.newText ?? textEdit.text ?? '',
+        },
+      });
+    }
+  }
+  for (const operation of Array.isArray(edit.fileOperations) ? edit.fileOperations : []) {
+    if (!operation?.uri) continue;
+    const oldResource = monaco.Uri.parse(operation.uri);
+    if (operation.type === 'create') {
+      edits.push({ newResource: oldResource, options: operation.options });
+    } else if (operation.type === 'delete') {
+      edits.push({ oldResource, options: operation.options });
+    } else if (operation.type === 'rename' && operation.newUri) {
+      edits.push({
+        oldResource,
+        newResource: monaco.Uri.parse(operation.newUri),
+        options: operation.options,
+      });
+    }
+  }
+  return edits.length > 0 ? { edits } : undefined;
+}
+
 export function convertSeverityToMonaco(
   severity: DiagnosticSeverity,
 ): monaco.MarkerSeverity {

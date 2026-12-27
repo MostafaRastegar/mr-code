@@ -163,6 +163,18 @@ export class ExtensionManager {
   private activationManager: ActivationEventManager;
   private startupComplete = false;
   private extensionsDir: string | null = null;
+  private fingerprints = new Map<string, string>();
+  private activationPromises = new Map<string, Promise<any>>();
+
+  private log(message: string): void {
+    console.error(message);
+    void this.bridge
+      .send('output-channel-append', {
+        channel: 'Extension Host',
+        value: `${new Date().toISOString()} ${message}\n`,
+      })
+      .catch(() => {});
+  }
 
   constructor(bridge: ExtensionHostBridge) {
     this.bridge = bridge;
@@ -203,6 +215,13 @@ export class ExtensionManager {
         return vscodeModule;
       }
       return originalRequire.apply(this, arguments);
+    };
+    const originalLoad = Module._load;
+    Module._load = function (request: string, parent: unknown, isMain: boolean) {
+      if (request === 'vscode') {
+        return vscodeModule;
+      }
+      return originalLoad.apply(this, arguments);
     };
   }
 
@@ -270,8 +289,12 @@ export class ExtensionManager {
     }
 
     console.log(`[ExtensionManager] Loaded ${this.extensions.size} extensions`);
+  }
 
-    // Activate extensions with "*" activation event
+  /**
+   * Activate extensions with "*" activation event
+   */
+  async activateImmediateExtensions() {
     const immediateExtensions = this.activationManager.getImmediateActivations();
     console.log(`[ExtensionManager] Activating ${immediateExtensions.length} immediate extensions`);
     for (const extensionId of immediateExtensions) {
@@ -286,6 +309,29 @@ export class ExtensionManager {
           `[ExtensionManager] Failed to activate immediate extension ${extensionId}:`,
           error
         );
+      }
+    }
+  }
+
+  private extensionFingerprint(extensionPath: string, manifest: ExtensionManifest): string {
+    const statPart = (filePath: string) => {
+      try {
+        const stat = fs.statSync(filePath);
+        return `${stat.size}:${stat.mtimeMs}`;
+      } catch {
+        return 'missing';
+      }
+    };
+    const packagePart = statPart(path.join(extensionPath, 'package.json'));
+    const mainPart = manifest.main ? statPart(path.join(extensionPath, manifest.main)) : 'none';
+    return `${manifest.version}|${packagePart}|${mainPart}`;
+  }
+
+  private clearExtensionModuleCache(extensionPath: string): void {
+    const resolvedRoot = path.resolve(extensionPath) + path.sep;
+    for (const key of Object.keys(require.cache)) {
+      if (key.startsWith(resolvedRoot)) {
+        delete require.cache[key];
       }
     }
   }
@@ -522,11 +568,88 @@ export class ExtensionManager {
   /**
    * Load a single extension
    */
+  private activationEventsForManifest(manifest: ExtensionManifest): string[] {
+    const events = new Set<string>(
+      Array.isArray(manifest.activationEvents)
+        ? manifest.activationEvents.filter((event): event is string => typeof event === 'string' && !!event)
+        : []
+    );
+    const contributes = (manifest.contributes || {}) as Record<string, any>;
+    const add = (event?: string) => {
+      if (event) events.add(event);
+    };
+    if (Array.isArray(contributes.commands)) {
+      for (const command of contributes.commands) {
+        if (typeof command?.command === 'string') add(`onCommand:${command.command}`);
+      }
+    }
+    if (Array.isArray(contributes.languages)) {
+      for (const language of contributes.languages) {
+        if (typeof language?.id === 'string') add(`onLanguage:${language.id}`);
+      }
+    }
+    if (contributes.views && typeof contributes.views === 'object') {
+      for (const views of Object.values(contributes.views)) {
+        if (!Array.isArray(views)) continue;
+        for (const view of views) {
+          if (typeof view?.id === 'string') add(`onView:${view.id}`);
+        }
+      }
+    }
+    if (Array.isArray(contributes.debuggers)) {
+      for (const debuggerContribution of contributes.debuggers) {
+        const type = debuggerContribution?.type;
+        if (typeof type === 'string') {
+          add(`onDebug:${type}`);
+          add(`onDebugResolve:${type}`);
+          if (debuggerContribution?.configurationAttributes) {
+            add('onDebugInitialConfigurations');
+            add('onDebugDynamicConfigurations');
+          }
+        }
+      }
+    }
+    if (Array.isArray(contributes.notebooks)) {
+      for (const notebook of contributes.notebooks) {
+        if (typeof notebook?.type === 'string') add(`onNotebook:${notebook.type}`);
+      }
+    }
+    if (Array.isArray(contributes.customEditors)) {
+      for (const editor of contributes.customEditors) {
+        if (typeof editor?.viewType === 'string') add(`onCustomEditor:${editor.viewType}`);
+      }
+    }
+    if (Array.isArray(contributes.terminal)) {
+      for (const terminal of contributes.terminal) {
+        if (typeof terminal?.id === 'string') add(`onTerminalProfile:${terminal.id}`);
+      }
+    }
+    if (Array.isArray(contributes.authentication)) {
+      for (const auth of contributes.authentication) {
+        if (typeof auth?.id === 'string') add(`onAuthenticationRequest:${auth.id}`);
+      }
+    }
+    if (Array.isArray(contributes.walkthroughs)) {
+      for (const walkthrough of contributes.walkthroughs) {
+        if (typeof walkthrough?.id === 'string') add(`onWalkthrough:${walkthrough.id}`);
+      }
+    }
+    if (events.size === 0) {
+      add('*');
+    }
+    return Array.from(events);
+  }
+
   private async loadExtension(extensionPath: string) {
     const manifest = this.readManifest(extensionPath);
 
     const extensionId = `${manifest.publisher}.${manifest.name}`;
 
+    this.clearExtensionModuleCache(extensionPath);
+    this.fingerprints.set(
+      extensionId,
+      this.extensionFingerprint(extensionPath, manifest)
+    );
     this.extensions.set(extensionId, {
       id: extensionId,
       manifest,
@@ -534,226 +657,221 @@ export class ExtensionManager {
       state: 'Registered',
     });
 
-    // Register with ExtensionsAPI so vscode.extensions.getExtension() can find it
     vscodeAPI.registerLoadedExtension(
       extensionId,
       extensionPath,
-      manifest, // packageJSON
-      false, // isActive
-      undefined // exports (not yet activated)
+      manifest,
+      false,
+      undefined
     );
+    vscodeAPI.setExtensionActivationHandler(extensionId, async () => {
+      await this.activateExtension(extensionId);
+      const loaded = this.extensions.get(extensionId);
+      return loaded?.exports;
+    });
 
+    const activationEvents = this.activationEventsForManifest(manifest);
+    this.activationManager.registerExtension(extensionId, activationEvents);
     console.log(`[ExtensionManager] Loaded: ${extensionId}`);
-
-    // Register with activation manager for lazy loading
-    const activationEvents = manifest.activationEvents || [];
-    if (activationEvents.length > 0) {
-      this.activationManager.registerExtension(extensionId, activationEvents);
-    } else {
-      // Extensions without activation events are activated immediately (VS Code behavior)
-      console.log(
-        `[ExtensionManager] No activation events for ${extensionId}, marking for immediate activation`
-      );
-      this.activationManager.registerExtension(extensionId, ['*']);
-    }
   }
 
-  /**
-   * Activate an extension
-   */
-  async activateExtension(extensionId: string) {
+  private async ensureExtensionLoaded(extensionId: string): Promise<LoadedExtension> {
     let extension = this.extensions.get(extensionId);
-
     if (!extension) {
-      if (!this.extensionsDir) {
-        this.extensionsDir = (await this.bridge.request('get-extensions-dir', {})) as string;
+      const extensionsDir =
+        this.extensionsDir || ((await this.bridge.request('get-extensions-dir', {})) as string);
+      this.extensionsDir = extensionsDir;
+      const extensionPath = path.join(extensionsDir, extensionId);
+      if (!fs.existsSync(extensionPath)) {
+        throw new Error(`Extension not found: ${extensionId}`);
       }
-      await this.loadExtension(path.join(this.extensionsDir, extensionId));
+      await this.loadExtension(extensionPath);
       extension = this.extensions.get(extensionId);
     }
-
     if (!extension) {
       throw new Error(`Extension not found: ${extensionId}`);
     }
+    return extension;
+  }
 
-    if (extension.state === 'Active' || extension.state === 'Activating') {
-      console.error(`[ExtensionManager] Extension already ${extension.state}: ${extensionId}`);
-      return;
+  private createExtensionContext(
+    extensionId: string,
+    extension: LoadedExtension,
+    storagePaths: { global: string; workspace: string; logs: string }
+  ): vscodeAPI.ExtensionContext {
+    const globalState = new PersistentMemento(path.join(storagePaths.global, 'globalState.json'));
+    const workspaceState = new PersistentMemento(
+      path.join(storagePaths.workspace, 'workspaceState.json')
+    );
+    const extensionObject = vscodeAPI.extensions.getExtension(extensionId);
+    return {
+      subscriptions: [],
+      extensionPath: extension.extensionPath,
+      extensionUri: vscodeAPI.Uri.file(extension.extensionPath),
+      extension: extensionObject as vscodeAPI.Extension<unknown>,
+      globalState,
+      workspaceState,
+      secrets: new SecretStorageImpl(this.bridge, extensionId),
+      extensionMode: 1,
+      asAbsolutePath: (relativePath: string) => {
+        const resolved = path.resolve(extension.extensionPath, relativePath);
+        if (
+          !resolved.startsWith(extension.extensionPath + path.sep) &&
+          resolved !== extension.extensionPath
+        ) {
+          throw new Error(`Path escapes extension directory: ${relativePath}`);
+        }
+        return resolved;
+      },
+      environmentVariableCollection: new vscodeAPI.EnvironmentVariableCollection(),
+      storagePath: storagePaths.workspace,
+      storageUri: vscodeAPI.Uri.file(storagePaths.workspace),
+      globalStoragePath: storagePaths.global,
+      globalStorageUri: vscodeAPI.Uri.file(storagePaths.global),
+      logPath: storagePaths.logs,
+      logUri: vscodeAPI.Uri.file(storagePaths.logs),
+    };
+  }
+
+  async activateExtension<T = any>(extensionId: string): Promise<T> {
+    const extension = await this.ensureExtensionLoaded(extensionId);
+
+    if (extension.state === 'Active') {
+      return extension.exports as T;
+    }
+    const existing = this.activationPromises.get(extensionId);
+    if (existing) {
+      return existing as Promise<T>;
     }
 
+    const activationPromise = this.doActivateExtension(extensionId, extension).finally(() => {
+      if (this.activationPromises.get(extensionId) === activationPromise) {
+        this.activationPromises.delete(extensionId);
+      }
+    });
+    this.activationPromises.set(extensionId, activationPromise);
+    return activationPromise as Promise<T>;
+  }
+
+  private async doActivateExtension(extensionId: string, extension: LoadedExtension): Promise<any> {
     if (!this.transitionExtension(extensionId, 'Activating')) {
-      return;
+      throw new Error(`Extension cannot be activated from state ${extension.state}: ${extensionId}`);
     }
 
-    console.error(`[ExtensionManager] Activating: ${extensionId}`);
+    let context: vscodeAPI.ExtensionContext | undefined;
+    this.log(`[ExtensionManager] Activating: ${extensionId}`);
 
     try {
       const dependencies = extension.manifest.extensionDependencies || [];
       for (const dependencyId of dependencies) {
-        if (!this.extensions.has(dependencyId)) {
-          console.warn(
-            `[ExtensionManager] Missing dependency ${dependencyId} required by ${extensionId}`
+        let dependency: LoadedExtension;
+        try {
+          dependency = await this.ensureExtensionLoaded(dependencyId);
+        } catch (error: any) {
+          throw new Error(
+            `Extension '${extensionId}' depends on '${dependencyId}' which is not installed: ${
+              error?.message || error
+            }`
           );
-          continue;
         }
         try {
           await this.activateExtension(dependencyId);
-        } catch (depError) {
-          console.warn(
-            `[ExtensionManager] Failed to activate dependency ${dependencyId} for ${extensionId}:`,
-            depError
+        } catch (error: any) {
+          throw new Error(
+            `Extension '${extensionId}' failed to activate dependency '${dependencyId}': ${
+              error?.message || error
+            }`
           );
         }
+        void dependency;
       }
 
-      // Load the extension's main file
       if (!extension.manifest.main) {
         extension.context = undefined;
+        extension.exports = undefined;
         this.transitionExtension(extensionId, 'Active');
         vscodeAPI.updateExtensionActivation(extensionId, undefined);
-        console.error(`[ExtensionManager] Activated (no main): ${extensionId}`);
-      } else {
-        const mainPath = path.join(extension.extensionPath, extension.manifest.main);
+        this.log(`[ExtensionManager] Activated (no main): ${extensionId}`);
+        this.activationManager.markActivated(extensionId);
+        return undefined;
+      }
 
-        const storageInfo = await this.bridge.request('get-extension-storage', {
-          extensionId,
-        });
-        const storagePaths = storageInfo as { global: string; workspace: string; logs: string };
+      const rawMainPath = path.resolve(extension.extensionPath, extension.manifest.main);
+      let mainPath = rawMainPath;
+      try {
+        mainPath = require.resolve(rawMainPath);
+      } catch {
+        throw new Error(`Extension main file not found: ${rawMainPath}`);
+      }
 
-        const globalState = new PersistentMemento(
-          path.join(storagePaths.global, 'globalState.json')
-        );
-        const workspaceState = new PersistentMemento(
-          path.join(storagePaths.workspace, 'workspaceState.json')
-        );
+      const storageInfo = (await this.bridge.request('get-extension-storage', {
+        extensionId,
+      })) as { global: string; workspace: string; logs: string };
+      const storagePaths = {
+        global: storageInfo.global,
+        workspace: storageInfo.workspace,
+        logs: storageInfo.logs || path.join(storageInfo.global, '..', 'logs'),
+      };
 
-        // Create extension context
-        const context: vscodeAPI.ExtensionContext = {
-          subscriptions: [],
-          extensionPath: extension.extensionPath,
-          extensionUri: vscodeAPI.Uri.file(extension.extensionPath),
-          globalState: {
-            get: (key: string, defaultValue?: unknown) => globalState.get(key, defaultValue),
-            update: (key: string, value: any) => globalState.update(key, value),
-            keys: () => globalState.keys(),
-          },
-          workspaceState: {
-            get: (key: string, defaultValue?: unknown) => workspaceState.get(key, defaultValue),
-            update: (key: string, value: any) => workspaceState.update(key, value),
-            keys: () => workspaceState.keys(),
-          },
-          secrets: new SecretStorageImpl(this.bridge, extensionId),
-          extensionMode: 1, // Production
-          asAbsolutePath: (relativePath: string) => {
-            const resolved = path.resolve(extension.extensionPath, relativePath);
-            if (
-              !resolved.startsWith(extension.extensionPath + path.sep) &&
-              resolved !== extension.extensionPath
-            ) {
-              throw new Error(`Path escapes extension directory: ${relativePath}`);
-            }
-            return resolved;
-          },
-          environmentVariableCollection: new vscodeAPI.EnvironmentVariableCollection(),
-          storageUri: vscodeAPI.Uri.file(storagePaths.workspace),
-          globalStorageUri: vscodeAPI.Uri.file(storagePaths.global),
-          logUri: vscodeAPI.Uri.file(storagePaths.logs),
-        };
+      context = this.createExtensionContext(extensionId, extension, storagePaths);
+      const extensionModule = require(mainPath);
 
-        // Load and activate the extension
-        console.error(`[ExtensionManager] Loading module from: ${mainPath}`);
-        console.error(`[ExtensionManager] Checking vscode module availability...`);
-        try {
-          const testVscode = require('vscode');
-          console.error(`[ExtensionManager] Key vscode API types:`);
-          console.error(`  Disposable: ${typeof testVscode.Disposable}`);
-          console.error(`  EventEmitter: ${typeof testVscode.EventEmitter}`);
-          console.error(`  CancellationTokenSource: ${typeof testVscode.CancellationTokenSource}`);
-          console.error(`  Uri: ${typeof testVscode.Uri}`);
-          console.error(`  Range: ${typeof testVscode.Range}`);
-          console.error(`  Position: ${typeof testVscode.Position}`);
-          console.error(`  Selection: ${typeof testVscode.Selection}`);
-          console.error(`  CompletionItem: ${typeof testVscode.CompletionItem}`);
-          console.error(`  CodeAction: ${typeof testVscode.CodeAction}`);
-          console.error(`  Diagnostic: ${typeof testVscode.Diagnostic}`);
-          console.error(`  TreeItem: ${typeof testVscode.TreeItem}`);
-          console.error(`  QuickPickItem: ${typeof testVscode.QuickPickItem}`);
-          console.error(`  Hover: ${typeof testVscode.Hover}`);
-          console.error(`  Location: ${typeof testVscode.Location}`);
-          console.error(`  DocumentSymbol: ${typeof testVscode.DocumentSymbol}`);
-          console.error(`  MarkdownString: ${typeof testVscode.MarkdownString}`);
-          console.error(`  ThemeIcon: ${typeof testVscode.ThemeIcon}`);
-          console.error(`  ThemeColor: ${typeof testVscode.ThemeColor}`);
-          console.error(`  TextEdit: ${typeof testVscode.TextEdit}`);
-          console.error(`  WorkspaceEdit: ${typeof testVscode.WorkspaceEdit}`);
-          console.error(`  SnippetString: ${typeof testVscode.SnippetString}`);
-          console.error(`  OutputChannel: ${typeof testVscode.OutputChannel}`);
-          console.error(`  StatusBarItem: ${typeof testVscode.StatusBarItem}`);
-          console.error(`  Terminal: ${typeof testVscode.Terminal}`);
-          console.error(`  QuickPick: ${typeof testVscode.QuickPick}`);
-          console.error(`  InputBox: ${typeof testVscode.InputBox}`);
-          console.error(`  TextDocument: ${typeof testVscode.TextDocument}`);
-          console.error(`  TextEditor: ${typeof testVscode.TextEditor}`);
-          console.error(`  FileSystemError: ${typeof testVscode.FileSystemError}`);
-          console.error(`  NotebookCell: ${typeof testVscode.NotebookCell}`);
-          console.error(`  NotebookCellData: ${typeof testVscode.NotebookCellData}`);
-          console.error(`  NotebookCellOutput: ${typeof testVscode.NotebookCellOutput}`);
-          console.error(`  NotebookCellOutputItem: ${typeof testVscode.NotebookCellOutputItem}`);
-          console.error(`  NotebookDocument: ${typeof testVscode.NotebookDocument}`);
-          console.error(`  Task: ${typeof testVscode.Task}`);
-          console.error(`  DebugSession: ${typeof testVscode.DebugSession}`);
-          console.error(`  Extension: ${typeof testVscode.Extension}`);
-          console.error(`  SourceControl: ${typeof testVscode.SourceControl}`);
-          console.error(`  TestController: ${typeof testVscode.TestController}`);
-          console.error(`  CommentController: ${typeof testVscode.CommentController}`);
-          console.error(
-            `  EnvironmentVariableCollection: ${typeof testVscode.EnvironmentVariableCollection}`
-          );
-        } catch (e) {
-          console.error(`[ExtensionManager] Failed to load vscode module:`, e);
+      const exports = await vscodeAPI.__withExtensionActivation(extensionId, async () => {
+        if (typeof extensionModule.activate === 'function') {
+          return await extensionModule.activate(context);
         }
+        return undefined;
+      });
 
-        const extensionModule = require(mainPath);
-
-        await vscodeAPI.__withExtensionActivation(extensionId, async () => {
-          if (typeof extensionModule.activate === 'function') {
-            extension.exports = await extensionModule.activate(context);
-            extension.context = context;
-            this.transitionExtension(extensionId, 'Active');
-
-            // Update ExtensionsAPI with the activated state and exports
-            vscodeAPI.updateExtensionActivation(extensionId, extension.exports);
-
-            console.error(`[ExtensionManager] Activated: ${extensionId}`);
-          } else {
-            extension.context = context;
-            this.transitionExtension(extensionId, 'Active');
-            vscodeAPI.updateExtensionActivation(extensionId, undefined);
-            console.warn(`[ExtensionManager] No activate function: ${extensionId}`);
-          }
-        });
+      extension.context = context;
+      extension.exports = exports;
+      if (!this.transitionExtension(extensionId, 'Active')) {
+        throw new Error(`Failed to finalize activation state for ${extensionId}`);
       }
+      vscodeAPI.updateExtensionActivation(extensionId, exports);
+      this.activationManager.markActivated(extensionId);
+      this.log(`[ExtensionManager] Activated: ${extensionId}`);
+      return exports;
     } catch (error: any) {
-      console.error(`[ExtensionManager] Failed to activate ${extensionId}:`, error);
-      if (error.stack) {
-        console.error(`[ExtensionManager] Stack trace:\n${error.stack}`);
+      const message = error?.stack || error?.message || String(error);
+      this.log(`[ExtensionManager] Failed to activate ${extensionId}: ${message}`);
+      void this.bridge.send('output-channel-show', { channel: 'Extension Host' }).catch(() => {});
+      if (context?.subscriptions) {
+        for (const subscription of context.subscriptions) {
+          try {
+            subscription?.dispose?.();
+          } catch (disposeError) {
+            this.log(
+              `[ExtensionManager] Subscription dispose failed for ${extensionId}: ${
+                (disposeError as Error)?.message || disposeError
+              }`
+            );
+          }
+        }
+        context.subscriptions.length = 0;
       }
-      this.transitionExtension(extensionId, 'Failed');
-      (vscodeAPI as any)._updateExtensionExports(extensionId, extension.exports || {});
+      const current = this.extensions.get(extensionId);
+      if (current && current.state === 'Activating') {
+        this.transitionExtension(extensionId, 'Failed');
+      }
+      vscodeAPI.markExtensionInactive(extensionId);
+      throw error instanceof Error ? error : new Error(String(error));
     }
   }
 
-  /**
-   * Deactivate an extension
-   */
-  async deactivateExtension(extensionId: string) {
+  async deactivateExtension(extensionId: string): Promise<void> {
     const extension = this.extensions.get(extensionId);
-    this.activationManager.unregisterExtension(extensionId);
+    if (!extension) {
+      this.activationManager.unregisterExtension(extensionId);
+      vscodeAPI.unregisterLoadedExtension(extensionId);
+      return;
+    }
 
-    if (!extension || extension.state !== 'Active') {
-      if (extension) {
-        this.extensions.delete(extensionId);
-      }
+    if (extension.state !== 'Active') {
+      this.activationManager.unregisterExtension(extensionId);
+      this.extensions.delete(extensionId);
+      this.fingerprints.delete(extensionId);
+      vscodeAPI.unregisterLoadedExtension(extensionId);
       return;
     }
 
@@ -761,32 +879,50 @@ export class ExtensionManager {
       return;
     }
 
-    console.error(`[ExtensionManager] Deactivating: ${extensionId}`);
+    this.log(`[ExtensionManager] Deactivating: ${extensionId}`);
 
     try {
-      // Call deactivate if available
-      const mainPath = path.join(extension.extensionPath, extension.manifest.main!);
-      const extensionModule = require(mainPath);
-
-      if (typeof extensionModule.deactivate === 'function') {
-        await extensionModule.deactivate();
+      if (extension.manifest.main) {
+        const rawMainPath = path.resolve(extension.extensionPath, extension.manifest.main);
+        let mainPath = rawMainPath;
+        try {
+          mainPath = require.resolve(rawMainPath);
+        } catch {
+          mainPath = rawMainPath;
+        }
+        const extensionModule = require(mainPath);
+        if (typeof extensionModule.deactivate === 'function') {
+          await extensionModule.deactivate();
+        }
       }
-
-      // Dispose subscriptions
+    } catch (error: any) {
+      this.log(
+        `[ExtensionManager] Failed to deactivate ${extensionId}: ${error?.message || error}`
+      );
+    } finally {
       if (extension.context?.subscriptions) {
         for (const subscription of extension.context.subscriptions) {
-          if (subscription.dispose) {
-            subscription.dispose();
+          try {
+            subscription?.dispose?.();
+          } catch (error) {
+            this.log(
+              `[ExtensionManager] Subscription dispose failed for ${extensionId}: ${
+                (error as Error)?.message || error
+              }`
+            );
           }
         }
       }
-
-      this.transitionExtension(extensionId, 'Inactive');
+      const latest = this.extensions.get(extensionId);
+      if (latest?.state === 'Deactivating') {
+        this.transitionExtension(extensionId, 'Inactive');
+      }
+      this.activationPromises.delete(extensionId);
       this.extensions.delete(extensionId);
-      console.error(`[ExtensionManager] Deactivated: ${extensionId}`);
-    } catch (error) {
-      console.error(`[ExtensionManager] Failed to deactivate ${extensionId}:`, error);
-      this.transitionExtension(extensionId, 'Failed');
+      this.fingerprints.delete(extensionId);
+      this.activationManager.unregisterExtension(extensionId);
+      vscodeAPI.unregisterLoadedExtension(extensionId);
+      this.log(`[ExtensionManager] Deactivated: ${extensionId}`);
     }
   }
 
@@ -820,7 +956,105 @@ export class ExtensionManager {
    */
   async reloadExtensions(): Promise<void> {
     console.error('[ExtensionManager] Reloading extensions...');
-    await this.loadExtensions();
+    const extensionsDir = (await this.bridge.request('get-extensions-dir', {})) as string;
+    this.extensionsDir = extensionsDir;
+    ensureEsmVscodePackage(extensionsDir, (globalThis as any).__mrcodeVscodeApi ?? vscodeAPI);
+
+    if (!fs.existsSync(extensionsDir)) {
+      return;
+    }
+
+    let enabledIds = new Set<string>();
+    try {
+      const enabled = await this.bridge.request('get-enabled-extensions', {});
+      if (Array.isArray(enabled)) {
+        enabledIds = new Set(enabled.filter((id): id is string => typeof id === 'string'));
+      }
+    } catch (error) {
+      console.warn('[ExtensionManager] Failed to read enabled extensions:', error);
+    }
+
+    for (const extensionId of Array.from(this.extensions.keys())) {
+      if (enabledIds.has(extensionId)) {
+        continue;
+      }
+      const extension = this.extensions.get(extensionId);
+      if (extension) {
+        await this.deactivateExtension(extensionId);
+        this.clearExtensionModuleCache(extension.extensionPath);
+      }
+      this.activationManager.unregisterExtension(extensionId);
+      this.extensions.delete(extensionId);
+      this.fingerprints.delete(extensionId);
+      vscodeAPI.unregisterLoadedExtension(extensionId);
+    }
+
+    const extensionDirs = fs
+      .readdirSync(extensionsDir, { withFileTypes: true })
+      .filter((dirent) => dirent.isDirectory() && !dirent.name.startsWith('.'))
+      .map((dirent) => dirent.name);
+
+    const reloadedIds: string[] = [];
+
+    for (const dir of extensionDirs) {
+      const extensionPath = path.join(extensionsDir, dir);
+      try {
+        const manifest = this.readManifest(extensionPath);
+        const extensionId = `${manifest.publisher}.${manifest.name}`;
+        if (!enabledIds.has(extensionId)) {
+          continue;
+        }
+        const fingerprint = this.extensionFingerprint(extensionPath, manifest);
+        const existing = this.extensions.get(extensionId);
+        if (
+          existing &&
+          existing.extensionPath === extensionPath &&
+          this.fingerprints.get(extensionId) === fingerprint
+        ) {
+          continue;
+        }
+
+        let wasActive = false;
+        if (existing) {
+          wasActive = existing.state === 'Active' || existing.state === 'Activating';
+          await this.deactivateExtension(extensionId);
+          this.activationManager.unregisterExtension(extensionId);
+          this.extensions.delete(extensionId);
+          this.fingerprints.delete(extensionId);
+          vscodeAPI.unregisterLoadedExtension(extensionId);
+        }
+
+        await this.loadExtension(extensionPath);
+        reloadedIds.push(extensionId);
+        if (wasActive) {
+          await this.activateExtension(extensionId);
+        }
+      } catch (error) {
+        console.error(`[ExtensionManager] Failed to reload extension ${dir}:`, error);
+      }
+    }
+
+    for (const extensionId of this.activationManager.getImmediateActivations()) {
+      const extension = this.extensions.get(extensionId);
+      if (!extension || extension.state === 'Active' || extension.state === 'Activating') {
+        continue;
+      }
+      if (!reloadedIds.includes(extensionId)) {
+        continue;
+      }
+      try {
+        await this.activateExtension(extensionId);
+      } catch (error) {
+        console.error(
+          `[ExtensionManager] Failed to activate immediate extension ${extensionId}:`,
+          error
+        );
+      }
+    }
+
+    if (this.startupComplete) {
+      await this.activationManager.triggerStartupFinished();
+    }
   }
 
   /**

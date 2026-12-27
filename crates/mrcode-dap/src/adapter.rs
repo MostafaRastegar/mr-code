@@ -569,6 +569,12 @@ impl DebugAdapter {
         Ok(())
     }
 
+    pub async fn custom_request(
+        &self, command: &str, arguments: Option<Value>,
+    ) -> Result<Value, String> {
+        self.send_request(command, arguments).await
+    }
+
     pub async fn disconnect(&self) -> Result<(), String> {
         self.send_request("disconnect", None).await?;
         Ok(())

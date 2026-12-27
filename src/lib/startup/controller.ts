@@ -98,22 +98,21 @@ export const startupController = {
       const lifecycle = await sessionCommands.getLifecycle();
 
       if (lifecycle === 'Ready') {
-        startupPhase.transitionTo('SessionReady');
+        // The session store will hydrate state and mark the phase ready below.
       } else if (lifecycle === 'Initializing') {
         startupPhase.transitionTo('SessionInitializing');
         await waitForSessionReadyEvent();
-        startupPhase.transitionTo('SessionReady');
       } else {
-        // Uninitialized, Error, or unknown — trigger initialization
+        // Uninitialized, Error, or unknown — initializeSession attaches the
+        // event listener before triggering backend initialization.
         startupPhase.transitionTo('SessionInitializing');
-        await sessionCommands.initialize();
-        startupPhase.transitionTo('SessionReady');
       }
 
       const { initializeSession: initializeSessionStore } = await import(
         '../../stores/session'
       );
       await initializeSessionStore();
+      startupPhase.transitionTo('SessionReady');
       await this.loadExtensions();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

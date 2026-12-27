@@ -84,12 +84,12 @@ describe('Uri', () => {
       expect(str).toBe('https://example.com/path');
     });
 
-    it('should preserve path characters in toString', () => {
+    it('should encode path characters in toString', () => {
       const uri = Uri.file('/home/user/file with spaces.txt');
 
-      // Uri.file doesn't encode the path
       const str = uri.toString();
-      expect(str).toBe('file:///home/user/file with spaces.txt');
+      expect(str).toBe('file:///home/user/file%20with%20spaces.txt');
+      expect(uri.toString(true)).toBe('file:///home/user/file with spaces.txt');
     });
   });
 
@@ -133,11 +133,12 @@ describe('Uri', () => {
       expect(uri.fsPath).toBe('/home/user/file.txt');
     });
 
-    it('should preserve encoded characters in path', () => {
+    it('should decode encoded characters in path', () => {
       const uri = Uri.parse('file:///home/user/file%20with%20spaces.txt');
 
-      // Uri.parse doesn't decode URL-encoded characters
-      expect(uri.path).toBe('/home/user/file%20with%20spaces.txt');
+      expect(uri.path).toBe('/home/user/file with spaces.txt');
+      expect(uri.fsPath).toBe('/home/user/file with spaces.txt');
+      expect(uri.toString()).toBe('file:///home/user/file%20with%20spaces.txt');
     });
   });
 

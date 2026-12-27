@@ -7,7 +7,7 @@
 import { Range, Position } from './textDocument';
 import { Uri } from './uri';
 import { TextEdit, WorkspaceEdit } from './textEditor';
-import { Event, Disposable } from './events';
+import { Event, Disposable, EventEmitter } from './events';
 
 export class MarkdownString {
   value: string;
@@ -80,27 +80,36 @@ export enum ExtensionMode {
 
 export interface CancellationToken {
   isCancellationRequested: boolean;
-  onCancellationRequested: Event<boolean>;
+  onCancellationRequested: Event<any>;
 }
 
 export class CancellationTokenSource {
-  token: CancellationToken;
+  private _emitter = new EventEmitter<void>();
   private _isCancelled = false;
+  readonly token: CancellationToken;
 
   constructor() {
+    const emitter = this._emitter;
+    const source = this;
     this.token = {
-      isCancellationRequested: false,
-      onCancellationRequested: () => ({ dispose: () => {} }),
+      get isCancellationRequested(): boolean {
+        return source._isCancelled;
+      },
+      onCancellationRequested: emitter.event,
     };
   }
 
   cancel(): void {
+    if (this._isCancelled) return;
     this._isCancelled = true;
-    this.token.isCancellationRequested = true;
+    this._emitter.fire();
   }
 
   dispose(): void {
-    this.cancel();
+    if (!this._isCancelled) {
+      this._isCancelled = true;
+    }
+    this._emitter.dispose();
   }
 }
 
@@ -117,6 +126,18 @@ export class QuickPickItem {
 export interface QuickInputButton {
   iconPath: Uri | { light: Uri; dark: Uri } | ThemeIcon;
   tooltip?: string;
+}
+
+export const QuickInputButtons = {
+  Back: {
+    iconPath: new ThemeIcon('arrow-left'),
+    tooltip: 'Back',
+  } as QuickInputButton,
+};
+
+export interface QuickPickItemButtonEvent<T extends QuickPickItem> {
+  item: T;
+  button: QuickInputButton;
 }
 
 export enum QuickPickItemKind {
@@ -165,10 +186,12 @@ export interface Memento {
   get<T>(key: string, defaultValue: T): T;
   update(key: string, value: unknown): Promise<void>;
   keys(): readonly string[];
+  setKeysForSync(keys: readonly string[]): void;
 }
 
 export class MementoImpl implements Memento {
   private storage = new Map<string, unknown>();
+  private syncKeys: string[] = [];
 
   get<T>(key: string, defaultValue?: T): T | undefined {
     return this.storage.has(key) ? (this.storage.get(key) as T) : defaultValue;
@@ -184,6 +207,14 @@ export class MementoImpl implements Memento {
 
   keys(): readonly string[] {
     return Array.from(this.storage.keys());
+  }
+
+  setKeysForSync(keys: readonly string[]): void {
+    this.syncKeys = Array.isArray(keys) ? keys.filter((key): key is string => typeof key === 'string') : [];
+  }
+
+  getSyncKeys(): readonly string[] {
+    return [...this.syncKeys];
   }
 }
 
@@ -247,15 +278,27 @@ export enum EnvironmentVariableMutatorType {
 }
 
 export class EnvironmentVariableCollection {
-  readonly persistent!: boolean;
-  readonly description!: string | { value: string } | undefined;
+  persistent: boolean = true;
+  description: string | { value: string } | undefined;
+  private variables = new Map<string, { type: EnvironmentVariableMutatorType; value: string }>();
 
-  replace(variable: string, value: string): void {}
-  append(variable: string, value: string): void {}
-  prepend(variable: string, value: string): void {}
-  get(variable: string): { type: EnvironmentVariableMutatorType; value: string } | undefined {
-    return undefined;
+  replace(variable: string, value: string): void {
+    this.variables.set(variable, { type: EnvironmentVariableMutatorType.Replace, value });
   }
+
+  append(variable: string, value: string): void {
+    this.variables.set(variable, { type: EnvironmentVariableMutatorType.Append, value });
+  }
+
+  prepend(variable: string, value: string): void {
+    this.variables.set(variable, { type: EnvironmentVariableMutatorType.Prepend, value });
+  }
+
+  get(variable: string): { type: EnvironmentVariableMutatorType; value: string } | undefined {
+    const entry = this.variables.get(variable);
+    return entry ? { ...entry } : undefined;
+  }
+
   forEach(
     callback: (
       variable: string,
@@ -263,9 +306,23 @@ export class EnvironmentVariableCollection {
       collection: EnvironmentVariableCollection
     ) => void,
     thisArg?: unknown
-  ): void {}
-  delete(variable: string): void {}
-  clear(): void {}
+  ): void {
+    for (const [variable, mutator] of this.variables.entries()) {
+      callback.call(thisArg, variable, mutator, this);
+    }
+  }
+
+  delete(variable: string): void {
+    this.variables.delete(variable);
+  }
+
+  clear(): void {
+    this.variables.clear();
+  }
+
+  [Symbol.iterator](): Iterator<[string, { type: EnvironmentVariableMutatorType; value: string }]> {
+    return this.variables.entries();
+  }
 }
 
 // CancellationError - thrown when an operation is cancelled
@@ -317,6 +374,8 @@ export const l10n = {
 export class DocumentLink {
   range: Range;
   target?: Uri;
+  tooltip?: string;
+  data?: unknown;
 
   constructor(range: Range, target?: Uri) {
     this.range = range;
@@ -387,6 +446,34 @@ export class InlayHint {
 export enum InlayHintKind {
   Type = 1,
   Parameter = 2,
+}
+
+// InlineValue classes
+export class InlineValueText {
+  constructor(
+    public readonly range: Range,
+    public readonly text: string
+  ) {}
+}
+
+export class InlineValueVariableLookup {
+  constructor(
+    public readonly range: Range,
+    public readonly variableName?: string,
+    public readonly caseSensitiveLookup: boolean = true
+  ) {}
+}
+
+export class InlineValueEvaluatableExpression {
+  constructor(
+    public readonly range: Range,
+    public readonly expression?: string
+  ) {}
+}
+
+export interface InlineValueContext {
+  readonly frameId: number;
+  readonly stoppedLocation: Range;
 }
 
 // FoldingRange class
@@ -782,14 +869,171 @@ export class LanguageStatusItem {
 // RelativePattern for glob matching
 export class RelativePattern {
   base: string;
+  baseUri: Uri;
   pattern: string;
 
-  constructor(base: string | Uri, pattern: string) {
+  constructor(base: string | Uri | { uri?: Uri; fsPath?: string; path?: string }, pattern: string) {
     if (typeof base === 'string') {
       this.base = base;
-    } else {
+      this.baseUri = Uri.file(base);
+    } else if (base instanceof Uri) {
       this.base = base.fsPath || base.path;
+      this.baseUri = base;
+    } else if (base && (base as { uri?: Uri }).uri instanceof Uri) {
+      this.baseUri = (base as { uri: Uri }).uri;
+      this.base = this.baseUri.fsPath || this.baseUri.path;
+    } else {
+      const record = base as { fsPath?: string; path?: string } | undefined;
+      this.base = record?.fsPath || record?.path || '';
+      this.baseUri = Uri.file(this.base);
     }
     this.pattern = pattern;
   }
+}
+
+export enum LanguageModelChatMessageRole {
+  User = 1,
+  Assistant = 2,
+}
+
+export class LanguageModelTextPart {
+  constructor(public value: string) {}
+}
+
+export class LanguageModelToolCallPart {
+  constructor(
+    public callId: string,
+    public name: string,
+    public input: Record<string, unknown>
+  ) {}
+}
+
+export class LanguageModelToolResultPart {
+  constructor(
+    public callId: string,
+    public content: Array<LanguageModelTextPart | LanguageModelToolCallPart | LanguageModelDataPart>
+  ) {}
+}
+
+export class LanguageModelToolResult {
+  constructor(
+    public content: Array<LanguageModelTextPart | LanguageModelToolCallPart | LanguageModelDataPart>
+  ) {}
+}
+
+export class LanguageModelDataPart {
+  constructor(
+    public data: Uint8Array,
+    public mimeType: string
+  ) {}
+
+  static text(value: string, mimeType?: string): LanguageModelDataPart {
+    return new LanguageModelDataPart(new TextEncoder().encode(value), mimeType || 'text/plain');
+  }
+
+  static json(value: unknown, mimeType?: string): LanguageModelDataPart {
+    return new LanguageModelDataPart(
+      new TextEncoder().encode(JSON.stringify(value)),
+      mimeType || 'application/json'
+    );
+  }
+}
+
+export class LanguageModelChatMessage {
+  role: LanguageModelChatMessageRole;
+  content: Array<LanguageModelTextPart | LanguageModelToolCallPart | LanguageModelToolResultPart | string>;
+  name?: string;
+
+  constructor(
+    role: LanguageModelChatMessageRole,
+    content: string | Array<LanguageModelTextPart | LanguageModelToolCallPart | LanguageModelToolResultPart>,
+    name?: string
+  ) {
+    this.role = role;
+    this.content = typeof content === 'string' ? [content] : content;
+    this.name = name;
+  }
+
+  static User(
+    content: string | Array<LanguageModelTextPart | LanguageModelToolCallPart | LanguageModelToolResultPart>,
+    name?: string
+  ): LanguageModelChatMessage {
+    return new LanguageModelChatMessage(LanguageModelChatMessageRole.User, content, name);
+  }
+
+  static Assistant(
+    content: string | Array<LanguageModelTextPart | LanguageModelToolCallPart | LanguageModelToolResultPart>,
+    name?: string
+  ): LanguageModelChatMessage {
+    return new LanguageModelChatMessage(LanguageModelChatMessageRole.Assistant, content, name);
+  }
+}
+
+export class LanguageModelError extends Error {
+  code: string;
+
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = 'LanguageModelError';
+    this.code = code || 'Unknown';
+  }
+
+  static NotFound(message?: string): LanguageModelError {
+    return new LanguageModelError(message || 'Not found', 'NotFound');
+  }
+
+  static NoPermissions(message?: string): LanguageModelError {
+    return new LanguageModelError(message || 'No permissions', 'NoPermissions');
+  }
+
+  static Blocked(message?: string): LanguageModelError {
+    return new LanguageModelError(message || 'Blocked', 'Blocked');
+  }
+}
+
+export class DocumentDropOrPasteEditKind {
+  static readonly Empty = new DocumentDropOrPasteEditKind('');
+  static readonly Text = new DocumentDropOrPasteEditKind('text');
+
+  readonly value: string;
+
+  constructor(value: string) {
+    this.value = value;
+  }
+
+  append(...parts: string[]): DocumentDropOrPasteEditKind {
+    return new DocumentDropOrPasteEditKind(
+      [this.value, ...parts.filter(Boolean)].filter(Boolean).join('.')
+    );
+  }
+
+  intersects(other: DocumentDropOrPasteEditKind): boolean {
+    return (
+      this.value === other.value ||
+      this.value.startsWith(`${other.value}.`) ||
+      other.value.startsWith(`${this.value}.`)
+    );
+  }
+
+  contains(other: DocumentDropOrPasteEditKind): boolean {
+    return this.value === other.value || other.value.startsWith(`${this.value}.`);
+  }
+}
+
+export class DocumentDropOrPasteEdit {
+  constructor(
+    public title: string,
+    public edit: unknown,
+    public kind: DocumentDropOrPasteEditKind
+  ) {}
+  yieldTo?: { providerId: string; handled: boolean }[];
+}
+
+export class FileDecoration {
+  constructor(
+    public readonly badge?: string,
+    public readonly tooltip?: string,
+    public readonly color?: ThemeColor,
+    public readonly propagate?: boolean
+  ) {}
 }

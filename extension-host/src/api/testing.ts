@@ -26,7 +26,42 @@ export interface TestItemCollection {
   get(item: string): TestItem | undefined;
   add(item: TestItem): void;
   delete(itemId: string): void;
+  replace(items: readonly TestItem[]): void;
   forEach(callback: (item: TestItem, collection: TestItemCollection) => unknown): void;
+}
+
+class TestItemCollectionImpl implements TestItemCollection {
+  private map = new Map<string, TestItem>();
+
+  constructor(private owner?: TestItem) {}
+
+  get size(): number {
+    return this.map.size;
+  }
+
+  get(itemId: string): TestItem | undefined {
+    return this.map.get(itemId);
+  }
+
+  add(item: TestItem): void {
+    (item as unknown as { parent?: TestItem }).parent = this.owner;
+    this.map.set(item.id, item);
+  }
+
+  delete(itemId: string): void {
+    this.map.delete(itemId);
+  }
+
+  replace(items: readonly TestItem[]): void {
+    this.map.clear();
+    for (const item of items) this.add(item);
+  }
+
+  forEach(callback: (item: TestItem, collection: TestItemCollection) => unknown): void {
+    for (const item of this.map.values()) {
+      callback(item, this);
+    }
+  }
 }
 
 export interface TestRunProfile {
@@ -217,7 +252,7 @@ export class TestController {
 
 class TestControllerImpl extends TestController {
   private _label: string;
-  private _items: TestItemCollection = { size: 0 } as TestItemCollection;
+  private _items: TestItemCollection = new TestItemCollectionImpl();
   readonly id: string;
 
   constructor(
@@ -287,7 +322,7 @@ class TestControllerImpl extends TestController {
     const item: TestItem = {
       id,
       uri,
-      children: { size: 0 } as TestItemCollection,
+      children: new TestItemCollectionImpl(),
       parent: undefined,
       label,
       description: undefined,
@@ -298,6 +333,7 @@ class TestControllerImpl extends TestController {
       range: undefined,
       error: undefined,
     };
+    (item.children as unknown as { owner?: TestItem }).owner = item;
 
     this.bridge.send('createTestItem', {
       controllerId: this.id,

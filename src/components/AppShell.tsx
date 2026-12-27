@@ -29,6 +29,7 @@ import {
 } from '../lib/app-shell/controller';
 import { workspaceStore } from '../stores/workspace';
 import { initializeEditorFileSync } from '../lib/editor-file-sync';
+import { initializeExtensionEditorSync } from '../lib/extension-editor-sync';
 
 import { startupPhase } from '../stores/startup';
 import { startupController } from '../lib/startup/controller';
@@ -49,6 +50,7 @@ const LocalInputBoxModal = lazy(() => import('./LocalInputBoxModal'));
 const DiffViewerOverlay = lazy(() => import('./DiffViewerOverlay'));
 const ErrorOverlay = lazy(() => import('./ErrorOverlay'));
 const ExtensionWebviewPanels = lazy(() => import('./ExtensionWebviewPanels'));
+const ProgressOverlay = lazy(() => import('./ProgressOverlay'));
 
 export default function AppShell() {
   const theme = useStoreSelector(settingsStore, (s) => s.theme.colorTheme);
@@ -123,6 +125,11 @@ export default function AppShell() {
 
   useEffect(() => {
     const dispose = initializeEditorFileSync();
+    return () => dispose();
+  }, []);
+
+  useEffect(() => {
+    const dispose = initializeExtensionEditorSync();
     return () => dispose();
   }, []);
 
@@ -314,6 +321,7 @@ export default function AppShell() {
           />
         )}
         <ExtensionWebviewPanels />
+        <ProgressOverlay />
       </Suspense>
     </main>
   );

@@ -31,6 +31,9 @@ impl TerminalEventSender for TauriEventSender {
     }
 
     fn send_close(&self, terminal_id: &str) {
-        self.app_handle.emit("terminal-closed", terminal_id).ok();
+        let event_name = format!("terminal-closed:{}", terminal_id);
+        self.app_handle
+            .emit(&event_name, serde_json::json!({}))
+            .ok();
     }
 }

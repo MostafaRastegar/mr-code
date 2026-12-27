@@ -1,7 +1,8 @@
 use crate::commands::{
     CodeActionProvider, CodeLensProvider, ColorProvider, CompletionProvider, DefinitionProvider,
-    Diagnostic, DocumentFormattingProvider, DocumentHighlightProvider, DocumentSymbolsProvider,
-    FoldingRangeProvider, HoverProvider, InlineValuesProvider, LanguageFeaturesRegistry,
+    Diagnostic, DocumentFormattingProvider, DocumentHighlightProvider, DocumentLinkProvider,
+    DocumentSymbolsProvider,    FoldingRangeProvider, HoverProvider, InlineValuesProvider, InlayHintsProvider,
+    LanguageFeaturesRegistry,
     LinkedEditingRangeProvider, OnTypeFormattingProvider, RangeFormattingProvider,
     ReferencesProvider, RenameProvider, SelectionRangeProvider, SemanticTokensProvider,
     SignatureHelpProvider, WorkspaceSymbolsProvider,
@@ -271,6 +272,22 @@ pub async fn clear_diagnostics(
     registry.clear_diagnostics(&owner)
 }
 
+/// Register a document link provider
+#[tauri::command]
+pub async fn register_document_link_provider(
+    provider: DocumentLinkProvider, registry: State<'_, LanguageFeaturesRegistry>,
+) -> Result<String, String> {
+    registry.register_document_link_provider(provider)
+}
+
+/// Register an inlay hints provider
+#[tauri::command]
+pub async fn register_inlay_hints_provider(
+    provider: InlayHintsProvider, registry: State<'_, LanguageFeaturesRegistry>,
+) -> Result<String, String> {
+    registry.register_inlay_hints_provider(provider)
+}
+
 /// Register a document symbols provider
 #[tauri::command]
 pub async fn register_document_symbols_provider(
@@ -309,6 +326,22 @@ pub async fn register_on_type_formatting_provider(
     provider: OnTypeFormattingProvider, registry: State<'_, LanguageFeaturesRegistry>,
 ) -> Result<String, String> {
     registry.register_on_type_formatting_provider(provider)
+}
+
+/// Get document link providers for a document
+#[tauri::command]
+pub async fn get_document_link_providers(
+    language: String, uri: String, registry: State<'_, LanguageFeaturesRegistry>,
+) -> Result<Vec<DocumentLinkProvider>, String> {
+    Ok(registry.get_document_link_providers(&language, &uri))
+}
+
+/// Get inlay hints providers for a document
+#[tauri::command]
+pub async fn get_inlay_hints_providers(
+    language: String, uri: String, registry: State<'_, LanguageFeaturesRegistry>,
+) -> Result<Vec<InlayHintsProvider>, String> {
+    Ok(registry.get_inlay_hints_providers(&language, &uri))
 }
 
 /// Get document symbols providers for a document

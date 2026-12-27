@@ -32,6 +32,8 @@
     "format": "prettier --write .",
     "download-node": "./scripts/download-node.sh --host",
     "download-node:all": "./scripts/download-node.sh --all",
+    "smoke:extensions": "node scripts/extension-runtime-smoke.mjs",
+    "guard:extensions": "node scripts/extension-compat-guard.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

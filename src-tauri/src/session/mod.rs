@@ -31,11 +31,10 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, VecDeque};
 use std::env;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{oneshot, RwLock};
-use tokio::time::Duration;
 
 use configuration::ConfigurationStore;
 use mrcode_core::AppDirectories;
@@ -317,6 +316,11 @@ impl StatusBarAlignment {
     }
 }
 
+#[allow(dead_code)]
+fn default_true() -> bool {
+    true
+}
+
 /// Session events emitted to the UI
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", content = "data")]
@@ -355,7 +359,16 @@ pub enum SessionEvent {
     WindowMessage { level: String, message: String, actions: Option<Vec<String>> },
 
     /// Window message with actionable items (awaiting user response)
-    WindowActionRequest { id: String, level: String, message: String, actions: Vec<String> },
+    WindowActionRequest {
+        id: String,
+        level: String,
+        message: String,
+        actions: Vec<String>,
+        #[serde(default)]
+        detail: Option<String>,
+        #[serde(default)]
+        modal: bool,
+    },
 
     /// Status bar transient message shown
     StatusBarMessageShown { id: String, text: String },
@@ -409,7 +422,17 @@ pub enum SessionEvent {
     ConfigurationChanged { section: Option<String>, key: Option<String> },
 
     /// Document content changed
-    DocumentChanged { path: String, version: i32 },
+    DocumentChanged {
+        path: String,
+        version: i32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        content: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        is_dirty: Option<bool>,
+    },
+
+    /// Virtual document content updated by a TextDocumentContentProvider
+    TextDocumentContentUpdated { uri: String, content: String },
 
     /// Request to open a file in the editor (e.g. window.showTextDocument)
     OpenFile { path: String, options: Option<serde_json::Value> },
@@ -426,7 +449,30 @@ pub enum SessionEvent {
         title: Option<String>,
         match_on_description: bool,
         match_on_detail: bool,
+        #[serde(default)]
+        value: Option<String>,
+        #[serde(default)]
+        buttons: Vec<Value>,
+        #[serde(default)]
+        active_indices: Vec<usize>,
+        #[serde(default)]
+        selected_indices: Vec<usize>,
+        #[serde(default)]
+        busy: bool,
+        #[serde(default = "default_true")]
+        enabled: bool,
+        #[serde(default)]
+        step: Option<u32>,
+        #[serde(default)]
+        total_steps: Option<u32>,
+        #[serde(default)]
+        ignore_focus_out: bool,
+        #[serde(default)]
+        host_mode: bool,
     },
+
+    /// Quick pick live state update
+    QuickPickUpdated { id: String, state: Value },
 
     /// Input box value requested
     InputBoxRequest {
@@ -436,7 +482,44 @@ pub enum SessionEvent {
         value: Option<String>,
         password: bool,
         value_selection: Option<(usize, usize)>,
+        #[serde(default)]
+        validation_message: Option<String>,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        step: Option<u32>,
+        #[serde(default)]
+        total_steps: Option<u32>,
+        #[serde(default)]
+        busy: bool,
+        #[serde(default = "default_true")]
+        enabled: bool,
+        #[serde(default)]
+        ignore_focus_out: bool,
+        #[serde(default)]
+        buttons: Vec<Value>,
     },
+
+    /// Input box live state update
+    InputBoxUpdated { id: String, state: Value },
+
+    /// Progress notification started
+    ProgressStarted {
+        id: String,
+        location: Value,
+        title: Option<String>,
+        cancellable: bool,
+    },
+
+    /// Progress notification updated
+    ProgressUpdated {
+        id: String,
+        message: Option<String>,
+        increment: Option<f64>,
+    },
+
+    /// Progress notification ended
+    ProgressEnded { id: String },
 
     /// Execute command request from extension host
     ExecuteCommandRequest { id: String, command: String, args: Vec<Value> },
@@ -450,6 +533,9 @@ pub enum SessionEvent {
         trigger_characters: Option<Vec<String>>,
         metadata: Option<Value>,
     },
+
+    /// Language feature provider unregistered
+    ProviderUnregistered { provider_id: String },
 
     /// Language configuration changed
     LanguageConfigurationChanged { language: String, configuration: Value },
@@ -493,6 +579,8 @@ pub struct SessionManager {
     active_output_channel: Arc<RwLock<Option<String>>>,
     configuration: Arc<RwLock<ConfigurationStore>>,
     document_versions: Arc<RwLock<HashMap<String, i32>>>,
+    open_documents: Arc<RwLock<HashMap<String, Value>>>,
+    active_editor: Arc<RwLock<Option<String>>>,
     editor_decorations: Arc<RwLock<HashMap<String, HashMap<String, Value>>>>,
     decoration_types: Arc<RwLock<HashMap<String, Value>>>,
     extension_watchers: Arc<tokio::sync::Mutex<HashMap<String, RecommendedWatcher>>>,
@@ -512,8 +600,10 @@ pub struct SessionManager {
     extension_host_entry: Arc<RwLock<Option<String>>>,
     extension_host_start_lock: Arc<tokio::sync::Mutex<()>>,
     auto_start_loaded: Arc<AtomicBool>,
+    auto_start_lock: Arc<tokio::sync::Mutex<()>>,
     webview_views: Arc<RwLock<HashMap<String, webview::WebviewViewState>>>,
     webview_panels: Arc<RwLock<HashMap<String, webview::WebviewPanelState>>>,
+    extension_terminals: Arc<RwLock<HashMap<String, String>>>,
 }
 
 type PendingRequest<T> = (oneshot::Sender<T>, tokio::time::Instant);
@@ -589,6 +679,36 @@ fn show_native_notification(title: &str, body: &str) -> Result<(), String> {
     }
 }
 
+fn split_glob_pattern_list(input: &str) -> Vec<String> {
+    let mut patterns = Vec::new();
+    let mut current = String::new();
+    let mut brace_depth = 0usize;
+    let mut bracket_depth = 0usize;
+    for character in input.trim().chars() {
+        match character {
+            '{' => brace_depth += 1,
+            '}' => brace_depth = brace_depth.saturating_sub(1),
+            '[' => bracket_depth += 1,
+            ']' => bracket_depth = bracket_depth.saturating_sub(1),
+            ',' if brace_depth == 0 && bracket_depth == 0 => {
+                let segment = current.trim();
+                if !segment.is_empty() {
+                    patterns.push(segment.to_string());
+                }
+                current.clear();
+                continue;
+            }
+            _ => {}
+        }
+        current.push(character);
+    }
+    let segment = current.trim();
+    if !segment.is_empty() {
+        patterns.push(segment.to_string());
+    }
+    patterns
+}
+
 impl SessionManager {
     const CORE_COMMAND_OWNER: &'static str = "__core__";
     const OUTPUT_CHANNEL_MAX_LINES: usize = 2000;
@@ -641,6 +761,8 @@ impl SessionManager {
             active_output_channel: Arc::new(RwLock::new(None)),
             configuration: Arc::new(RwLock::new(configuration_store)),
             document_versions: Arc::new(RwLock::new(HashMap::new())),
+            open_documents: Arc::new(RwLock::new(HashMap::new())),
+            active_editor: Arc::new(RwLock::new(None)),
             editor_decorations: Arc::new(RwLock::new(HashMap::new())),
             decoration_types: Arc::new(RwLock::new(HashMap::new())),
             extension_watchers: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
@@ -660,8 +782,10 @@ impl SessionManager {
             extension_host_entry: Arc::new(RwLock::new(None)),
             extension_host_start_lock: Arc::new(tokio::sync::Mutex::new(())),
             auto_start_loaded: Arc::new(AtomicBool::new(false)),
+            auto_start_lock: Arc::new(tokio::sync::Mutex::new(())),
             webview_views: Arc::new(RwLock::new(HashMap::new())),
             webview_panels: Arc::new(RwLock::new(HashMap::new())),
+            extension_terminals: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
@@ -790,30 +914,7 @@ impl SessionManager {
                     .any(|ext| ext.enabled);
                 if has_enabled_extensions {
                     info!("Starting Extension Host...");
-                    if let Err(e) = self.start_extension_host().await {
-                        let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
-                        return Err(e);
-                    }
-
-                    info!("Waiting for extension host ready signal...");
-
-                    match tokio::time::timeout(
-                        Duration::from_secs(30),
-                        self.extension_host_ready.notified(),
-                    )
-                    .await
-                    {
-                        Ok(_) => info!("Extension host is ready"),
-                        Err(_) => {
-                            error!("Timeout waiting for extension host ready signal");
-                            let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
-                            return Err("Extension host failed to start within timeout".to_string());
-                        }
-                    }
-
-                    self.auto_start_loaded.store(true, AtomicOrdering::SeqCst);
-                    if let Err(e) = self.load_auto_start_extensions().await {
-                        self.auto_start_loaded.store(false, AtomicOrdering::SeqCst);
+                    if let Err(e) = self.ensure_extension_host_started().await {
                         let _ = self.transition_lifecycle(SessionLifecycle::Error).await;
                         return Err(e);
                     }
@@ -978,32 +1079,15 @@ impl SessionManager {
     }
 
     fn split_patterns(input: &str, fallback: &str) -> Vec<String> {
-        let trimmed = input.trim();
-        let mut patterns: Vec<String> = trimmed
-            .split(',')
-            .map(|segment| segment.trim())
-            .filter(|segment| !segment.is_empty())
-            .map(|segment| segment.to_string())
-            .collect();
-
+        let mut patterns = split_glob_pattern_list(input);
         if patterns.is_empty() {
             patterns.push(fallback.to_string());
         }
-
         patterns
     }
 
     fn split_patterns_opt(input: Option<&str>) -> Vec<String> {
-        input
-            .map(|value| {
-                value
-                    .split(',')
-                    .map(|segment| segment.trim())
-                    .filter(|segment| !segment.is_empty())
-                    .map(|segment| segment.to_string())
-                    .collect::<Vec<String>>()
-            })
-            .unwrap_or_default()
+        input.map(split_glob_pattern_list).unwrap_or_default()
     }
 
     fn build_glob_set(patterns: &[String]) -> Result<Option<GlobSet>, String> {
@@ -1326,6 +1410,16 @@ impl SessionManager {
             let _ = sender.send(value);
         }
 
+        Ok(())
+    }
+
+    pub async fn forward_extension_host_event(
+        &self, msg_type: &str, payload: Value,
+    ) -> Result<(), String> {
+        if !self.is_extension_host_running().await || !self.ipc_manager.is_connected("main").await {
+            return Ok(());
+        }
+        self.ipc_manager.request("main", msg_type, payload).await?;
         Ok(())
     }
 

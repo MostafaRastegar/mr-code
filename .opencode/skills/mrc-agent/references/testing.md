@@ -26,6 +26,12 @@ npm run package
 - Extension host: `cd extension-host && npx tsc --noEmit && npm test && npm run build`.
 - Rust: `cd src-tauri && cargo check`.
 
+## Install / update smoke
+
+- Install `extensions/mrc-agent/mrc-agent-1.1.0.vsix` from MRCode → Extensions, then replace an active 1.0.0 install with it and confirm the new code is active without restarting MRCode.
+- Mirror the extension in VS Code, run Import from VS Code in MRCode, confirm the newer version replaces the stale copy and is enabled/activated; re-import should report no changes.
+- Verify extension webview state, editor open/dirty lists, context-menu/keybinding chat actions, clipboard copy, confirm modals, and notifications.
+
 ## Auto Approve smoke
 
 - Verify workspace toggles persist in workspace settings, global toggles persist in user settings, and both survive reload in VS Code and MRCode.

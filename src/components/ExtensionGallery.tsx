@@ -204,8 +204,8 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
       setError(null);
       setNotice(
         imported.length > 0
-          ? `Imported ${imported.length} extension(s) from VS Code`
-          : 'No new extensions to import (already installed or none found)'
+          ? `Imported or updated ${imported.length} extension(s) from VS Code`
+          : 'No new or updated extensions to import (already up to date or none found)'
       );
     } catch (e) {
       const message = `Import failed: ${e}`;

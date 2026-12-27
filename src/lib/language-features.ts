@@ -70,7 +70,8 @@ export class LanguageFeaturesManager {
   /**
    * Initialize the language features manager
    */
-  initialize(_editor: monaco.editor.IStandaloneCodeEditor): Promise<void> {
+  initialize(editor: monaco.editor.IStandaloneCodeEditor): Promise<void> {
+    this.monacoRegistrar.attachEditor(editor);
     if (!this.initializePromise) {
       this.initializePromise = (async () => {
         this.monacoRegistrar.activate();
@@ -80,6 +81,8 @@ export class LanguageFeaturesManager {
         this.initializePromise = null;
         throw error;
       });
+    } else {
+      this.monacoRegistrar.activate();
     }
     return this.initializePromise;
   }
@@ -294,6 +297,17 @@ export class LanguageFeaturesManager {
     );
   }
 
+  async registerRangeSemanticTokensProvider(
+    selector: DocumentSelector,
+    providerId: string,
+    owner: string,
+    legend: SemanticTokensLegend
+  ): Promise<string> {
+    this.monacoRegistrar.activate();
+    await this.monacoRegistrar.registerRangeSemanticTokensProvider(selector, providerId, legend);
+    return providerId;
+  }
+
   /**
    * Register a color provider
    */
@@ -329,6 +343,48 @@ export class LanguageFeaturesManager {
       providerId,
       owner,
     );
+  }
+
+  async registerCodeActionsProvider(
+    selector: DocumentSelector,
+    providerId: string,
+    owner: string,
+    metadata?: { providedCodeActionKinds?: string[] }
+  ): Promise<string> {
+    return this.editingRegistration.registerCodeActionsProvider(
+      selector,
+      providerId,
+      owner,
+      metadata,
+    );
+  }
+
+  async registerDocumentLinkProvider(
+    selector: DocumentSelector,
+    providerId: string,
+    owner: string
+  ): Promise<string> {
+    return this.editingRegistration.registerDocumentLinkProvider(selector, providerId, owner);
+  }
+
+  async registerInlayHintsProvider(
+    selector: DocumentSelector,
+    providerId: string,
+    owner: string
+  ): Promise<string> {
+    return this.navigationRegistration.registerInlayHintsProvider(selector, providerId, owner);
+  }
+
+  async registerInlineValuesProvider(
+    selector: DocumentSelector,
+    providerId: string,
+    owner: string
+  ): Promise<string> {
+    return this.navigationRegistration.registerInlineValuesProvider(selector, providerId, owner);
+  }
+
+  unregisterProvider(providerId: string): void {
+    this.monacoRegistrar.unregisterProvider(providerId);
   }
 
   /**

@@ -112,6 +112,14 @@ export async function saveTabFile(tabId?: string, contentOverride?: string): Pro
     return true;
   }
 
+  if (
+    /^[A-Za-z][A-Za-z0-9+.-]*:/.test(tab.path) &&
+    !tab.path.startsWith('file:')
+  ) {
+    editorStore.markClean(tab.path);
+    return true;
+  }
+
   try {
     await systemCommands.writeFile(tab.path, content);
   } catch (error) {

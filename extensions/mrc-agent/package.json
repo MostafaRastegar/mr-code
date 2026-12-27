@@ -2,7 +2,7 @@
   "name": "mrc-agent",
   "displayName": "MRCode Agent",
   "description": "OpenCode agent sidebar and Agent Center for MRCode and VS Code.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "mrcode",
   "license": "MIT",
   "engines": {

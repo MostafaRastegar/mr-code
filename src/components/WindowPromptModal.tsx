@@ -64,8 +64,18 @@ export default function WindowPromptModal({ prompt }: WindowPromptModalProps) {
         </header>
         <main>
           <p>{prompt.message}</p>
+          {prompt.detail && <pre className="prompt-detail">{prompt.detail}</pre>}
         </main>
         <footer>
+          {prompt.actions.length === 0 && (
+            <button
+              ref={primaryButtonRef}
+              className="action"
+              onClick={() => choose(undefined)}
+            >
+              OK
+            </button>
+          )}
           {prompt.actions.map((action) => (
             <button
               key={action}
@@ -76,7 +86,7 @@ export default function WindowPromptModal({ prompt }: WindowPromptModalProps) {
               {action}
             </button>
           ))}
-          {prompt.showCancelButton !== false && (
+          {prompt.actions.length > 0 && prompt.showCancelButton !== false && (
             <button
               className="secondary"
               onClick={() => choose(prompt.cancelLabel)}

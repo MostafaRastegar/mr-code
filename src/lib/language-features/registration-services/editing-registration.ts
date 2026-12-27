@@ -2,7 +2,9 @@ import * as languageFeaturesTransport from '../transport';
 import { logProviderRegistered } from './shared';
 import type { LanguageFeatureRegistrationContext } from './shared';
 import type {
+  CodeActionProvider,
   CompletionProvider,
+  DocumentLinkProvider,
   DocumentSelector,
   RenameProvider,
   SignatureHelpProvider,
@@ -82,6 +84,46 @@ export class LanguageFeatureEditingRegistration {
     await this.context.monacoRegistrar.registerRenameProvider(selector, providerId, prepareProvider);
 
     logProviderRegistered('rename', id);
+    return id;
+  }
+
+  async registerCodeActionsProvider(
+    selector: DocumentSelector,
+    providerId: string,
+    owner: string,
+    metadata?: { providedCodeActionKinds?: string[] },
+  ): Promise<string> {
+    const provider: CodeActionProvider = {
+      id: providerId,
+      owner,
+      selector,
+      code_action_kinds: metadata?.providedCodeActionKinds || [],
+    };
+
+    const id = await languageFeaturesTransport.registerCodeActionsProvider(provider);
+
+    await this.context.monacoRegistrar.registerCodeActionsProvider(selector, providerId, metadata);
+
+    logProviderRegistered('code action', id);
+    return id;
+  }
+
+  async registerDocumentLinkProvider(
+    selector: DocumentSelector,
+    providerId: string,
+    owner: string,
+  ): Promise<string> {
+    const provider: DocumentLinkProvider = {
+      id: providerId,
+      owner,
+      selector,
+    };
+
+    const id = await languageFeaturesTransport.registerDocumentLinkProvider(provider);
+
+    await this.context.monacoRegistrar.registerDocumentLinkProvider(selector, providerId);
+
+    logProviderRegistered('document link', id);
     return id;
   }
 }

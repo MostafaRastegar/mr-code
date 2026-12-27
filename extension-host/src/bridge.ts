@@ -224,11 +224,13 @@ export class ExtensionHostBridge extends EventEmitter {
       const extensionId = InputValidator.validateExtensionId(validatedPayload.extensionId);
 
       try {
-        await this.emitAsync('activate-extension', extensionId);
+        await this.emitAsyncStrict('activate-extension', extensionId);
+        return { success: true };
       } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
         console.error(`[Bridge] Extension activation error for ${extensionId}:`, error);
+        return { success: false, error: message };
       }
-      return { success: true };
     });
 
     // Extension lifecycle: deactivate
@@ -412,6 +414,17 @@ export class ExtensionHostBridge extends EventEmitter {
       this.emit('textDocumentChanged', validatedPayload);
       return { success: true };
     });
+
+    const emitEvent = (type: string) => async (payload: unknown) => {
+      const validatedPayload = InputValidator.validatePayload(payload);
+      this.emit(type, validatedPayload);
+      return { success: true };
+    };
+
+    this.ipc.on('textDocumentOpened', emitEvent('textDocumentOpened'));
+    this.ipc.on('textDocumentSaved', emitEvent('textDocumentSaved'));
+    this.ipc.on('textDocumentClosed', emitEvent('textDocumentClosed'));
+    this.ipc.on('activeEditorChanged', emitEvent('activeEditorChanged'));
 
     // ==================== Activation Event Handlers ====================
 
@@ -775,6 +788,48 @@ export class ExtensionHostBridge extends EventEmitter {
         });
       });
     });
+
+    this.ipc.on('provideTextDocumentContent', async (payload: unknown) => {
+      const data = InputValidator.validatePayload(payload);
+      return new Promise((resolve) => {
+        if (
+          !this.emit(
+            'provideTextDocumentContentRequest',
+            data,
+            (response: unknown) => resolve(response ?? { content: null })
+          )
+        ) {
+          resolve({ content: null });
+        }
+      });
+    });
+
+    const hostEvent = (type: string) => async (payload: unknown) => {
+      const data = InputValidator.validatePayload(payload);
+      this.emit(type, data);
+      return { success: true };
+    };
+    for (const type of [
+      'quickPickValueChanged',
+      'quickPickActiveChanged',
+      'quickPickSelectionChanged',
+      'quickPickButtonTriggered',
+      'inputBoxValueChanged',
+      'inputBoxButtonTriggered',
+      'progressCancelled',
+      'terminalInput',
+      'terminalDimensions',
+      'terminalClosed',
+      'terminalOpened',
+      'terminalReady',
+      'debugSessionStarted',
+      'debugSessionTerminated',
+      'debugSessionCustomEvent',
+      'taskStarted',
+      'taskEnded',
+    ]) {
+      this.ipc.on(type, hostEvent(type));
+    }
   }
 
   async send(type: string, payload: unknown): Promise<void> {
@@ -808,6 +863,19 @@ export class ExtensionHostBridge extends EventEmitter {
         }
       } catch (error) {
         console.error(`[Bridge] Error in listener for '${event}':`, error);
+      }
+    }
+  }
+
+  private async emitAsyncStrict(event: string, ...args: unknown[]): Promise<void> {
+    const listeners = this.listeners(event);
+    if (listeners.length === 0) {
+      return;
+    }
+    for (const listener of listeners) {
+      const result = (listener as (...innerArgs: unknown[]) => unknown)(...args);
+      if (result instanceof Promise) {
+        await result;
       }
     }
   }

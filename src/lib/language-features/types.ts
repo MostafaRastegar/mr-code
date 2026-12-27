@@ -34,6 +34,24 @@ export interface CodeActionProvider {
   code_action_kinds: string[];
 }
 
+export interface DocumentLinkProvider {
+  id: string;
+  owner: string;
+  selector: DocumentSelector;
+}
+
+export interface InlayHintsProvider {
+  id: string;
+  owner: string;
+  selector: DocumentSelector;
+}
+
+export interface InlineValuesProvider {
+  id: string;
+  owner: string;
+  selector: DocumentSelector;
+}
+
 export interface SignatureHelpProvider {
   id: string;
   owner: string;

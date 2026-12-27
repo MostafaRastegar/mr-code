@@ -1,14 +1,7 @@
-/**
- * Environment and Extensions API
- *
- * System environment information and extension management
- */
-
 import { ExtensionHostBridge } from '../bridge';
 import { Event, EventEmitter } from './events';
 import { Uri } from './uri';
 
-// Environment
 export interface EnvironmentAPI {
   readonly appName: string;
   readonly appRoot: string;
@@ -26,8 +19,8 @@ export interface EnvironmentAPI {
   readonly onDidChangeTelemetryEnabled: Event<boolean>;
   readonly logLevel: LogLevel;
   readonly onDidChangeLogLevel: Event<LogLevel>;
-  asExternalUri(target: any): Promise<any>;
-  openExternal(target: any): Promise<boolean>;
+  asExternalUri(target: Uri): Promise<Uri>;
+  openExternal(target: Uri | string): Promise<boolean>;
   createTelemetryLogger(sender: TelemetrySender, options?: TelemetryLoggerOptions): TelemetryLogger;
 }
 
@@ -55,11 +48,11 @@ class ClipboardImpl implements Clipboard {
 
   async readText(): Promise<string> {
     const result = (await this.bridge.request('clipboardReadText', {})) as { text?: string };
-    return result.text || '';
+    return result?.text || '';
   }
 
   async writeText(value: string): Promise<void> {
-    await this.bridge.request('clipboardWriteText', { text: value });
+    await this.bridge.request('clipboardWriteText', { text: String(value ?? '') });
   }
 }
 
@@ -67,6 +60,7 @@ export class EnvironmentAPIImpl implements EnvironmentAPI {
   private _onDidChangeTelemetryEnabled = new EventEmitter<boolean>();
   private _onDidChangeLogLevel = new EventEmitter<LogLevel>();
   private _clipboard: Clipboard;
+  private _logLevel = LogLevel.Info;
 
   readonly onDidChangeTelemetryEnabled = this._onDidChangeTelemetryEnabled.event;
   readonly onDidChangeLogLevel = this._onDidChangeLogLevel.event;
@@ -78,12 +72,15 @@ export class EnvironmentAPIImpl implements EnvironmentAPI {
   readonly machineId = 'machine-' + Date.now();
   readonly sessionId = 'session-' + Date.now();
   readonly remoteName = undefined;
-  readonly shell = '/bin/bash';
+  readonly shell = process.platform === 'win32' ? 'cmd.exe' : '/bin/bash';
   readonly uiKind = UIKind.Desktop;
   readonly uriScheme = 'vscode';
   readonly isNewAppInstall = false;
   readonly isTelemetryEnabled = false;
-  readonly logLevel = LogLevel.Info;
+
+  get logLevel(): LogLevel {
+    return this._logLevel;
+  }
 
   constructor(private bridge: ExtensionHostBridge) {
     this._clipboard = new ClipboardImpl(bridge);
@@ -94,23 +91,32 @@ export class EnvironmentAPIImpl implements EnvironmentAPI {
   }
 
   asExternalUri(target: Uri): Promise<Uri> {
+    if (Uri.isUri(target) && (target.scheme === 'http' || target.scheme === 'https')) {
+      return Promise.resolve(target);
+    }
     return Promise.resolve(target);
   }
 
-  async openExternal(target: Uri): Promise<boolean> {
-    this.bridge.send('openExternal', { uri: target });
-    return true;
+  async openExternal(target: Uri | string): Promise<boolean> {
+    const uri = typeof target === 'string' ? target : Uri.isUri(target) ? target.toString() : String(target);
+    try {
+      const result = (await this.bridge.request('openExternal', {
+        uri,
+        url: uri,
+      })) as { success?: boolean } | boolean | null;
+      if (typeof result === 'boolean') return result;
+      return result?.success !== false;
+    } catch (error) {
+      console.error('[Env] openExternal failed:', error);
+      return false;
+    }
   }
 
-  createTelemetryLogger(
-    sender: TelemetrySender,
-    options?: TelemetryLoggerOptions
-  ): TelemetryLogger {
+  createTelemetryLogger(sender: TelemetrySender, options?: TelemetryLoggerOptions): TelemetryLogger {
     return new TelemetryLoggerImpl(sender, options);
   }
 }
 
-// Telemetry API types
 export interface TelemetrySender {
   sendEventData(eventName: string, data?: Record<string, unknown>): void;
   sendErrorData(error: Error, data?: Record<string, unknown>): void;
@@ -135,13 +141,12 @@ export interface TelemetryLogger {
 class TelemetryLoggerImpl implements TelemetryLogger {
   private _onDidChangeEnableStates = new EventEmitter<TelemetryLogger>();
   readonly onDidChangeEnableStates = this._onDidChangeEnableStates.event;
-  readonly isUsageEnabled = false; // Telemetry disabled by default
+  readonly isUsageEnabled = false;
   readonly isErrorsEnabled = false;
 
-  constructor(
-    private sender: TelemetrySender,
-    private options?: TelemetryLoggerOptions
-  ) {}
+  constructor(private sender: TelemetrySender, private options?: TelemetryLoggerOptions) {
+    void this.options;
+  }
 
   logUsage(eventName: string, data?: Record<string, unknown>): void {
     if (this.isUsageEnabled) {
@@ -165,16 +170,15 @@ class TelemetryLoggerImpl implements TelemetryLogger {
   }
 }
 
-// Extensions
 export class Extension<T> {
   readonly id!: string;
   readonly extensionUri!: Uri;
   readonly extensionPath!: string;
+  readonly packageJSON!: Record<string, unknown>;
+  readonly extensionKind!: ExtensionKind;
   get isActive(): boolean {
     return false;
   }
-  readonly packageJSON!: Record<string, unknown>;
-  readonly extensionKind!: ExtensionKind;
   get exports(): T {
     return undefined as unknown as T;
   }
@@ -188,15 +192,9 @@ export enum ExtensionKind {
   Workspace = 2,
 }
 
-export interface ExtensionMode {
-  development: 1;
-  test: 2;
-  production: 3;
-}
-
-class ExtensionImpl<T> extends Extension<T> {
-  private _isActive: boolean;
-  private _exports: T;
+export class ExtensionImpl<T> extends Extension<T> {
+  private _isActive = false;
+  private _exports: T | undefined;
   readonly id: string;
   readonly extensionUri: Uri;
   readonly extensionPath: string;
@@ -209,8 +207,7 @@ class ExtensionImpl<T> extends Extension<T> {
     extensionPath: string,
     packageJSON: Record<string, unknown>,
     extensionKind: ExtensionKind,
-    isActive: boolean,
-    exports: T
+    private activateHandler?: () => Promise<T>
   ) {
     super();
     this.id = id;
@@ -218,8 +215,6 @@ class ExtensionImpl<T> extends Extension<T> {
     this.extensionPath = extensionPath;
     this.packageJSON = packageJSON;
     this.extensionKind = extensionKind;
-    this._isActive = isActive;
-    this._exports = exports;
   }
 
   get isActive(): boolean {
@@ -227,67 +222,131 @@ class ExtensionImpl<T> extends Extension<T> {
   }
 
   get exports(): T {
-    if (this._exports === undefined || this._exports === null) {
-      const createStub = (): any =>
-        new Proxy(function () {}, {
-          get(_target: any, prop: string | symbol) {
-            if (prop === Symbol.unscopables) return undefined;
-            if (prop === 'then') return undefined;
-            if (prop === 'toJSON') return () => ({});
-            if (prop === 'constructor') return undefined;
-            return createStub();
-          },
-          apply() {
-            return undefined;
-          },
-          construct() {
-            return createStub();
-          },
-        });
-      return createStub() as unknown as T;
+    return this._exports as T;
+  }
+
+  setActiveState(active: boolean, exports?: T): void {
+    this._isActive = active;
+    if (active) {
+      this._exports = exports;
+    } else {
+      this._exports = undefined;
     }
-    return this._exports;
+  }
+
+  setExports(exports: T | undefined): void {
+    this._exports = exports;
+  }
+
+  setActivateHandler(handler: () => Promise<T>): void {
+    this.activateHandler = handler;
   }
 
   async activate(): Promise<T> {
-    this._isActive = true;
+    if (this._isActive) {
+      return this.exports;
+    }
+    if (this.activateHandler) {
+      const exports = await this.activateHandler();
+      if (exports !== undefined) {
+        this._exports = exports;
+      }
+    }
     return this.exports;
   }
 }
 
 export class ExtensionsAPI {
   private _onDidChange = new EventEmitter<void>();
-  private _extensions: Extension<unknown>[] = [];
+  private _extensions: ExtensionImpl<unknown>[] = [];
+  private activateHandlers = new Map<string, () => Promise<unknown>>();
 
   readonly onDidChange = this._onDidChange.event;
 
-  constructor(private bridge: ExtensionHostBridge) {}
+  constructor(private bridge: ExtensionHostBridge) {
+    void this.bridge;
+  }
 
   get all(): readonly Extension<unknown>[] {
     return this._extensions;
   }
 
   getExtension<T>(extensionId: string): Extension<T> | undefined {
-    return this._extensions.find((ext) => ext.id === extensionId) as Extension<T> | undefined;
+    if (typeof extensionId !== 'string') return undefined;
+    const exact = this._extensions.find((ext) => ext.id === extensionId);
+    if (exact) return exact as Extension<T>;
+    const lower = extensionId.toLowerCase();
+    return this._extensions.find((ext) => ext.id.toLowerCase() === lower) as
+      | Extension<T>
+      | undefined;
   }
 
   registerExtension<T>(
     id: string,
     path: string,
     packageJSON: Record<string, unknown>,
-    exports: T
+    exports?: T
   ): Extension<T> {
-    const ext = new ExtensionImpl(
+    const existingIndex = this._extensions.findIndex((ext) => ext.id === id);
+    const ext = new ExtensionImpl<T>(
       id,
       Uri.file(path),
       path,
       packageJSON,
       ExtensionKind.Workspace,
-      false,
-      exports
+      () => this.activateExtension(id)
     );
-    this._extensions.push(ext);
+    if (exports !== undefined) {
+      ext.setExports(exports);
+    }
+    if (existingIndex >= 0) {
+      this._extensions.splice(existingIndex, 1, ext as ExtensionImpl<unknown>);
+    } else {
+      this._extensions.push(ext as ExtensionImpl<unknown>);
+    }
     this._onDidChange.fire();
     return ext;
+  }
+
+  private async activateExtension<T>(id: string): Promise<T> {
+    const handler = this.activateHandlers.get(id);
+    if (!handler) {
+      const ext = this.getExtension<T>(id);
+      return ext ? ext.exports : (undefined as unknown as T);
+    }
+    const exports = await handler();
+    return exports as T;
+  }
+
+  setActivationHandler(extensionId: string, handler: () => Promise<unknown>): void {
+    this.activateHandlers.set(extensionId, handler);
+  }
+
+  clearActivationHandler(extensionId: string): void {
+    this.activateHandlers.delete(extensionId);
+  }
+
+  setExtensionState<T>(extensionId: string, active: boolean, exports?: T): void {
+    const ext = this.getExtension<T>(extensionId) as ExtensionImpl<T> | undefined;
+    if (!ext) return;
+    const hadState = ext.isActive;
+    ext.setActiveState(active, exports);
+    if (hadState !== active) {
+      this._onDidChange.fire();
+    }
+  }
+
+  setExtensionExports<T>(extensionId: string, exports: T): void {
+    const ext = this.getExtension<T>(extensionId) as ExtensionImpl<T> | undefined;
+    if (!ext) return;
+    ext.setExports(exports);
+  }
+
+  unregisterExtension(id: string): void {
+    const next = this._extensions.filter((item) => item.id !== id);
+    if (next.length === this._extensions.length) return;
+    this._extensions = next;
+    this.activateHandlers.delete(id);
+    this._onDidChange.fire();
   }
 }

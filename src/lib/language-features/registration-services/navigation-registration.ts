@@ -7,6 +7,8 @@ import type {
   DocumentSelector,
   FoldingRangeProvider,
   HoverProvider,
+  InlineValuesProvider,
+  InlayHintsProvider,
   LinkedEditingRangeProvider,
   ReferencesProvider,
   SelectionRangeProvider,
@@ -145,6 +147,44 @@ export class LanguageFeatureNavigationRegistration {
     await this.context.monacoRegistrar.registerLinkedEditingRangeProvider(selector, providerId);
 
     logProviderRegistered('linked editing range', id);
+    return id;
+  }
+
+  async registerInlayHintsProvider(
+    selector: DocumentSelector,
+    providerId: string,
+    owner: string,
+  ): Promise<string> {
+    const provider: InlayHintsProvider = {
+      id: providerId,
+      owner,
+      selector,
+    };
+
+    const id = await languageFeaturesTransport.registerInlayHintsProvider(provider);
+
+    await this.context.monacoRegistrar.registerInlayHintsProvider(selector, providerId);
+
+    logProviderRegistered('inlay hints', id);
+    return id;
+  }
+
+  async registerInlineValuesProvider(
+    selector: DocumentSelector,
+    providerId: string,
+    owner: string,
+  ): Promise<string> {
+    const provider: InlineValuesProvider = {
+      id: providerId,
+      owner,
+      selector,
+    };
+
+    const id = await languageFeaturesTransport.registerInlineValuesProvider(provider);
+
+    await this.context.monacoRegistrar.registerInlineValuesProvider(selector, providerId);
+
+    logProviderRegistered('inline values', id);
     return id;
   }
 }

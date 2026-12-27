@@ -60,7 +60,7 @@ export function disposeStaleEditorModels(protectedModel?: any): void {
   for (const model of monaco.editor.getModels()) {
     if (!model || model.isDisposed?.()) continue;
     const uri = model.uri.toString();
-    const isEditorModel = model.uri.scheme === 'file' || uri.startsWith('untitled:');
+    const isEditorModel = model.uri.scheme !== 'inmemory' && model.uri.scheme !== 'webview';
     if (!isEditorModel) continue;
     if (openUris.has(uri)) continue;
     if (protectedModel && model === protectedModel) continue;

@@ -105,7 +105,67 @@ struct MarketplacePublisher {
 #[derive(Debug, Deserialize)]
 struct MarketplaceVersion {
     version: String,
+    #[serde(rename = "targetPlatform", default)]
+    target_platform: Option<String>,
     files: Vec<MarketplaceFile>,
+}
+
+fn current_target_platform() -> Option<&'static str> {
+    let os = if cfg!(target_os = "windows") {
+        "win32"
+    } else if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        "linux"
+    };
+    let arch = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else if cfg!(target_arch = "x86_64") {
+        "x64"
+    } else if cfg!(target_arch = "arm") {
+        "armhf"
+    } else {
+        return None;
+    };
+    match (os, arch) {
+        ("win32", "x64") => Some("win32-x64"),
+        ("win32", "arm64") => Some("win32-arm64"),
+        ("darwin", "x64") => Some("darwin-x64"),
+        ("darwin", "arm64") => Some("darwin-arm64"),
+        ("linux", "x64") => Some("linux-x64"),
+        ("linux", "arm64") => Some("linux-arm64"),
+        ("linux", "armhf") => Some("linux-armhf"),
+        _ => None,
+    }
+}
+
+fn select_download_version<'a>(
+    versions: &'a [MarketplaceVersion], requested_version: &str,
+) -> Option<&'a MarketplaceVersion> {
+    if versions.is_empty() {
+        return None;
+    }
+    let matching: Vec<&MarketplaceVersion> = if requested_version.is_empty() {
+        versions.iter().collect()
+    } else {
+        versions.iter().filter(|version| version.version == requested_version).collect()
+    };
+    let candidates = if matching.is_empty() { versions.iter().collect() } else { matching };
+    if let Some(platform) = current_target_platform() {
+        if let Some(version) = candidates
+            .iter()
+            .find(|version| version.target_platform.as_deref() == Some(platform))
+        {
+            return Some(*version);
+        }
+    }
+    if let Some(version) = candidates.iter().find(|version| {
+        version.target_platform.is_none()
+            || version.target_platform.as_deref() == Some("universal")
+    }) {
+        return Some(*version);
+    }
+    candidates.first().copied()
 }
 
 #[derive(Debug, Deserialize)]
@@ -356,22 +416,30 @@ pub async fn download_extension(
         .await
         .map_err(|e| format!("Failed to parse marketplace response: {}", e))?;
 
-    // Get the VSIX download URL from the response
-    let download_url = marketplace_response
+    // Prefer the target-platform build matching this host, then a universal build.
+    let selected_version = marketplace_response
         .results
         .first()
-        .and_then(|r| r.extensions.first())
-        .and_then(|ext| ext.versions.first())
-        .and_then(|v| {
-            v.files
-                .iter()
-                .find(|f| f.asset_type == "Microsoft.VisualStudio.Services.VSIXPackage")
-                .map(|f| f.source.clone())
-        })
+        .and_then(|result| result.extensions.first())
+        .and_then(|ext| select_download_version(&ext.versions, &version))
+        .ok_or("Could not find matching extension version in marketplace response")?;
+    let selected_version_string = selected_version.version.clone();
+    let download_url = selected_version
+        .files
+        .iter()
+        .find(|f| f.asset_type == "Microsoft.VisualStudio.Services.VSIXPackage")
+        .map(|f| f.source.clone())
         .ok_or("Could not find VSIX download URL in marketplace response")?;
 
-    info!("[Marketplace] Downloading from: {}", download_url);
-    download_vsix_from_url(&download_url, &publisher, &extension_name, &version).await
+    info!(
+        "[Marketplace] Downloading {} v{} (targetPlatform={:?}) from: {}",
+        format!("{}.{}", publisher, extension_name),
+        selected_version_string,
+        selected_version.target_platform,
+        download_url
+    );
+    download_vsix_from_url(&download_url, &publisher, &extension_name, &selected_version_string)
+        .await
 }
 
 async fn download_vsix_from_url(
@@ -613,5 +681,28 @@ mod tests {
         assert_eq!(ext.rating, 4.5);
         assert_eq!(ext.icon_url.as_deref(), Some("https://example.com/icon.png"));
         assert_eq!(ext.repository_url.as_deref(), Some("https://example.com/repo"));
+    }
+
+    #[test]
+    fn selects_platform_specific_version_then_universal() {
+        let version = |name: &str, platform: Option<&str>| MarketplaceVersion {
+            version: name.to_string(),
+            target_platform: platform.map(|value| value.to_string()),
+            files: Vec::new(),
+        };
+        let versions = vec![
+            version("1.0.0", None),
+            version("1.0.0", Some("win32-x64")),
+            version("1.0.0", Some(current_target_platform().unwrap_or("linux-x64"))),
+        ];
+        let selected = select_download_version(&versions, "1.0.0").unwrap();
+        assert_eq!(selected.target_platform.as_deref(), current_target_platform());
+        let universal_only = vec![version("1.0.0", None)];
+        assert_eq!(
+            select_download_version(&universal_only, "1.0.0")
+                .unwrap()
+                .target_platform,
+            None
+        );
     }
 }

@@ -555,6 +555,11 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'stop_watching_file':
     case 'editor_selection_changed':
     case 'editor_visible_ranges_changed':
+    case 'editor_document_opened':
+    case 'editor_document_changed':
+    case 'editor_document_saved':
+    case 'editor_document_closed':
+    case 'editor_active_editor_changed':
     case 'mark_document_saved':
     case 'minimize_to_tray':
     case 'restore_from_tray':

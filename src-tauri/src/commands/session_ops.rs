@@ -109,6 +109,44 @@ pub async fn editor_visible_ranges_changed(
 }
 
 #[tauri::command]
+pub async fn editor_document_opened(
+    session: State<'_, Arc<SessionManager>>, path: String, content: String, language_id: String,
+    version: u64, is_dirty: bool,
+) -> Result<(), String> {
+    session.notify_editor_document_opened(&path, &content, &language_id, version, is_dirty).await
+}
+
+#[tauri::command]
+pub async fn editor_document_changed(
+    session: State<'_, Arc<SessionManager>>, path: String, content: String, language_id: String,
+    version: u64, is_dirty: bool,
+) -> Result<(), String> {
+    session.notify_editor_document_changed(&path, &content, &language_id, version, is_dirty).await
+}
+
+#[tauri::command]
+pub async fn editor_document_saved(
+    session: State<'_, Arc<SessionManager>>, path: String, content: String, language_id: String,
+    version: u64,
+) -> Result<(), String> {
+    session.notify_editor_document_saved(&path, &content, &language_id, version).await
+}
+
+#[tauri::command]
+pub async fn editor_document_closed(
+    session: State<'_, Arc<SessionManager>>, path: String,
+) -> Result<(), String> {
+    session.notify_editor_document_closed(&path).await
+}
+
+#[tauri::command]
+pub async fn editor_active_editor_changed(
+    session: State<'_, Arc<SessionManager>>, path: Option<String>,
+) -> Result<(), String> {
+    session.notify_editor_active_changed(path.as_deref()).await
+}
+
+#[tauri::command]
 pub async fn reconnect_extension_host(
     session: State<'_, Arc<SessionManager>>,
 ) -> Result<(), String> {

@@ -9,6 +9,7 @@ import { IconX } from '@tabler/icons-react';
 import { ZOOM_LEVELS, setZoom, zoomStore } from '../lib/zoom';
 import { importVscodeSettings } from '../lib/settings-import';
 import { settingsToVscodeJson, vscodeJsonToSettings } from '../lib/vscode-settings';
+import { consumePendingSettingsQuery } from '../lib/settings-navigation';
 import './SettingsModal.css';
 
 type SettingsTab = 'editor' | 'theme' | 'terminal' | 'git' | 'json';
@@ -43,6 +44,11 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
 
   useEffect(() => {
     if (!visible) return;
+    const query = consumePendingSettingsQuery();
+    if (query) {
+      setActiveTab('json');
+      setImportNotice(`Opened settings JSON for "${query}"`);
+    }
     const node = overlayRef.current;
     if (!node) return;
 

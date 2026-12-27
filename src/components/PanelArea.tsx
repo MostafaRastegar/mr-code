@@ -1,5 +1,5 @@
 'use client';
-import { invoke } from '../lib/tauri';
+import { invoke, listen } from '../lib/tauri';
 
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 
@@ -31,6 +31,7 @@ const panels = [
 interface TerminalTab {
   id: string;
   name: string;
+  extensionPty?: boolean;
 }
 
 export default function PanelArea({ paneId }: { paneId?: string }) {
@@ -46,6 +47,8 @@ export default function PanelArea({ paneId }: { paneId?: string }) {
 
   const [terminals, setTerminals] = useState<TerminalTab[]>([]);
   const [activeTerminalId, setActiveTerminalId] = useState<string | null>(null);
+  const activeTerminalIdRef = useRef<string | null>(null);
+  activeTerminalIdRef.current = activeTerminalId;
   const terminalInitializedRef = useRef(false);
   const creatingTerminalRef = useRef(false);
 
@@ -75,8 +78,11 @@ export default function PanelArea({ paneId }: { paneId?: string }) {
     }
   }
 
-  function closeTerminal(terminalId: string) {
-    invoke('close_terminal', { terminalId }).catch(() => {});
+  function closeTerminal(terminalId: string, extensionPty?: boolean) {
+    const target = terminals.find((t) => t.id === terminalId);
+    invoke(extensionPty ?? target?.extensionPty ? 'extension_terminal_close' : 'close_terminal', {
+      terminalId,
+    }).catch(() => {});
     const remaining = terminals.filter((t) => t.id !== terminalId);
     setTerminals(remaining);
     if (activeTerminalId === terminalId) {
@@ -107,6 +113,75 @@ export default function PanelArea({ paneId }: { paneId?: string }) {
     terminalInitializedRef.current = true;
     void createNewTerminal();
   }, [activePanel]);
+
+  useEffect(() => {
+    let disposed = false;
+    const unlisteners: Array<() => void> = [];
+    void (async () => {
+      try {
+        const createdUnlisten = await listen<{ id: string; name?: string; extensionPty?: boolean }>(
+          'terminal-created',
+          (event) => {
+            const payload = event.payload;
+            if (!payload?.id) return;
+            terminalInitializedRef.current = true;
+            setTerminals((prev) =>
+              prev.some((terminal) => terminal.id === payload.id)
+                ? prev
+                : [
+                    ...prev,
+                    {
+                      id: payload.id,
+                      name: payload.name || 'Terminal',
+                      extensionPty: Boolean(payload.extensionPty),
+                    },
+                  ]
+            );
+            setActiveTerminalId(payload.id);
+            setActivePanel('terminal');
+          }
+        );
+        if (disposed) {
+          createdUnlisten();
+          return;
+        }
+        unlisteners.push(createdUnlisten);
+        const showUnlisten = await listen<{ id: string }>('terminal-show', (event) => {
+          const id = event.payload?.id;
+          if (!id) return;
+          setActiveTerminalId(id);
+          setActivePanel('terminal');
+        });
+        if (disposed) {
+          showUnlisten();
+          return;
+        }
+        unlisteners.push(showUnlisten);
+        const hideUnlisten = await listen<{ id: string }>('terminal-hide', (event) => {
+          const id = event.payload?.id;
+          if (!id) return;
+          if (activeTerminalIdRef.current === id) {
+            dispatchWindowEvent(WindowEventName.togglePanel);
+          }
+        });
+        if (disposed) {
+          hideUnlisten();
+          return;
+        }
+        unlisteners.push(hideUnlisten);
+      } catch (error) {
+        console.error('Failed to subscribe to extension terminal events:', error);
+      }
+    })();
+    return () => {
+      disposed = true;
+      for (const unlisten of unlisteners) {
+        try {
+          unlisten();
+        } catch {}
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (outputReveal && activePanel !== 'output') {
@@ -206,7 +281,7 @@ export default function PanelArea({ paneId }: { paneId?: string }) {
                         className="terminal-tab-close"
                         onClick={(e) => {
                           e.stopPropagation();
-                          closeTerminal(terminal.id);
+                          closeTerminal(terminal.id, terminal.extensionPty);
                         }}
                         title="Close terminal"
                       >
@@ -235,8 +310,9 @@ export default function PanelArea({ paneId }: { paneId?: string }) {
                     <Suspense fallback={null}>
                       <Terminal
                         terminalId={terminal.id}
+                        extensionPty={terminal.extensionPty}
                         visible={activePanel === 'terminal' && activeTerminalId === terminal.id}
-                        onClose={() => closeTerminal(terminal.id)}
+                        onClose={() => closeTerminal(terminal.id, terminal.extensionPty)}
                       />
                     </Suspense>
                   </div>
