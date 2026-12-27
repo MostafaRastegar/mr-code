@@ -418,7 +418,8 @@
   align-items: center;
 }
 
-.btn-toggle {
+.btn-toggle,
+.btn-settings {
   padding: 6px 12px;
   border-radius: 4px;
   font-size: 13px;
@@ -429,6 +430,11 @@
   border: 1px solid var(--border-color);
   background: var(--bg-primary);
   color: var(--text-primary);
+}
+
+.btn-settings:hover,
+.btn-toggle:hover {
+  background: var(--color-surface-hover);
 }
 
 .btn-toggle.enabled {

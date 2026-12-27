@@ -4370,3 +4370,124 @@ summary.agent-message-role::-webkit-details-marker,
   flex-shrink: 0;
   font-size: 11px;
 }
+
+.forge-agent .agent-todo-panel {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--forge-border);
+  border-radius: 12px;
+  background: var(--forge-card);
+  max-height: 210px;
+  overflow: hidden;
+}
+
+.forge-agent .agent-todo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--forge-muted);
+}
+
+.forge-agent .agent-todo-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--forge-text);
+}
+
+.forge-agent .agent-todo-count {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.forge-agent .agent-todo-progress {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--forge-raised);
+  overflow: hidden;
+}
+
+.forge-agent .agent-todo-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--forge-green);
+  transition: width 0.2s ease;
+}
+
+.forge-agent .agent-todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.forge-agent .agent-todo-list.embedded {
+  margin-top: 2px;
+}
+
+.forge-agent .agent-todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--forge-slate-300, var(--forge-text));
+}
+
+.forge-agent .agent-todo-status {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  border: 1px solid var(--forge-muted);
+  background: transparent;
+}
+
+.forge-agent .agent-todo-item.status-completed {
+  color: var(--forge-muted);
+  text-decoration: line-through;
+}
+
+.forge-agent .agent-todo-item.status-completed .agent-todo-status {
+  background: var(--forge-green);
+  border-color: var(--forge-green);
+}
+
+.forge-agent .agent-todo-item.status-in_progress {
+  color: var(--forge-text);
+  font-weight: 500;
+}
+
+.forge-agent .agent-todo-item.status-in_progress .agent-todo-status {
+  background: var(--forge-amber, var(--forge-green));
+  border-color: var(--forge-amber, var(--forge-green));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--forge-amber, var(--forge-green)) 25%, transparent);
+}
+
+.forge-agent .agent-todo-item.status-cancelled {
+  color: var(--forge-muted);
+  text-decoration: line-through;
+}
+
+.forge-agent .agent-todo-item.status-cancelled .agent-todo-status {
+  background: var(--forge-rose, var(--forge-muted));
+  border-color: var(--forge-rose, var(--forge-muted));
+}
+
+.forge-agent .agent-todo-text {
+  overflow-wrap: anywhere;
+}

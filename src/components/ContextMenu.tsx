@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getCommandContext, type CommandContext } from '../lib/command-context';
 import { executeCommand as dispatchCommand } from '../lib/command-dispatcher';
+import { keybindingManager } from '../lib/keybinding-manager';
 import { registryCommands } from '../lib/contracts/commands';
 import { evaluateWhenClause } from '../lib/when-clause';
 import { resolveAppIcon } from '../lib/app-icons';
+import { pushEscapeLayer } from '../lib/escape-stack';
 import './ContextMenu.css';
 
 interface MenuItem {
@@ -105,6 +107,7 @@ export default function ContextMenu({
   onClose,
 }: ContextMenuProps) {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [shortcuts, setShortcuts] = useState<Record<string, string>>({});
   const [adjustedX, setAdjustedX] = useState(x);
   const [adjustedY, setAdjustedY] = useState(y);
 
@@ -119,10 +122,28 @@ export default function ContextMenu({
   async function loadMenuItems() {
     try {
       const items = await registryCommands.getMenuItems<MenuItem>(location);
-      setMenuItems(items.filter((item) => evaluateWhenClause(item.when, commandContextRef.current)));
+      const visible = items.filter((item) =>
+        evaluateWhenClause(item.when, commandContextRef.current)
+      );
+      setMenuItems(visible);
+      const entries = await Promise.all(
+        visible.map(async (item) => {
+          try {
+            return [item.command, await keybindingManager.getKeybindingForCommand(item.command)] as const;
+          } catch {
+            return [item.command, null] as const;
+          }
+        })
+      );
+      const next: Record<string, string> = {};
+      for (const [command, key] of entries) {
+        if (key) next[command] = key;
+      }
+      setShortcuts(next);
     } catch (error) {
       console.error('[ContextMenu] Failed to load menu items:', error);
       setMenuItems([]);
+      setShortcuts({});
     }
   }
 
@@ -168,22 +189,20 @@ export default function ContextMenu({
   }, [visible, location, x, y]);
 
   useEffect(() => {
+    if (!visible) return;
+    return pushEscapeLayer(() => onCloseRef.current());
+  }, [visible]);
+
+  useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         onCloseRef.current();
       }
     };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onCloseRef.current();
-      }
-    };
 
     document.addEventListener('click', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
     return () => {
       document.removeEventListener('click', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
     };
   }, []);
 
@@ -279,6 +298,9 @@ export default function ContextMenu({
                     </span>
                   )}
                   <span className="context-menu-label">{item.title || item.command}</span>
+                  {shortcuts[item.command] && (
+                    <span className="context-menu-shortcut">{shortcuts[item.command]}</span>
+                  )}
                 </button>
               );
             })}

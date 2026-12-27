@@ -313,6 +313,29 @@ export default function GitView() {
     }
   }
 
+  async function discardAll() {
+    const repoPath = rootPathRef.current;
+    if (!repoPath || !gitStatus || gitStatus.changes.length === 0) return;
+
+    const confirmed = await showConfirmPrompt(
+      'Discard all changes? This reverts tracked files and removes untracked files.',
+      {
+        level: 'warning',
+        confirmLabel: 'Discard All',
+        cancelLabel: 'Cancel',
+      }
+    );
+    if (!confirmed) return;
+
+    try {
+      await invoke('git_discard_all', { repoPath });
+      await loadGitStatusRef.current();
+    } catch (e) {
+      console.error('[Git] Discard all failed:', e);
+      setActionError(`Discard all failed: ${e}`);
+    }
+  }
+
   async function viewDiff(filePath: string, staged: boolean) {
     const repoPath = rootPathRef.current;
     if (!repoPath) return;
@@ -879,9 +902,18 @@ export default function GitView() {
                       <span className="section-title">
                         Changes ({unstagedChanges.length})
                       </span>
-                      <button className="stage-all-btn" onClick={stageAll} title="Stage All">
-                        <IconPlus size={13} />
-                      </button>
+                      <div className="section-actions">
+                        <button
+                          className="stage-all-btn discard-all-btn"
+                          onClick={() => void discardAll()}
+                          title="Discard All Changes"
+                        >
+                          <IconTrash size={13} />
+                        </button>
+                        <button className="stage-all-btn" onClick={stageAll} title="Stage All">
+                          <IconPlus size={13} />
+                        </button>
+                      </div>
                     </div>
                     <div className="changes-list">
                       {unstagedChanges.map((change) => (

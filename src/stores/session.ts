@@ -529,6 +529,15 @@ export async function initializeSession() {
                   }))
                 : undefined,
             }));
+            void import('../lib/language-features/monaco-conversions')
+              .then(({ updateMonacoDiagnostics }) => {
+                try {
+                  updateMonacoDiagnostics(data.uri, normalized);
+                } catch (error) {
+                  console.warn('[Session] Failed to apply diagnostics markers:', error);
+                }
+              })
+              .catch(() => {});
             void import('../lib/language-features')
               .then(({ languageFeaturesManager }) =>
                 languageFeaturesManager.publishDiagnostics(data.uri, normalized)
@@ -541,13 +550,9 @@ export async function initializeSession() {
 
         case 'DiagnosticsCleared':
           if (data.uri) {
-            void import('../lib/language-features')
-              .then(({ languageFeaturesManager }) =>
-                languageFeaturesManager.publishDiagnostics(data.uri, [])
-              )
-              .catch((error) => {
-                console.warn('[Session] Failed to clear diagnostics:', error);
-              });
+            void import('../lib/language-features').then(({ languageFeaturesManager }) =>
+              languageFeaturesManager.clearDiagnosticsForUri(data.uri)
+            );
           }
           break;
 

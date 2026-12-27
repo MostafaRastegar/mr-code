@@ -1,5 +1,6 @@
 import { getLoadedMonaco } from './monaco-loader';
 import { editorPathToUri, editorStore } from '../stores/editor';
+import { flushPendingDiagnostics } from './language-features/monaco-conversions';
 
 function openModelUris(): Set<string> {
   return new Set(editorStore.getState().tabs.map((tab) => editorPathToUri(tab.path)));
@@ -28,6 +29,7 @@ export function getOrCreateEditorModel(path: string, content: string, language: 
   let model = monaco.editor.getModel(uri);
   if (!model || model.isDisposed?.()) {
     model = monaco.editor.createModel(content, language, uri);
+    flushPendingDiagnostics();
     return model;
   }
 
@@ -37,6 +39,7 @@ export function getOrCreateEditorModel(path: string, content: string, language: 
   if (model.getValue() !== content) {
     model.setValue(content);
   }
+  flushPendingDiagnostics();
   return model;
 }
 

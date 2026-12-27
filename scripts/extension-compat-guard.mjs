@@ -12,6 +12,9 @@ const forbidden = [
   'ms-python.vscode-pylance',
   'ms-python.debugpy',
   'ms-python.black-formatter',
+  'ms-vscode.cpptools',
+  'ms-vscode.cpptools-extension-pack',
+  'ms-vscode.cpptools-themes',
   'vscode-tailwindcss',
 ];
 

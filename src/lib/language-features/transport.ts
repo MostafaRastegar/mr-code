@@ -122,6 +122,10 @@ export function getDiagnostics(uri: string) {
   return invoke<Diagnostic[]>('get_diagnostics', { uri });
 }
 
+export function getAllDiagnostics() {
+  return invoke<Record<string, Diagnostic[]>>('get_all_diagnostics');
+}
+
 export function clearDiagnostics(owner: string) {
   return invoke<void>('clear_diagnostics', { owner });
 }

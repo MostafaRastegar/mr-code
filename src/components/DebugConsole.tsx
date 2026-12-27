@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStoreValue } from '../lib/hooks';
 import { debugConsole } from '../lib/stores';
+import { evaluateDebugExpression, pushDebugConsole } from '../lib/debug-events';
 import { IconChevronRight, IconMessage, IconTrash } from '@tabler/icons-react';
 import './DebugConsole.css';
 
@@ -39,24 +40,23 @@ export default function DebugConsole({ visible = false }: DebugConsoleProps) {
     };
   }, []);
 
-  function handleSubmit(event: { preventDefault: () => void }) {
+  async function handleSubmit(event: { preventDefault: () => void }) {
     event.preventDefault();
-    if (inputValue.trim()) {
-      debugConsole.update((msgs) => [...msgs, `> ${inputValue}`]);
-
-      console.log('[DebugConsole] Evaluating:', inputValue);
-
-      setTimeout(() => {
-        debugConsole.update((msgs) => [...msgs, `← undefined`]);
-      }, 100);
-
-      setInputValue('');
+    const expression = inputValue.trim();
+    if (!expression) return;
+    pushDebugConsole(`> ${expression}`);
+    setInputValue('');
+    try {
+      const result = await evaluateDebugExpression(expression);
+      pushDebugConsole(`← ${result}`);
+    } catch (error) {
+      pushDebugConsole(`Error: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
-      handleSubmit(event);
+      void handleSubmit(event as unknown as { preventDefault: () => void });
     }
   }
 
@@ -105,7 +105,7 @@ export default function DebugConsole({ visible = false }: DebugConsoleProps) {
         )}
       </div>
 
-      <form className="console-input" onSubmit={handleSubmit}>
+      <form className="console-input" onSubmit={(event) => void handleSubmit(event)}>
         <div className="input-wrapper">
           <span className="prompt"><IconChevronRight size={15} /></span>
           <input

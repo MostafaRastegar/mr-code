@@ -75,6 +75,8 @@ import {
   type ExtensionViewInstance,
 } from '../lib/extension-contributions';
 import { extensionCommands } from '../lib/contracts/commands';
+import { recentProjectsMenu } from '../stores/recentProjectsMenu';
+import { pushEscapeLayer } from '../lib/escape-stack';
 
 type ExplorerTransferItem = { path: string; resourceType: 'file' | 'directory' };
 
@@ -206,7 +208,11 @@ export default function Sidebar() {
   const treeIndent = useStoreSelector(settingsStore, (s) => s.workbench.treeIndent);
 
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set());
-  const [recentMenuVisible, setRecentMenuVisible] = useState(false);
+  const recentMenuVisible = useStoreValue(recentProjectsMenu);
+  const setRecentMenuVisible = (value: boolean | ((visible: boolean) => boolean)) => {
+    const current = get(recentProjectsMenu);
+    recentProjectsMenu.set(typeof value === 'function' ? value(current) : value);
+  };
   const recentMenuRef = useRef<HTMLDivElement | null>(null);
   const expandedPathsRef = useRef(expandedPaths);
   expandedPathsRef.current = expandedPaths;
@@ -389,6 +395,11 @@ export default function Sidebar() {
       selectionAnchorRef.current = activeFilePath;
     }
   }, [activeFilePath]);
+
+  useEffect(() => {
+    if (!recentMenuVisible) return;
+    return pushEscapeLayer(() => setRecentMenuVisible(false));
+  }, [recentMenuVisible]);
 
   useEffect(() => {
     if (!recentMenuVisible) return;
@@ -873,6 +884,19 @@ export default function Sidebar() {
     setContextMenuVisible(true);
   }
 
+  function handleSidebarContextMenu(e: React.MouseEvent<HTMLDivElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedPaths(new Set());
+    selectedPathsRef.current = new Set();
+    setSelectionAnchor(null);
+    selectionAnchorRef.current = null;
+    setContextMenuX(e.clientX);
+    setContextMenuY(e.clientY);
+    setContextMenuNode(null);
+    setContextMenuVisible(true);
+  }
+
   function closeContextMenu() {
     setContextMenuVisible(false);
   }
@@ -1251,7 +1275,7 @@ export default function Sidebar() {
               </button>
             </div>
 
-            <div className="sidebar-content">
+            <div className="sidebar-content" onContextMenu={handleSidebarContextMenu}>
               {fileTree.length === 0 ? (
                 <div className="empty-state">
                   <p>{rootPath ? 'This folder is empty' : 'No folder opened'}</p>
@@ -1484,25 +1508,27 @@ export default function Sidebar() {
         location="explorer/context"
         context={{
           explorer_focused: true,
-          resource_path: contextMenuNode?.path ?? '',
+          resource_path: contextMenuNode?.path ?? rootPath ?? '',
           resource_extension: contextMenuNode?.name.includes('.')
             ? contextMenuNode.name.split('.').pop()
             : undefined,
           custom: {
-            explorerResourceIsDirectory: contextMenuNode?.node_type === 'directory',
+            explorerResourceIsDirectory: contextMenuNode
+              ? contextMenuNode.node_type === 'directory'
+              : Boolean(rootPath),
             explorerResourceIsFile: contextMenuNode?.node_type === 'file',
-            explorerSelectedItems:
-              selectedTreeItems.length > 0
+            explorerBackgroundContext: !contextMenuNode,
+            explorerSelectedItems: contextMenuNode
+              ? selectedTreeItems.length > 0
                 ? selectedTreeItems
-                : contextMenuNode
-                  ? [
-                      {
-                        path: contextMenuNode.path,
-                        resourceType: contextMenuNode.node_type,
-                      },
-                    ]
-                  : [],
-            explorerSelectedCount: selectedPaths.size,
+                : [
+                    {
+                      path: contextMenuNode.path,
+                      resourceType: contextMenuNode.node_type,
+                    },
+                  ]
+              : [],
+            explorerSelectedCount: contextMenuNode ? selectedPaths.size : 0,
           },
         }}
         onClose={closeContextMenu}

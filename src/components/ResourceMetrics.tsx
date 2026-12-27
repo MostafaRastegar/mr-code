@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { IconX } from '@tabler/icons-react';
 import { Chart, registerables } from 'chart.js';
+import { pushEscapeLayer } from '../lib/escape-stack';
 import './ResourceMetrics.css';
 
 Chart.register(...registerables);
@@ -230,13 +231,10 @@ export default function ResourceMetrics({ visible, onVisibleChange }: ResourceMe
   }
 
   useEffect(() => {
-    const handleKeydown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && visible) {
-        close();
-      }
-    };
-    window.addEventListener('keydown', handleKeydown);
-    return () => window.removeEventListener('keydown', handleKeydown);
+    if (!visible) return;
+    return pushEscapeLayer(() => {
+      onVisibleChangeRef.current?.(false);
+    });
   }, [visible]);
 
   useEffect(() => {

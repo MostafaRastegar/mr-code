@@ -36,12 +36,14 @@ import {
   statusTone,
   textValue,
 } from './helpers';
+import { ScopeToggle } from './ScopeToggle';
 import type { AgentCenterModel } from './useAgentCenterData';
 
 export function ConfigPanel({ center }: { center: AgentCenterModel }) {
-  const { saveConfigDraft, reloadConfigDraft, configSource, configDraft, setConfigDraft, configDraftDirty, setConfigDraftDirty, savingConfig, togglingFeature } = center;
+  const { saveConfigDraft, reloadConfigDraft, configSource, configDraft, setConfigDraft, configDraftDirty, setConfigDraftDirty, savingConfig, togglingFeature, scope, setScope, hasWorkspace } = center;
   return (
             <div className="opencode-section">
+              <ScopeToggle scope={scope} onChange={setScope} hasWorkspace={hasWorkspace} />
               <div className="opencode-config-head">
                 <div className="opencode-row-main">
                   <strong>OpenCode config</strong>

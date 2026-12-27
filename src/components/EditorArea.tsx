@@ -5,10 +5,12 @@ import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 
 import { editorPathToUri, editorStore, isDocumentDirty, type EditorTab, type OpenFile } from '../stores/editor';
+import { workspaceStore } from '../stores/workspace';
 import { settingsStore } from '../lib/settings-store';
 import type { Settings } from '../lib/settings-schema';
 import { resolveEditorForFile } from '../lib/vscode-settings';
 import { buildMonacoEditorOptions } from '../lib/monaco-options';
+import EditorToolbar from './EditorToolbar';
 import { debugStore } from '../stores/debug';
 import {
   IconBraces,
@@ -29,7 +31,7 @@ import {
 } from '../lib/monaco-models';
 import { saveAllTabs, saveTabFile } from '../lib/editor-save';
 import { formatEditorDocument } from '../lib/formatters';
-import { detectLanguageFromContent, isMarkdownFile } from '../lib/languages';
+import { detectLanguageFromContent, isHtmlFile, isMarkdownFile } from '../lib/languages';
 import { executeCommand as dispatchCommand } from '../lib/command-dispatcher';
 import { notifyLayoutDragEnd, notifyLayoutDragStart } from '../stores/layout';
 import ContextMenu from './ContextMenu';
@@ -42,6 +44,7 @@ import { get } from '../lib/store';
 import './EditorArea.css';
 
 const MarkdownPreview = lazy(() => import('./MarkdownPreview'));
+const HtmlPreview = lazy(() => import('./HtmlPreview'));
 
 function getMonacoTheme(theme: string): string {
   switch (theme) {
@@ -113,7 +116,18 @@ function appendDecorationStyleRule(style: Record<string, unknown>): string | und
   return className;
 }
 
-function toMonacoInjectedText(raw: unknown): Record<string, unknown> | undefined {
+const INLINE_DECORATION_CLASS = 'mrcode-inline-decoration-ghost';
+
+interface InlineDecorationRender {
+  side: 'after' | 'before';
+  content: string;
+  className: string;
+}
+
+function parseInlineDecoration(
+  raw: unknown,
+  side: 'after' | 'before'
+): InlineDecorationRender | undefined {
   if (!raw || typeof raw !== 'object') {
     return undefined;
   }
@@ -127,20 +141,14 @@ function toMonacoInjectedText(raw: unknown): Record<string, unknown> | undefined
   if (!content) {
     return undefined;
   }
-  const inlineClassName =
-    appendDecorationStyleRule(source) ??
-    (typeof source.inlineClassName === 'string' ? source.inlineClassName : undefined);
-  const result: Record<string, unknown> = { content };
-  if (inlineClassName) {
-    result.inlineClassName = inlineClassName;
-  }
-  if (source.inlineClassNameAffectsLetterSpacing === true) {
-    result.inlineClassNameAffectsLetterSpacing = true;
-  }
-  if (typeof source.cursorStops === 'number') {
-    result.cursorStops = source.cursorStops;
-  }
-  return result;
+  const className = [
+    appendDecorationStyleRule(source),
+    typeof source.inlineClassName === 'string' ? source.inlineClassName : undefined,
+    INLINE_DECORATION_CLASS,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return { side, content, className };
 }
 
 function normalizeDecorationHover(value: unknown): unknown {
@@ -166,7 +174,10 @@ function normalizeDecorationHover(value: unknown): unknown {
   return undefined;
 }
 
-function toMonacoDecorationOptions(raw: unknown, hoverMessage?: unknown): Record<string, unknown> {
+function toMonacoDecorationOptions(
+  raw: unknown,
+  hoverMessage?: unknown
+): { options: Record<string, unknown>; inline: InlineDecorationRender[] } {
   const source =
     raw && typeof raw === 'object' && !Array.isArray(raw)
       ? (raw as Record<string, unknown>)
@@ -185,13 +196,14 @@ function toMonacoDecorationOptions(raw: unknown, hoverMessage?: unknown): Record
         ? `${options.className} ${rangeClassName}`
         : rangeClassName;
   }
-  const after = toMonacoInjectedText(source.after);
+  const inline: InlineDecorationRender[] = [];
+  const after = parseInlineDecoration(source.after, 'after');
   if (after) {
-    options.after = after;
+    inline.push(after);
   }
-  const before = toMonacoInjectedText(source.before);
+  const before = parseInlineDecoration(source.before, 'before');
   if (before) {
-    options.before = before;
+    inline.push(before);
   }
   if (hoverMessage !== undefined && hoverMessage !== null && options.hoverMessage === undefined) {
     const normalized = normalizeDecorationHover(hoverMessage);
@@ -199,7 +211,7 @@ function toMonacoDecorationOptions(raw: unknown, hoverMessage?: unknown): Record
       options.hoverMessage = normalized;
     }
   }
-  return options;
+  return { options, inline };
 }
 
 function buildTokenColorRules(extra: Record<string, unknown>) {
@@ -479,6 +491,11 @@ export default function EditorArea({
     activeTab && !activeIsWebview && isMarkdownFile(activeTab.path, activeFile?.language)
   );
   const markdownPreviewActive = activeIsMarkdown && Boolean(activeTab?.markdownPreview);
+  const activeIsHtml = Boolean(
+    activeTab && !activeIsWebview && isHtmlFile(activeTab.path, activeFile?.language)
+  );
+  const htmlPreviewActive = activeIsHtml && Boolean(activeTab?.htmlPreview);
+  const workspaceRootPath = useStoreSelector(workspaceStore, (state) => state.rootPath);
   const breadcrumbs =
     activeTab && !activeIsWebview ? activeTab.path.split('/').filter(Boolean) : [];
 
@@ -510,6 +527,8 @@ export default function EditorArea({
   const breakpointDecorationsRef = useRef<string[]>([]);
   const decorationCacheRef = useRef(new Map<string, Map<string, any[]>>());
   const decorationHandlesRef = useRef(new Map<string, string[]>());
+  const inlineWidgetsRef = useRef(new Map<string, any[]>());
+  const inlineWidgetIdRef = useRef(0);
   const lastActivePathRef = useRef<string | null>(null);
   const viewStatesRef = useRef(new Map<string, any>());
   const documentVersionsRef = useRef<Record<string, number>>({});
@@ -525,8 +544,22 @@ export default function EditorArea({
   function getPathForModel(model: any): string | null {
     if (!model || model.isDisposed?.()) return null;
     const uri = model.uri.toString();
+    const fsPath = typeof model.uri?.fsPath === 'string' ? model.uri.fsPath : '';
+    let decodedUri = uri;
+    try {
+      decodedUri = decodeURI(uri);
+    } catch {
+      // keep raw URI
+    }
     const state = get(editorStore);
-    return state.tabs.find((item) => editorPathToUri(item.path) === uri)?.path ?? null;
+    return (
+      state.tabs.find(
+        (item) =>
+          (fsPath && item.path === fsPath) ||
+          editorPathToUri(item.path) === uri ||
+          editorPathToUri(item.path) === decodedUri
+      )?.path ?? null
+    );
   }
 
   function applyEditorSettings(
@@ -715,20 +748,100 @@ export default function EditorArea({
     }
   }
 
+  function removeInlineWidgetsForKey(key: string) {
+    const editor = editorRef.current;
+    const widgets = inlineWidgetsRef.current.get(key);
+    if (!widgets) return;
+    for (const widget of widgets) {
+      try {
+        editor?.removeContentWidget?.(widget);
+      } catch {
+        // ignore disposed editors/widgets
+      }
+    }
+    inlineWidgetsRef.current.delete(key);
+  }
+
+  function clearInlineWidgets() {
+    const editor = editorRef.current;
+    for (const widgets of inlineWidgetsRef.current.values()) {
+      for (const widget of widgets) {
+        try {
+          editor?.removeContentWidget?.(widget);
+        } catch {
+          // ignore disposed editors/widgets
+        }
+      }
+    }
+    inlineWidgetsRef.current.clear();
+  }
+
+  function addInlineWidget(
+    editor: any,
+    monaco: any,
+    key: string,
+    inline: InlineDecorationRender,
+    rangeData: any
+  ) {
+    const node = document.createElement('span');
+    node.className = inline.className;
+    node.textContent = inline.content;
+    node.setAttribute('aria-hidden', 'true');
+    try {
+      editor.applyFontInfo?.(node);
+    } catch {
+      // ignore font info failures
+    }
+    const anchor =
+      inline.side === 'after'
+        ? {
+            lineNumber: rangeData.end.line + 1,
+            column: rangeData.end.character + 1,
+          }
+        : {
+            lineNumber: rangeData.start.line + 1,
+            column: rangeData.start.character + 1,
+          };
+    inlineWidgetIdRef.current += 1;
+    const widgetId = `mrcode-inline-decoration-${inlineWidgetIdRef.current}`;
+    const widget = {
+      allowEditorOverflow: false,
+      suppressMouseDown: false,
+      getId: () => widgetId,
+      getDomNode: () => node,
+      getPosition: () => ({
+        position: anchor,
+        preference: [monaco.editor.ContentWidgetPositionPreference.EXACT],
+      }),
+    };
+    try {
+      editor.addContentWidget(widget);
+    } catch {
+      return;
+    }
+    const widgets = inlineWidgetsRef.current.get(key) ?? [];
+    widgets.push(widget);
+    inlineWidgetsRef.current.set(key, widgets);
+  }
+
   function applyDecorationKey(key: string, entries: any[]) {
     const editor = editorRef.current;
     const monaco = monacoRef.current;
     if (!editor || !monaco) return;
+    const inlineEntries: Array<{ inline: InlineDecorationRender; rangeData: any }> = [];
     const decorations = (entries || [])
       .map((entry) => {
         const rangeData = entry.range ?? entry;
         if (!rangeData || !rangeData.start || !rangeData.end) {
           return null;
         }
-        const options = toMonacoDecorationOptions(
+        const { options, inline } = toMonacoDecorationOptions(
           entry.renderOptions ?? entry.options ?? {},
           entry.hoverMessage
         );
+        for (const item of inline) {
+          inlineEntries.push({ inline: item, rangeData });
+        }
         return {
           range: new monaco.Range(
             rangeData.start.line + 1,
@@ -744,10 +857,16 @@ export default function EditorArea({
     const existing = decorationHandlesRef.current.get(key) ?? [];
     const newHandles = editor.deltaDecorations(existing, decorations);
     decorationHandlesRef.current.set(key, newHandles);
+
+    removeInlineWidgetsForKey(key);
+    for (const { inline, rangeData } of inlineEntries) {
+      addInlineWidget(editor, monaco, key, inline, rangeData);
+    }
   }
 
   function clearAllDecorations() {
     const editor = editorRef.current;
+    clearInlineWidgets();
     if (!editor) return;
     try {
       const handles = Array.from(decorationHandlesRef.current.values()).flat();
@@ -1246,7 +1365,7 @@ export default function EditorArea({
     if (currentModel) {
       disposeModelIfOrphaned(currentModel);
     }
-  }, [activeTabId, activeTab?.path, activeFile?.language, monacoLoading]);
+  }, [activeTabId, activeTab?.path, activeFile?.language, activeFile?.content, monacoLoading]);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -1412,6 +1531,10 @@ export default function EditorArea({
         )}
         </div>
 
+        {activeTab && !activeIsWebview && activeFile && (
+          <EditorToolbar languageId={activeFile.language} resourcePath={activeTab.path} />
+        )}
+
         {breadcrumbs.length > 0 && (
           <div className="breadcrumbs">
             <div className="breadcrumb-path">
@@ -1426,23 +1549,31 @@ export default function EditorArea({
                 </Fragment>
               ))}
             </div>
-            {activeIsMarkdown && activeTab && (
+            {(activeIsMarkdown || activeIsHtml) && activeTab && (
               <button
                 type="button"
-                className={`markdown-preview-toggle${markdownPreviewActive ? ' active' : ''}`}
-                aria-pressed={markdownPreviewActive}
+                className={`markdown-preview-toggle${markdownPreviewActive || htmlPreviewActive ? ' active' : ''}`}
+                aria-pressed={markdownPreviewActive || htmlPreviewActive}
                 title={
-                  markdownPreviewActive
-                    ? 'Show Markdown Source (Ctrl+Shift+V)'
-                    : 'Open Markdown Preview (Ctrl+Shift+V)'
+                  markdownPreviewActive || htmlPreviewActive
+                    ? `Show ${activeIsHtml ? 'HTML' : 'Markdown'} Source (Ctrl+Shift+V)`
+                    : `Open ${activeIsHtml ? 'HTML Live Preview' : 'Markdown Preview'} (Ctrl+Shift+V)`
                 }
                 onClick={(event) => {
                   event.stopPropagation();
-                  editorStore.toggleMarkdownPreview(activeTab.id);
+                  if (activeIsHtml) {
+                    editorStore.toggleHtmlPreview(activeTab.id);
+                  } else {
+                    editorStore.toggleMarkdownPreview(activeTab.id);
+                  }
                 }}
               >
-                {markdownPreviewActive ? <IconCode size={13} /> : <IconEye size={13} />}
-                <span>{markdownPreviewActive ? 'Source' : 'Preview'}</span>
+                {markdownPreviewActive || htmlPreviewActive ? (
+                  <IconCode size={13} />
+                ) : (
+                  <IconEye size={13} />
+                )}
+                <span>{markdownPreviewActive || htmlPreviewActive ? 'Source' : 'Preview'}</span>
               </button>
             )}
           </div>
@@ -1451,7 +1582,11 @@ export default function EditorArea({
         <div
           className="editor-container"
           ref={editorContainerRef}
-          style={activeIsWebview || markdownPreviewActive ? { display: 'none' } : undefined}
+          style={
+            activeIsWebview || markdownPreviewActive || htmlPreviewActive
+              ? { display: 'none' }
+              : undefined
+          }
         >
           {monacoLoading && hasOpenDocuments && (
             <div className="editor-loading">
@@ -1472,6 +1607,26 @@ export default function EditorArea({
               }
             >
               <MarkdownPreview key={activeTab.id} content={activeFile.content} />
+            </Suspense>
+          </div>
+        )}
+
+        {activeIsHtml && htmlPreviewActive && activeTab && activeFile && (
+          <div className="editor-html-preview">
+            <Suspense
+              fallback={
+                <div className="editor-loading">
+                  <div className="loading-spinner"></div>
+                  <p>Starting live preview...</p>
+                </div>
+              }
+            >
+              <HtmlPreview
+                key={activeTab.id}
+                path={activeTab.path}
+                content={activeFile.content}
+                rootPath={workspaceRootPath}
+              />
             </Suspense>
           </div>
         )}

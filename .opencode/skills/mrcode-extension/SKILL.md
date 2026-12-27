@@ -19,7 +19,10 @@ MRCode (the `dscode` app) runs VS Code-compatible extensions in a Node.js extens
    ```
 2. **Manifest** — edit `package.json`. Required fields are `name` (lowercase letters, digits,
    `-` only), `publisher`, `version` (semver), `engines.vscode` (must be `<= 1.93.0`), and
-   `main`. Declare `contributes` and matching `activationEvents`. See `references/manifest.md`.
+   `main`. Declare `contributes` and matching `activationEvents`. Declare every configurable value
+   under `contributes.configuration` with `type`, `default`, and `description` (plus `enum` /
+   `enumDescriptions`, `minimum` / `maximum`, or `items` as needed) so MRCode's per-extension
+   Settings tab can render it. See `references/manifest.md` and `references/settings.md`.
 3. **Code** — implement `activate(context)` / `deactivate()` in `src/extension.ts`, importing
    `vscode`. Push every disposable to `context.subscriptions`. Use only APIs supported by the
    shim; see `references/api-shim.md` and `extension-host/src/api/vscode.ts`.
@@ -53,10 +56,14 @@ MRCode (the `dscode` app) runs VS Code-compatible extensions in a Node.js extens
   picked object. Always handle `undefined` (user cancelled).
 - No comments in app source code per project conventions; extension sources follow the same
   minimal style where practical.
+- Every setting shown to users must be declared in `contributes.configuration` with a description
+  and default; hidden `getConfiguration` keys are not acceptable because Settings is generated from
+  the manifest. Do not add per-extension settings branches to core UI. See `references/settings.md`.
 
 ## References
 
 - `references/manifest.md` — manifest fields, activation events, supported contributions.
+- `references/settings.md` — extension settings schema, UI controls, namespaces, change handling.
 - `references/api-shim.md` — available `vscode` APIs and common patterns.
 - `references/webviews.md` — Sidebar webviews, webview panels, CSP/resources, VS Code compatibility.
 - `references/packaging-and-install.md` — build, VSIX validation, install paths, state files,

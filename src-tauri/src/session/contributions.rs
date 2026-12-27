@@ -184,16 +184,24 @@ pub struct ConfigurationContribution {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigurationProperty {
-    #[serde(rename = "type")]
-    pub prop_type: Option<String>,
+    #[serde(rename = "type", default)]
+    pub prop_type: Option<Value>,
     #[serde(default)]
     pub default: Option<Value>,
     #[serde(default)]
     pub description: Option<String>,
-    #[serde(default)]
+    #[serde(default, rename = "enum")]
     pub enum_values: Option<Vec<Value>>,
     #[serde(default)]
     pub enum_descriptions: Option<Vec<String>>,
+    #[serde(default)]
+    pub markdown_description: Option<String>,
+    #[serde(default)]
+    pub minimum: Option<f64>,
+    #[serde(default)]
+    pub maximum: Option<f64>,
+    #[serde(default)]
+    pub items: Option<Value>,
     #[serde(default)]
     pub scope: Option<String>,
 }
@@ -351,5 +359,50 @@ impl ExtensionContributes {
         }
 
         events
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn configuration_property_keeps_ui_schema_fields() {
+        let contributes = ExtensionContributes::from_json(&json!({
+            "configuration": {
+                "title": "Example",
+                "properties": {
+                    "example.mode": {
+                        "type": "string",
+                        "enum": ["off", "strict"],
+                        "enumDescriptions": ["Disabled", "Strict checks"],
+                        "default": "off",
+                        "description": "Mode",
+                        "markdownDescription": "**Mode**",
+                        "minimum": 1,
+                        "maximum": 4,
+                        "items": { "type": "string" }
+                    }
+                }
+            }
+        }));
+        let configuration = contributes.configuration.expect("configuration");
+        let property = configuration.properties.get("example.mode").expect("property");
+        assert_eq!(property.prop_type, Some(json!("string")));
+        assert_eq!(property.enum_values, Some(vec![json!("off"), json!("strict")]));
+        assert_eq!(
+            property.enum_descriptions,
+            Some(vec!["Disabled".to_string(), "Strict checks".to_string()])
+        );
+        assert_eq!(property.markdown_description.as_deref(), Some("**Mode**"));
+        assert_eq!(property.minimum, Some(1.0));
+        assert_eq!(property.maximum, Some(4.0));
+        assert_eq!(property.items, Some(json!({ "type": "string" })));
+
+        let serialized = serde_json::to_value(property).expect("serialize");
+        assert!(serialized.get("enum").is_some());
+        assert!(serialized.get("enumValues").is_none());
+        assert_eq!(serialized["enumDescriptions"], json!(["Disabled", "Strict checks"]));
     }
 }

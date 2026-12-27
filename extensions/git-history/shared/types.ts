@@ -202,6 +202,7 @@ export type SidebarMessage =
   | { type: 'stage'; file: string }
   | { type: 'unstage'; file: string }
   | { type: 'discard'; file: string; untracked?: boolean }
+  | { type: 'discardAll' }
   | { type: 'stageAll' }
   | { type: 'unstageAll' }
   | { type: 'commitChanges'; message: string; stageAll?: boolean }

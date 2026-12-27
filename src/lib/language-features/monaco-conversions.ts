@@ -101,12 +101,43 @@ export function convertSeverityToMonaco(
   }
 }
 
+function normalizeUriForMatch(value: string): string {
+  try {
+    const parsed = new URL(value);
+    return decodeURIComponent(`file://${parsed.pathname}${parsed.search}${parsed.hash}`);
+  } catch {
+    return value;
+  }
+}
+
+const pendingDiagnostics = new Map<string, { uri: string; diagnostics: Diagnostic[] }>();
+
+function findModelForUri(monaco: ReturnType<typeof requireMonaco>, uri: string) {
+  const normalizedUri = normalizeUriForMatch(uri);
+  return monaco.editor.getModels().find((candidate) => {
+    const candidateUri = candidate.uri.toString();
+    return (
+      candidateUri === uri ||
+      normalizeUriForMatch(candidateUri) === normalizedUri ||
+      candidate.uri.fsPath === normalizedUri
+    );
+  });
+}
+
 export function updateMonacoDiagnostics(uri: string, diagnostics: Diagnostic[]) {
-  const monaco = requireMonaco();
-  const model = monaco.editor.getModels().find((candidate) => candidate.uri.toString() === uri);
-  if (!model) {
+  let monaco: ReturnType<typeof requireMonaco>;
+  try {
+    monaco = requireMonaco();
+  } catch {
+    pendingDiagnostics.set(normalizeUriForMatch(uri), { uri, diagnostics });
     return;
   }
+  const model = findModelForUri(monaco, uri);
+  if (!model) {
+    pendingDiagnostics.set(normalizeUriForMatch(uri), { uri, diagnostics });
+    return;
+  }
+  pendingDiagnostics.delete(normalizeUriForMatch(uri));
 
   const markers: monaco.editor.IMarkerData[] = diagnostics.map((diag) => ({
     severity: convertSeverityToMonaco(diag.severity),
@@ -120,4 +151,20 @@ export function updateMonacoDiagnostics(uri: string, diagnostics: Diagnostic[]) 
   }));
 
   monaco.editor.setModelMarkers(model, 'extension', markers);
+}
+
+export function flushPendingDiagnostics() {
+  if (pendingDiagnostics.size === 0) return;
+  let monaco: ReturnType<typeof requireMonaco>;
+  try {
+    monaco = requireMonaco();
+  } catch {
+    return;
+  }
+  for (const [key, entry] of Array.from(pendingDiagnostics.entries())) {
+    if (findModelForUri(monaco, entry.uri)) {
+      pendingDiagnostics.delete(key);
+      updateMonacoDiagnostics(entry.uri, entry.diagnostics);
+    }
+  }
 }

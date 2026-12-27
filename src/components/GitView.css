@@ -530,6 +530,18 @@
   border-color: var(--text-tertiary);
 }
 
+.section-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.discard-all-btn:hover {
+  background: var(--color-error);
+  color: var(--color-text-on-accent);
+  border-color: var(--color-error);
+}
+
 .changes-list {
   padding: 0;
 }

@@ -28,6 +28,8 @@ const INPUT_ALLOWED_COMMANDS = new Set([
   'view.togglePanel',
   'workbench.action.showCommands',
   'workbench.action.quickOpen',
+  'workbench.action.openRecent',
+  'workbench.action.reopenClosedEditor',
   'workbench.action.openSettings',
   'workbench.action.findInFiles',
   'workbench.action.replaceInFiles',

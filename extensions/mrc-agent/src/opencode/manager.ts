@@ -234,16 +234,16 @@ export class AgentManager {
     return this.api.catalog.listProviders();
   }
 
-  listSkills(): Promise<unknown> {
-    return this.api.catalog.listSkills();
+  listSkills(directory?: string | null): Promise<unknown> {
+    return this.api.catalog.listSkills(directory);
   }
 
-  listMcp(): Promise<unknown> {
-    return this.api.catalog.listMcp();
+  listMcp(directory?: string | null): Promise<unknown> {
+    return this.api.catalog.listMcp(directory);
   }
 
-  listMcpResources(): Promise<unknown> {
-    return this.api.catalog.listMcpResources();
+  listMcpResources(directory?: string | null): Promise<unknown> {
+    return this.api.catalog.listMcpResources(directory);
   }
 
   listPlugins(): Promise<unknown> {
@@ -266,12 +266,30 @@ export class AgentManager {
     return this.api.catalog.reloadConfig();
   }
 
-  async getConfigSource(): Promise<{ path: string; content: string }> {
-    return this.api.catalog.getConfigSource();
+  async getConfigSource(
+    scope?: 'global' | 'workspace',
+    directory?: string | null
+  ): Promise<{ path: string; content: string; scope: 'global' | 'workspace' }> {
+    return this.api.catalog.getConfigSource(scope, directory);
   }
 
-  async saveConfigSource(content: string): Promise<{ path: string; content: string }> {
-    return this.api.catalog.saveConfigSource(content);
+  async saveConfigSource(
+    content: string,
+    scope?: 'global' | 'workspace',
+    directory?: string | null
+  ): Promise<{ path: string; content: string; scope: 'global' | 'workspace' }> {
+    return this.api.catalog.saveConfigSource(content, scope, directory);
+  }
+
+  async createSkill(input: {
+    scope?: 'global' | 'workspace';
+    id: string;
+    name?: string;
+    description?: string;
+    content?: string;
+    directory?: string | null;
+  }): Promise<{ path: string; id: string; scope: 'global' | 'workspace' }> {
+    return this.api.catalog.createSkill(input);
   }
 
   listIntegrations(): Promise<unknown> {

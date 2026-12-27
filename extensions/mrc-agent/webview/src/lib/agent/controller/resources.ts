@@ -236,9 +236,9 @@ export async function refreshCatalogs(): Promise<void> {
   return task;
 }
 
-export async function listSkills(): Promise<OpenCodeSkill[]> {
+export async function listSkills(directory?: string | null): Promise<OpenCodeSkill[]> {
   try {
-    const response = await agentApi.listSkills();
+    const response = await agentApi.listSkills(directory ?? null);
     return (response?.data ?? []) as OpenCodeSkill[];
   } catch {
     return [];

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AVAILABLE_LANGUAGES, type LanguageOption } from '../lib/languages';
+import { pushEscapeLayer } from '../lib/escape-stack';
 import './QuickPickModal.css';
 import './LanguagePicker.css';
 
@@ -20,6 +21,10 @@ export default function LanguagePicker({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => pushEscapeLayer(() => onCloseRef.current()), []);
 
   const items = useMemo(() => {
     const query = filter.trim().toLowerCase();
@@ -45,11 +50,6 @@ export default function LanguagePicker({
 
   useEffect(() => {
     const handleKeydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-        return;
-      }
       if (event.key === 'ArrowDown') {
         event.preventDefault();
         if (items.length === 0) return;

@@ -27,6 +27,8 @@ import {
   WindowEventName,
   dispatchWindowEvent,
 } from './contracts/events';
+import { openRecentProjectsMenu } from '../stores/recentProjectsMenu';
+import { reopenLastClosedEditor } from './recent-closed-editors';
 
 type CommandHandler = (args?: any[]) => void | Promise<void>;
 type ExplorerResourceType = 'file' | 'directory';
@@ -945,7 +947,15 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'view.toggleSidebar': () => dispatchWindowEvent(WindowEventName.toggleSidebar),
   'workbench.action.toggleSidebarVisibility': () =>
     dispatchWindowEvent(WindowEventName.toggleSidebar),
-  'workbench.action.openRecent': () => dispatchWindowEvent(WindowEventName.openRecent),
+  'workbench.action.openRecent': () => {
+    activeActivity.set('explorer');
+    dispatchWindowEvent(WindowEventName.showSidebar);
+    openRecentProjectsMenu();
+    dispatchWindowEvent(WindowEventName.openRecent);
+  },
+  'workbench.action.reopenClosedEditor': () => {
+    void reopenLastClosedEditor();
+  },
   'view.togglePanel': () => dispatchWindowEvent(WindowEventName.togglePanel),
   cursorMove: (args) => runEditorCommand('cursorMove', args?.[0] ?? args),
   'editor.action.copyLinesDownAction': () =>
@@ -984,6 +994,11 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
     const state = get(editorStore);
     if (!state.activeTabId) return;
     editorStore.toggleMarkdownPreview(state.activeTabId);
+  },
+  'html.togglePreview': () => {
+    const state = get(editorStore);
+    if (!state.activeTabId) return;
+    editorStore.toggleHtmlPreview(state.activeTabId);
   },
   'actions.find': () => runEditorAction('actions.find'),
   'workbench.action.showCommands': () => dispatchWindowEvent(WindowEventName.showCommandPalette),

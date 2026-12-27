@@ -113,6 +113,11 @@ export function isMarkdownFile(path: string, language?: string): boolean {
   return /\.(md|markdown)$/i.test(path);
 }
 
+export function isHtmlFile(path: string, language?: string): boolean {
+  if (language === 'html') return true;
+  return /\.(html?|xhtml)$/i.test(path);
+}
+
 export interface LanguageOption {
   id: string;
   label: string;

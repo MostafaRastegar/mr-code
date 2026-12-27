@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { workspaceStore } from '../stores/workspace';
 import { get } from '../lib/store';
 import { showConfirmPrompt } from '../stores/windowPrompt';
+import { pushEscapeLayer } from '../lib/escape-stack';
 import { IconCloud, IconGitBranch, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
 import './BranchSwitcher.css';
 
@@ -33,6 +34,10 @@ export default function BranchSwitcher({ visible, onClose, onVisibleChange }: Br
   const branchNameInputRef = useRef<HTMLInputElement | null>(null);
   const showCreateFormRef = useRef(showCreateForm);
   showCreateFormRef.current = showCreateForm;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onVisibleChangeRef = useRef(onVisibleChange);
+  onVisibleChangeRef.current = onVisibleChange;
 
   const filteredBranches = branches.filter((b) =>
     b.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -80,6 +85,17 @@ export default function BranchSwitcher({ visible, onClose, onVisibleChange }: Br
     const head = branches.find((b) => b.is_head);
     if (head) setCreateFromBranch(head.name);
   }, [visible, branches]);
+
+  useEffect(() => {
+    if (!visible) return;
+    return pushEscapeLayer(() => {
+      onVisibleChangeRef.current?.(false);
+      onCloseRef.current?.();
+      setSearchQuery('');
+      setShowCreateForm(false);
+      setNewBranchName('');
+    });
+  }, [visible]);
 
   async function switchBranch(branchName: string) {
     const rootPath = get(workspaceStore).rootPath;

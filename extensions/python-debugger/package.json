@@ -1,0 +1,249 @@
+{
+  "name": "python-debugger",
+  "displayName": "Python Debugger",
+  "description": "Native Python debugging for MRCode and VS Code using the Debug Adapter Protocol and bundled open-source debugpy.",
+  "version": "1.0.0",
+  "publisher": "mrcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Debuggers",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "python",
+    "debug",
+    "debugger",
+    "debugpy",
+    "dap"
+  ],
+  "main": "./dist/extension.js",
+  "extensionDependencies": [
+    "mrcode.python"
+  ],
+  "activationEvents": [
+    "onDebug",
+    "onDebugInitialConfigurations",
+    "onDebugResolve:python",
+    "onDebugDynamicConfigurations:python",
+    "onLanguage:python",
+    "onCommand:mrcode.python.debugFile",
+    "onCommand:mrcode.python.debugSelection"
+  ],
+  "contributes": {
+    "debuggers": [
+      {
+        "type": "python",
+        "label": "Python Debugger",
+        "languages": [
+          "python"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Absolute path to the Python program."
+              },
+              "module": {
+                "type": "string",
+                "description": "Module name to launch with python -m."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Arguments passed to the program."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory."
+              },
+              "env": {
+                "type": "object",
+                "description": "Environment variables."
+              },
+              "python": {
+                "type": "string",
+                "description": "Path to the Python interpreter."
+              },
+              "console": {
+                "type": "string",
+                "enum": [
+                  "internalConsole",
+                  "integratedTerminal",
+                  "externalTerminal"
+                ],
+                "default": "internalConsole"
+              },
+              "justMyCode": {
+                "type": "boolean",
+                "default": true
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": false
+              },
+              "django": {
+                "type": "boolean",
+                "default": false
+              },
+              "subProcess": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          },
+          "attach": {
+            "properties": {
+              "host": {
+                "type": "string",
+                "default": "127.0.0.1"
+              },
+              "port": {
+                "type": "number"
+              },
+              "processId": {
+                "type": "string"
+              },
+              "justMyCode": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "python",
+            "request": "launch",
+            "name": "Python: Current File",
+            "program": "${file}",
+            "console": "internalConsole",
+            "justMyCode": true
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Python: Current File",
+            "description": "Debug the current Python file",
+            "body": {
+              "type": "python",
+              "request": "launch",
+              "name": "Python: Current File",
+              "program": "^\"\\${file}\"",
+              "console": "internalConsole",
+              "justMyCode": true
+            }
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "mrcode.python.debugFile",
+        "title": "Debug Python File",
+        "category": "Python"
+      },
+      {
+        "command": "mrcode.python.debugSelection",
+        "title": "Debug Python Selection",
+        "category": "Python"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "mrcode.python.debugFile",
+          "when": "editorLangId == python",
+          "group": "python@3"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "mrcode.python.debugFile",
+          "when": "resourceExtname == .py",
+          "group": "python@4"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "mrcode.python.debugFile",
+          "when": "editorLangId == python",
+          "group": "1_run@0",
+          "title": "Debug",
+          "icon": "debug"
+        },
+        {
+          "command": "mrcode.python.debugSelection",
+          "when": "editorLangId == python",
+          "group": "1_run@3",
+          "title": "Debug Selection",
+          "icon": "debug"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "mrcode.python.debugFile",
+        "key": "F5",
+        "when": "editorLangId == python"
+      },
+      {
+        "command": "mrcode.python.debugSelection",
+        "key": "Alt+F5",
+        "when": "editorLangId == python"
+      }
+    ],
+    "configuration": {
+      "title": "Python Debugger",
+      "properties": {
+        "mrcode.python.debug.justMyCode": {
+          "type": "boolean",
+          "default": true,
+          "description": "Step through user code only."
+        },
+        "mrcode.python.debug.stopOnEntry": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically stop after launch."
+        },
+        "mrcode.python.debug.console": {
+          "type": "string",
+          "enum": [
+            "internalConsole",
+            "integratedTerminal",
+            "externalTerminal"
+          ],
+          "enumDescriptions": [
+            "Run and show program output in the debug console.",
+            "Run the program in the integrated terminal.",
+            "Run the program in an external terminal window."
+          ],
+          "default": "internalConsole",
+          "description": "Debug console used when launching."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository",
+    "fetch": "node scripts/fetch-debugpy.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3"
+  }
+}

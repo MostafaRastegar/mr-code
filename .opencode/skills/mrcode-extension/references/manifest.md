@@ -49,7 +49,9 @@ Parsed into `ExtensionContributes` (`src-tauri/src/session/contributions.rs`):
 - `menus` — map of menu location (`commandPalette`, `explorer/context`, `view/title`, ...) to
   `{ "command", "when", "group", "alt" }`.
 - `configuration` — `{ "title", "properties": { "<key>": { "type", "default", "description",
-  "enum", "scope" } } }`.
+  "markdownDescription", "enum", "enumDescriptions", "minimum", "maximum", "items", "scope" } } }`.
+  MRCode renders one Settings tab per installed extension from this schema; every setting must be
+  declared here with a description and default. See `references/settings.md`.
 - `languages` — language contribution (`id`, `extensions`, `filenames`, `aliases`, ...).
 - `grammars`, `snippets`, `themes`, `iconThemes`.
 - `viewsContainers` — `{ "activitybar": [{ "id", "title", "icon" }] }` containers are

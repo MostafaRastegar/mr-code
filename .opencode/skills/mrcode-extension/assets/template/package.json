@@ -22,7 +22,17 @@
         "title": "Hello World",
         "category": "{{displayName}}"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "{{displayName}}",
+      "properties": {
+        "{{name}}.greeting": {
+          "type": "string",
+          "default": "Hello from {{displayName}}!",
+          "description": "Message shown by the Hello World command."
+        }
+      }
+    }
   },
   "scripts": {
     "build": "node build.mjs",

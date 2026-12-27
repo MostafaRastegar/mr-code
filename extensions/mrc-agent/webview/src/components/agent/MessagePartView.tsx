@@ -1,9 +1,10 @@
 'use client';
 
-import { IconChevronDown, IconChevronRight, IconTool } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronRight, IconListCheck, IconTool } from '@tabler/icons-react';
 import AgentMarkdown from '../AgentMarkdown';
 import { getTextDirection, textLang } from '../../lib/agent/text-direction';
 import type { AgentMessagePart } from '../../stores/agent';
+import { todosFromToolPart } from './projections';
 import {
   renderToolOutput,
   toolContentText,
@@ -44,6 +45,40 @@ export function MessagePartView({ part }: MessagePartViewProps) {
   }
   if (part.type === 'tool') {
     const status = toolStatus(part);
+    const todoItems = todosFromToolPart(part);
+    if (todoItems) {
+      const completed = todoItems.filter((item) => item.status === 'completed').length;
+      return (
+        <details className={`agent-tool-card agent-todo-tool-card status-${status}`} dir="ltr">
+          <summary className="agent-tool-header">
+            <IconChevronRight className="agent-disclosure-chevron" size={12} />
+            <IconListCheck size={14} />
+            <span className="agent-tool-name">todo</span>
+            <span className="agent-tool-status">
+              {todoItems.length > 0 ? `${completed}/${todoItems.length}` : 'cleared'}
+            </span>
+          </summary>
+          <div className="agent-tool-body">
+            {todoItems.length === 0 ? (
+              <span className="agent-muted">Todos cleared</span>
+            ) : (
+              <ul className="agent-todo-list embedded">
+                {todoItems.map((item, index) => (
+                  <li
+                    key={`${index}:${item.content}`}
+                    className={`agent-todo-item status-${item.status}`}
+                    title={item.status.replace('_', ' ')}
+                  >
+                    <span className="agent-todo-status" aria-label={item.status} />
+                    <span className="agent-todo-text">{item.content}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </details>
+      );
+    }
     const summary = toolSummary(part);
     const output = toolContentText(part);
     const errorText = renderToolOutput(part.state?.error);

@@ -9,8 +9,10 @@ import { PermissionCard } from './PermissionCard';
 import { FormModal } from './FormModal';
 import { MessageView } from './MessageView';
 import { AgentActivityGroup } from './AgentActivityGroup';
+import { AgentTodoPanel } from './AgentTodoPanel';
 import type { ChatItem } from './helpers';
 import { messageHasRunningBackground } from './helpers';
+import type { TodoItem } from './projections';
 
 interface AgentChatPanelProps {
   hasWorkspace: boolean;
@@ -48,6 +50,7 @@ interface AgentChatPanelProps {
   handleExplainChanges: () => void;
   handleReviewDiff: () => void;
   onPermissionResolved: (permissionId: string) => void;
+  todos: TodoItem[];
 }
 
 export function AgentChatPanel({
@@ -74,6 +77,7 @@ export function AgentChatPanel({
   handleExplainChanges,
   handleReviewDiff,
   onPermissionResolved,
+  todos,
 }: AgentChatPanelProps) {
   const lastChatItem = chatItems[chatItems.length - 1];
   const showStreamingFooter =
@@ -138,6 +142,8 @@ export function AgentChatPanel({
           })}
         </div>
       )}
+
+      <AgentTodoPanel todos={todos} />
 
       <VirtualMessageList
         key={activeSessionId ?? 'no-session'}

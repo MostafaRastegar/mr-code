@@ -394,6 +394,14 @@ export class LanguageFeaturesManager {
     await this.diagnostics.publishDiagnostics(uri, diagnostics);
   }
 
+  async clearDiagnosticsForUri(uri: string): Promise<void> {
+    try {
+      const { updateMonacoDiagnostics } = await import('./language-features/monaco-conversions');
+      updateMonacoDiagnostics(uri, []);
+    } catch {}
+    await this.diagnostics.publishDiagnostics(uri, []);
+  }
+
   /**
    * Get diagnostics for a document
    */

@@ -557,3 +557,62 @@
   font-size: 12px;
   color: var(--color-text-secondary);
 }
+
+.opencode-scope-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  align-self: flex-start;
+}
+
+.opencode-scope-btn {
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.opencode-scope-btn:hover:not(:disabled) {
+  color: var(--color-text);
+}
+
+.opencode-scope-btn.active {
+  background: var(--color-bg-tertiary);
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.opencode-scope-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.opencode-skill-content {
+  min-height: 140px;
+  resize: vertical;
+  font-family: var(--font-mono, monospace);
+  line-height: 1.5;
+}
+
+.opencode-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.opencode-check-row input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--color-accent);
+}

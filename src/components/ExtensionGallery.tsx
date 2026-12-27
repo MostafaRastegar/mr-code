@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   IconDownload,
   IconSearch,
@@ -9,9 +9,12 @@ import {
   IconUsers,
   IconPower,
   IconPlayerStop,
+  IconSettings,
 } from '@tabler/icons-react';
 import { extensionCommands, sessionCommands } from '../lib/contracts/commands';
+import { executeCommand } from '../lib/command-dispatcher';
 import { open } from '../lib/tauri';
+import { pushEscapeLayer } from '../lib/escape-stack';
 import './ExtensionGallery.css';
 
 export interface ExtensionGalleryProps {
@@ -39,6 +42,25 @@ interface InstalledExtension {
   publisher: string;
   description: string | null;
   path: string;
+  contributes?: {
+    configuration?: unknown;
+  } | null;
+}
+
+function hasExtensionConfiguration(extension: InstalledExtension): boolean {
+  const configuration = extension.contributes?.configuration;
+  if (!configuration) return false;
+  const entries = Array.isArray(configuration) ? configuration : [configuration];
+  return entries.some((entry) => {
+    if (!entry || typeof entry !== 'object') return false;
+    const properties = (entry as { properties?: unknown }).properties;
+    return Boolean(
+      properties &&
+        typeof properties === 'object' &&
+        !Array.isArray(properties) &&
+        Object.keys(properties).length > 0
+    );
+  });
 }
 
 interface VscodeExtensionCandidate {
@@ -71,6 +93,8 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
   const [selectedVscodeIds, setSelectedVscodeIds] = useState<Set<string>>(() => new Set());
   const [vscodeFilter, setVscodeFilter] = useState('');
   const [loadingVscodeCandidates, setLoadingVscodeCandidates] = useState(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   async function loadInstalledExtensions() {
     try {
@@ -112,6 +136,11 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
     } finally {
       setLoading(false);
     }
+  }
+
+  function openExtensionSettings(extensionId: string) {
+    onClose();
+    void executeCommand('workbench.action.openSettings', [`@ext:${extensionId}`]);
   }
 
   async function toggleExtension(extensionId: string) {
@@ -312,9 +341,24 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
     }
   }
 
+  useEffect(() => {
+    if (!visible) return;
+    return pushEscapeLayer(() => {
+      if (vscodeImportOpen) {
+        if (!importing) closeVscodeImport();
+        return;
+      }
+      onCloseRef.current();
+    });
+  }, [visible, vscodeImportOpen, importing]);
+
   function handleOverlayClick(event: React.MouseEvent<HTMLDivElement>) {
     if (event.target === event.currentTarget) {
-      onClose();
+      if (vscodeImportOpen && !importing) {
+        closeVscodeImport();
+        return;
+      }
+      onCloseRef.current();
     }
   }
 
@@ -572,6 +616,16 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
                 </div>
 
                 <div className="ext-actions-row">
+                  {hasExtensionConfiguration(ext) && (
+                    <button
+                      className="btn-settings"
+                      onClick={() => openExtensionSettings(ext.id)}
+                      title="Open extension settings"
+                    >
+                      <IconSettings size={16} />
+                      Settings
+                    </button>
+                  )}
                   <button
                     className={`btn-toggle${activeExtensionIds.has(ext.id) ? ' enabled' : ''}`}
                     onClick={() => toggleExtension(ext.id)}

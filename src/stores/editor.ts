@@ -1,7 +1,7 @@
 import { writable } from '../lib/store';
 import { getLoadedMonaco } from '../lib/monaco-loader';
 import { getMonacoInstance } from '../lib/monaco-instance';
-import { isMarkdownFile } from '../lib/languages';
+import { isHtmlFile, isMarkdownFile } from '../lib/languages';
 
 /**
  * STATE MACHINE: DocumentLifecycle
@@ -86,6 +86,7 @@ export interface EditorTab {
   kind?: 'file' | 'webview';
   webviewPanelId?: string;
   markdownPreview?: boolean;
+  htmlPreview?: boolean;
 }
 
 export interface EditorGroup {
@@ -102,6 +103,14 @@ interface EditorState {
   activeTabId: string | null;
   autoSaveEnabled: boolean;
   autoSaveDelay: number;
+}
+
+export interface EditorSessionSnapshot {
+  openFiles: OpenFile[];
+  tabs: EditorTab[];
+  groups: EditorGroup[];
+  activeGroupId?: string;
+  activeTabId?: string | null;
 }
 
 export function editorPathToUri(path: string): string {
@@ -273,6 +282,53 @@ function createEditorStore() {
       });
     },
 
+    restoreSession: (snapshot: EditorSessionSnapshot) => {
+      update((state) => {
+        state.openFiles = new Map(
+          snapshot.openFiles.map((file) => [file.path, { ...file }])
+        );
+        state.tabs = snapshot.tabs.map((tab) => ({ ...tab }));
+        const groups = snapshot.groups
+          .map((group) => ({
+            ...group,
+            tabIds: group.tabIds.filter((tabId) =>
+              state.tabs.some((tab) => tab.id === tabId)
+            ),
+            activeTabId:
+              group.activeTabId &&
+              state.tabs.some((tab) => tab.id === group.activeTabId)
+                ? group.activeTabId
+                : null,
+          }))
+          .filter((group) => group.tabIds.length > 0 || group.id === snapshot.activeGroupId);
+        state.groups =
+          groups.length > 0 ? groups : [{ id: 'group-1', tabIds: [], activeTabId: null }];
+        state.activeGroupId =
+          snapshot.activeGroupId &&
+          state.groups.some((group) => group.id === snapshot.activeGroupId)
+            ? snapshot.activeGroupId
+            : state.groups[0].id;
+        const activeGroup = state.groups.find((group) => group.id === state.activeGroupId);
+        if (activeGroup && !activeGroup.activeTabId) {
+          activeGroup.activeTabId = activeGroup.tabIds[activeGroup.tabIds.length - 1] ?? null;
+        }
+        state.activeTabId =
+          snapshot.activeTabId &&
+          state.tabs.some(
+            (tab) =>
+              tab.id === snapshot.activeTabId &&
+              tab.groupId === state.activeGroupId
+          )
+            ? snapshot.activeTabId
+            : activeGroup?.activeTabId ?? null;
+        if (activeGroup && state.activeTabId) {
+          activeGroup.activeTabId = state.activeTabId;
+        }
+        syncActiveGroup(state);
+        return state;
+      });
+    },
+
     closeTab: (tabId: string, force: boolean = false) => {
       update((state) => {
         const index = state.tabs.findIndex((t) => t.id === tabId);
@@ -349,6 +405,18 @@ function createEditorStore() {
         const file = state.openFiles.get(tab.path);
         if (!isMarkdownFile(tab.path, file?.language)) return state;
         tab.markdownPreview = !tab.markdownPreview;
+        return state;
+      });
+    },
+
+    toggleHtmlPreview: (tabId?: string) => {
+      update((state) => {
+        const targetId = tabId ?? state.activeTabId;
+        const tab = state.tabs.find((item) => item.id === targetId);
+        if (!tab) return state;
+        const file = state.openFiles.get(tab.path);
+        if (!isHtmlFile(tab.path, file?.language)) return state;
+        tab.htmlPreview = !tab.htmlPreview;
         return state;
       });
     },

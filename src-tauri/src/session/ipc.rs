@@ -2244,6 +2244,7 @@ impl SessionManager {
             | "registerHoverProvider"
             | "registerDefinitionProvider"
             | "registerReferenceProvider"
+            | "registerReferencesProvider"
             | "registerCodeActionsProvider"
             | "registerDocumentLinkProvider"
             | "registerInlayHintsProvider"
@@ -2273,7 +2274,7 @@ impl SessionManager {
                     "registerCompletionProvider" => "completion",
                     "registerHoverProvider" => "hover",
                     "registerDefinitionProvider" => "definition",
-                    "registerReferenceProvider" => "references",
+                    "registerReferenceProvider" | "registerReferencesProvider" => "references",
                     "registerCodeActionsProvider" => "codeAction",
                     "registerDocumentLinkProvider" => "documentLink",
                     "registerInlayHintsProvider" => "inlayHints",
@@ -2828,24 +2829,93 @@ impl SessionManager {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        let options = descriptor.get("options");
+        let adapter_cwd = options
+            .and_then(|value| value.get("cwd"))
+            .and_then(|value| value.as_str())
+            .map(|value| value.to_string());
+        let adapter_env: HashMap<String, String> = options
+            .and_then(|value| value.get("env"))
+            .and_then(|value| value.as_object())
+            .map(|map| {
+                map.iter()
+                    .filter_map(|(key, value)| {
+                        value.as_str().map(|text| (key.clone(), text.to_string()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
 
         let pool_state = self.app_handle.state::<tokio::sync::RwLock<DebugAdapterPool>>();
         pool_state
             .inner()
             .read()
             .await
-            .register_adapter(debug_type.clone(), command, args)
+            .register_adapter_with_options(
+                debug_type.clone(),
+                command,
+                args,
+                adapter_cwd,
+                adapter_env,
+            )
             .await;
         let adapter = pool_state.inner().read().await.create_session(session.clone()).await?;
         adapter.initialize().await?;
+        let mut events_rx = adapter.subscribe_events();
         let request = config
             .get("request")
             .and_then(|value| value.as_str())
-            .unwrap_or("launch");
-        if request == "attach" {
-            adapter.attach(config.clone()).await?;
-        } else {
-            adapter.launch(config.clone()).await?;
+            .unwrap_or("launch")
+            .to_string();
+        let config_clone = config.clone();
+        let adapter_for_start = adapter.clone();
+        let start_future = async move {
+            if request == "attach" {
+                adapter_for_start.attach(config_clone).await
+            } else {
+                adapter_for_start.launch(config_clone).await
+            }
+        };
+        tokio::pin!(start_future);
+        let mut initialized_seen = false;
+        #[allow(unused_assignments)]
+        let mut launch_result: Result<(), String> = Ok(());
+        loop {
+            tokio::select! {
+                result = &mut start_future => {
+                    launch_result = result;
+                    break;
+                }
+                event = events_rx.recv() => {
+                    match event {
+                        Ok(event) => {
+                            let event_name = event.get("event").and_then(|value| value.as_str()).unwrap_or("");
+                            if event_name == "initialized" {
+                                initialized_seen = true;
+                                let _ = self.apply_session_breakpoints(&adapter).await;
+                                let _ = adapter.configuration_done().await;
+                            } else {
+                                self.emit_debug_event(&session_id, event_name, event.get("body").cloned().unwrap_or(Value::Null));
+                            }
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                            warn!("Debug event stream lagged; skipped {} events", skipped);
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                            launch_result = Err("Debug adapter event stream closed".to_string());
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        let _ = initialized_seen;
+        if let Err(error) = launch_result {
+            let _ = pool_state.inner().read().await.stop_session(&session_id).await;
+            let _ = debug_manager_state.lock().map(|manager| {
+                let _ = manager.terminate_session(&session_id);
+            });
+            return Ok(json!({ "success": false, "error": error }));
         }
         {
             let manager = debug_manager_state
@@ -2853,20 +2923,102 @@ impl SessionManager {
                 .map_err(|error| format!("Debug manager lock poisoned: {}", error))?;
             manager.update_session_state(&session_id, DebugState::Running)?;
         }
-        if self.ipc_manager.is_connected("main").await {
-            let event_payload = json!({
-                "id": session_id,
+        let app_handle = self.app_handle.clone();
+        let session_id_for_events = session_id.clone();
+        tokio::spawn(async move {
+            loop {
+                match events_rx.recv().await {
+                    Ok(event) => {
+                        let event_name = event
+                            .get("event")
+                            .and_then(|value| value.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let body = event.get("body").cloned().unwrap_or(Value::Null);
+                        let _ = app_handle.emit(
+                            "debug-event",
+                            json!({
+                                "sessionId": session_id_for_events,
+                                "event": event_name,
+                                "body": body,
+                            }),
+                        );
+                        if event_name == "terminated" {
+                            let _ = app_handle.emit(
+                                "debug-session-terminated",
+                                json!({ "sessionId": session_id_for_events }),
+                            );
+                            break;
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+        let event_payload = json!({
+            "id": session_id,
+            "type": debug_type,
+            "name": name,
+            "workspaceFolder": folder,
+            "configuration": config,
+        });
+        let _ = self.app_handle.emit(
+            "debug-session-started",
+            json!({
+                "sessionId": session_id,
+                "name": event_payload.get("name").cloned().unwrap_or(Value::Null),
                 "type": debug_type,
-                "name": name,
-                "workspaceFolder": folder,
-                "configuration": config,
-            });
+                "configuration": event_payload.get("configuration").cloned().unwrap_or(Value::Null),
+            }),
+        );
+        if self.ipc_manager.is_connected("main").await {
             let _ = self
                 .ipc_manager
                 .request("main", "debugSessionStarted", event_payload)
                 .await;
         }
         Ok(json!({ "success": true, "sessionId": session_id }))
+    }
+
+    fn emit_debug_event(&self, session_id: &str, event: &str, body: Value) {
+        let _ = self.app_handle.emit(
+            "debug-event",
+            json!({ "sessionId": session_id, "event": event, "body": body }),
+        );
+    }
+
+    async fn apply_session_breakpoints(&self, adapter: &mrcode_dap::DebugAdapter) -> Result<(), String> {
+        let breakpoints = {
+            let debug_manager_state = self.app_handle.state::<std::sync::Mutex<DebugManager>>();
+            let manager = debug_manager_state
+                .lock()
+                .map_err(|error| format!("Debug manager lock poisoned: {}", error))?;
+            manager.get_all_breakpoints().unwrap_or_default()
+        };
+        for (file_path, entries) in breakpoints {
+            let source_breakpoints: Vec<mrcode_dap::SourceBreakpoint> = entries
+                .into_iter()
+                .filter_map(|breakpoint| {
+                    breakpoint.line.map(|line| mrcode_dap::SourceBreakpoint {
+                        line,
+                        column: breakpoint.column,
+                        condition: None,
+                        hit_condition: None,
+                        log_message: None,
+                    })
+                })
+                .collect();
+            let source = json!({
+                "name": std::path::Path::new(&file_path)
+                    .file_name()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or(""),
+                "path": file_path,
+            });
+            let _ = adapter.set_breakpoints(source, source_breakpoints).await;
+        }
+        Ok(())
     }
 
     async fn stop_debugging_from_extension(&self, payload: Value) -> Result<Value, String> {
@@ -2898,6 +3050,10 @@ impl SessionManager {
                 .map_err(|error| format!("Debug manager lock poisoned: {}", error))?;
             let _ = manager.terminate_session(&session_id);
         }
+        let _ = self.app_handle.emit(
+            "debug-session-terminated",
+            json!({ "sessionId": session_id }),
+        );
         if let Some(session) = session {
             if self.ipc_manager.is_connected("main").await {
                 let event_payload = json!({

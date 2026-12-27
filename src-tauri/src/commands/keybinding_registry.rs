@@ -157,6 +157,22 @@ impl KeybindingRegistry {
                 owner: "__builtin__".to_string(),
                 args: None,
             },
+            Keybinding {
+                command: "workbench.action.reopenClosedEditor".to_string(),
+                key: format!("{}+Shift+T", modifier),
+                when: None,
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
+            Keybinding {
+                command: "workbench.action.openRecent".to_string(),
+                key: format!("{}+Shift+R", modifier),
+                when: None,
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
             // View operations
             Keybinding {
                 command: "view.toggleSidebar".to_string(),
@@ -211,6 +227,14 @@ impl KeybindingRegistry {
                 command: "markdown.togglePreview".to_string(),
                 key: format!("{}+Shift+V", modifier),
                 when: Some("activeEditorLangId == markdown".to_string()),
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
+            Keybinding {
+                command: "html.togglePreview".to_string(),
+                key: format!("{}+Shift+V", modifier),
+                when: Some("activeEditorLangId == html".to_string()),
                 platform: None,
                 owner: "__builtin__".to_string(),
                 args: None,

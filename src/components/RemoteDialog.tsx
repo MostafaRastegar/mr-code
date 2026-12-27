@@ -15,6 +15,7 @@ import { invoke, isTauriRuntime } from '../lib/tauri';
 import { get } from '../lib/store';
 import { workspaceStore } from '../stores/workspace';
 import { editorStore } from '../stores/editor';
+import { pushEscapeLayer } from '../lib/escape-stack';
 import './RemoteDialog.css';
 
 type ConnectMode = 'url' | 'ssh';
@@ -58,6 +59,11 @@ export default function RemoteDialog() {
     const defaultPath = remote.serverInfo?.cwd || remote.serverInfo?.home || '';
     if (defaultPath) setFolderPath(defaultPath);
   }, [visible, remote.serverInfo, folderPath]);
+
+  useEffect(() => {
+    if (!visible) return;
+    return pushEscapeLayer(() => hideRemoteDialog());
+  }, [visible]);
 
   if (!visible) return null;
 
