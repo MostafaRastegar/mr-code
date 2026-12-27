@@ -83,7 +83,9 @@ import {
   FormModal,
 } from './agent';
 import {
+  AGENT_ACTION_FALLBACK_COMMANDS,
   BUILTIN_COMMANDS,
+  type AgentActionPayload,
   type AgentProfile,
   type BtwEntry,
   type ChatItem,
@@ -92,8 +94,10 @@ import {
   buildChatItems,
   cloneAgentProfile,
   cloneModelRef,
+  DRAFT_SESSION_KEY,
   extractSearchPath,
   fileNameFromPath,
+  formatAgentActionComposerPrompt,
   formatSelectionForComposer,
   isSessionBusy,
   messageCopyText,
@@ -117,6 +121,13 @@ import { useResolvedChanges } from './agent/useResolvedChanges';
 import { useChangeActions } from './agent/useChangeActions';
 import { useGitChanges } from './agent/useGitChanges';
 import { useSessionProfiles } from './agent/useSessionProfiles';
+import { cycleAgentId } from './agent/agentProfiles';
+import {
+  readComposerDraft,
+  removeComposerDraft,
+  writeComposerDraft,
+} from './agent/composerDrafts';
+import { resolveAgentAccent, type AgentThemeMode } from './agent/agentColor';
 import {
   latestUserPromptText as findLatestUserPromptText,
   promptMessageForRevert as findPromptMessageForRevert,
@@ -124,6 +135,35 @@ import {
   RESOLVED_CHANGES_STORAGE_KEY,
 } from './agent/viewHelpers';
 import './AgentView.css';
+
+function detectWebviewThemeMode(): AgentThemeMode {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return 'dark';
+  const rootClasses = document.documentElement.classList;
+  const bodyClasses = document.body.classList;
+  const hasClass = (name: string) => rootClasses.contains(name) || bodyClasses.contains(name);
+  if (
+    hasClass('theme-light') ||
+    hasClass('vscode-light') ||
+    hasClass('vscode-high-contrast-light')
+  ) {
+    return 'light';
+  }
+  if (
+    hasClass('theme-dark') ||
+    hasClass('vscode-dark') ||
+    hasClass('vscode-high-contrast')
+  ) {
+    return 'dark';
+  }
+  const background = window.getComputedStyle(document.body).backgroundColor;
+  const channels = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(background);
+  if (!channels) return 'dark';
+  const luminance =
+    0.299 * Number(channels[1]) +
+    0.587 * Number(channels[2]) +
+    0.114 * Number(channels[3]);
+  return luminance > 160 ? 'light' : 'dark';
+}
 
 export default function AgentView({ initialFullscreen = false }: { initialFullscreen?: boolean } = {}) {
   const status = useStoreSelector(agentStore, (s) => s.status);
@@ -153,6 +193,11 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   const editorState = useStoreValue(editorStore);
   const binaryPath = useStoreSelector(settingsStore, (s) => s.agent?.binaryPath ?? '');
   const yoloEnabled = useStoreSelector(settingsStore, (s) => s.agent?.autoApprove?.yolo ?? false);
+  const isolateAgentProfiles = useStoreSelector(
+    settingsStore,
+    (s) => s.agent?.isolateAgentProfiles ?? false
+  );
+  const agentProfiles = useStoreSelector(settingsStore, (s) => s.agent?.agentProfiles ?? {});
 
   const [composer, setComposer] = useState('');
   const {
@@ -188,10 +233,16 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   const agentPickerRef = useRef<HTMLDivElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const composerRootRef = useRef<HTMLDivElement | null>(null);
+  const draftHydratedRef = useRef<string | null>(null);
+  const draftKeyRef = useRef<string | null>(null);
   const [attachFiles, setAttachFiles] = useState<Array<{ uri: string; name: string }>>([]);
   const [attachAgents, setAttachAgents] = useState<string[]>([]);
   const [attachSkills, setAttachSkills] = useState<import('../lib/agent/api').OpenCodeSkill[]>([]);
   const [skills, setSkills] = useState<import('../lib/agent/api').OpenCodeSkill[]>([]);
+  const skillsRef = useRef<import('../lib/agent/api').OpenCodeSkill[]>([]);
+  useEffect(() => {
+    skillsRef.current = skills;
+  }, [skills]);
   const [shellMode, setShellMode] = useState(false);
   const [shellResult, setShellResult] = useState<{
     command: string;
@@ -221,6 +272,35 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     }
   });
   useEffect(() => {
+    const key = activeSessionId ?? DRAFT_SESSION_KEY;
+    const source = `${rootPath ?? ''}::${key}`;
+    if (draftHydratedRef.current !== source) return;
+    writeComposerDraft(rootPath, key, {
+      text: composer,
+      shellMode,
+      attachFiles,
+      attachAgents,
+      attachSkills,
+    });
+  }, [composer, shellMode, attachFiles, attachAgents, attachSkills, activeSessionId, rootPath]);
+
+  useEffect(() => {
+    const key = activeSessionId ?? DRAFT_SESSION_KEY;
+    const source = `${rootPath ?? ''}::${key}`;
+    if (draftHydratedRef.current === source) return;
+    const draft = readComposerDraft(rootPath, key);
+    draftHydratedRef.current = source;
+    draftKeyRef.current = key;
+    setComposer(draft?.text ?? '');
+    setShellMode(draft?.shellMode ?? false);
+    setAttachFiles(draft?.attachFiles ?? []);
+    setAttachAgents(draft?.attachAgents ?? []);
+    setAttachSkills(draft?.attachSkills ?? []);
+    setComposerTrigger(null);
+    setSuggestionIndex(0);
+  }, [activeSessionId, rootPath]);
+
+  useEffect(() => {
     setSelectedMessageId(null);
   }, [activeSessionId]);
 
@@ -237,11 +317,15 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     applyProfileToSession,
     updateActiveProfile,
     createSessionForProfile,
+    rememberAgentModel,
   } = useSessionProfiles({
     activeSessionId,
     activeSession,
     selectedAgent,
     defaultModel,
+    agents,
+    isolateAgentProfiles,
+    agentProfiles,
   });
   const { gitChangePaths, setGitChangePaths, fetchGitChangePaths } = useGitChanges(
     rootPath,
@@ -570,6 +654,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
 
   async function handleSend() {
     const text = composer;
+    const draftKeyAtStart = draftKeyRef.current;
     if (!text.trim() || sending) return;
     if (activeTab === 'btw') {
       if (btwAsking) return;
@@ -630,6 +715,10 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
       };
       const hasExtra = mergedFiles.length > 0 || attachAgents.length > 0 || attachSkills.length > 0;
       const clearComposer = () => {
+        const keys = new Set<string>();
+        if (draftKeyAtStart) keys.add(draftKeyAtStart);
+        if (draftKeyRef.current) keys.add(draftKeyRef.current);
+        for (const key of keys) removeComposerDraft(rootPath, key);
         setComposer('');
         setComposerTrigger(null);
         setAttachFiles([]);
@@ -655,6 +744,30 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
           }
           if (!sessionId) return;
           const ok = await runCommandOnSession(sessionId, name, args, hasExtra ? extra : undefined);
+          if (ok && !isCancelled()) {
+            lastPromptRef.current = { sessionId, text };
+            clearComposer();
+          }
+          return;
+        }
+        const fallbackInstruction = AGENT_ACTION_FALLBACK_COMMANDS[name];
+        if (fallbackInstruction) {
+          let sessionId = activeSessionId;
+          if (!sessionId) {
+            const created = await createSessionForProfile(activeProfile);
+            if (isCancelled()) return;
+            sessionId = created?.id ?? null;
+          } else {
+            await applyProfileToSession(activeProfile);
+            if (isCancelled()) return;
+          }
+          if (!sessionId) return;
+          const fallbackText = args ? `${fallbackInstruction}\n\n${args}` : fallbackInstruction;
+          const ok = await sendPrompt(
+            fallbackText,
+            hasExtra ? extra : undefined,
+            { sessionId }
+          );
           if (ok && !isCancelled()) {
             lastPromptRef.current = { sessionId, text };
             clearComposer();
@@ -780,6 +893,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
       return;
     }
     const nextProfile: AgentProfile = { ...activeProfile, model: ref };
+    rememberAgentModel(activeProfile.agent, ref);
     setSessionProfiles((current) => ({ ...current, [activeProfileKey]: nextProfile }));
     await createSessionForProfile(nextProfile);
   }
@@ -799,6 +913,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
       return;
     }
     const nextProfile: AgentProfile = { ...activeProfile, model: ref };
+    rememberAgentModel(activeProfile.agent, ref);
     setSessionProfiles((current) => ({ ...current, [activeProfileKey]: nextProfile }));
     await createSessionForProfile(nextProfile);
   }
@@ -1061,7 +1176,54 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   const btwActive = activeTab === 'btw';
   const activeSessionBusy = Boolean(activeSession && isSessionBusy(activeSession));
   const showStopButton = !btwActive && !shellMode && (streaming || sending || activeSessionBusy);
-  const modeLabel = agents.find((agent) => agent.id === activeProfile.agent)?.name ?? activeProfile.agent;
+  const activeAgent = agents.find((agent) => agent.id === activeProfile.agent);
+  const modeLabel = activeAgent?.name ?? activeProfile.agent;
+  const agentThemeMode = detectWebviewThemeMode();
+  const activeAgentColor = useMemo(
+    () => resolveAgentAccent(activeProfile.agent, agents, agentThemeMode),
+    [activeProfile.agent, agents, agentThemeMode]
+  );
+
+  useEffect(() => {
+    if (!isReady) return;
+    const handleCycleKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.defaultPrevented || event.isComposing) return;
+      if (btwActive || activeForm) return;
+      if (composerTrigger && composerSuggestions.length > 0) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const isComposer = target === composerInputRef.current;
+      if (
+        !isComposer &&
+        target?.closest('input, textarea, select, [contenteditable="true"]')
+      ) {
+        return;
+      }
+      const nextAgent = cycleAgentId(agents, activeProfile.agent, event.shiftKey ? -1 : 1);
+      if (!nextAgent || nextAgent === activeProfile.agent) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setSessionMenuOpen(false);
+      setModelMenuOpen(false);
+      setVariantMenuOpen(false);
+      setAgentMenuOpen(false);
+      setMoreMenuOpen(false);
+      setComposerTrigger(null);
+      void updateActiveProfile({ agent: nextAgent });
+    };
+    window.addEventListener('keydown', handleCycleKey, true);
+    return () => window.removeEventListener('keydown', handleCycleKey, true);
+  }, [
+    isReady,
+    btwActive,
+    activeForm,
+    composerTrigger,
+    composerSuggestions.length,
+    agents,
+    activeProfile.agent,
+    updateActiveProfile,
+  ]);
   const sessionPermissions = permissions.filter((permission) => {
     const id = permissionSessionId(permission);
     return !id || !activeSessionId || id === activeSessionId;
@@ -1194,20 +1356,48 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   }, []);
 
   useEffect(() => {
-    return listenHost<{
-      action?: string;
-      path?: string;
-      text?: string;
-      languageId?: string;
-    }>('host/action', (payload) => {
+    return listenHost<AgentActionPayload>('host/action', (payload) => {
       const action = payload?.action;
-      if (action !== 'add-selection-to-chat' && action !== 'add-file-to-chat') return;
+      const isChatAdd = action === 'add-selection-to-chat' || action === 'add-file-to-chat';
+      const isAgentAction =
+        action === 'fix' ||
+        action === 'explain' ||
+        action === 'review' ||
+        action === 'refactor' ||
+        action === 'debug' ||
+        action === 'deep-plan';
+      if (!isChatAdd && !isAgentAction) return;
       const path = typeof payload.path === 'string' && payload.path ? payload.path : '';
       setActiveTab('chat');
       setComposerTrigger(null);
       setSuggestionIndex(0);
       if (path) addFileAttachment(path);
-      if (
+      if (isAgentAction) {
+        const prompt = formatAgentActionComposerPrompt(payload);
+        setComposer((current) => {
+          const existing = current.trim();
+          return existing ? `${prompt}\n\n${existing}` : prompt;
+        });
+        const skillId = typeof payload.skill === 'string' ? payload.skill : '';
+        if (skillId) {
+          const matched = skillsRef.current.find(
+            (skill) =>
+              (skill.id ?? skill.name) === skillId ||
+              skill.name === skillId ||
+              (typeof skill.path === 'string' &&
+                skill.path.replace(/\\/g, '/').includes(`/${skillId}/`))
+          );
+          if (matched) {
+            setAttachSkills((current) =>
+              current.some(
+                (skill) => (skill.id ?? skill.name) === (matched.id ?? matched.name)
+              )
+                ? current
+                : [...current, matched]
+            );
+          }
+        }
+      } else if (
         action === 'add-selection-to-chat' &&
         typeof payload.text === 'string' &&
         payload.text.length > 0
@@ -1503,6 +1693,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
           <AgentComposer
             composer={composer}
             setComposer={setComposer}
+            agentColor={activeAgentColor}
             composerHeight={composerHeight}
             setComposerHeight={setComposerHeight}
             sending={sending}

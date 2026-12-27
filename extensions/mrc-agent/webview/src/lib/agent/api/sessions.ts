@@ -112,6 +112,10 @@ export const sessionsApi = {
     return invoke('agent_abort_session', { sessionId });
   },
 
+  listActiveSessions() {
+    return invoke<{ data?: Record<string, { type?: string }> }>('agent_list_active_sessions');
+  },
+
   setMode(sessionId: string, agent: string) {
     return invoke('agent_set_mode', { sessionId, agent });
   },

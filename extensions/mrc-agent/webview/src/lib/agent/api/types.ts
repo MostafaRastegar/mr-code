@@ -5,6 +5,7 @@ export interface OpenCodeAgent {
   description?: string;
   mode?: string;
   hidden?: boolean;
+  color?: string;
   model?: AgentModelRef;
   permissions?: unknown[];
   [key: string]: unknown;
