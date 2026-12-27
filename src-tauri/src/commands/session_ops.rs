@@ -108,6 +108,14 @@ pub async fn editor_visible_ranges_changed(
     session.notify_editor_visible_ranges(&uri, ranges).await
 }
 
+/// Notify workspace diagnostics change from editor
+#[tauri::command]
+pub async fn editor_diagnostics_changed(
+    session: State<'_, Arc<SessionManager>>, uri: String, diagnostics: serde_json::Value,
+) -> Result<(), String> {
+    session.notify_editor_diagnostics(&uri, diagnostics).await
+}
+
 #[tauri::command]
 pub async fn editor_document_opened(
     session: State<'_, Arc<SessionManager>>, path: String, content: String, language_id: String,

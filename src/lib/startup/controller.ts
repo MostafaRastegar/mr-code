@@ -23,12 +23,14 @@ async function waitForSessionReadyEvent(): Promise<void> {
     sessionReadyUnlisten = null;
   }
 
+  let settled = false;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
   let resolvePromise: (() => void) | null = null;
 
-  function doResolve() {
-    if (resolvePromise) {
-      resolvePromise();
-      resolvePromise = null;
+  function cleanup() {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
     }
     if (sessionReadyUnlisten) {
       sessionReadyUnlisten();
@@ -36,27 +38,49 @@ async function waitForSessionReadyEvent(): Promise<void> {
     }
   }
 
-  sessionReadyUnlisten = await listen(TauriEventName.session, (event: any) => {
-    const { type, data } = event.payload;
-    if (type === 'StateChanged') {
-      const lifecycle = data.state?.lifecycle;
-      if (lifecycle === 'Ready') {
-        doResolve();
-      }
-    }
-  });
+  function doResolve() {
+    if (settled) return;
+    settled = true;
+    cleanup();
+    resolvePromise?.();
+    resolvePromise = null;
+  }
 
-  // Safety timeout: if no StateChanged event arrives in 35s, resolve anyway
-  // to prevent the startup from hanging forever.
-  return new Promise((resolve) => {
+  const ready = new Promise<void>((resolve) => {
     resolvePromise = resolve;
-    setTimeout(() => {
-      if (resolvePromise) {
-        console.warn('[Startup] Timeout waiting for StateChanged event; proceeding to SessionReady');
-        doResolve();
-      }
+    timeoutId = setTimeout(() => {
+      if (settled) return;
+      console.warn('[Startup] Timeout waiting for StateChanged event; proceeding to SessionReady');
+      doResolve();
     }, 35000);
   });
+
+  try {
+    const unlisten = await listen(TauriEventName.session, (event: any) => {
+      const { type, data } = event?.payload ?? {};
+      if (type === 'StateChanged' && data?.state?.lifecycle === 'Ready') {
+        doResolve();
+      }
+    });
+    if (settled) {
+      unlisten();
+    } else {
+      sessionReadyUnlisten = unlisten;
+    }
+  } catch (error) {
+    console.warn('[Startup] Failed to subscribe to session events:', error);
+  }
+
+  try {
+    const lifecycle = await sessionCommands.getLifecycle();
+    if (lifecycle === 'Ready') {
+      doResolve();
+    }
+  } catch {
+    // The event listener and safety timeout remain active.
+  }
+
+  return ready;
 }
 
 export const startupController = {

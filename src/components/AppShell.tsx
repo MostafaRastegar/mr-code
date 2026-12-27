@@ -30,6 +30,7 @@ import {
 import { workspaceStore } from '../stores/workspace';
 import { initializeEditorFileSync } from '../lib/editor-file-sync';
 import { initializeExtensionEditorSync } from '../lib/extension-editor-sync';
+import { initializeExtensionDiagnosticsSync } from '../lib/extension-diagnostics-sync';
 import { initializeEditorSessionPersistence } from '../lib/editor-session-persistence';
 
 import { startupPhase } from '../stores/startup';
@@ -131,6 +132,11 @@ export default function AppShell() {
 
   useEffect(() => {
     const dispose = initializeExtensionEditorSync();
+    return () => dispose();
+  }, []);
+
+  useEffect(() => {
+    const dispose = initializeExtensionDiagnosticsSync();
     return () => dispose();
   }, []);
 

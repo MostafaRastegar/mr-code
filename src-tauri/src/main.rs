@@ -164,6 +164,7 @@ fn main() {
             remove_recent_project,
             editor_selection_changed,
             editor_visible_ranges_changed,
+            editor_diagnostics_changed,
             editor_document_opened,
             editor_document_changed,
             editor_document_saved,

@@ -455,6 +455,22 @@ impl SessionManager {
         Ok(())
     }
 
+    pub async fn notify_editor_diagnostics(
+        &self, uri: &str, diagnostics: Value,
+    ) -> Result<(), String> {
+        let payload = json!({
+            "uri": uri,
+            "diagnostics": diagnostics,
+        });
+        if !self.is_extension_host_running().await {
+            return Ok(());
+        }
+        self.ipc_manager
+            .request("main", "workspaceDiagnosticsChanged", payload)
+            .await?;
+        Ok(())
+    }
+
     fn open_document_snapshot(
         path: &str, content: &str, language_id: &str, version: u64, is_dirty: bool,
     ) -> Value {

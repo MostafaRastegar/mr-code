@@ -409,6 +409,12 @@ export class ExtensionHostBridge extends EventEmitter {
       return { success: true };
     });
 
+    this.ipc.on('workspaceDiagnosticsChanged', async (payload: unknown) => {
+      const validatedPayload = InputValidator.validatePayload(payload);
+      this.emit('workspaceDiagnosticsChanged', validatedPayload);
+      return { success: true };
+    });
+
     this.ipc.on('textDocumentChanged', async (payload: unknown) => {
       const validatedPayload = InputValidator.validatePayload(payload);
       this.emit('textDocumentChanged', validatedPayload);
