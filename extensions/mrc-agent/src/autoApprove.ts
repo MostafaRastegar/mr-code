@@ -49,11 +49,11 @@ export type WorkspaceAutoApproveKey = (typeof WORKSPACE_AUTO_APPROVE_KEYS)[numbe
 export type GlobalAutoApproveKey = (typeof GLOBAL_AUTO_APPROVE_KEYS)[number];
 
 export const DEFAULT_AUTO_APPROVE_SETTINGS: AutoApproveSettings = {
-  readProject: false,
+  readProject: true,
   readAll: false,
-  editProject: false,
+  editProject: true,
   editAll: false,
-  executeSafe: false,
+  executeSafe: true,
   executeAll: false,
   browser: false,
   mcp: false,
@@ -71,6 +71,29 @@ export interface PermissionLike {
   metadata?: Record<string, unknown> | null;
   message?: string | null;
 }
+
+export interface OpenCodePermissionRule {
+  action: string;
+  resource: string;
+  effect: 'allow' | 'deny' | 'ask';
+}
+
+export const MANAGED_PERMISSION_ACTIONS = [
+  'read',
+  'glob',
+  'grep',
+  'edit',
+  'write',
+  'patch',
+  'shell',
+  'bash',
+  'external_directory',
+  'webfetch',
+  'websearch',
+  'browser',
+] as const;
+
+const MANAGED_PERMISSION_ACTION_SET = new Set<string>(MANAGED_PERMISSION_ACTIONS);
 
 export type AutoApproveCategory =
   | 'yolo'
@@ -425,7 +448,7 @@ export function evaluateAutoApproval(
     return denied('External directory access requires both Read all files and Edit all files');
   }
 
-  if (action === 'webfetch' || action === 'websearch') {
+  if (action === 'webfetch' || action === 'websearch' || action === 'browser' || action.startsWith('browser.')) {
     if (settings.browser) return approved('browser', 'Browser tool access is enabled');
     return denied('Use the browser is disabled');
   }
@@ -436,6 +459,78 @@ export function evaluateAutoApproval(
   }
 
   return denied('Action is not auto-approved');
+}
+
+export function buildWorkspacePermissionRules(
+  excludedActions?: ReadonlySet<string>
+): OpenCodePermissionRule[] {
+  return MANAGED_PERMISSION_ACTIONS.filter(
+    (action) => !excludedActions?.has(action)
+  ).map((action) => ({
+    action,
+    resource: '*',
+    effect: 'ask' as const,
+  }));
+}
+
+export function managedActionsDeniedByRules(rules: unknown): Set<string> {
+  const denied = new Set<string>();
+  for (const rule of normalizePermissionRules(rules)) {
+    if (rule.effect !== 'deny') continue;
+    if (rule.action === '*') {
+      for (const action of MANAGED_PERMISSION_ACTIONS) denied.add(action);
+      continue;
+    }
+    if (MANAGED_PERMISSION_ACTION_SET.has(rule.action)) denied.add(rule.action);
+  }
+  return denied;
+}
+
+export function normalizePermissionRules(value: unknown): OpenCodePermissionRule[] {
+  if (!Array.isArray(value)) return [];
+  const rules: OpenCodePermissionRule[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const record = item as Record<string, unknown>;
+    const action = typeof record.action === 'string' ? record.action.trim() : '';
+    const resource = typeof record.resource === 'string' ? record.resource : '';
+    const effect = record.effect;
+    if (!action || !resource) continue;
+    if (effect !== 'allow' && effect !== 'deny' && effect !== 'ask') continue;
+    rules.push({ action, resource, effect });
+  }
+  return rules;
+}
+
+export function isManagedPermissionRule(rule: OpenCodePermissionRule): boolean {
+  return (
+    rule.resource === '*' &&
+    rule.effect === 'ask' &&
+    MANAGED_PERMISSION_ACTION_SET.has(rule.action)
+  );
+}
+
+export function mergeSessionPermissionRules(
+  existing: unknown,
+  managed: OpenCodePermissionRule[]
+): OpenCodePermissionRule[] {
+  const base = normalizePermissionRules(existing).filter(
+    (rule) => !isManagedPermissionRule(rule)
+  );
+  return [...base, ...managed];
+}
+
+export function samePermissionRules(
+  left: OpenCodePermissionRule[],
+  right: OpenCodePermissionRule[]
+): boolean {
+  if (left.length !== right.length) return false;
+  return left.every(
+    (rule, index) =>
+      rule.action === right[index].action &&
+      rule.resource === right[index].resource &&
+      rule.effect === right[index].effect
+  );
 }
 
 export function describePermission(permission: PermissionLike): string {

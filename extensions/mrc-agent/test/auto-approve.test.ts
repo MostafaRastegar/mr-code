@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildWorkspacePermissionRules,
   DEFAULT_AUTO_APPROVE_SETTINGS,
   evaluateAutoApproval,
+  managedActionsDeniedByRules,
+  mergeSessionPermissionRules,
+  samePermissionRules,
   GLOBAL_AUTO_APPROVE_KEYS,
   isGlobalAutoApproveKey,
   isPathInsideWorkspace,
@@ -26,12 +30,32 @@ const approve = (
   root: string | null = workspaceRoot
 ) => evaluateAutoApproval({ action, resources }, withSettings(settings), { workspaceRoot: root });
 
-test('defaults deny every category', () => {
-  assert.equal(approve('read', ['src/index.ts'], {}).approved, false);
-  assert.equal(approve('edit', ['src/index.ts'], {}).approved, false);
-  assert.equal(approve('shell', ['git status'], {}).approved, false);
+test('defaults enable base workspace permissions and keep broader ones off', () => {
+  assert.equal(DEFAULT_AUTO_APPROVE_SETTINGS.readProject, true);
+  assert.equal(DEFAULT_AUTO_APPROVE_SETTINGS.editProject, true);
+  assert.equal(DEFAULT_AUTO_APPROVE_SETTINGS.executeSafe, true);
+  for (const key of [
+    'readAll',
+    'editAll',
+    'executeAll',
+    'browser',
+    'mcp',
+    'notifications',
+    'yolo',
+  ] as const) {
+    assert.equal(DEFAULT_AUTO_APPROVE_SETTINGS[key], false, key);
+  }
+  assert.equal(approve('read', ['src/index.ts'], {}).approved, true);
+  assert.equal(approve('edit', ['src/index.ts'], {}).approved, true);
+  assert.equal(approve('shell', ['git status'], {}).approved, true);
+  assert.equal(approve('read', ['/etc/passwd'], {}).approved, false);
+  assert.equal(approve('edit', ['/tmp/a.ts'], {}).approved, false);
+  assert.equal(approve('shell', ['rm -rf /'], {}).approved, false);
   assert.equal(approve('webfetch', ['https://example.com'], {}).approved, false);
   assert.equal(approve('github_search', ['*'], {}).approved, false);
+  assert.equal(approve('read', ['src/index.ts'], { readProject: false }).approved, false);
+  assert.equal(approve('edit', ['src/index.ts'], { editProject: false }).approved, false);
+  assert.equal(approve('shell', ['git status'], { executeSafe: false }).approved, false);
 });
 
 test('read project vs read all requires base toggle', () => {
@@ -39,7 +63,7 @@ test('read project vs read all requires base toggle', () => {
   assert.equal(approve('read', [`${workspaceRoot}/src/index.ts`], { readProject: true }).approved, true);
   assert.equal(approve('read', ['file:///workspace/project/src/a.ts'], { readProject: true }).approved, true);
   assert.equal(approve('read', ['/etc/passwd'], { readProject: true }).approved, false);
-  assert.equal(approve('read', ['/etc/passwd'], { readAll: true }).approved, false);
+  assert.equal(approve('read', ['/etc/passwd'], { readProject: false, readAll: true }).approved, false);
   assert.equal(
     approve('read', ['/etc/passwd'], { readProject: true, readAll: true }).approved,
     true
@@ -61,7 +85,7 @@ test('edit project vs edit all requires base toggle', () => {
   assert.equal(approve('write', ['src/a.ts'], { editProject: true }).approved, true);
   assert.equal(approve('patch', ['src/a.ts'], { editProject: true }).approved, true);
   assert.equal(approve('edit', ['/tmp/a.ts'], { editProject: true }).approved, false);
-  assert.equal(approve('edit', ['/tmp/a.ts'], { editAll: true }).approved, false);
+  assert.equal(approve('edit', ['/tmp/a.ts'], { editProject: false, editAll: true }).approved, false);
   assert.equal(
     approve('edit', ['/tmp/a.ts'], { editProject: true, editAll: true }).approved,
     true
@@ -127,7 +151,7 @@ test('safe shell classifier covers safe and approval-required commands', () => {
 
 test('shell auto-approve requires executeSafe base and all resources safe', () => {
   assert.equal(approve('shell', ['git status'], { executeSafe: true }).approved, true);
-  assert.equal(approve('shell', ['git status'], { executeAll: true }).approved, false);
+  assert.equal(approve('shell', ['git status'], { executeSafe: false, executeAll: true }).approved, false);
   assert.equal(approve('shell', ['npm install x'], { executeSafe: true }).approved, false);
   assert.equal(
     approve('shell', ['npm install x'], { executeSafe: true, executeAll: true }).approved,
@@ -185,10 +209,18 @@ test('settings normalization and legacy read policy', () => {
   assert.equal(normalized.readProject, true);
   assert.equal(normalized.mcp, true);
   assert.equal(normalized.yolo, false);
-  assert.equal(normalized.editProject, false);
-  const legacy = withLegacyReadPolicy(normalized, 'allow');
+  assert.equal(normalized.editProject, true);
+  const disabled = normalizeAutoApproveSettings({
+    readProject: false,
+    editProject: false,
+    executeSafe: false,
+  });
+  assert.equal(disabled.readProject, false);
+  assert.equal(disabled.editProject, false);
+  assert.equal(disabled.executeSafe, false);
+  const legacy = withLegacyReadPolicy({ ...normalized, readProject: false }, 'allow');
   assert.equal(legacy.readProject, true);
-  assert.equal(withLegacyReadPolicy(withSettings({}), 'ask').readProject, false);
+  assert.equal(withLegacyReadPolicy(withSettings({ readProject: false }), 'ask').readProject, false);
 });
 
 test('auto approve keys are partitioned into workspace and global scopes', () => {
@@ -209,4 +241,66 @@ test('auto approve keys are partitioned into workspace and global scopes', () =>
     assert.equal(isGlobalAutoApproveKey(key), true);
     assert.equal(isWorkspaceAutoApproveKey(key), false);
   }
+});
+
+test('workspace permission rules ask for managed OpenCode actions', () => {
+  const rules = buildWorkspacePermissionRules();
+  const actions = new Set(rules.map((rule) => rule.action));
+  for (const action of [
+    'read',
+    'edit',
+    'shell',
+    'external_directory',
+    'webfetch',
+    'websearch',
+  ]) {
+    assert.equal(actions.has(action), true, action);
+  }
+  assert.equal(
+    rules.every((rule) => rule.resource === '*' && rule.effect === 'ask'),
+    true
+  );
+  assert.equal(actions.has('question'), false);
+  assert.equal(actions.has('subagent'), false);
+});
+
+test('merging session permission rules preserves non-managed rules', () => {
+  const managed = buildWorkspacePermissionRules();
+  const existing = [
+    { action: 'external_directory', resource: '/tmp/*', effect: 'allow' },
+    { action: 'read', resource: '*', effect: 'allow' },
+    { action: 'custom', resource: 'x', effect: 'deny' },
+  ];
+  const merged = mergeSessionPermissionRules(existing, managed);
+  assert.deepEqual(merged[0], existing[0]);
+  assert.deepEqual(merged[1], existing[1]);
+  assert.deepEqual(merged[2], existing[2]);
+  assert.equal(merged.length, 3 + managed.length);
+  const readRules = merged.filter((rule) => rule.action === 'read');
+  assert.equal(readRules.length, 2);
+  assert.equal(readRules[1].effect, 'ask');
+  assert.equal(
+    samePermissionRules(
+      mergeSessionPermissionRules(merged, managed),
+      merged
+    ),
+    true
+  );
+});
+
+test('managed permission rules never override agent deny rules', () => {
+  const denied = managedActionsDeniedByRules([
+    { action: 'edit', resource: '/readonly/*', effect: 'deny' },
+    { action: 'read', resource: '*.secret', effect: 'allow' },
+  ]);
+  assert.equal(denied.has('edit'), true);
+  assert.equal(denied.has('read'), false);
+  const rules = buildWorkspacePermissionRules(denied);
+  assert.equal(rules.some((rule) => rule.action === 'edit'), false);
+  assert.equal(rules.some((rule) => rule.action === 'read'), true);
+
+  const wildcardDenied = managedActionsDeniedByRules([
+    { action: '*', resource: '*', effect: 'deny' },
+  ]);
+  assert.equal(buildWorkspacePermissionRules(wildcardDenied).length, 0);
 });

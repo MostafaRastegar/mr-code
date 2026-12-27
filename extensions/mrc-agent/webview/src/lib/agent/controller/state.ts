@@ -35,7 +35,14 @@ import {
   type PromptExtra,
   type SavedPermission,
 } from '../api';
-import { refreshCatalogs, refreshForms } from './resources';
+import {
+  refreshActiveSessions,
+  refreshCatalogs,
+  refreshChildSessions,
+  refreshForms,
+  refreshShells,
+  refreshViewingMessages,
+} from './resources';
 import { refreshSessions } from './lifecycle';
 import { refreshMessages } from './messages';
 
@@ -44,6 +51,9 @@ export let refreshSessionId: string | null = null;
 export let sessionsRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 export let formsRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 export let catalogsRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+export let operationsRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+export let childMessagesTimer: ReturnType<typeof setTimeout> | null = null;
+export let childMessagesTarget: string | null = null;
 export let catalogRetryTimers: ReturnType<typeof setTimeout>[] = [];
 export let streamingWatch: ReturnType<typeof setInterval> | null = null;
 export let streamingWatchStarted = 0;
@@ -284,6 +294,29 @@ export function scheduleSessionsRefresh(): void {
   }, 120);
 }
 
+export function scheduleOperationsRefresh(): void {
+  if (operationsRefreshTimer) return;
+  operationsRefreshTimer = setTimeout(() => {
+    operationsRefreshTimer = null;
+    void refreshActiveSessions();
+    void refreshShells();
+    void refreshChildSessions();
+  }, 120);
+}
+
+export function scheduleChildMessagesRefresh(sessionId: string): void {
+  childMessagesTarget = sessionId;
+  if (childMessagesTimer) return;
+  childMessagesTimer = setTimeout(() => {
+    childMessagesTimer = null;
+    const target = childMessagesTarget;
+    childMessagesTarget = null;
+    if (target && get(agentStore).viewingSessionId === target) {
+      void refreshViewingMessages(target);
+    }
+  }, 180);
+}
+
 export function scheduleFormsRefresh(): void {
   if (formsRefreshTimer) return;
   formsRefreshTimer = setTimeout(() => {
@@ -392,6 +425,15 @@ export function resetStateRuntime(): void {
     clearTimeout(catalogsRefreshTimer);
     catalogsRefreshTimer = null;
   }
+  if (operationsRefreshTimer) {
+    clearTimeout(operationsRefreshTimer);
+    operationsRefreshTimer = null;
+  }
+  if (childMessagesTimer) {
+    clearTimeout(childMessagesTimer);
+    childMessagesTimer = null;
+  }
+  childMessagesTarget = null;
   clearCatalogRetryTimers();
   if (workspaceRefreshTimer) {
     clearTimeout(workspaceRefreshTimer);

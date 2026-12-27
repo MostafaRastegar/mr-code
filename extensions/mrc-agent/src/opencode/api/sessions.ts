@@ -44,17 +44,23 @@ export class SessionsApi {
     model?: unknown;
     parentId?: string | null;
     location?: string | null;
+    permissions?: unknown;
   }): Promise<unknown> {
     const body: Record<string, unknown> = {};
     if (options.title) body.title = options.title;
     if (options.agent) body.agent = options.agent;
     if (options.model !== undefined && options.model !== null) body.model = options.model;
     if (options.parentId) body.parentID = options.parentId;
+    if (Array.isArray(options.permissions)) body.permissions = options.permissions;
     const directory = options.location ?? this.client.workspace() ?? null;
     if (directory && directory.trim()) {
       body.location = { directory: canonicalizeDirectory(directory) };
     }
     return this.client.request('POST', '/api/session', body);
+  }
+
+  setSessionPermissions(sessionId: string, permissions: unknown): Promise<unknown> {
+    return this.client.request('PATCH', `/api/session/${sessionId}`, { permissions });
   }
 
   getSession(sessionId: string): Promise<unknown> {
@@ -177,6 +183,10 @@ export class SessionsApi {
 
   abortSession(sessionId: string): Promise<unknown> {
     return this.client.request('POST', `/api/session/${sessionId}/interrupt`);
+  }
+
+  listActiveSessions(): Promise<unknown> {
+    return this.client.request('GET', '/api/session/active');
   }
 
   listInbox(sessionId: string): Promise<unknown> {

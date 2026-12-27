@@ -4,13 +4,35 @@ import { value, type RpcRoute } from './types';
 export const routes: Record<string, RpcRoute> = {
 
   agent_create_session: async (args, deps) => {
-      return deps.manager.createSession({
+      const created = await deps.manager.createSession({
         title: value(args, 'title'),
         agent: value(args, 'agent'),
         model: value(args, 'model'),
         parentId: value(args, 'parentId'),
         location: value(args, 'location', deps.getWorkspaceRoot()),
       });
+      const record =
+        created && typeof created === 'object' && !Array.isArray(created)
+          ? (created as Record<string, unknown>)
+          : null;
+      const nested =
+        record?.data && typeof record.data === 'object' && !Array.isArray(record.data)
+          ? (record.data as Record<string, unknown>)
+          : null;
+      const sessionId =
+        typeof nested?.id === 'string'
+          ? nested.id
+          : typeof record?.id === 'string'
+            ? record.id
+            : '';
+      if (sessionId) {
+        try {
+          await deps.syncSessionPermissions(sessionId);
+        } catch {
+          // Session remains usable; the next session event retries syncing.
+        }
+      }
+      return created;
   },
 
   agent_get_session: async (args, deps) => {
@@ -74,6 +96,10 @@ export const routes: Record<string, RpcRoute> = {
 
   agent_abort_session: async (args, deps) => {
       return deps.manager.abortSession(args.sessionId);
+  },
+
+  agent_list_active_sessions: async (_args, deps) => {
+      return deps.manager.listActiveSessions();
   },
 
   agent_set_mode: async (args, deps) => {

@@ -23,11 +23,15 @@ function applyHostConfig(config: {
   binaryPath?: string;
   readPermissionPolicy?: string;
   autoApprove?: Record<string, boolean>;
+  isolateAgentProfiles?: boolean;
+  agentProfiles?: Record<string, unknown>;
 }): void {
   applyHostSettings({
     binaryPath: config.binaryPath ?? '',
     readPermissionPolicy: config.readPermissionPolicy ?? 'ask',
     autoApprove: config.autoApprove,
+    isolateAgentProfiles: config.isolateAgentProfiles,
+    agentProfiles: config.agentProfiles,
   });
   workspaceStore.set({
     rootPath: config.workspaceRoot ?? null,
@@ -44,6 +48,8 @@ listenHost<{
   binaryPath?: string;
   readPermissionPolicy?: string;
   autoApprove?: Record<string, boolean>;
+  isolateAgentProfiles?: boolean;
+  agentProfiles?: Record<string, unknown>;
 }>(
   'host/config',
   (config) => {
@@ -88,6 +94,8 @@ function syncHostConfig(attempt = 0): void {
     binaryPath?: string;
     readPermissionPolicy?: string;
     autoApprove?: Record<string, boolean>;
+    isolateAgentProfiles?: boolean;
+    agentProfiles?: Record<string, unknown>;
   }>('host_get_config')
     .then((config) => {
       if (!config || typeof config !== 'object') return;
@@ -99,6 +107,8 @@ function syncHostConfig(attempt = 0): void {
           binaryPath: config.binaryPath ?? '',
           readPermissionPolicy: config.readPermissionPolicy ?? 'ask',
           autoApprove: config.autoApprove,
+          isolateAgentProfiles: config.isolateAgentProfiles,
+          agentProfiles: config.agentProfiles,
         });
       if (!nextRoot && !currentRoot && attempt < 5) {
         setTimeout(() => syncHostConfig(attempt + 1), 400 * (attempt + 1));

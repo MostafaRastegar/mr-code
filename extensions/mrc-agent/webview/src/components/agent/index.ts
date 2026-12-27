@@ -5,6 +5,8 @@ export { AgentChatPanel } from './AgentChatPanel';
 export { AgentComposer } from './AgentComposer';
 export { AgentContextPanel } from './AgentContextPanel';
 export { AgentHeader } from './AgentHeader';
+export { AgentOperationsPanel } from './AgentOperationsPanel';
+export { AgentSubagentView } from './AgentSubagentView';
 export { AgentSetup } from './AgentSetup';
 export { AgentSessionBar } from './AgentSessionBar';
 export { AgentTodoPanel } from './AgentTodoPanel';

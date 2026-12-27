@@ -1,4 +1,22 @@
 import { writable } from './store';
+import type { AgentModelRef } from './agent/api';
+
+export type AgentModelMap = Record<string, AgentModelRef>;
+
+export function normalizeAgentModelMap(value: unknown): AgentModelMap {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const result: AgentModelMap = {};
+  for (const [agentId, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!agentId || !raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const record = raw as Record<string, unknown>;
+    const providerID = typeof record.providerID === 'string' ? record.providerID : '';
+    const id = typeof record.id === 'string' ? record.id : '';
+    if (!providerID || !id) continue;
+    const variant = typeof record.variant === 'string' && record.variant ? record.variant : undefined;
+    result[agentId] = variant ? { providerID, id, variant } : { providerID, id };
+  }
+  return result;
+}
 
 export interface AutoApproveSettings {
   readProject: boolean;
@@ -43,11 +61,11 @@ export const GLOBAL_AUTO_APPROVE_KEYS: Array<keyof AutoApproveSettings> = [
 ];
 
 export const DEFAULT_AUTO_APPROVE_SETTINGS: AutoApproveSettings = {
-  readProject: false,
+  readProject: true,
   readAll: false,
-  editProject: false,
+  editProject: true,
   editAll: false,
-  executeSafe: false,
+  executeSafe: true,
   executeAll: false,
   browser: false,
   mcp: false,
@@ -73,6 +91,8 @@ export interface WebviewSettings {
     readPermissionPolicy: 'ask' | 'allow';
     prewarm: boolean;
     autoApprove: AutoApproveSettings;
+    isolateAgentProfiles: boolean;
+    agentProfiles: AgentModelMap;
   };
 }
 
@@ -82,6 +102,8 @@ export const settingsStore = writable<WebviewSettings>({
     readPermissionPolicy: 'ask',
     prewarm: true,
     autoApprove: { ...DEFAULT_AUTO_APPROVE_SETTINGS },
+    isolateAgentProfiles: false,
+    agentProfiles: {},
   },
 });
 
@@ -90,6 +112,8 @@ export function applyHostSettings(settings: {
   readPermissionPolicy?: string;
   prewarm?: boolean;
   autoApprove?: Partial<AutoApproveSettings>;
+  isolateAgentProfiles?: boolean;
+  agentProfiles?: unknown;
 }): void {
   settingsStore.update((current) => ({
     ...current,
@@ -101,6 +125,12 @@ export function applyHostSettings(settings: {
       autoApprove: settings.autoApprove
         ? normalizeAutoApproveSettings({ ...current.agent.autoApprove, ...settings.autoApprove })
         : current.agent.autoApprove,
+      isolateAgentProfiles:
+        settings.isolateAgentProfiles ?? current.agent.isolateAgentProfiles,
+      agentProfiles:
+        settings.agentProfiles !== undefined
+          ? normalizeAgentModelMap(settings.agentProfiles)
+          : current.agent.agentProfiles,
     },
   }));
 }

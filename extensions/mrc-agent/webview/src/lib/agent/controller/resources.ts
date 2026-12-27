@@ -14,6 +14,7 @@ import {
   type AgentMessage,
   type AgentPermission,
   type AgentSession,
+  type AgentShellInfo,
   type AgentStatus,
 } from '../../../stores/agent';
 import { settingsStore } from '../../settings-store';
@@ -168,6 +169,150 @@ export async function refreshContextUsage(sessionId?: string): Promise<void> {
   return task;
 }
 
+export let activeSessionsInFlight: Promise<void> | null = null;
+export let shellsInFlight: Promise<void> | null = null;
+export const childSessionsInFlight = new Map<string, Promise<void>>();
+export const viewingMessagesInFlight = new Map<string, Promise<void>>();
+
+export async function refreshActiveSessions(): Promise<void> {
+  if (get(agentStore).status.state !== 'ready') return;
+  if (activeSessionsInFlight) return activeSessionsInFlight;
+  const task = (async () => {
+    try {
+      const response = await agentApi.listActiveSessions();
+      const data =
+        response?.data && typeof response.data === 'object' && !Array.isArray(response.data)
+          ? response.data
+          : {};
+      const next: Record<string, 'running'> = {};
+      for (const [sessionId, info] of Object.entries(data)) {
+        if (info && typeof info === 'object' && (info as { type?: string }).type === 'running') {
+          next[sessionId] = 'running';
+        }
+      }
+      updateAgentStore((state) => {
+        state.activeSessions = next;
+      });
+    } catch {
+      // Active session inventory is best-effort.
+    }
+  })().finally(() => {
+    activeSessionsInFlight = null;
+  });
+  activeSessionsInFlight = task;
+  return task;
+}
+
+export async function refreshShells(): Promise<void> {
+  if (get(agentStore).status.state !== 'ready') return;
+  if (shellsInFlight) return shellsInFlight;
+  const task = (async () => {
+    try {
+      const response = await agentApi.listShells();
+      const list = Array.isArray(response?.data) ? (response.data as AgentShellInfo[]) : [];
+      updateAgentStore((state) => {
+        const knownSessionByShell = new Map(
+          state.runningShells.map((shell) => [shell.id, shell.sessionID])
+        );
+        state.runningShells = list
+          .filter((shell) => shell && shell.id && (!shell.status || shell.status === 'running'))
+          .map((shell) => {
+            const metaSession =
+              shell.metadata && typeof shell.metadata.sessionID === 'string'
+                ? shell.metadata.sessionID
+                : undefined;
+            return {
+              ...shell,
+              sessionID: shell.sessionID ?? metaSession ?? knownSessionByShell.get(shell.id),
+            };
+          });
+      });
+    } catch {
+      // Shell inventory is best-effort.
+    }
+  })().finally(() => {
+    shellsInFlight = null;
+  });
+  shellsInFlight = task;
+  return task;
+}
+
+export async function refreshChildSessions(parentId?: string): Promise<void> {
+  const target = parentId ?? get(agentStore).activeSessionId;
+  if (!target || get(agentStore).status.state !== 'ready') {
+    updateAgentStore((state) => {
+      state.childSessions = [];
+    });
+    return;
+  }
+  if (childSessionsInFlight.has(target)) return childSessionsInFlight.get(target);
+  const task = (async () => {
+    try {
+      const response = await agentApi.listSessions({
+        parentId: target,
+        archived: false,
+        limit: 100,
+        order: 'desc',
+      });
+      if (get(agentStore).activeSessionId !== target) return;
+      const children = ((response?.data ?? []) as AgentSession[])
+        .filter((session) => session && session.id && session.parentID === target)
+        .sort((a, b) => {
+          const aTime = a.time?.updated ?? a.time?.created ?? 0;
+          const bTime = b.time?.updated ?? b.time?.created ?? 0;
+          return bTime - aTime;
+        });
+      updateAgentStore((state) => {
+        if (state.activeSessionId === target) state.childSessions = children;
+      });
+    } catch {
+      // Child session inventory is best-effort.
+    }
+  })().finally(() => {
+    childSessionsInFlight.delete(target);
+  });
+  childSessionsInFlight.set(target, task);
+  return task;
+}
+
+export async function refreshViewingMessages(sessionId?: string): Promise<void> {
+  const target = sessionId ?? get(agentStore).viewingSessionId;
+  if (!target || get(agentStore).status.state !== 'ready') return;
+  if (viewingMessagesInFlight.has(target)) return viewingMessagesInFlight.get(target);
+  updateAgentStore((state) => {
+    if (state.viewingSessionId === target) state.viewingLoading = true;
+  });
+  const task = (async () => {
+    try {
+      const response = await agentApi.getMessages(target);
+      if (get(agentStore).viewingSessionId !== target) return;
+      const ordered = ((response?.data ?? []) as AgentMessage[])
+        .map((message, index) => ({ message, index }))
+        .sort((left, right) => {
+          const leftTime = typeof left.message.time?.created === 'number' ? left.message.time.created : 0;
+          const rightTime = typeof right.message.time?.created === 'number' ? right.message.time.created : 0;
+          if (leftTime !== rightTime) return leftTime - rightTime;
+          return left.index - right.index;
+        })
+        .map((entry) => entry.message);
+      updateAgentStore((state) => {
+        if (state.viewingSessionId === target) {
+          state.viewingMessages = ordered;
+          state.viewingLoading = false;
+        }
+      });
+    } catch {
+      updateAgentStore((state) => {
+        if (state.viewingSessionId === target) state.viewingLoading = false;
+      });
+    }
+  })().finally(() => {
+    viewingMessagesInFlight.delete(target);
+  });
+  viewingMessagesInFlight.set(target, task);
+  return task;
+}
+
 export async function refreshForms(): Promise<void> {
   if (get(agentStore).status.state !== 'ready') return;
   if (formsInFlight) return formsInFlight;
@@ -274,4 +419,8 @@ export function resetResourceRuntime(): void {
   inboxInFlight.clear();
   inboxRefreshQueued.clear();
   contextUsageInFlight = new Map<string, Promise<void>>();
+  activeSessionsInFlight = null;
+  shellsInFlight = null;
+  childSessionsInFlight.clear();
+  viewingMessagesInFlight.clear();
 }
