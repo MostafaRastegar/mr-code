@@ -100,7 +100,7 @@ fn fs_error(code: &str, message: &str) -> String {
     format!("{}: {}", code, message)
 }
 
-fn open_external_target(target: &str) -> Result<(), String> {
+pub(crate) fn open_external_target(target: &str) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     let mut command = {
         let mut command = Command::new("xdg-open");

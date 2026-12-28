@@ -182,3 +182,14 @@ pub async fn create_new_window(app: AppHandle) -> Result<(), String> {
     info!("[Window] Created new window {}", label);
     Ok(())
 }
+
+#[tauri::command]
+pub async fn open_external_url(url: String) -> Result<(), String> {
+    let target = url.trim().to_string();
+    if !target.starts_with("https://") && !target.starts_with("http://") {
+        return Err("Only http(s) URLs can be opened".to_string());
+    }
+    tokio::task::spawn_blocking(move || crate::session::ipc::open_external_target(&target))
+        .await
+        .map_err(|e| format!("Task failed: {}", e))?
+}

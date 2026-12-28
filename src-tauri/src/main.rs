@@ -92,6 +92,7 @@ fn main() {
             extension_terminal_close,
             list_terminals,
             terminal_ready,
+            open_external_url,
             minimize_to_tray,
             create_new_window,
             restore_from_tray,

@@ -5,7 +5,7 @@ description: Package, version, and distribute your MRCode extension as a VSIX pa
 
 # Publishing Extensions
 
-Once your extension is ready, package it as a `.vsix` file. MRCode can install local `.vsix` packages and searches the VS Code Marketplace gallery API; publishing to Open VSX or the VS Code Marketplace is optional for distribution.
+Once your extension is ready, package it as a `.vsix` file. MRCode installs local `.vsix` packages, and the built-in Marketplace shows extensions from this repository's `extensions/` folder when a `.vsix` is present. Publishing to Open VSX or the VS Code Marketplace is optional for other editors.
 
 ---
 
@@ -181,7 +181,7 @@ Verify that:
 
 ## Publishing
 
-MRCode search/install uses the VS Code Marketplace gallery API and also supports local `.vsix` installation. Publishing to Open VSX is optional and useful for open-source distribution; the steps below use the `ovsx` CLI as one example. You can also publish a `.vsix` to the VS Code Marketplace via `vsce`, or simply distribute the `.vsix` file directly to MRCode users.
+MRCode's Marketplace lists extensions from the repository `extensions/` folder and supports local `.vsix` installation. Publishing to Open VSX or the VS Code Marketplace is optional for distribution to other editors; the steps below use the `ovsx` CLI as one example. You can also simply distribute the `.vsix` file directly to MRCode users.
 
 ### Step 1: Create a Publisher Account
 

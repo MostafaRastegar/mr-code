@@ -7,7 +7,7 @@ description: Every outbound connection MRCode makes, what each one sends, and th
 
 This page is written for security reviewers: it lists every outbound connection the MRCode application makes on its own, what triggers it, what leaves the machine, and the switch that disables or redirects it. Every row was checked against the source in this repository, not against an earlier document; the file and line references are given so the claims can be re-checked. Anything that could not be confirmed from the code is called out as unverified at the end rather than stated as fact.
 
-In desktop mode MRCode is a Tauri application: a Rust backend plus a system webview. The desktop backend has one hardcoded remote endpoint (the extension marketplace gallery API). In browser mode the frontend runs as a static site and can open a connection only to the `mrcode-server` URL the user explicitly configures in the Remote Server dialog. Local browser workspaces use File System Access API/OPFS and make no network requests.
+In desktop mode MRCode is a Tauri application: a Rust backend plus a system webview. The desktop backend's Extensions Marketplace reads the repository's `extensions/` folder from GitHub; legacy VS Code gallery commands remain in the Rust backend but are not used by the Extensions UI. In browser mode the frontend runs as a static site and can open a connection only to the `mrcode-server` URL the user explicitly configures in the Remote Server dialog. Local browser workspaces use File System Access API/OPFS and make no network requests.
 
 ## At a glance
 
@@ -32,7 +32,7 @@ Rows 1–2 and 10–12 are the connections that originate in MRCode's own code. 
 
 The **MRCode Marketplace** source reads the `extensions/` folder of `MostafaRastegar/mr-code` from GitHub. It uses the GitHub tree API (`api.github.com`) when available, falls back to GitHub directory pages (`github.com`), and fetches manifests, icons, and `.vsix` files from `raw.githubusercontent.com`. The repository/branch can be changed with `MRCODE_MARKETPLACE_REPO` / `MRCODE_MARKETPLACE_REF`; an optional `GITHUB_TOKEN` only adds an Authorization header to GitHub API requests. The catalog is cached in `storage_dir/marketplace-repo-cache.json` and is only used as an offline fallback when a refresh fails.
 
-The **VS Code Marketplace** source talks to the public VS Code Marketplace gallery API. There are two copies of that client in the tree — one in the Tauri binary (`src-tauri/src/marketplace/mod.rs`) and one in the session crate (`crates/mrcode-session/src/marketplace.rs`) — and both use the same endpoint constant:
+The legacy VS Code gallery client (no longer exposed in the Extensions UI) talks to the public VS Code Marketplace gallery API. There are two copies of that client in the tree — one in the Tauri binary (`src-tauri/src/marketplace/mod.rs`) and one in the session crate (`crates/mrcode-session/src/marketplace.rs`) — and both use the same endpoint constant:
 
 ```rust
 const MARKETPLACE_API_URL: &str =
@@ -62,7 +62,7 @@ The host is not hardcoded in MRCode; it is whatever the gallery returns. Treat `
 
 ### The switch
 
-There is no setting that disables the marketplace. `configuration-options.md` lists `extensions.autoUpdate` and `extensions.autoCheckUpdates`, but neither key is read anywhere in the code, and there is no background update check to suppress — the marketplace is contacted only when you search or install.
+There is no setting that disables the marketplace. `configuration-options.md` lists `extensions.autoUpdate` and `extensions.autoCheckUpdates`, but neither key is read anywhere in the code, and there is no background update check to suppress — the MRCode Marketplace is contacted when you open the Extensions view, click **Refresh**, or install/update an extension; legacy VS Code gallery commands are only contacted if a caller invokes them.
 
 If a reviewer needs MRCode to make no marketplace connections at all, the supported path is:
 

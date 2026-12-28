@@ -1,6 +1,7 @@
 src/**
 scripts/**
 vendor/**
+.cache/**
 build.mjs
 tsconfig.json
 package-lock.json

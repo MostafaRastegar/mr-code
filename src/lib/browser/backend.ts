@@ -517,7 +517,6 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'get_extension_contributions':
     case 'get_extension_snippets':
     case 'list_extensions':
-    case 'search_marketplace':
     case 'get_status_bar_items':
     case 'extension_tree_get_children':
       return [] as T;
@@ -636,7 +635,6 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'session_load_extension':
     case 'session_unload_extension':
     case 'session_delete_extension':
-    case 'install_from_marketplace':
     case 'install_repo_marketplace':
     case 'install_extension':
     case 'uninstall_extension':

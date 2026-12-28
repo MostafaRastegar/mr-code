@@ -84,11 +84,6 @@ Installed extensions do not update automatically. Extensions from the repository
 !!! screenshot "Extensions view → Installed tab with an outdated extension"
     Capture an installed extension showing the **Update** badge, the latest version next to the installed version, and the **Update to vX** button.
 
-### Update from VS Code Marketplace
-
-1. Switch to the **VS Code Marketplace** source and search for the extension.
-2. If the marketplace version is newer than the installed version, MRCode shows **Install** instead of **Installed**.
-3. Click **Install** to replace the installed version, then reload the window.
 
 ---
 

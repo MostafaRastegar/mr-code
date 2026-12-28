@@ -511,36 +511,9 @@
   font-weight: 700;
 }
 
-.marketplace-source-bar {
-  display: flex;
-  align-items: center;
-  padding: 12px 16px 0;
-}
 
-.source-switch {
-  display: inline-flex;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 6px;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-color);
-}
 
-.source-switch button {
-  padding: 5px 12px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 12px;
-  cursor: pointer;
-}
 
-.source-switch button.active {
-  background: var(--accent-color);
-  color: var(--color-text-on-accent);
-  font-weight: 600;
-}
 
 .repo-toolbar {
   display: flex;
@@ -571,10 +544,6 @@
   font-size: 12px;
 }
 
-.repo-source-label {
-  color: var(--text-secondary);
-  font-family: var(--font-mono, monospace);
-}
 
 .repo-github-link {
   display: inline-flex;
@@ -728,7 +697,3 @@
   background: var(--bg-tertiary);
 }
 
-.marketplace-source-bar .tabs button {
-  display: inline-flex;
-  align-items: center;
-}
