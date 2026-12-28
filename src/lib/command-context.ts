@@ -90,6 +90,15 @@ export function getCommandContext(): CommandContext {
     ? `.${extSource.split('.').pop()}`
     : undefined;
   const activeFile = activeTab ? editorState.openFiles.get(activeTab.path) : undefined;
+  let editorHasImplementationProvider = false;
+  try {
+    const action = editor?.getAction?.('editor.action.goToImplementation');
+    const supported = action?.isSupported?.();
+    editorHasImplementationProvider =
+      supported === true || (supported !== undefined && typeof supported !== 'object');
+  } catch {
+    editorHasImplementationProvider = false;
+  }
   const editorTextFocus = !!editor?.hasTextFocus?.() || area === 'editor';
   const explorerFocused = area === 'sidebar' && activity === 'explorer';
   const activeElement = typeof document !== 'undefined' ? document.activeElement : null;
@@ -110,7 +119,7 @@ export function getCommandContext(): CommandContext {
     editorTextFocus,
     editorHasSelection: !!selection && !selection.isEmpty(),
     editorReadonly: false,
-    editorHasImplementationProvider: false,
+    editorHasImplementationProvider,
     explorerViewletFocus: explorerFocused,
     explorerViewletVisible: activity === 'explorer',
     filesExplorerFocus: explorerFocused,

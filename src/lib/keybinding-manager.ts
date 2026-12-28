@@ -3,7 +3,11 @@ import { listen } from './tauri';
 import { getCommandContext, initializeCommandContextTracking } from './command-context';
 import { executeCommand } from './command-dispatcher';
 import { registryCommands, systemCommands } from './contracts/commands';
-import { evaluateWhenClause } from './when-clause';
+import {
+  keyboardEventToKeyString,
+  normalizeKeybindingKey,
+  selectKeybindingForContext,
+} from './keybinding-utils';
 
 interface Keybinding {
   command: string;
@@ -31,6 +35,7 @@ const INPUT_ALLOWED_COMMANDS = new Set([
   'workbench.action.openRecent',
   'workbench.action.reopenClosedEditor',
   'workbench.action.openSettings',
+  'workbench.action.openKeyboardShortcuts',
   'workbench.action.findInFiles',
   'workbench.action.replaceInFiles',
   'workbench.action.nextEditor',
@@ -94,7 +99,11 @@ export class KeybindingManager {
   }
 
   private handleKeyDown(event: KeyboardEvent) {
-    const keyString = this.eventToKeyString(event);
+    if (document.querySelector('[data-keybinding-recording="true"]')) {
+      return;
+    }
+
+    const keyString = keyboardEventToKeyString(event, this.platform);
     if (!keyString) {
       return;
     }
@@ -113,7 +122,7 @@ export class KeybindingManager {
 
     let fullKey: string;
     if (this.currentSequence) {
-      fullKey = [...this.currentSequence.keys, keyString].join('+');
+      fullKey = [...this.currentSequence.keys, keyString].join(' ');
     } else {
       fullKey = keyString;
     }
@@ -167,121 +176,14 @@ export class KeybindingManager {
     }
   }
 
-  private eventToKeyString(event: KeyboardEvent): string | null {
-    const parts: string[] = [];
-
-    // Add modifiers in canonical order: Ctrl, Shift, Alt, Meta
-    if (event.ctrlKey) {
-      parts.push('Ctrl');
-    }
-    if (event.shiftKey) {
-      parts.push('Shift');
-    }
-    if (event.altKey) {
-      parts.push('Alt');
-    }
-    if (event.metaKey) {
-      parts.push(this.platform === 'macos' ? 'Cmd' : 'Meta');
-    }
-
-    // Add the actual key
-    let key = this.keyFromEvent(event);
-    if (!key) {
-      return null;
-    }
-
-    parts.push(key);
-
-    return parts.join('+');
-  }
-
-  private keyFromEvent(event: KeyboardEvent): string | null {
-    const code = event.code;
-    if (code === 'Tab') {
-      return 'Tab';
-    }
-    if (code.startsWith('Key')) {
-      return code.slice(3);
-    }
-    if (code.startsWith('Digit')) {
-      return code.slice(5);
-    }
-    const codeMap: Record<string, string> = {
-      Backslash: '\\',
-      Backquote: '`',
-      Minus: '-',
-      Equal: '=',
-      BracketLeft: '[',
-      BracketRight: ']',
-      Semicolon: ';',
-      Quote: "'",
-      Comma: ',',
-      Period: '.',
-      Slash: '/',
-    };
-    if (codeMap[code]) {
-      return codeMap[code];
-    }
-    return this.normalizeEventKey(event.key);
-  }
-
-  private normalizeEventKey(key: string): string | null {
-    // Map event.key values to keybinding format
-    const keyMap: Record<string, string> = {
-      ' ': 'Space',
-      ArrowUp: 'Up',
-      ArrowDown: 'Down',
-      ArrowLeft: 'Left',
-      ArrowRight: 'Right',
-      Escape: 'Escape',
-      Enter: 'Enter',
-      Tab: 'Tab',
-      ISO_Left_Tab: 'Tab',
-      Backspace: 'Backspace',
-      Delete: 'Delete',
-      Insert: 'Insert',
-      Home: 'Home',
-      End: 'End',
-      PageUp: 'PageUp',
-      PageDown: 'PageDown',
-    };
-
-    if (keyMap[key]) {
-      return keyMap[key];
-    }
-
-    // Function keys
-    if (key.startsWith('F') && key.length <= 3) {
-      return key; // F1-F12
-    }
-
-    // Single character keys
-    if (key.length === 1) {
-      return key.toUpperCase();
-    }
-
-    // Ignore modifier keys themselves
-    if (['Control', 'Alt', 'Shift', 'Meta'].includes(key)) {
-      return null;
-    }
-
-    return key;
-  }
-
   private normalizeKey(key: string): string {
-    return key
-      .toLowerCase()
-      .replace(/\s+/g, '+')
-      .replace(/command/g, 'cmd')
-      .replace(/control/g, 'ctrl')
-      .replace(/option/g, 'alt')
-      .replace(/meta/g, this.platform === 'macos' ? 'cmd' : 'meta');
+    return normalizeKeybindingKey(key, this.platform);
   }
 
   private couldBeSequenceStart(normalizedKey: string): boolean {
     // Check if any keybinding starts with this key
     for (const [key] of this.keybindings) {
-      if (key.startsWith(normalizedKey + '+') && key !== normalizedKey) {
+      if (key.startsWith(normalizedKey + ' ') && key !== normalizedKey) {
         return true;
       }
     }
@@ -289,27 +191,7 @@ export class KeybindingManager {
   }
 
   private selectKeybinding(bindings: Keybinding[]): Keybinding | null {
-    const context = getCommandContext();
-
-    const matchingBindings = bindings.filter((binding) =>
-      evaluateWhenClause(binding.when, context)
-    );
-
-    if (matchingBindings.length === 0) {
-      return null;
-    }
-
-    // If only one binding, use it
-    if (matchingBindings.length === 1) {
-      return matchingBindings[0];
-    }
-
-    const contextualBinding = matchingBindings.find((binding) => binding.when);
-    if (contextualBinding) {
-      return contextualBinding;
-    }
-
-    return matchingBindings.find((binding) => !binding.when) ?? matchingBindings[0];
+    return selectKeybindingForContext(bindings, getCommandContext());
   }
 
   private async executeCommand(command: string, args?: any) {

@@ -3,7 +3,7 @@ import { getCurrentWindow, invoke, isTauriRuntime } from './tauri';
 import { pushExplorerHistory, redoExplorer, undoExplorer } from './explorer-history';
 import { getMonacoInstance } from './monaco-instance';
 import { getLoadedMonaco } from './monaco-loader';
-import { layoutStore } from '../stores/layout';
+import { layoutStore, getLayout } from '../stores/layout';
 import { saveAllTabs, saveTabFile } from './editor-save';
 import { formatEditorDocument } from './formatters';
 import { toggleTerminalPanel } from './panel-actions';
@@ -11,13 +11,13 @@ import { activeActivity, secondaryActivity, requestExplorerFocus, requestSearchM
 import { settingsStore } from './settings-store';
 import { workbenchLayoutStore, type PanelAlignment, type PanelPosition } from '../stores/workbench-layout';
 import { loadExtensionViewLayout } from './extension-contributions';
-import { setPendingSettingsQuery } from './settings-navigation';
+import { setPendingSettingsQuery, setPendingSettingsTab } from './settings-navigation';
 import { resetZoom, zoomIn, zoomOut } from './zoom';
 import { resetAllToolbarMenus } from './toolbar-actions';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
 import { resolveLanguageForFile } from './language-resolver';
-import { showConfirmPrompt, showLocalInputBox } from '../stores/windowPrompt';
+import { showAlertPrompt, showConfirmPrompt, showLocalInputBox } from '../stores/windowPrompt';
 import { toastStore } from './error-handler';
 import {
   getExplorerClipboard,
@@ -79,6 +79,19 @@ function activeWorkspaceState() {
   return get(workspaceStore);
 }
 
+function selectedExplorerTarget(): {
+  path?: string;
+  resourceType?: ExplorerResourceType;
+} {
+  const state = activeWorkspaceState();
+  const path = state.selectedFile ?? undefined;
+  if (!path) return {};
+  const node = workspaceStore.findNode(state.fileTree, path);
+  const resourceType: ExplorerResourceType | undefined =
+    node?.node_type ?? (state.rootPath === path ? 'directory' : undefined);
+  return { path, resourceType };
+}
+
 async function saveActiveFile() {
   await saveTabFile();
 }
@@ -95,17 +108,39 @@ async function saveAllFiles() {
   await saveAllTabs();
 }
 
-function closeActiveFile() {
+async function closeTabWithConfirmation(tabId: string): Promise<void> {
+  const tab = editorStore.getState().tabs.find((item) => item.id === tabId);
+  if (!tab) return;
+  if (tab.isDirty) {
+    const action = await showConfirmPrompt(
+      `Do you want to save the changes you made to ${tab.label}?\n\nYour changes will be lost if you don't save them.`,
+      { level: 'warning', confirmLabel: 'Save', cancelLabel: "Don't Save" }
+    );
+    if (action === undefined) return;
+    if (action === true) {
+      try {
+        const saved = await saveTabFile(tab.id);
+        if (!saved) return;
+      } catch (error) {
+        await showAlertPrompt(`Failed to save file: ${error}`, { level: 'error' });
+        return;
+      }
+    }
+  }
+  editorStore.closeTab(tabId, true);
+}
+
+async function closeActiveFile() {
   const state = activeEditorState();
   if (state.activeTabId) {
-    editorStore.closeTab(state.activeTabId);
+    await closeTabWithConfirmation(state.activeTabId);
   }
 }
 
-function closeAllFiles() {
-  const state = activeEditorState();
-  for (const tab of state.tabs) {
-    editorStore.closeTab(tab.id);
+async function closeAllFiles() {
+  const tabs = [...editorStore.getState().tabs];
+  for (const tab of tabs) {
+    await closeTabWithConfirmation(tab.id);
   }
 }
 
@@ -144,6 +179,85 @@ function moveActiveTabToGroup(delta: number) {
   const activeGroup = state.groups.find((group) => group.id === state.activeGroupId);
   if (target && activeGroup?.activeTabId) {
     editorStore.moveTab(activeGroup.activeTabId, target);
+  }
+}
+
+interface EditorPaneColumn {
+  columnId: string;
+  paneIds: string[];
+}
+
+function editorPaneColumns(): EditorPaneColumn[] {
+  return getLayout().columns.map((column) => ({
+    columnId: column.id,
+    paneIds: column.panes.filter((pane) => pane.type === 'editor').map((pane) => pane.id),
+  }));
+}
+
+function findActiveEditorColumn(columns: EditorPaneColumn[]): {
+  columnIndex: number;
+  paneIndex: number;
+} | null {
+  const activeGroupId = get(editorStore).activeGroupId;
+  const columnIndex = columns.findIndex((column) => column.paneIds.includes(activeGroupId));
+  if (columnIndex === -1) return null;
+  return { columnIndex, paneIndex: columns[columnIndex].paneIds.indexOf(activeGroupId) };
+}
+
+function focusEditorGroupHorizontal(delta: number) {
+  const columns = editorPaneColumns();
+  const active = findActiveEditorColumn(columns);
+  if (!active) {
+    focusEditorGroup(delta);
+    return;
+  }
+  const target = columns[active.columnIndex + delta];
+  if (!target || target.paneIds.length === 0) return;
+  const paneId = target.paneIds[Math.min(active.paneIndex, target.paneIds.length - 1)];
+  editorStore.setActiveGroup(paneId);
+}
+
+function focusEditorGroupVertical(delta: number) {
+  const columns = editorPaneColumns();
+  const active = findActiveEditorColumn(columns);
+  if (!active) return;
+  const target = columns[active.columnIndex].paneIds[active.paneIndex + delta];
+  if (target) editorStore.setActiveGroup(target);
+}
+
+function moveActiveTabToGroupHorizontal(delta: number) {
+  const state = get(editorStore);
+  const activeGroup = state.groups.find((group) => group.id === state.activeGroupId);
+  if (!activeGroup?.activeTabId) return;
+  const columns = editorPaneColumns();
+  const active = findActiveEditorColumn(columns);
+  if (!active) {
+    moveActiveTabToGroup(delta);
+    return;
+  }
+  const target = columns[active.columnIndex + delta];
+  if (!target || target.paneIds.length === 0) return;
+  const paneId = target.paneIds[Math.min(active.paneIndex, target.paneIds.length - 1)];
+  editorStore.moveTab(activeGroup.activeTabId, paneId);
+}
+
+function moveActiveTabToGroupVertical(delta: number) {
+  const state = get(editorStore);
+  const activeGroup = state.groups.find((group) => group.id === state.activeGroupId);
+  if (!activeGroup?.activeTabId) return;
+  const columns = editorPaneColumns();
+  const active = findActiveEditorColumn(columns);
+  if (!active) return;
+  const target = columns[active.columnIndex].paneIds[active.paneIndex + delta];
+  if (target) {
+    editorStore.moveTab(activeGroup.activeTabId, target);
+    return;
+  }
+  // No adjacent group in that direction: VS Code creates one by splitting.
+  if (delta < 0) {
+    layoutStore.splitActiveEditorUp();
+  } else {
+    layoutStore.splitActiveEditorDown();
   }
 }
 
@@ -462,20 +576,24 @@ async function openWorkspaceFile(path: string) {
 async function createExplorerFile(args: any[] = []) {
   const target = getResourceTarget(args);
   const targetItem = target.items[0];
-  const basePath = target.path || targetItem?.path || activeWorkspaceState().rootPath;
+  const fallback = target.path || targetItem ? null : selectedExplorerTarget();
+  const rootPath = activeWorkspaceState().rootPath;
+  const basePath = target.path || targetItem?.path || fallback?.path || rootPath;
   if (!basePath) {
     return;
   }
+  const baseType =
+    target.resourceType ??
+    targetItem?.resourceType ??
+    fallback?.resourceType ??
+    (rootPath && basePath === rootPath ? 'directory' : undefined);
 
   const fileName = await showLocalInputBox('Enter file name:', { placeholder: 'filename.ts' });
   if (!fileName?.trim()) {
     return;
   }
 
-  const directory = resolveDirectoryTarget(
-    basePath,
-    target.resourceType ?? (target.path ? targetItem?.resourceType : undefined)
-  );
+  const directory = resolveDirectoryTarget(basePath, baseType);
   const newPath = joinPath(directory, fileName.trim());
   await systemCommands.createFile(newPath);
   pushExplorerHistory({
@@ -495,20 +613,24 @@ async function createExplorerFile(args: any[] = []) {
 async function createExplorerFolder(args: any[] = []) {
   const target = getResourceTarget(args);
   const targetItem = target.items[0];
-  const basePath = target.path || targetItem?.path || activeWorkspaceState().rootPath;
+  const fallback = target.path || targetItem ? null : selectedExplorerTarget();
+  const rootPath = activeWorkspaceState().rootPath;
+  const basePath = target.path || targetItem?.path || fallback?.path || rootPath;
   if (!basePath) {
     return;
   }
+  const baseType =
+    target.resourceType ??
+    targetItem?.resourceType ??
+    fallback?.resourceType ??
+    (rootPath && basePath === rootPath ? 'directory' : undefined);
 
   const folderName = await showLocalInputBox('Enter folder name:', { placeholder: 'folder-name' });
   if (!folderName?.trim()) {
     return;
   }
 
-  const directory = resolveDirectoryTarget(
-    basePath,
-    target.resourceType ?? (target.path ? targetItem?.resourceType : undefined)
-  );
+  const directory = resolveDirectoryTarget(basePath, baseType);
   const newPath = joinPath(directory, folderName.trim());
   await systemCommands.createFolder(newPath);
   pushExplorerHistory({
@@ -529,6 +651,13 @@ async function renameExplorerPath(args: any[] = []) {
   if (items.length > 1 && path && !args?.[1]?.selectedItems) {
     path = items[0].path;
     resourceType = items[0].resourceType;
+  }
+  if (!path) {
+    const selection = selectedExplorerTarget();
+    if (selection.path) {
+      path = selection.path;
+      resourceType = selection.resourceType;
+    }
   }
   if (!path) {
     const entered = await showLocalInputBox('Enter file path to rename:', {
@@ -1089,15 +1218,21 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
     runEditorAction('editor.action.copyLinesDownAction'),
   'editor.action.fontZoomReset': () => resetZoom(),
   renameFile: (args) => renameExplorerPath(args),
-  'workbench.action.focusLeftGroup': () => focusEditorGroup(-1),
-  'workbench.action.focusRightGroup': () => focusEditorGroup(1),
-  'workbench.action.moveEditorToNextGroup': () => moveActiveTabToGroup(1),
-  'workbench.action.moveEditorToPreviousGroup': () => moveActiveTabToGroup(-1),
-  'workbench.action.moveEditorToAboveGroup': () => moveActiveTabToGroup(-1),
-  'workbench.action.moveEditorToBelowGroup': () => moveActiveTabToGroup(1),
+  'workbench.action.focusLeftGroup': () => focusEditorGroupHorizontal(-1),
+  'workbench.action.focusRightGroup': () => focusEditorGroupHorizontal(1),
+  'workbench.action.focusAboveGroup': () => focusEditorGroupVertical(-1),
+  'workbench.action.focusBelowGroup': () => focusEditorGroupVertical(1),
+  'workbench.action.moveEditorToNextGroup': () => moveActiveTabToGroupHorizontal(1),
+  'workbench.action.moveEditorToPreviousGroup': () => moveActiveTabToGroupHorizontal(-1),
+  'workbench.action.moveEditorToAboveGroup': () => moveActiveTabToGroupVertical(-1),
+  'workbench.action.moveEditorToBelowGroup': () => moveActiveTabToGroupVertical(1),
   'editor.action.goToImplementation': () => runEditorAction('editor.action.goToImplementation'),
   'workbench.action.splitEditorToNextGroup': () => layoutStore.splitActiveEditor(),
-  'workbench.action.splitEditorToPreviousGroup': () => layoutStore.splitActiveEditor(),
+  'workbench.action.splitEditorToPreviousGroup': () => layoutStore.splitActiveEditorLeft(),
+  'workbench.action.splitEditor': () => layoutStore.splitActiveEditor(),
+  'workbench.action.splitEditorOrthogonal': () => layoutStore.splitActiveEditorDown(),
+  'workbench.action.splitEditorLeft': () => layoutStore.splitActiveEditorLeft(),
+  'workbench.action.splitEditorUp': () => layoutStore.splitActiveEditorUp(),
   'workbench.files.action.showActiveFileInExplorer': () => {
     const state = get(editorStore);
     const activeGroup = state.groups.find((group) => group.id === state.activeGroupId);
@@ -1151,6 +1286,14 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
           ? first.query
           : undefined;
     setPendingSettingsQuery(query);
+    dispatchWindowEvent(WindowEventName.openSettings);
+  },
+  'workbench.action.openKeyboardShortcuts': () => {
+    setPendingSettingsTab('keybindings');
+    dispatchWindowEvent(WindowEventName.openSettings);
+  },
+  'workbench.action.openGlobalKeybindings': () => {
+    setPendingSettingsTab('keybindings');
     dispatchWindowEvent(WindowEventName.openSettings);
   },
   'workbench.action.reloadWindow': () => window.location.reload(),

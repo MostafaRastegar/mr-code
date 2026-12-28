@@ -26,6 +26,12 @@ import {
   builtinKeybindings,
   createBuiltinActivityItems,
 } from './builtins';
+import {
+  applyUserKeybindings,
+  type KeybindingInfo,
+  type UserKeybindingEntry,
+} from '../keybinding-editor';
+import { normalizeKeybindingKey } from '../keybinding-utils';
 
 interface PersistedSession {
   workspaceFolders: string[];
@@ -62,6 +68,58 @@ function savePersistedSession(): void {
     localStorage.setItem(SESSION_KEY, JSON.stringify(persisted));
   } catch {
   }
+}
+
+const USER_KEYBINDINGS_KEY = 'mrcode-browser-keybindings-v1';
+
+function loadUserKeybindings(): UserKeybindingEntry[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(USER_KEYBINDINGS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (entry) =>
+          entry &&
+          typeof entry === 'object' &&
+          typeof entry.key === 'string' &&
+          typeof entry.command === 'string'
+      )
+      .map((entry) => ({
+        key: entry.key,
+        command: entry.command,
+        ...(typeof entry.when === 'string' && entry.when.trim()
+          ? { when: entry.when.trim() }
+          : {}),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+let userKeybindings: UserKeybindingEntry[] = loadUserKeybindings();
+
+function saveUserKeybindings(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(USER_KEYBINDINGS_KEY, JSON.stringify(userKeybindings));
+  } catch {
+  }
+}
+
+function effectiveKeybindings(): KeybindingInfo[] {
+  const platform = currentPlatform();
+  return applyUserKeybindings(
+    builtinKeybindings(platform) as unknown as KeybindingInfo[],
+    userKeybindings,
+    platform
+  );
+}
+
+function emitKeybindingsChanged(): void {
+  emitLocalEvent('keybindings-cleared', '__user__');
 }
 
 function currentPlatform(): string {
@@ -461,7 +519,6 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'list_extensions':
     case 'search_marketplace':
     case 'get_status_bar_items':
-    case 'get_keybindings_for_key':
     case 'extension_tree_get_children':
       return [] as T;
     case 'update_file_decorations':
@@ -472,11 +529,46 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'get_all_commands':
       return BUILTIN_COMMANDS as T;
     case 'get_all_keybindings':
-      return builtinKeybindings(currentPlatform()) as T;
+      return effectiveKeybindings() as T;
     case 'get_keybindings_for_command':
-      return builtinKeybindings(currentPlatform()).filter(
-        (binding) => binding.command === a.command
+      return effectiveKeybindings().filter((binding) => binding.command === a.command) as T;
+    case 'get_keybindings_for_key': {
+      const platform = currentPlatform();
+      const normalized = normalizeKeybindingKey(String(a.key ?? ''), platform);
+      return effectiveKeybindings().filter(
+        (binding) => normalizeKeybindingKey(binding.key, platform) === normalized
       ) as T;
+    }
+    case 'get_user_keybindings':
+      return userKeybindings.map((entry) => ({ ...entry })) as T;
+    case 'set_user_keybindings': {
+      const input = Array.isArray(a.keybindings) ? a.keybindings : [];
+      userKeybindings = input
+        .filter(
+          (entry: unknown): entry is UserKeybindingEntry =>
+            !!entry &&
+            typeof entry === 'object' &&
+            typeof (entry as UserKeybindingEntry).key === 'string' &&
+            typeof (entry as UserKeybindingEntry).command === 'string'
+        )
+        .map((entry: UserKeybindingEntry) => {
+          const key = entry.key.trim();
+          const command = entry.command.trim();
+          if (!key || !command || command === '-') {
+            throw new Error('Keybinding key and command cannot be empty');
+          }
+          const when = typeof entry.when === 'string' ? entry.when.trim() : '';
+          return when ? { key, command, when } : { key, command };
+        });
+      saveUserKeybindings();
+      emitKeybindingsChanged();
+      return null as T;
+    }
+    case 'reset_keybindings':
+      userKeybindings = [];
+      saveUserKeybindings();
+      emitKeybindingsChanged();
+      return null as T;
     case 'get_menu_items':
       return BUILTIN_MENU_ITEMS.filter((item) => item.location === a.location) as T;
     case 'get_menu_items_filtered':

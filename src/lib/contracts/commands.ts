@@ -13,6 +13,10 @@ export const TauriCommandName = {
   getAllCommands: 'get_all_commands',
   getAllKeybindings: 'get_all_keybindings',
   getKeybindingsForCommand: 'get_keybindings_for_command',
+  getKeybindingsForKey: 'get_keybindings_for_key',
+  getUserKeybindings: 'get_user_keybindings',
+  setUserKeybindings: 'set_user_keybindings',
+  resetKeybindings: 'reset_keybindings',
   getActivityBarItems: 'get_activity_bar_items',
   getMenuItems: 'get_menu_items',
   getMenuItemsFiltered: 'get_menu_items_filtered',
@@ -173,6 +177,20 @@ export const registryCommands = {
   },
   getKeybindingsForCommand<T>(command: string) {
     return invoke<T[]>(TauriCommandName.getKeybindingsForCommand, { command });
+  },
+  getKeybindingsForKey<T>(key: string) {
+    return invoke<T[]>(TauriCommandName.getKeybindingsForKey, { key });
+  },
+  getUserKeybindings<T>() {
+    return invoke<T[]>(TauriCommandName.getUserKeybindings);
+  },
+  setUserKeybindings(
+    keybindings: Array<{ key: string; command: string; when?: string }>
+  ) {
+    return invoke<void>(TauriCommandName.setUserKeybindings, { keybindings });
+  },
+  resetKeybindings() {
+    return invoke<void>(TauriCommandName.resetKeybindings);
   },
   getActivityBarItems<T>() {
     return invoke<T[]>(TauriCommandName.getActivityBarItems);
