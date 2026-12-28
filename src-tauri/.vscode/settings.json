@@ -1,5 +1,5 @@
 {
-  "mrc-agent.autoApprove.editAll": true,
+  "mrc-agent.autoApprove.editAll": false,
   "mrc-agent.autoApprove.editProject": true,
   "mrc-agent.autoApprove.executeSafe": true,
   "mrc-agent.autoApprove.readProject": true
