@@ -8,7 +8,7 @@ description: Install extensions in MRCode from the VS Code Marketplace, Open VSX
 Extensions add languages, debuggers, tools, and agent capabilities to MRCode. MRCode uses the same extension format as Visual Studio Code (`.vsix`) and runs extensions in a separate Node.js extension host.
 
 !!! note "Where extensions come from"
-    MRCode queries the **Visual Studio Marketplace** by default. Set the environment variable `MRCODE_MARKETPLACE_SOURCE=openvsx` to query **Open VSX** instead. See [Marketplace](marketplace.md) for details.
+    The Marketplace tab opens on the **MRCode Marketplace**, which lists extensions from this repository's `extensions/` folder dynamically (any folder with a `package.json` and a `.vsix`). Switch to **VS Code Marketplace** in the same tab for third-party extensions from the Visual Studio Marketplace (or Open VSX with `MRCODE_MARKETPLACE_SOURCE=openvsx`). See [Marketplace](marketplace.md) for details.
 
 ---
 
@@ -18,18 +18,34 @@ Extensions add languages, debuggers, tools, and agent capabilities to MRCode. MR
 - Press ++ctrl+shift+x++ (++cmd+shift+x++ on macOS), or
 - Open the Command Palette (++ctrl+shift+p++) and run `Extensions: Show Extensions`.
 
-The Extensions panel opens with two tabs: **Marketplace** and **Installed (N)**.
+The Extensions panel opens with two tabs: **Marketplace** and **Installed (N)**. Inside Marketplace, a source switcher chooses between **MRCode Marketplace** (the repository's extensions) and **VS Code Marketplace**.
 
 <!-- SCREENSHOT: screenshots/extensions/extensions-marketplace.png -->
-!!! screenshot "Extensions view → Marketplace tab"
-    Capture the Extensions sidebar with the Marketplace tab active, a search query such as `python` typed in the search box, and several result cards showing icons, ratings, install counts, and the **Install** button.
+!!! screenshot "Extensions view → Marketplace tab → MRCode Marketplace source"
+    Capture the Extensions view with the Marketplace tab active and the MRCode Marketplace source selected, showing several repository extension cards with icons, descriptions, versions, category tags, and **Install** buttons.
+
+<!-- SCREENSHOT: screenshots/extensions/vscode-marketplace-results.png -->
+!!! screenshot "Extensions view → Marketplace tab → VS Code Marketplace source"
+    Capture the VS Code Marketplace source with a search query such as `python` typed, showing result cards with ratings, install counts, and the **Install** button.
 
 ---
 
 ## Install from the Marketplace
 
+### MRCode Marketplace (repository extensions)
+
 1. Open the Extensions view and select the **Marketplace** tab.
-2. Type a name or keyword in **Search extensions…** and press ++enter++ or click **Search**.
+2. In the source switcher choose **MRCode Marketplace** (the default). The list loads automatically from `MostafaRastegar/mr-code/extensions` and shows every folder that contains a `package.json` and a `.vsix` file.
+3. Filter the list with **Search MRCode extensions…** or the category chips.
+4. Click **Install** on a card. MRCode downloads that extension's `.vsix` from the repository and installs it. Cards that are already installed show **Installed**; cards with a newer version show **Update** and an **Update to vX** button.
+5. To pick up a newly added `.vsix` file, click **Refresh**.
+
+See [Marketplace](marketplace.md#dynamic-product-list) for how the dynamic list and updates work.
+
+### VS Code Marketplace (third-party extensions)
+
+1. Switch the source to **VS Code Marketplace**.
+2. Type a name or keyword in **Search VS Code Marketplace extensions…** and press ++enter++ or click **Search**.
 3. Review the result cards — each shows the display name, `publisher.name` ID, description, rating, install count, and version.
 4. Click **Install**. While the VSIX is downloaded and extracted, the button changes to **Installing…**; when complete it becomes **Installed**.
 5. If the extension contributes features that require a reload, MRCode prompts you to reload the window.
@@ -38,7 +54,7 @@ Extensions that need a language server or debug adapter are installed with their
 
 <!-- SCREENSHOT: screenshots/extensions/installing-progress.png -->
 !!! screenshot "Extensions view → install in progress"
-    Capture the moment after clicking **Install**: the button showing **Installing…**, the download/extract progress notice at the top of the panel, and the status bar notification once it completes.
+    Capture the moment after clicking **Install** on an MRCode Marketplace card: the button showing **Installing…** and the info banner after completion (for example `Installed Git History v1.0.0`). Also capture the same state in the VS Code Marketplace source if possible.
 
 ---
 

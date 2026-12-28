@@ -236,6 +236,8 @@ The following commands are defined in `src/lib/contracts/commands.ts` and are di
 | `list_extensions` | (none) | `ExtensionInfo[]` | List all installed extensions with metadata (name, version, publisher, enabled state) |
 | `search_marketplace` | `query: string, page: number, pageSize: number` | `MarketplaceResult[]` | Search the extension marketplace and return paginated results |
 | `install_from_marketplace` | `publisher: string, name: string, version: string` | `ExtensionInfo` | Download and install an extension from the marketplace |
+| `list_repo_marketplace` | `forceRefresh?: boolean` | `RepoMarketplaceCatalog` | List extensions with a published `.vsix` from the GitHub repository `extensions/` folder, with installed versions and update flags |
+| `install_repo_marketplace` | `publisher: string, name: string, version: string` | `ExtensionInfo` | Download and install (or update) a repository extension's `.vsix` from GitHub |
 | `uninstall_extension` | `extension_id: string` | `void` | Uninstall an extension and remove it from disk |
 
 ### Extension Runtime Commands

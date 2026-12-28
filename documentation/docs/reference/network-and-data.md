@@ -22,12 +22,17 @@ In desktop mode MRCode is a Tauri application: a Rust backend plus a system webv
 | 7 | Git remotes (`github.com`, internal Git servers, …) | An explicit fetch, pull, push or clone in the Git view | Whatever the Git client sends for that operation. | Do not run the operation. No background Git traffic exists. |
 | 8 | User-configured `mrcode-server` URL | Browser mode: connecting in the Remote dialog, opening a remote workspace, terminal/Git/Agent/remote file commands | RPC command arguments and SSE subscription; URL/token are stored in browser `localStorage` | Do not configure a remote server, or disconnect in the Remote dialog; `mrcode-server` binds `127.0.0.1` by default |
 | 9 | OpenCode/model provider endpoints | Starting the Agent/OpenCode server and running Agent sessions | Requests made by the `opencode` child process and configured providers | Do not start Agent, or configure/disable providers in OpenCode |
+| 10 | `api.github.com` — `GET /repos/MostafaRastegar/mr-code/git/trees/main?recursive=1` | Opening the Extensions view (MRCode Marketplace auto-load), clicking **Refresh**, or installing/updating a repository extension | No search text or user data. If `GITHUB_TOKEN` is set, an `Authorization: Bearer` header is sent | No in-app switch; avoid the Extensions marketplace, point `MRCODE_MARKETPLACE_REPO` at another repository, or block the host at the firewall/proxy |
+| 11 | `github.com` — `GET /MostafaRastegar/mr-code/tree/main/extensions...` | Fallback directory listing when the GitHub API rate limit is reached | No user data (plain directory page HTML) | Same as #10 |
+| 12 | `raw.githubusercontent.com` — `GET /MostafaRastegar/mr-code/main/extensions/...` | Loading `package.json` and icons while listing the MRCode Marketplace; downloading `.vsix` on install/update | No user data (plain HTTPS GET for files; icons are loaded by the webview via `<img>` for the allow-listed host) | Same as #10; avoid installing/updating repository extensions |
 
-Rows 1–2 are the only connections that originate in MRCode's own code. Rows 5–7 originate in code MRCode starts but does not control.
+Rows 1–2 and 10–12 are the connections that originate in MRCode's own code. Rows 5–7 originate in code MRCode starts but does not control.
 
 ## Marketplace requests
 
-MRCode talks to the public VS Code Marketplace gallery API. There are two copies of that client in the tree — one in the Tauri binary (`src-tauri/src/marketplace/mod.rs`) and one in the session crate (`crates/mrcode-session/src/marketplace.rs`) — and both use the same endpoint constant:
+The **MRCode Marketplace** source reads the `extensions/` folder of `MostafaRastegar/mr-code` from GitHub. It uses the GitHub tree API (`api.github.com`) when available, falls back to GitHub directory pages (`github.com`), and fetches manifests, icons, and `.vsix` files from `raw.githubusercontent.com`. The repository/branch can be changed with `MRCODE_MARKETPLACE_REPO` / `MRCODE_MARKETPLACE_REF`; an optional `GITHUB_TOKEN` only adds an Authorization header to GitHub API requests. The catalog is cached in `storage_dir/marketplace-repo-cache.json` and is only used as an offline fallback when a refresh fails.
+
+The **VS Code Marketplace** source talks to the public VS Code Marketplace gallery API. There are two copies of that client in the tree — one in the Tauri binary (`src-tauri/src/marketplace/mod.rs`) and one in the session crate (`crates/mrcode-session/src/marketplace.rs`) — and both use the same endpoint constant:
 
 ```rust
 const MARKETPLACE_API_URL: &str =
@@ -62,11 +67,11 @@ There is no setting that disables the marketplace. `configuration-options.md` li
 If a reviewer needs MRCode to make no marketplace connections at all, the supported path is:
 
 - **Install extensions from disk.** Install from VSIX (`install_extension`, which calls `session.install_vsix_package`) unzips a local file and never touches the network.
-- **Block the hosts** at the firewall or proxy: `marketplace.visualstudio.com` and `*.gallerycdn.vsassets.io`, TCP 443. Searching will then fail with the error MRCode already displays for an API failure (`src-tauri/src/marketplace/mod.rs:134-136`); the editor itself is unaffected.
+- **Block the hosts** at the firewall or proxy: `marketplace.visualstudio.com`, `*.gallerycdn.vsassets.io`, `api.github.com`, `github.com`, and `raw.githubusercontent.com`, TCP 443. Marketplace searches/refreshes will then fail with the errors MRCode displays; the cached MRCode Marketplace catalog (if present) is shown with a warning and the editor itself is unaffected.
 
 ### Extension icons
 
-Gallery results carry an icon URL from the same CDN, and the gallery renders it as `<img src={ext.icon_url}>` (`src/components/ExtensionGallery.tsx:201`). The webview CSP (`src-tauri/tauri.conf.json:61`) restricts `img-src` to `'self' asset: data: https://asset.localhost`, which does not include remote HTTPS origins, so the webview cannot load these images and no request is made. If that CSP is ever widened, icons become a third outbound connection to `*.gallerycdn.vsassets.io` and this page must be updated with it.
+Gallery results carry an icon URL from the marketplace CDN, and cards render it as `<img src={ext.icon_url}>`. The webview CSP (`src-tauri/tauri.conf.json`) restricts `img-src` to `'self' asset: data: https://asset.localhost https://raw.githubusercontent.com`, so VS Code Marketplace CDN icons are blocked and no request is made to `*.gallerycdn.vsassets.io`, while **MRCode Marketplace** icons from `raw.githubusercontent.com` are allowed and fetched. If the CSP is widened again, update this page.
 
 ## Browser remote backend
 
@@ -172,6 +177,9 @@ For a deployment that keeps the marketplace and nothing else:
 |---|---|---|
 | `marketplace.visualstudio.com` | 443 | Marketplace search and metadata |
 | `*.gallerycdn.vsassets.io` | 443 | `.vsix` downloads (and icons, if the CSP is ever widened) |
+| `api.github.com` | 443 | MRCode Marketplace repository tree listing |
+| `github.com` | 443 | MRCode Marketplace directory fallback listing |
+| `raw.githubusercontent.com` | 443 | MRCode Marketplace manifests, icons, and `.vsix` downloads |
 | your proxy host | as configured | If `HTTPS_PROXY`/`ALL_PROXY` is set |
 
 Everything else can be denied for the MRCode process itself. Extensions and language servers need whatever their own functionality requires, which is a decision for whoever approves those extensions.

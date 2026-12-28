@@ -79,6 +79,8 @@ fn main() {
             search_marketplace,
             get_marketplace_extension,
             install_from_marketplace,
+            list_repo_marketplace,
+            install_repo_marketplace,
             get_resource_metrics,
             create_terminal,
             write_to_terminal,

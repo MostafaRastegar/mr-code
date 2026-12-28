@@ -71,9 +71,22 @@ Uninstalling removes the extension package and its contributions. Extension sett
 
 ## Updating extensions
 
-Installed extensions do not update automatically. To update:
+Installed extensions do not update automatically. Extensions from the repository's `extensions/` folder are checked against the MRCode Marketplace catalog (the latest `.vsix` version in each folder) when you open the Extensions view.
 
-1. Open the **Marketplace** tab and search for the extension.
+### Update from MRCode Marketplace
+
+1. Open the Extensions view (++ctrl+shift+x++) and select the **Marketplace** tab.
+2. If any installed extension has a newer `.vsix` in `MostafaRastegar/mr-code/extensions`, the Marketplace tab shows a badge with the number of updates and an **updates available** banner. Use **Show updates** to filter the list.
+3. Click **Update to vX** on the card, or open the **Installed** tab and click the **Update to vX** button on the outdated extension.
+4. MRCode downloads the new `.vsix`, installs it over the old version, and refreshes the Installed list and the catalog.
+
+<!-- SCREENSHOT: screenshots/extensions/managing-update-button.png -->
+!!! screenshot "Extensions view → Installed tab with an outdated extension"
+    Capture an installed extension showing the **Update** badge, the latest version next to the installed version, and the **Update to vX** button.
+
+### Update from VS Code Marketplace
+
+1. Switch to the **VS Code Marketplace** source and search for the extension.
 2. If the marketplace version is newer than the installed version, MRCode shows **Install** instead of **Installed**.
 3. Click **Install** to replace the installed version, then reload the window.
 

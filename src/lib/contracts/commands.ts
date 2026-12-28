@@ -36,6 +36,8 @@ export const TauriCommandName = {
   installExtension: 'install_extension',
   searchMarketplace: 'search_marketplace',
   installFromMarketplace: 'install_from_marketplace',
+  listRepoMarketplace: 'list_repo_marketplace',
+  installRepoMarketplace: 'install_repo_marketplace',
   uninstallExtension: 'uninstall_extension',
   extensionTreeNotifyEvent: 'extension_tree_notify_event',
   extensionTreeGetChildren: 'extension_tree_get_children',
@@ -95,6 +97,18 @@ export const extensionCommands = {
   },
   installFromMarketplace<T>(publisher: string, name: string, version: string) {
     return invoke<T>(TauriCommandName.installFromMarketplace, {
+      publisher,
+      name,
+      version,
+    });
+  },
+  listRepoMarketplace<T>(forceRefresh = true) {
+    return invoke<T>(TauriCommandName.listRepoMarketplace, {
+      forceRefresh,
+    });
+  },
+  installRepoMarketplace<T>(publisher: string, name: string, version: string) {
+    return invoke<T>(TauriCommandName.installRepoMarketplace, {
       publisher,
       name,
       version,
