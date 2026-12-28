@@ -38,9 +38,14 @@ The catalog is cached locally as a fallback, so the previously loaded list is st
 When an extension is installed, its installed version is compared with the latest `.vsix` version on GitHub:
 
 - Extensions with newer versions show an **Update** badge.
+- The **Extensions** icon in the Activity Bar shows a badge with the number of available updates, so you notice new updates without opening the Extensions view.
 - The Marketplace header shows the number of available updates and a **Show updates** filter.
 - The **Installed** tab shows an **Update** badge and an **Update to vX** button for each outdated extension.
 - Clicking **Install** or **Update** downloads that `.vsix` from the repository and installs it through the standard VS Code-compatible extension installer, then reloads the installed list and the catalog.
+
+<!-- SCREENSHOT: screenshots/extensions/activitybar-update-badge.png -->
+!!! screenshot "Activity Bar → Extensions icon → update count badge"
+    Capture the Activity Bar with a numeric badge (for example `2`) on the **Extensions** icon, and the Extensions view Marketplace tab open showing the **Update** badges next to it.
 
 <!-- SCREENSHOT: screenshots/extensions/mrcode-marketplace-updates.png -->
 !!! screenshot "Extensions view → Marketplace tab with update available and the Installed tab Update button"

@@ -54,7 +54,7 @@ Find answers to the most common questions about MRCode below. Each question expa
 
 ??? question "What network connections does MRCode make?"
 
-    Only when you open the Extensions view or use the Marketplace: the application's own code contacts GitHub (`api.github.com`, `github.com`, and `raw.githubusercontent.com`) to list the repository's `extensions/` folder, read manifests/icons, and download `.vsix` files. An optional `GITHUB_TOKEN` adds an Authorization header to API requests. MRCode sends no telemetry and runs no update check — the Tauri updater is configured inactive with no endpoint.
+    On app startup (to check for extension updates) and when you open the Extensions view or use the Marketplace, the application's own code contacts GitHub (`api.github.com`, `github.com`, and `raw.githubusercontent.com`) to list the repository's `extensions/` folder, read manifests/icons, and download `.vsix` files. An optional `GITHUB_TOKEN` adds an Authorization header to API requests. MRCode sends no telemetry and runs no app update check — the Tauri updater is configured inactive with no endpoint.
 
     Installed extensions run in their own Node.js process and can make whatever requests they like; language servers and debug adapters are separate programs with their own behaviour. Proxy settings come from `HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY` (and the OS proxy configuration), since the marketplace client is a default `reqwest` client.
 

@@ -76,7 +76,7 @@ Installed extensions do not update automatically. Extensions from the repository
 ### Update from MRCode Marketplace
 
 1. Open the Extensions view (++ctrl+shift+x++) and select the **Marketplace** tab.
-2. If any installed extension has a newer `.vsix` in `MostafaRastegar/mr-code/extensions`, the Marketplace tab shows a badge with the number of updates and an **updates available** banner. Use **Show updates** to filter the list.
+2. If any installed extension has a newer `.vsix` in `MostafaRastegar/mr-code/extensions`, the **Extensions** icon in the Activity Bar shows an update count badge, the Marketplace tab shows a badge with the number of updates, and an **updates available** banner appears. Use **Show updates** to filter the list.
 3. Click **Update to vX** on the card, or open the **Installed** tab and click the **Update to vX** button on the outdated extension.
 4. MRCode downloads the new `.vsix`, installs it over the old version, and refreshes the Installed list and the catalog.
 

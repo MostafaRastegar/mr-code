@@ -23,6 +23,7 @@ import {
   type RepoMarketplaceExtension,
 } from '../lib/repo-marketplace';
 import { executeCommand } from '../lib/command-dispatcher';
+import { setExtensionUpdateCount } from '../lib/extension-update-monitor';
 import { open, openExternalUrl } from '../lib/tauri';
 import { pushEscapeLayer } from '../lib/escape-stack';
 import './ExtensionGallery.css';
@@ -122,6 +123,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
         forceRefresh
       );
       setRepoCatalog(catalog);
+      setExtensionUpdateCount(repoUpdatesCount(catalog.extensions ?? []));
     } catch (e) {
       const message = `Failed to load MRCode marketplace: ${e}`;
       setRepoError(message);
@@ -199,6 +201,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
     try {
       await extensionCommands.uninstall(extensionId);
       await loadInstalledExtensions();
+      await loadRepoCatalog(true);
       setError(null);
     } catch (e) {
       const message = `Uninstall failed: ${e}`;
@@ -231,6 +234,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
         console.warn('Installed extension but failed to enable it:', enableError);
       }
       await loadInstalledExtensions();
+      await loadRepoCatalog(true);
       setError(null);
       setNotice(
         activated
@@ -304,6 +308,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
       const importedRaw = await extensionCommands.importVscodeExtensions([...selectedVscodeIds]);
       const imported = Array.isArray(importedRaw) ? importedRaw : [];
       await loadInstalledExtensions();
+      await loadRepoCatalog(true);
       setVscodeImportOpen(false);
       setSelectedVscodeIds(new Set());
       setVscodeFilter('');
