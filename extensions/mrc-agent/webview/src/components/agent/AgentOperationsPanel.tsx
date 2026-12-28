@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   IconActivity,
   IconChevronDown,
@@ -42,7 +42,15 @@ function formatElapsed(started: number | undefined, now: number): string {
 }
 
 export function AgentOperationsPanel() {
-  const runningShells = useStoreSelector(agentStore, (state) => state.runningShells);
+  const allRunningShells = useStoreSelector(agentStore, (state) => state.runningShells);
+  const activeSessionId = useStoreSelector(agentStore, (state) => state.activeSessionId);
+  const runningShells = useMemo(
+    () =>
+      allRunningShells.filter(
+        (shell) => !shell.sessionID || shell.sessionID === activeSessionId
+      ),
+    [allRunningShells, activeSessionId]
+  );
   const childSessions = useStoreSelector(agentStore, (state) => state.childSessions);
   const activeSessions = useStoreSelector(agentStore, (state) => state.activeSessions);
   const [collapsed, setCollapsed] = useState(false);
