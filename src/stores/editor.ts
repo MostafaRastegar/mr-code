@@ -72,6 +72,7 @@ export function isDocumentDirty(state: DocumentState): boolean {
 export interface OpenFile {
   path: string;
   content: string;
+  savedContent?: string;
   state: DocumentState;
   language: string;
   languageAuto?: boolean;
@@ -303,6 +304,7 @@ function createEditorStore() {
         state.openFiles.set(path, {
           path,
           content,
+          savedContent: content,
           state: 'Open',
           language,
           languageAuto: options?.languageAuto,
@@ -366,7 +368,14 @@ function createEditorStore() {
     restoreSession: (snapshot: EditorSessionSnapshot) => {
       update((state) => {
         state.openFiles = new Map(
-          snapshot.openFiles.map((file) => [file.path, { ...file }])
+          snapshot.openFiles.map((file) => [
+            file.path,
+            {
+              ...file,
+              savedContent:
+                file.savedContent ?? (file.state === 'Open' ? file.content : undefined),
+            },
+          ])
         );
         state.tabs = snapshot.tabs.map((tab) => ({ ...tab }));
         const groups = snapshot.groups
@@ -448,16 +457,26 @@ function createEditorStore() {
 
     cycleTab: (delta: number) => {
       update((state) => {
-        const group =
-          state.groups.find((item) => item.id === state.activeGroupId) ?? state.groups[0];
-        if (!group || group.tabIds.length === 0) return state;
-        const currentIndex = group.activeTabId ? group.tabIds.indexOf(group.activeTabId) : -1;
+        const groupsWithTabs = state.groups.filter((group) => group.tabIds.length > 0);
+        if (groupsWithTabs.length === 0) return state;
+        const currentGroup =
+          state.groups.find((item) => item.id === state.activeGroupId) ?? groupsWithTabs[0];
+        const flatOrder = groupsWithTabs.flatMap((group) =>
+          group.tabIds.map((tabId) => ({ groupId: group.id, tabId }))
+        );
+        const currentTabId = currentGroup?.activeTabId ?? state.activeTabId;
+        const currentIndex = flatOrder.findIndex((entry) => entry.tabId === currentTabId);
         const nextIndex =
           currentIndex === -1
-            ? 0
-            : (currentIndex + delta + group.tabIds.length) % group.tabIds.length;
-        group.activeTabId = group.tabIds[nextIndex];
-        state.activeGroupId = group.id;
+            ? delta >= 0
+              ? 0
+              : flatOrder.length - 1
+            : (currentIndex + delta + flatOrder.length) % flatOrder.length;
+        const target = flatOrder[nextIndex];
+        const targetGroup = state.groups.find((group) => group.id === target.groupId);
+        if (!targetGroup) return state;
+        targetGroup.activeTabId = target.tabId;
+        state.activeGroupId = targetGroup.id;
         syncActiveGroup(state);
         return state;
       });
@@ -685,11 +704,37 @@ function createEditorStore() {
       update((state) => {
         const file = state.openFiles.get(path);
         if (file && (file.state === 'Dirty' || file.state === 'Saving')) {
-          state.openFiles.set(path, { ...file, state: 'Open' });
+          state.openFiles.set(path, { ...file, state: 'Open', savedContent: file.content });
+        } else if (file && file.savedContent !== file.content) {
+          state.openFiles.set(path, { ...file, savedContent: file.content });
         }
 
         state.tabs = deriveTabDirty(state.tabs, path, 'Open');
 
+        return state;
+      });
+    },
+
+    applyEditorChange: (path: string, content: string) => {
+      update((state) => {
+        const file = state.openFiles.get(path);
+        if (!file || file.content === content) return state;
+        const saved = file.savedContent;
+        if (saved !== undefined && content === saved) {
+          state.openFiles.set(path, {
+            ...file,
+            content,
+            state: file.state === 'Dirty' || file.state === 'Saving' ? 'Open' : file.state,
+          });
+          state.tabs = deriveTabDirty(state.tabs, path, 'Open');
+          return state;
+        }
+        state.openFiles.set(path, {
+          ...file,
+          content,
+          state: file.state === 'Open' || file.state === 'Saving' ? 'Dirty' : file.state,
+        });
+        state.tabs = deriveTabDirty(state.tabs, path, 'Dirty');
         return state;
       });
     },

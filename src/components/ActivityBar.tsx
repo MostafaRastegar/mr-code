@@ -148,6 +148,9 @@ export default function ActivityBar({
     };
 
     void refreshGitStatus(rootPath);
+    if (rootPath) {
+      invoke('watch_workspace_directory', { path: rootPath }).catch(() => {});
+    }
     window.addEventListener(WindowEventName.refreshWorkspace, scheduleSync);
     listen('file-changed', scheduleSync)
       .then((unlisten) => {
@@ -204,7 +207,8 @@ export default function ActivityBar({
       const unlisten = await listen<ActivityBarItem[]>(
         'activity-bar-items-changed',
         (event) => {
-          setActivities(event.payload);
+          const badgeCount = gitBadgeCountRef.current;
+          setActivities(badgeCount === undefined ? event.payload : withGitBadge(event.payload, badgeCount));
           console.log('[ActivityBar] Items updated:', event.payload.length);
         }
       );

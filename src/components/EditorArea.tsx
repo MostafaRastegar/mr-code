@@ -1161,8 +1161,7 @@ export default function EditorArea({
         const file = state.openFiles.get(path);
         if (!file || file.content === content) return;
 
-        editorStore.updateContent(path, content);
-        editorStore.markDirty(path);
+        editorStore.applyEditorChange(path, content);
 
         if (path.startsWith('untitled:')) {
           if (file.languageAuto !== false) {
@@ -1528,6 +1527,7 @@ export default function EditorArea({
         title={tab.path}
         onDragStart={(e) => {
           e.dataTransfer.setData('application/x-mrcode-tab', tab.id);
+          e.dataTransfer.setData('text/plain', tab.id);
           e.dataTransfer.effectAllowed = 'move';
           notifyLayoutDragStart('tab', tab.id);
         }}

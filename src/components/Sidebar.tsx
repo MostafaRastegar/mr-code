@@ -650,10 +650,10 @@ export default function Sidebar() {
     setSelectedPaths(next);
     setSelectionAnchor(path);
     selectionAnchorRef.current = path;
+    workspaceStore.selectFile(path);
     if (row.node.node_type === 'directory') {
       await toggleDirectory(row.node);
     } else {
-      workspaceStore.selectFile(path);
       await openFile(path);
       if (focusEditorAfterOpen) {
         window.requestAnimationFrame(() => {
@@ -962,6 +962,7 @@ export default function Sidebar() {
     const row = flatRows[clamped];
     if (!row) return;
     focusedRowPathRef.current = row.id;
+    workspaceStore.selectFile(row.id);
     if (extend && selectionAnchorRef.current) {
       const anchorIndex = flatRows.findIndex((entry) => entry.id === selectionAnchorRef.current);
       if (anchorIndex >= 0) {
@@ -1045,16 +1046,6 @@ export default function Sidebar() {
           { selectedItems: items },
         ]);
       }
-      return;
-    }
-    if (e.key === 'F2' && selectedPathsRef.current.size === 1) {
-      e.preventDefault();
-      const path = Array.from(selectedPathsRef.current)[0];
-      const node = workspaceStore.findNode(get(workspaceStore).fileTree, path);
-      void executeCommand('file.rename', [
-        path,
-        { resourceType: node?.node_type ?? 'file' },
-      ]);
       return;
     }
     if (e.key === 'Enter') {

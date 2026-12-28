@@ -53,6 +53,7 @@ async function handleFileChanged(changedPath: string): Promise<void> {
     const content = await invoke<string>('read_file', { path: changedPath });
     if (content === openFile.content) return;
     editorStore.updateContent(changedPath, content);
+    editorStore.markClean(changedPath);
 
     const monaco = getLoadedMonaco();
     if (!monaco) return;

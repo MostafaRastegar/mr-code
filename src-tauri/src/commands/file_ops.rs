@@ -254,6 +254,14 @@ pub async fn stop_watching_file(app_handle: tauri::AppHandle, path: String) -> R
 }
 
 #[tauri::command]
+pub async fn watch_workspace_directory(
+    app_handle: tauri::AppHandle,
+    path: String,
+) -> Result<(), String> {
+    crate::watcher::watch_workspace(app_handle, path)
+}
+
+#[tauri::command]
 pub async fn create_file(
     path: String, path_validator: tauri::State<'_, Arc<RwLock<PathValidator>>>,
 ) -> Result<(), String> {

@@ -61,4 +61,27 @@ describe('editor store preview and limit settings', () => {
     expect(state.tabs.map((tab) => tab.path)).toEqual(['/w/b.ts', '/w/c.ts']);
     expect(state.openFiles.has('/w/a.ts')).toBe(false);
   });
+
+  it('clears dirty state when edits are undone back to saved content', () => {
+    editorStore.openFile('/w/a.ts', 'const a = 1;\n', 'typescript');
+    expect(editorStore.getState().tabs[0].isDirty).toBe(false);
+
+    editorStore.applyEditorChange('/w/a.ts', 'const a = 2;\n');
+    expect(editorStore.getState().tabs[0].isDirty).toBe(true);
+    expect(editorStore.getState().openFiles.get('/w/a.ts')?.state).toBe('Dirty');
+
+    editorStore.applyEditorChange('/w/a.ts', 'const a = 1;\n');
+    expect(editorStore.getState().tabs[0].isDirty).toBe(false);
+    expect(editorStore.getState().openFiles.get('/w/a.ts')?.state).toBe('Open');
+  });
+
+  it('keeps dirty state for content that differs from saved content after save', () => {
+    editorStore.openFile('/w/a.ts', 'one', 'typescript');
+    editorStore.applyEditorChange('/w/a.ts', 'two');
+    editorStore.markClean('/w/a.ts');
+    expect(editorStore.getState().tabs[0].isDirty).toBe(false);
+
+    editorStore.applyEditorChange('/w/a.ts', 'one');
+    expect(editorStore.getState().tabs[0].isDirty).toBe(true);
+  });
 });
