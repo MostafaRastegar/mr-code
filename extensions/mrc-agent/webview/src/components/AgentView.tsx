@@ -172,6 +172,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   const activeSessionId = useStoreSelector(agentStore, (s) => s.activeSessionId);
   const messages = useStoreSelector(agentStore, (s) => s.messages);
   const permissions = useStoreSelector(agentStore, (s) => s.permissions);
+  const permissionResolutions = useStoreSelector(agentStore, (s) => s.permissionResolutions);
   const forms = useStoreSelector(agentStore, (s) => s.forms);
   const inbox = useStoreSelector(agentStore, (s) => s.inbox);
   const agents = useStoreSelector(agentStore, (s) => s.agents);
@@ -970,6 +971,12 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
         }
       }
     }
+    if (event.key === 'Escape' && showStopButton) {
+      event.preventDefault();
+      event.stopPropagation();
+      void stopCurrentSession();
+      return;
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void handleSend();
@@ -1226,6 +1233,11 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   ]);
   const sessionPermissions = permissions.filter((permission) => {
     const id = permissionSessionId(permission);
+    return !id || !activeSessionId || id === activeSessionId;
+  });
+  const sessionPermissionResolutions = permissionResolutions.filter((entry) => {
+    if (sessionPermissions.some((permission) => permission.id === entry.permission.id)) return false;
+    const id = permissionSessionId(entry.permission);
     return !id || !activeSessionId || id === activeSessionId;
   });
   const hasRevert = Boolean(activeSession && (activeSession as { revert?: unknown }).revert);
@@ -1627,6 +1639,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
               activeSessionId={activeSessionId}
               streaming={streaming}
               sessionPermissions={sessionPermissions}
+              resolvedPermissions={sessionPermissionResolutions}
               loadingMessages={loadingMessages}
               messages={messages}
               activeSession={activeSession}

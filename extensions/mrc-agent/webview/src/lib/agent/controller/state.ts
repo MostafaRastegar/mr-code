@@ -15,6 +15,8 @@ import {
   type AgentPermission,
   type AgentSession,
   type AgentStatus,
+  type PermissionDecision,
+  type PermissionResolutionDecision,
 } from '../../../stores/agent';
 import { settingsStore } from '../../settings-store';
 import {
@@ -355,7 +357,7 @@ export function scheduleCatalogRefreshRetries(): void {
 
 export function upsertPermission(permission: AgentPermission): void {
   const normalized = normalizePermission(permission);
-  if (!normalized.id) return;
+  if (!normalized.id || settledPermissionIds.has(normalized.id)) return;
   updateAgentStore((state) => {
     const index = state.permissions.findIndex((item) => item.id === normalized.id);
     if (index >= 0) {
@@ -366,10 +368,80 @@ export function upsertPermission(permission: AgentPermission): void {
   });
 }
 
-export function removePermission(requestId: string): void {
+const pendingPermissionDecisions = new Map<string, PermissionDecision>();
+const permissionResolutionTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const settledPermissionIds = new Set<string>();
+const PERMISSION_RESOLUTION_TTL_MS = 6000;
+
+export function isPermissionSettled(requestId: string): boolean {
+  return Boolean(requestId) && settledPermissionIds.has(requestId);
+}
+
+export function notePermissionDecision(requestId: string, decision: PermissionDecision): void {
+  pendingPermissionDecisions.set(requestId, decision);
+}
+
+export function clearPermissionDecision(requestId: string): void {
+  pendingPermissionDecisions.delete(requestId);
+}
+
+export function dismissPermissionResolution(requestId: string): void {
+  settledPermissionIds.add(requestId);
+  const timer = permissionResolutionTimers.get(requestId);
+  if (timer) {
+    clearTimeout(timer);
+    permissionResolutionTimers.delete(requestId);
+  }
+  updateAgentStore((state) => {
+    state.permissionResolutions = state.permissionResolutions.filter(
+      (item) => item.permission.id !== requestId
+    );
+  });
+}
+
+export function dismissPermission(requestId: string): void {
+  settledPermissionIds.add(requestId);
+  clearPermissionDecision(requestId);
+  const timer = permissionResolutionTimers.get(requestId);
+  if (timer) {
+    clearTimeout(timer);
+    permissionResolutionTimers.delete(requestId);
+  }
   updateAgentStore((state) => {
     state.permissions = state.permissions.filter((item) => item.id !== requestId);
+    state.permissionResolutions = state.permissionResolutions.filter(
+      (item) => item.permission.id !== requestId
+    );
   });
+}
+
+export function removePermission(
+  requestId: string,
+  decision?: PermissionResolutionDecision
+): void {
+  const resolvedDecision =
+    decision ?? pendingPermissionDecisions.get(requestId) ?? 'resolved';
+  settledPermissionIds.add(requestId);
+  pendingPermissionDecisions.delete(requestId);
+  let recorded = false;
+  updateAgentStore((state) => {
+    const permission = state.permissions.find((item) => item.id === requestId);
+    state.permissions = state.permissions.filter((item) => item.id !== requestId);
+    if (!permission) return;
+    state.permissionResolutions = [
+      ...state.permissionResolutions.filter((item) => item.permission.id !== requestId),
+      { permission, decision: resolvedDecision, at: Date.now() },
+    ];
+    recorded = true;
+  });
+  if (!recorded) return;
+  const existing = permissionResolutionTimers.get(requestId);
+  if (existing) clearTimeout(existing);
+  const timer = setTimeout(() => {
+    permissionResolutionTimers.delete(requestId);
+    dismissPermissionResolution(requestId);
+  }, PERMISSION_RESOLUTION_TTL_MS);
+  permissionResolutionTimers.set(requestId, timer);
 }
 
 export function applySessionInfo(

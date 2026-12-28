@@ -353,7 +353,16 @@ export function handleAgentEvent(payload: unknown): void {
       (typeof data.requestID === 'string' && data.requestID) ||
       (typeof data.requestId === 'string' && data.requestId) ||
       '';
-    if (requestId) removePermission(requestId);
+    const rawDecision =
+      (typeof data.reply === 'string' && data.reply) ||
+      (typeof data.decision === 'string' && data.decision) ||
+      (typeof data.response === 'string' && data.response) ||
+      (eventType === 'permission.rejected' ? 'reject' : '');
+    const decision =
+      rawDecision === 'once' || rawDecision === 'always' || rawDecision === 'reject'
+        ? rawDecision
+        : undefined;
+    if (requestId) removePermission(requestId, decision);
     if (eventSessionId) void refreshActiveSessionPermissions(eventSessionId);
   }
 

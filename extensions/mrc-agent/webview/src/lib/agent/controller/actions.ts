@@ -36,9 +36,11 @@ import {
   type SavedPermission,
 } from '../api';
 import {
+  clearPermissionDecision,
   dispatchWorkspaceRefresh,
   errorMessage,
   inboxItemId,
+  notePermissionDecision,
   removePermission,
   sameModelRefValue,
   scheduleMessagesRefresh,
@@ -60,13 +62,23 @@ import {
 import { refreshSessions, selectSession, createSession } from './lifecycle';
 import { refreshMessages } from './messages';
 
+function isPermissionNotFoundError(error: unknown): boolean {
+  const message = errorMessage(error);
+  return (
+    message.includes('PermissionNotFoundError') ||
+    message.includes('Permission request not found') ||
+    /\b404\b/.test(message)
+  );
+}
+
 export async function respondPermission(
   sessionId: string, requestId: string, decision: 'once' | 'always' | 'reject',
   message?: string
 ): Promise<boolean> {
+  notePermissionDecision(requestId, decision);
   try {
     await agentApi.respondPermission(sessionId, requestId, decision, message);
-    removePermission(requestId);
+    removePermission(requestId, decision);
     scheduleMessagesRefresh(sessionId);
     if (decision !== 'reject') {
       setTimeout(() => {
@@ -75,6 +87,13 @@ export async function respondPermission(
     }
     return true;
   } catch (error) {
+    if (isPermissionNotFoundError(error)) {
+      clearPermissionDecision(requestId);
+      removePermission(requestId, decision);
+      scheduleMessagesRefresh(sessionId);
+      return true;
+    }
+    clearPermissionDecision(requestId);
     updateAgentStore((state) => {
       state.error = errorMessage(error);
     });

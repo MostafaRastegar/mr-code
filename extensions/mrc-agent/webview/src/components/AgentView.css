@@ -751,6 +751,57 @@ summary.agent-message-role::-webkit-details-marker,
   padding: 2px 6px;
 }
 
+.agent-permission-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 2px;
+}
+
+.agent-permission-close:hover {
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-tertiary);
+}
+
+.agent-permission-card.resolved {
+  opacity: 0.92;
+}
+
+.agent-permission-card.resolved.decision-reject {
+  border-color: var(--color-error);
+}
+
+.agent-permission-card.resolved.decision-once,
+.agent-permission-card.resolved.decision-always,
+.agent-permission-card.resolved.decision-resolved {
+  border-color: var(--color-success);
+}
+
+.agent-permission-resolution {
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 2px 6px;
+  color: var(--color-success);
+  background-color: var(--color-success-bg);
+}
+
+.agent-permission-resolution.decision-reject {
+  color: var(--color-error);
+  background-color: var(--color-error-bg);
+}
+
+.agent-permission-resolution.decision-resolved {
+  color: var(--color-text-secondary);
+  background-color: var(--color-bg-tertiary);
+}
+
 .agent-permission-message {
   margin: 0;
   color: var(--color-text);
@@ -1458,6 +1509,15 @@ summary.agent-message-role::-webkit-details-marker,
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.agent-form-modal[dir='rtl'] .agent-form-header h3,
+.agent-form-modal[dir='rtl'] .agent-form-label,
+.agent-form-modal[dir='rtl'] .agent-form-description,
+.agent-form-modal[dir='rtl'] .agent-muted,
+.agent-form-modal[dir='rtl'] .agent-error-banner span,
+.agent-form-modal[dir='rtl'] .agent-checkbox-label span {
+  text-align: right;
 }
 
 .agent-message-meta {

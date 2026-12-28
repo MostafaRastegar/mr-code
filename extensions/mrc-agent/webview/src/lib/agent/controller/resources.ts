@@ -37,6 +37,7 @@ import {
   type SavedPermission,
 } from '../api';
 import {
+  isPermissionSettled,
   normalizePermission,
   workspaceRootPath,
 } from './state';
@@ -51,12 +52,17 @@ export let contextUsageInFlight = new Map<string, Promise<void>>();
 export async function refreshActiveSessionPermissions(sessionId: string): Promise<void> {
   try {
     const response = await agentApi.listPermissions(sessionId);
-    const permissions = (response?.data ?? []).map((permission) =>
-      normalizePermission({
-        ...(permission as AgentPermission),
-        sessionID: permissionSessionId(permission as AgentPermission) || sessionId,
+    const permissions = (response?.data ?? [])
+      .filter((permission) => {
+        const id = (permission as AgentPermission)?.id;
+        return typeof id !== 'string' || !isPermissionSettled(id);
       })
-    );
+      .map((permission) =>
+        normalizePermission({
+          ...(permission as AgentPermission),
+          sessionID: permissionSessionId(permission as AgentPermission) || sessionId,
+        })
+      );
     if (get(agentStore).activeSessionId !== sessionId) return;
     updateAgentStore((state) => {
       const byId = new Map<string, AgentPermission>();
@@ -66,9 +72,12 @@ export async function refreshActiveSessionPermissions(sessionId: string): Promis
         }
       }
       for (const permission of permissions) {
+        if (isPermissionSettled(permission.id)) continue;
         byId.set(permission.id, permission);
       }
-      state.permissions = Array.from(byId.values());
+      state.permissions = Array.from(byId.values()).filter(
+        (permission) => !isPermissionSettled(permission.id)
+      );
     });
   } catch {
     // Server may not expose permissions until a request occurs.

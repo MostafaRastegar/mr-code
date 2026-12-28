@@ -1,8 +1,9 @@
 'use client';
 
 import { IconAlertTriangle, IconCopy, IconRobot, IconTerminal, IconX } from '@tabler/icons-react';
-import { agentStore, type AgentMessage, type AgentPermission } from '../../stores/agent';
+import { agentStore, type AgentMessage, type AgentPermission, type AgentPermissionResolution } from '../../stores/agent';
 import { useStoreSelector } from '../../lib/hooks';
+import { dismissPermissionResolution } from '../../lib/agent/controller/state';
 import type { AgentForm } from '../../lib/agent/api';
 import { agentApi } from '../../lib/agent/api';
 import VirtualMessageList from '../VirtualMessageList';
@@ -26,6 +27,7 @@ interface AgentChatPanelProps {
   activeSessionId: string | null;
   streaming: boolean;
   sessionPermissions: AgentPermission[];
+  resolvedPermissions: AgentPermissionResolution[];
   loadingMessages: boolean;
   messages: AgentMessage[];
   activeSession: { agent?: string; title?: string; id?: string } | undefined;
@@ -65,6 +67,7 @@ export function AgentChatPanel({
   activeSessionId,
   streaming,
   sessionPermissions,
+  resolvedPermissions,
   loadingMessages,
   messages,
   activeSession,
@@ -244,7 +247,7 @@ export function AgentChatPanel({
         </div>
       )}
 
-      {sessionPermissions.length > 0 && (
+      {(sessionPermissions.length > 0 || resolvedPermissions.length > 0) && (
         <div className="agent-permissions">
           {sessionPermissions.map((permission) => (
             <PermissionCard
@@ -252,6 +255,15 @@ export function AgentChatPanel({
               permission={permission}
               activeSessionId={activeSessionId}
               onResolved={() => onPermissionResolved(permission.id)}
+            />
+          ))}
+          {resolvedPermissions.map((entry) => (
+            <PermissionCard
+              key={`resolved-${entry.permission.id}`}
+              permission={entry.permission}
+              activeSessionId={activeSessionId}
+              resolution={entry.decision}
+              onDismissResolution={() => dismissPermissionResolution(entry.permission.id)}
             />
           ))}
         </div>

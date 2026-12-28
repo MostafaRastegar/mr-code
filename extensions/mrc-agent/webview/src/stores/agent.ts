@@ -72,6 +72,15 @@ export interface AgentPermission {
   save?: string[] | null;
 }
 
+export type PermissionDecision = 'once' | 'always' | 'reject';
+export type PermissionResolutionDecision = PermissionDecision | 'resolved';
+
+export interface AgentPermissionResolution {
+  permission: AgentPermission;
+  decision: PermissionResolutionDecision;
+  at: number;
+}
+
 export interface AgentMessagePart {
   type?: string;
   id?: string;
@@ -125,6 +134,7 @@ export interface AgentState {
   messages: AgentMessage[];
   contextUsage: AgentContextUsage | null;
   permissions: AgentPermission[];
+  permissionResolutions: AgentPermissionResolution[];
   forms: AgentForm[];
   inbox: AgentInboxItem[];
   activeSessions: Record<string, 'running'>;
@@ -158,6 +168,7 @@ const initialState: AgentState = {
   messages: [],
   contextUsage: null,
   permissions: [],
+  permissionResolutions: [],
   forms: [],
   inbox: [],
   activeSessions: {},
@@ -200,6 +211,7 @@ export function resetAgentStore(): void {
     state.messages = [];
     state.contextUsage = null;
     state.permissions = [];
+    state.permissionResolutions = [];
     state.forms = [];
     state.inbox = [];
     state.activeSessions = {};

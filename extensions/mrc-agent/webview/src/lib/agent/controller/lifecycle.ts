@@ -123,7 +123,7 @@ export async function initializeAgent(): Promise<void> {
         if (event?.requestId) removePermission(event.requestId);
       }),
       register<{ permissionId?: string }>('agent://permission-auto-approved', (event) => {
-        if (event?.permissionId) removePermission(event.permissionId);
+        if (event?.permissionId) removePermission(event.permissionId, 'once');
       }),
       register<unknown>('agent://resync', () => {
         updateAgentStore((state) => {
