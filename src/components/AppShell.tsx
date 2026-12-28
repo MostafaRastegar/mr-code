@@ -74,6 +74,10 @@ export default function AppShell() {
     settingsStore,
     (s) => s.workbench.secondarySideBarDefaultVisibility
   );
+  const centeredLayoutFixedWidth = useStoreSelector(
+    settingsStore,
+    (s) => s.workbench.centeredLayoutFixedWidth
+  );
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const windowPrompt = useStoreValue(windowPromptStore);
   const localInputBox = useStoreValue(localInputBoxStore);
@@ -458,7 +462,7 @@ export default function AppShell() {
           <div
             className={`grid-cell editor-container${
               wb.centeredLayout ? ' centered-layout' : ''
-            }`}
+            }${wb.centeredLayout && centeredLayoutFixedWidth ? ' centered-layout-fixed' : ''}`}
             data-command-focus="editor"
             style={{ gridColumn: editorCol, gridRow: editorRow }}
           >
