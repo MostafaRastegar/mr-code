@@ -27,10 +27,6 @@ pub fn register_extension_keybindings(
             .ok_or("Keybinding must have a command")?
             .to_string();
 
-        if command.starts_with('-') {
-            continue;
-        }
-
         let key = kb_obj
             .get("key")
             .and_then(|v| v.as_str())
@@ -83,6 +79,8 @@ pub fn register_extension_keybindings(
         keybinding_registry.register_keybinding(keybinding)?;
         count += 1;
     }
+
+    keybinding_registry.reapply_user_overrides();
 
     Ok(count)
 }

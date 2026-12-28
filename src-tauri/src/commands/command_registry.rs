@@ -202,6 +202,14 @@ impl CommandRegistry {
                 when: None,
             },
             CommandInfo {
+                id: "workbench.action.openKeyboardShortcuts".to_string(),
+                label: "Preferences: Open Keyboard Shortcuts".to_string(),
+                category: Some("Preferences".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: Some("Ctrl+K Ctrl+S".to_string()),
+                when: None,
+            },
+            CommandInfo {
                 id: "mrcode.toggleResourceMetrics".to_string(),
                 label: "Developer: Toggle Resource Metrics".to_string(),
                 category: Some("Developer".to_string()),
