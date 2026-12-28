@@ -697,3 +697,12 @@
   background: var(--bg-tertiary);
 }
 
+
+.installed-extension .ext-actions-row {
+  margin-left: 16px;
+  flex-shrink: 0;
+}
+
+.installed-extension .ext-installed-version {
+  margin-left: 8px;
+}
