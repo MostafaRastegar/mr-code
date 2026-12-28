@@ -935,6 +935,25 @@ pub async fn git_discard_all(repo_path: String) -> Result<(), String> {
     .map_err(|e| GitError::TaskFailed(e.to_string()))?
 }
 
+#[tauri::command]
+pub async fn git_get_file_at_head(repo_path: String, file_path: String) -> Result<String, String> {
+    validate_file_path(&file_path)?;
+    tokio::task::spawn_blocking(move || {
+        let repo = git2::Repository::open(&repo_path).map_err(|e| e.to_string())?;
+        let head = repo.head().map_err(|e| e.to_string())?;
+        let tree = head.peel_to_tree().map_err(|e| e.to_string())?;
+        let normalized = file_path.replace('\\', "/");
+        let entry = tree
+            .get_path(std::path::Path::new(&normalized))
+            .map_err(|e| e.to_string())?;
+        let object = entry.to_object(&repo).map_err(|e| e.to_string())?;
+        let blob = object.as_blob().ok_or_else(|| "Path is not a file".to_string())?;
+        String::from_utf8(blob.content().to_vec()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

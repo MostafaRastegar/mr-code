@@ -82,9 +82,7 @@ colou?r      Match "color" or "colour"
 
 ## Find in Files (Workspace Search)
 
-<!-- SCREENSHOT: screenshots/user-guide/search-find-in-files.png -->
-!!! screenshot "Activity Bar → Search → query typed and results expanded"
-    Capture the Search sidebar with a query, include/exclude toggle, and grouped file results showing matching lines.
+![Activity Bar → Search → query typed and results expanded](../assets/screenshots/user-guide/search-find-in-files.png)
 
 Search across all files in your workspace with ++ctrl+shift+f++ (or ++cmd+shift+f++ on macOS). This opens the **Search** view in the Sidebar, powered by `SearchView.tsx`.
 

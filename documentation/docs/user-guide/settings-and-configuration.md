@@ -6,9 +6,7 @@ MRCode uses a layered configuration system managed by the Rust `ConfigurationReg
 
 ## Settings UI
 
-<!-- SCREENSHOT: screenshots/user-guide/settings-ui.png -->
-!!! screenshot "Settings modal opened with the search box and categories visible"
-    Capture the Settings UI with a search query typed and a few settings with controls visible.
+![Settings modal opened with the search box and categories visible](../assets/screenshots/user-guide/settings-ui.png)
 
 Open the Settings UI with ++ctrl+comma++ (or ++cmd+comma++ on macOS), or through the Command Palette:
 
@@ -83,9 +81,7 @@ pub enum ConfigurationScope {
 
 ## settings.json
 
-<!-- SCREENSHOT: screenshots/user-guide/settings-json.png -->
-!!! screenshot "Settings → Open settings.json in the editor"
-    Capture the JSON settings file open in the editor with syntax highlighting.
+![Settings → Open settings.json in the editor](../assets/screenshots/user-guide/settings-json.png)
 
 For full control, you can edit the raw JSON settings file directly.
 

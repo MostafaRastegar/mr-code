@@ -5,6 +5,10 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 
 import { activeActivity, secondaryActivity, type ActivityId } from '../lib/activity-store';
 import { settingsStore } from '../lib/settings-store';
+import {
+  refreshExtensionUpdateCount,
+  subscribeExtensionUpdates,
+} from '../lib/extension-update-monitor';
 import { workbenchLayoutStore } from '../stores/workbench-layout';
 import {
   activityBarOrderStore,
@@ -52,6 +56,7 @@ export default function ActivityBar({
 }: ActivityBarProps) {
   const [activities, setActivities] = useState<ActivityBarItem[]>([]);
   const [extensionActivities, setExtensionActivities] = useState<ActivityBarItem[]>([]);
+  const extensionUpdateCountRef = useRef(0);
   const activityOrder = useStoreValue(activityBarOrderStore);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{
@@ -68,8 +73,12 @@ export default function ActivityBar({
     (s) => s.status?.changes.length ?? null
   );
   const gitBadgeCountRef = useRef<number | null | undefined>(undefined);
+  const appliedExtensionUpdateCountRef = useRef<number | null>(null);
 
-  function withGitBadge(items: ActivityBarItem[], count: number | null): ActivityBarItem[] {
+  function withGitBadge(
+    items: ActivityBarItem[],
+    count: number | null | undefined
+  ): ActivityBarItem[] {
     const badgeCount = count && count > 0 ? count : undefined;
     return items.map((item) =>
       item.id === 'scm'
@@ -78,11 +87,19 @@ export default function ActivityBar({
     );
   }
 
+  function withExtensionUpdateBadge(items: ActivityBarItem[], count: number): ActivityBarItem[] {
+    const badgeCount = count > 0 ? count : undefined;
+    return items.map((item) =>
+      item.id === 'extensions'
+        ? { ...item, badge_count: badgeCount, badge_text: undefined }
+        : item
+    );
+  }
+
   async function loadActivityBarItems() {
     try {
       const items = await registryCommands.getActivityBarItems<ActivityBarItem>();
-      const badgeCount = gitBadgeCountRef.current;
-      setActivities(badgeCount === undefined ? items : withGitBadge(items, badgeCount));
+      setActivities(withExtensionUpdateBadge(withGitBadge(items, gitBadgeCountRef.current), extensionUpdateCountRef.current));
       console.log('[ActivityBar] Loaded items:', items.length);
     } catch (error) {
       console.error('[ActivityBar] Failed to load items:', error);
@@ -126,13 +143,39 @@ export default function ActivityBar({
   useEffect(() => {
     if (gitBadgeCountRef.current === gitChangeCount) return;
     gitBadgeCountRef.current = gitChangeCount;
-    setActivities((items) => withGitBadge(items, gitChangeCount));
+    setActivities((items) =>
+      withExtensionUpdateBadge(withGitBadge(items, gitChangeCount), extensionUpdateCountRef.current)
+    );
     invoke('update_activity_bar_badge', {
       key: 'scm',
       badgeCount: gitChangeCount && gitChangeCount > 0 ? gitChangeCount : null,
       badgeText: null,
     }).catch(() => {});
   }, [gitChangeCount]);
+
+  useEffect(() => {
+    let disposed = false;
+    const applyUpdateCount = (count: number) => {
+      if (disposed) return;
+      extensionUpdateCountRef.current = count;
+      if (appliedExtensionUpdateCountRef.current === count) return;
+      appliedExtensionUpdateCountRef.current = count;
+      setActivities((items) => withExtensionUpdateBadge(items, count));
+      invoke('update_activity_bar_badge', {
+        key: 'extensions',
+        badgeCount: count > 0 ? count : null,
+        badgeText: null,
+      }).catch(() => {});
+    };
+    const unsubscribe = subscribeExtensionUpdates(applyUpdateCount);
+    void refreshExtensionUpdateCount(true).then((count) => {
+      applyUpdateCount(count);
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -207,8 +250,12 @@ export default function ActivityBar({
       const unlisten = await listen<ActivityBarItem[]>(
         'activity-bar-items-changed',
         (event) => {
-          const badgeCount = gitBadgeCountRef.current;
-          setActivities(badgeCount === undefined ? event.payload : withGitBadge(event.payload, badgeCount));
+          setActivities(
+            withExtensionUpdateBadge(
+              withGitBadge(event.payload, gitBadgeCountRef.current),
+              extensionUpdateCountRef.current
+            )
+          );
           console.log('[ActivityBar] Items updated:', event.payload.length);
         }
       );

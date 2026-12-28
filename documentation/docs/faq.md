@@ -54,7 +54,7 @@ Find answers to the most common questions about MRCode below. Each question expa
 
 ??? question "What network connections does MRCode make?"
 
-    Only one, and only when you ask for it: the application's own code contacts the VS Code Marketplace (`marketplace.visualstudio.com` for search and metadata, `*.gallerycdn.vsassets.io` for `.vsix` downloads). It sends no telemetry and runs no update check — the Tauri updater is configured inactive with no endpoint.
+    On app startup (to check for extension updates) and when you open the Extensions view or use the Marketplace, the application's own code contacts GitHub (`api.github.com`, `github.com`, and `raw.githubusercontent.com`) to list the repository's `extensions/` folder, read manifests/icons, and download `.vsix` files. An optional `GITHUB_TOKEN` adds an Authorization header to API requests. MRCode sends no telemetry and runs no app update check — the Tauri updater is configured inactive with no endpoint.
 
     Installed extensions run in their own Node.js process and can make whatever requests they like; language servers and debug adapters are separate programs with their own behaviour. Proxy settings come from `HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY` (and the OS proxy configuration), since the marketplace client is a default `reqwest` client.
 
@@ -66,7 +66,7 @@ Find answers to the most common questions about MRCode below. Each question expa
 
 ??? question "Can I use VS Code extensions in MRCode?"
 
-    Yes. MRCode includes a **Node.js extension host** that provides approximately **75% compatibility** with the VS Code extension API. Extension search and installation use the VS Code Marketplace gallery API (`marketplace.visualstudio.com`); local `.vsix` installation is also supported.
+    Yes. MRCode includes a **Node.js extension host** that provides approximately **75% compatibility** with the VS Code extension API. The built-in Marketplace lists the repository's own extensions dynamically from GitHub; local `.vsix` installation and importing extensions from VS Code are also supported.
 
     Most extensions that rely on standard APIs -- language servers, snippets, themes, linters, formatters -- work out of the box. Extensions that depend on VS Code-proprietary APIs or deeply integrated UI components may require adaptation.
 

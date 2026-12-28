@@ -26,9 +26,7 @@ The Agent sidebar is the main working surface of MRCode Agent. It lives in the *
 └──────────────────────────────────────────┘
 ```
 
-<!-- SCREENSHOT: screenshots/agent/sidebar-layout.png -->
-!!! screenshot "Agent sidebar → annotated layout"
-    Capture the full sidebar and annotate the header tabs, session bar, active conversation, and composer. Use arrows/labels for each region.
+![Agent sidebar → annotated layout](../assets/screenshots/agent/sidebar-layout.png)
 
 ---
 
@@ -57,9 +55,7 @@ The Agent sidebar is the main working surface of MRCode Agent. It lives in the *
 
 Sessions are stored by OpenCode, so they persist across window reloads and can be resumed later.
 
-<!-- SCREENSHOT: screenshots/agent/session-bar.png -->
-!!! screenshot "Agent sidebar → session bar with the session picker open"
-    Capture the open session list showing search, session titles, statuses, and the rename/archive/delete/fork icons on a session row.
+![Agent sidebar → session bar with the session picker open](../assets/screenshots/agent/session-bar.png)
 
 ---
 
@@ -76,13 +72,9 @@ The Chat tab shows the conversation for the active session:
 - **Retry / continue actions** — retry a failed message or continue a stopped run; plan sessions also offer a **Switch to Build mode and continue the plan** action.
 - **Subagent view** — open a subagent's conversation without losing the main chat.
 
-<!-- SCREENSHOT: screenshots/agent/chat-tool-call.png -->
-!!! screenshot "Agent sidebar → Chat tab → expanded tool call"
-    Capture an expanded tool-call activity group showing the tool name, arguments, output, and the surrounding assistant message.
+![Agent sidebar → Chat tab → expanded tool call](../assets/screenshots/agent/chat-tool-call.png)
 
-<!-- SCREENSHOT: screenshots/agent/chat-operations.png -->
-!!! screenshot "Agent sidebar → Chat tab → Operations / Todo section"
-    Capture the **Operations** panel with a running or completed shell command (including the **Toggle live output** and **Kill shell command** actions) and the todo list if present.
+![Agent sidebar → Chat tab → Operations / Todo section](../assets/screenshots/agent/chat-operations.png)
 
 ---
 
@@ -96,9 +88,7 @@ The **Changes** tab is a **Change review** for the current session:
 
 → See [Git Commit Messages](git-commit-messages.md) and [Permissions](permissions.md) for related workflows.
 
-<!-- SCREENSHOT: screenshots/agent/changes-tab.png -->
-!!! screenshot "Agent sidebar → Changes tab with several changed files"
-    Capture the Change review panel with the stats row, multiple file rows, and the open-diff control.
+![Agent sidebar → Changes tab with several changed files](../assets/screenshots/agent/changes-tab.png)
 
 ---
 
@@ -112,9 +102,7 @@ The **Context** tab explains what the agent can use for the current task:
 
 Use it when responses feel unfocused (context nearly full) or when you want to confirm which files and skills are attached.
 
-<!-- SCREENSHOT: screenshots/agent/context-tab.png -->
-!!! screenshot "Agent sidebar → Context tab"
-    Capture the Context inspector with the context window bar, included sources rows, and automatic context section.
+![Agent sidebar → Context tab](../assets/screenshots/agent/context-tab.png)
 
 ---
 

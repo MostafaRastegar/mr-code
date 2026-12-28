@@ -6,9 +6,7 @@ MRCode provides extensive theming and appearance customization through a theme s
 
 ## Color Themes
 
-<!-- SCREENSHOT: screenshots/user-guide/themes-picker.png -->
-!!! screenshot "Command Palette → theme picker showing built-in and extension themes"
-    Capture the theme selection list (MRCode Dark/Light, High Contrast, extension themes) with preview.
+![Command Palette → theme picker showing built-in and extension themes](../assets/screenshots/user-guide/themes-picker.png)
 
 Color themes control the colors used throughout the MRCode UI -- the editor background, syntax highlighting, sidebar, status bar, and more.
 
@@ -306,9 +304,7 @@ Product icons use icon fonts (such as Codicons) where each icon is defined by a 
 
 ## Font Customization
 
-<!-- SCREENSHOT: screenshots/user-guide/themes-font-settings.png -->
-!!! screenshot "Settings → font family / font size / line height controls"
-    Capture the font settings section with custom font family and size values.
+![Settings → font family / font size / line height controls](../assets/screenshots/user-guide/themes-font-settings.png)
 
 ### Editor Font
 

@@ -77,10 +77,6 @@ extensions/cpp/vendor/
 extensions/cpp/.cache/
 
 # Local extension packaging artifacts
-extensions/python/*.vsix
-extensions/python-debugger/*.vsix
-extensions/cpp/*.vsix
-extensions/cpp-debugger/*.vsix
 
 # Extension local build output
 .mrcode/

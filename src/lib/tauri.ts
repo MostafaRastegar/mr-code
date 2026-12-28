@@ -67,3 +67,13 @@ export async function saveFileDialog(options?: any): Promise<string | null> {
   }
   return browserSaveDialog(options);
 }
+
+export async function openExternalUrl(url: string): Promise<void> {
+  const target = url.trim();
+  if (!target) return;
+  if (isTauriRuntime()) {
+    await tauriInvoke<void>('open_external_url', { url: target });
+    return;
+  }
+  window.open(target, '_blank', 'noopener,noreferrer');
+}

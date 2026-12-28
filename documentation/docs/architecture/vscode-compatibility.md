@@ -101,12 +101,12 @@ MRCode targets compatibility with the **most commonly installed VS Code extensio
 
 ### Extension Marketplace
 
-MRCode queries the VS Code Marketplace gallery API (`marketplace.visualstudio.com`) and downloads `.vsix` packages from the returned CDN hosts:
+MRCode's Marketplace reads the repository's `extensions/` folder from GitHub, compares installed versions for updates, and downloads `.vsix` packages from `raw.githubusercontent.com`:
 
 ```mermaid
 graph LR
-    MRCode[MRCode Client] <-->|"Gallery API"| Gallery[marketplace.visualstudio.com]
-    Gallery --> VSIX[.vsix Packages]
+    MRCode[MRCode Client] <-->|"Tree + manifests"| GitHub[GitHub extensions/ folder]
+    GitHub --> VSIX[.vsix Packages]
     MRCode --> LocalVSIX[Local .vsix install]
 ```
 

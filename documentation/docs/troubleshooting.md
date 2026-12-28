@@ -365,23 +365,20 @@ Remote file watching is not implemented. Use Explorer refresh or workspace actio
 - **Dependency missing:** Some extensions depend on other extensions. Install any required dependencies listed in the extension's documentation.
 - **Incompatible Node.js version:** Ensure your Node.js version meets the extension's requirements (most extensions require Node.js 18+).
 
-### Marketplace Search Not Working
+### Marketplace Is Empty or Shows an Error
 
-**Symptom:** Searching for extensions in the sidebar returns no results or shows an error.
+**Symptom:** The Marketplace tab shows no extensions or an error.
 
 **Solutions:**
 
 !!! tip "Check network connectivity"
-    MRCode uses the VS Code Marketplace gallery API for extension search. Verify you can reach `marketplace.visualstudio.com`:
+    MRCode's Marketplace reads products dynamically from the repository's `extensions/` folder on GitHub. Verify you can reach GitHub and that the folder contains `package.json` plus a `*-<version>.vsix` file:
 
     ```bash
-    curl -s -X POST https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery \
-      -H 'Content-Type: application/json' \
-      -H 'Accept: application/json;api-version=3.0-preview.1' \
-      -d '{"filters":[{"criteria":[{"filterType":10,"value":"python"}],"pageNumber":1,"pageSize":1}],"flags":0}' | head -c 200
+    curl -sI https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/git-history/package.json | head -1
     ```
 
-    The `.vsix` package itself is downloaded from a `*.gallerycdn.vsassets.io` host returned by the API.
+    Click **Refresh** in the Marketplace after adding a new VSIX. If GitHub's API rate limit is reached, MRCode falls back to the GitHub directory pages; you can also set `GITHUB_TOKEN`.
 
 !!! tip "Proxy or firewall"
     If you are behind a corporate proxy, configure MRCode's proxy settings:
@@ -394,7 +391,7 @@ Remote file watching is not implemented. Use Explorer refresh or workspace actio
     ```
 
 !!! warning "Marketplace availability"
-    MRCode queries the VS Code Marketplace gallery API (`marketplace.visualstudio.com`). Some extensions restrict or block third-party clients, and packages may be unavailable or incompatible. You can install a compatible extension manually from a `.vsix` file.
+    Only folders with a published `.vsix` appear in the Marketplace. Other extensions can be installed manually from a `.vsix` file or imported from a local VS Code installation.
 
 ### VSIX Install Fails
 

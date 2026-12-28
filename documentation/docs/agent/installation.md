@@ -37,7 +37,9 @@ MRCode Agent is an extension for MRCode and Visual Studio Code. It requires a lo
 
 === "From the marketplace"
 
-    Search for **MRCode Agent** (`mrcode.mrc-agent`) in the Extensions view → Marketplace tab and click **Install**.
+    Search for **MRCode Agent** (`MostafaRastegar.mrc-agent`) in the Extensions view → Marketplace tab and click **Install**.
+
+    Or open the [Marketplace page](https://marketplace.visualstudio.com/items?itemName=MostafaRastegar.mrc-agent) and click **Install**.
 
     In VS Code, install the same VSIX or the published extension from the Extensions view.
 
@@ -76,9 +78,7 @@ You can also:
 
 The agent uses the providers and models configured in OpenCode. If no provider is configured, the sidebar shows setup guidance:
 
-<!-- SCREENSHOT: screenshots/agent/setup-not-connected.png -->
-!!! screenshot "Activity Bar → MRCode Agent → setup panel when OpenCode is not ready"
-    Capture the **Connect MRC Agent** panel showing the detection result, the install hint, and the **Provider & model setup** guidance.
+![Activity Bar → MRCode Agent → setup panel when OpenCode is not ready](../assets/screenshots/agent/setup-not-connected.png)
 
 Configure a provider/model using OpenCode's own setup (for example `opencode auth login` or an OpenCode config file), then retry from the sidebar or reload the window.
 
@@ -92,9 +92,7 @@ Configure a provider/model using OpenCode's own setup (for example `opencode aut
 
 By default `mrc-agent.prewarm` is `true`, so the server starts automatically when a workspace is open.
 
-<!-- SCREENSHOT: screenshots/agent/connected-ready.png -->
-!!! screenshot "Activity Bar → MRCode Agent → ready state"
-    Capture the sidebar after connection: the session bar is visible, the composer is enabled, and the status shows the OpenCode version.
+![Activity Bar → MRCode Agent → ready state](../assets/screenshots/agent/connected-ready.png)
 
 ---
 

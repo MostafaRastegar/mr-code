@@ -17,9 +17,7 @@ description: Manage the OpenCode agent from the Agent Center — overview, model
 
 Press ++escape++ or click outside the panel to close it.
 
-<!-- SCREENSHOT: screenshots/agent/agent-center-overview.png -->
-!!! screenshot "Agent Center → Overview tab"
-    Capture the full Agent Center dialog with the header status (`ready · <version>`), the tab strip, and the Overview summary cards.
+![Agent Center → Overview tab](../assets/screenshots/agent/agent-center-overview.png)
 
 ---
 
@@ -41,21 +39,13 @@ Press ++escape++ or click outside the panel to close it.
 
 Several tabs support a **scope toggle** (global vs. workspace) where the underlying OpenCode setting can be scoped.
 
-<!-- SCREENSHOT: screenshots/agent/agent-center-models.png -->
-!!! screenshot "Agent Center → Models tab"
-    Capture the Models tab with the provider/model list. If possible, show the scope toggle and an enabled/disabled model switch.
+![Agent Center → Models tab](../assets/screenshots/agent/agent-center-models.png)
 
-<!-- SCREENSHOT: screenshots/agent/agent-center-skills.png -->
-!!! screenshot "Agent Center → Skills tab"
-    Capture the Skills tab with skill rows and the enable/disable toggle, including any policy-disabled skill shown from config.
+![Agent Center → Skills tab](../assets/screenshots/agent/agent-center-skills.png)
 
-<!-- SCREENSHOT: screenshots/agent/agent-center-mcp.png -->
-!!! screenshot "Agent Center → MCP tab"
-    Capture the MCP tab with servers showing different status labels (for example connected and failed/needs auth) and their configuration summary.
+![Agent Center → MCP tab](../assets/screenshots/agent/agent-center-mcp.png)
 
-<!-- SCREENSHOT: screenshots/agent/agent-center-permissions.png -->
-!!! screenshot "Agent Center → Permissions tab"
-    Capture the Permissions tab showing the global feature switches (Use the browser, Use MCP servers, Enable notifications), saved workspace permissions, and the permission explanation section.
+![Agent Center → Permissions tab](../assets/screenshots/agent/agent-center-permissions.png)
 
 ---
 

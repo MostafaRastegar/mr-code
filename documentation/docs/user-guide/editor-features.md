@@ -17,9 +17,7 @@ MRCode extends Monaco's built-in tokenization with a WASM-based TextMate grammar
 
 ## IntelliSense and Autocomplete
 
-<!-- SCREENSHOT: screenshots/user-guide/editor-intellisense.png -->
-!!! screenshot "Editor → typing a symbol → IntelliSense suggestion widget"
-    Capture the autocomplete dropdown with documentation and a highlighted suggestion.
+![Editor → typing a symbol → IntelliSense suggestion widget](../assets/screenshots/user-guide/editor-intellisense.png)
 
 IntelliSense provides smart completions based on variable types, function definitions, and imported modules. MRCode's language features pipeline works as follows:
 
@@ -54,9 +52,7 @@ Multi-cursor editing lets you place multiple cursors in the document and type in
 
 ## Find and Replace
 
-<!-- SCREENSHOT: screenshots/user-guide/editor-find-replace.png -->
-!!! screenshot "Editor → Ctrl+F / Ctrl+H → find widget with match highlights"
-    Capture the in-editor find widget with case/regex toggles and highlighted matches.
+![Editor → Ctrl+F / Ctrl+H → find widget with match highlights](../assets/screenshots/user-guide/editor-find-replace.png)
 
 Open the in-editor find widget with ++ctrl+f++ and the find-and-replace widget with ++ctrl+h++.
 

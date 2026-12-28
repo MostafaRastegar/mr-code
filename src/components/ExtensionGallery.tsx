@@ -5,33 +5,32 @@ import {
   IconDownload,
   IconSearch,
   IconTrash,
-  IconStar,
-  IconUsers,
   IconPower,
   IconPlayerStop,
   IconSettings,
+  IconRefresh,
+  IconExternalLink,
+  IconArrowUp,
 } from '@tabler/icons-react';
 import { extensionCommands, sessionCommands } from '../lib/contracts/commands';
+import {
+  collectRepoCategories,
+  filterRepoExtensions,
+  repoExtensionId,
+  repoUpdateMap,
+  repoUpdatesCount,
+  type RepoMarketplaceCatalog,
+  type RepoMarketplaceExtension,
+} from '../lib/repo-marketplace';
 import { executeCommand } from '../lib/command-dispatcher';
-import { open } from '../lib/tauri';
+import { setExtensionUpdateCount } from '../lib/extension-update-monitor';
+import { open, openExternalUrl } from '../lib/tauri';
 import { pushEscapeLayer } from '../lib/escape-stack';
 import './ExtensionGallery.css';
 
 export interface ExtensionGalleryProps {
   visible?: boolean;
   onClose: () => void;
-}
-
-interface MarketplaceExtension {
-  publisher: string;
-  name: string;
-  display_name: string;
-  version: string;
-  description: string | null;
-  install_count: number;
-  rating: number;
-  rating_count: number;
-  icon_url: string | null;
 }
 
 interface InstalledExtension {
@@ -76,14 +75,17 @@ interface VscodeExtensionCandidate {
 
 export default function ExtensionGallery({ visible = false, onClose }: ExtensionGalleryProps) {
   const [activeTab, setActiveTab] = useState<'marketplace' | 'installed'>('marketplace');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [marketplaceExtensions, setMarketplaceExtensions] = useState<MarketplaceExtension[]>([]);
   const [installedExtensions, setInstalledExtensions] = useState<InstalledExtension[]>([]);
   const [activeExtensionIds, setActiveExtensionIds] = useState<Set<string>>(() => new Set());
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [installingExt, setInstallingExt] = useState<string | null>(null);
+  const [repoCatalog, setRepoCatalog] = useState<RepoMarketplaceCatalog | null>(null);
+  const [repoLoading, setRepoLoading] = useState(false);
+  const [repoError, setRepoError] = useState<string | null>(null);
+  const [repoSearchQuery, setRepoSearchQuery] = useState('');
+  const [repoCategory, setRepoCategory] = useState<string | null>(null);
+  const [updatesOnly, setUpdatesOnly] = useState(false);
   const [togglingExt, setTogglingExt] = useState<string | null>(null);
   const [uninstallingExt, setUninstallingExt] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -113,30 +115,30 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
     }
   }
 
+  async function loadRepoCatalog(forceRefresh = true) {
+    setRepoLoading(true);
+    setRepoError(null);
+    try {
+      const catalog = await extensionCommands.listRepoMarketplace<RepoMarketplaceCatalog>(
+        forceRefresh
+      );
+      setRepoCatalog(catalog);
+      setExtensionUpdateCount(repoUpdatesCount(catalog.extensions ?? []));
+    } catch (e) {
+      const message = `Failed to load MRCode marketplace: ${e}`;
+      setRepoError(message);
+      console.error(message);
+    } finally {
+      setRepoLoading(false);
+    }
+  }
+
   useEffect(() => {
     if (visible) {
       void loadInstalledExtensions();
+      void loadRepoCatalog(true);
     }
   }, [visible]);
-
-  async function searchMarketplace() {
-    if (!searchQuery.trim()) return;
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      setMarketplaceExtensions(
-        await extensionCommands.searchMarketplace<MarketplaceExtension>(searchQuery)
-      );
-    } catch (e) {
-      const message = `Search failed: ${e}`;
-      setError(message);
-      console.error(message);
-    } finally {
-      setLoading(false);
-    }
-  }
 
   function openExtensionSettings(extensionId: string) {
     onClose();
@@ -170,17 +172,23 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
     }
   }
 
-  async function installExtension(ext: MarketplaceExtension) {
-    const extId = `${ext.publisher}.${ext.name}`;
+  async function installRepoExtension(ext: RepoMarketplaceExtension) {
+    const extId = repoExtensionId(ext);
+    const wasInstalled = Boolean(ext.installed_version);
     setInstallingExt(extId);
-
+    setNotice(null);
     try {
-      await extensionCommands.installFromMarketplace(ext.publisher, ext.name, ext.version);
-
+      await extensionCommands.installRepoMarketplace(ext.publisher, ext.name, ext.version);
       await loadInstalledExtensions();
+      await loadRepoCatalog(true);
       setError(null);
+      setNotice(
+        wasInstalled
+          ? `Updated ${ext.display_name} to v${ext.version}`
+          : `Installed ${ext.display_name} v${ext.version}`
+      );
     } catch (e) {
-      const message = `Install failed: ${e}`;
+      const message = `${wasInstalled ? 'Update' : 'Install'} failed: ${e}`;
       setError(message);
       console.error(message);
     } finally {
@@ -193,6 +201,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
     try {
       await extensionCommands.uninstall(extensionId);
       await loadInstalledExtensions();
+      await loadRepoCatalog(true);
       setError(null);
     } catch (e) {
       const message = `Uninstall failed: ${e}`;
@@ -225,6 +234,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
         console.warn('Installed extension but failed to enable it:', enableError);
       }
       await loadInstalledExtensions();
+      await loadRepoCatalog(true);
       setError(null);
       setNotice(
         activated
@@ -298,6 +308,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
       const importedRaw = await extensionCommands.importVscodeExtensions([...selectedVscodeIds]);
       const imported = Array.isArray(importedRaw) ? importedRaw : [];
       await loadInstalledExtensions();
+      await loadRepoCatalog(true);
       setVscodeImportOpen(false);
       setSelectedVscodeIds(new Set());
       setVscodeFilter('');
@@ -324,22 +335,16 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
       .includes(query);
   });
 
-  function isInstalled(ext: MarketplaceExtension): boolean {
-    const extId = `${ext.publisher}.${ext.name}`;
-    return installedExtensions.some((installed) => installed.id === extId);
-  }
-
-  function formatNumber(num: number): string {
-    if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
-    if (num >= 1000) return `${(num / 1000).toFixed(1)}K`;
-    return num.toString();
-  }
-
-  function handleKeyPress(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter') {
-      void searchMarketplace();
-    }
-  }
+  const repoExtensions = repoCatalog?.extensions ?? [];
+  const repoCategories = collectRepoCategories(repoExtensions);
+  const filteredRepoExtensions = filterRepoExtensions(
+    repoExtensions,
+    repoSearchQuery,
+    repoCategory,
+    updatesOnly
+  );
+  const repoUpdates = repoUpdatesCount(repoExtensions);
+  const installedUpdateMap = repoUpdateMap(repoExtensions);
 
   useEffect(() => {
     if (!visible) return;
@@ -380,6 +385,7 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
               onClick={() => setActiveTab('marketplace')}
             >
               Marketplace
+              {repoUpdates > 0 && <span className="tab-count">{repoUpdates}</span>}
             </button>
             <button
               className={activeTab === 'installed' ? 'active' : ''}
@@ -398,80 +404,196 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
 
         {activeTab === 'marketplace' && (
           <>
-            <div className="search-box">
-              <IconSearch size={16} />
-              <input
-                type="text"
-                placeholder="Search extensions..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={handleKeyPress}
-              />
-              <button onClick={searchMarketplace} disabled={loading}>
-                {loading ? 'Searching...' : 'Search'}
-              </button>
+            {repoError && <div className="error-banner">{repoError}</div>}
+            {repoCatalog?.warning && <div className="info-banner">{repoCatalog.warning}</div>}
+            {repoUpdates > 0 && (
+              <div className="repo-updates-banner">
+                <IconArrowUp size={15} />
+                <span>
+                  {repoUpdates} update{repoUpdates === 1 ? '' : 's'} available from MRCode
+                </span>
+                <button
+                  className="btn-link"
+                  onClick={() => setUpdatesOnly((value) => !value)}
+                >
+                  {updatesOnly ? 'Show all' : 'Show updates'}
+                </button>
+              </div>
+            )}
+            <div className="repo-toolbar">
+              <div className="search-box repo-search">
+                <IconSearch size={16} />
+                <input
+                  type="text"
+                  placeholder="Search MRCode extensions..."
+                  value={repoSearchQuery}
+                  onChange={(e) => setRepoSearchQuery(e.target.value)}
+                />
+                <button
+                  onClick={() => void loadRepoCatalog(true)}
+                  disabled={repoLoading}
+                  title="Refresh products and updates from GitHub"
+                >
+                  <IconRefresh size={15} />
+                  {repoLoading ? 'Refreshing...' : 'Refresh'}
+                </button>
+              </div>
+              {repoCatalog?.source_url && (
+                <div className="repo-source-links">
+                  <a
+                    className="repo-github-link"
+                    href={repoCatalog.source_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      void openExternalUrl(repoCatalog.source_url);
+                    }}
+                    title={repoCatalog.source_url}
+                  >
+                    <IconExternalLink size={14} />
+                    View on GitHub
+                  </a>
+                </div>
+              )}
             </div>
-
+            {repoCategories.length > 0 && (
+              <div className="category-chips" role="group" aria-label="Categories">
+                <button
+                  className={`category-chip${repoCategory === null ? ' active' : ''}`}
+                  onClick={() => setRepoCategory(null)}
+                >
+                  All
+                </button>
+                {repoCategories.map((category) => (
+                  <button
+                    key={category}
+                    className={`category-chip${repoCategory === category ? ' active' : ''}`}
+                    onClick={() =>
+                      setRepoCategory((current) => (current === category ? null : category))
+                    }
+                  >
+                    {category}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="extensions-grid">
-              {marketplaceExtensions.map((ext) => (
-                <div key={ext.publisher + '.' + ext.name} className="extension-card">
-                  {ext.icon_url ? (
-                    <img src={ext.icon_url} alt={ext.display_name} className="ext-icon" />
-                  ) : (
-                    <div className="ext-icon-placeholder">{ext.display_name[0]}</div>
-                  )}
+              {repoLoading && repoExtensions.length === 0 && (
+                <div className="empty-state">
+                  <p>Loading MRCode extensions from GitHub...</p>
+                </div>
+              )}
 
-                  <div className="ext-info">
-                    <h3>{ext.display_name}</h3>
-                    <p className="ext-id">
-                      {ext.publisher}.{ext.name}
-                    </p>
-                    <p className="ext-description">{ext.description || 'No description'}</p>
+              {!repoLoading && !repoError && repoExtensions.length === 0 && (
+                <div className="empty-state">
+                  <p>No extensions with a published VSIX were found in the repository.</p>
+                </div>
+              )}
 
-                    <div className="ext-meta">
-                      <span className="meta-item">
-                        <IconStar size={14} />
-                        {ext.rating.toFixed(1)} ({formatNumber(ext.rating_count)})
-                      </span>
-                      <span className="meta-item">
-                        <IconUsers size={14} />
-                        {formatNumber(ext.install_count)} installs
-                      </span>
-                    </div>
+              {repoExtensions.length > 0 && filteredRepoExtensions.length === 0 && (
+                <div className="empty-state">
+                  <p>No extensions match this search or filter.</p>
+                </div>
+              )}
 
-                    <div className="ext-actions">
-                      {isInstalled(ext) ? (
-                        <button className="btn-installed" disabled>
-                          Installed
-                        </button>
-                      ) : installingExt === `${ext.publisher}.${ext.name}` ? (
-                        <button className="btn-installing" disabled>
-                          Installing...
-                        </button>
-                      ) : (
-                        <button className="btn-install" onClick={() => installExtension(ext)}>
-                          <IconDownload size={16} />
-                          Install
-                        </button>
+              {filteredRepoExtensions.map((ext) => {
+                const extId = repoExtensionId(ext);
+                const installing = installingExt === extId;
+                return (
+                  <div
+                    key={extId}
+                    className={`extension-card repo-extension-card${ext.update_available ? ' has-update' : ''}`}
+                  >
+                    {ext.icon_url ? (
+                      <img src={ext.icon_url} alt={ext.display_name} className="ext-icon" />
+                    ) : (
+                      <div className="ext-icon-placeholder">{ext.display_name[0]}</div>
+                    )}
+
+                    <div className="ext-info">
+                      <div className="ext-title-row">
+                        <h3>{ext.display_name}</h3>
+                        {ext.update_available && (
+                          <span className="ext-badge update">Update</span>
+                        )}
+                        {ext.installed_version && !ext.update_available && (
+                          <span className="ext-badge installed">Installed</span>
+                        )}
+                      </div>
+                      <p className="ext-id">{extId}</p>
+                      <p className="ext-description">{ext.description || 'No description'}</p>
+
+                      {ext.categories.length > 0 && (
+                        <div className="ext-tags">
+                          {ext.categories.slice(0, 3).map((category) => (
+                            <span key={category} className="ext-tag">
+                              {category}
+                            </span>
+                          ))}
+                        </div>
                       )}
-                      <span className="ext-version">v{ext.version}</span>
+
+                      <div className="ext-actions">
+                        {ext.update_available ? (
+                          <button
+                            className="btn-install btn-update"
+                            onClick={() => void installRepoExtension(ext)}
+                            disabled={installing}
+                          >
+                            {installing ? (
+                              'Updating...'
+                            ) : (
+                              <>
+                                <IconArrowUp size={15} />
+                                Update to v{ext.version}
+                              </>
+                            )}
+                          </button>
+                        ) : ext.installed_version ? (
+                          <button className="btn-installed" disabled>
+                            Installed
+                          </button>
+                        ) : (
+                          <button
+                            className="btn-install"
+                            onClick={() => void installRepoExtension(ext)}
+                            disabled={installing}
+                          >
+                            {installing ? (
+                              'Installing...'
+                            ) : (
+                              <>
+                                <IconDownload size={16} />
+                                Install
+                              </>
+                            )}
+                          </button>
+                        )}
+                        <span className="ext-version">v{ext.version}</span>
+                        {ext.update_available && ext.installed_version && (
+                          <span className="ext-installed-version">
+                            installed v{ext.installed_version}
+                          </span>
+                        )}
+                        <a
+                          className="ext-repo-link"
+                          href={ext.folder_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            void openExternalUrl(ext.folder_url);
+                          }}
+                          title="View extension on GitHub"
+                        >
+                          <IconExternalLink size={14} />
+                        </a>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-
-              {!loading && marketplaceExtensions.length === 0 && searchQuery && (
-                <div className="empty-state">
-                  <p>No extensions found. Try a different search.</p>
-                </div>
-              )}
-
-              {!searchQuery && (
-                <div className="empty-state">
-                  <IconSearch size={48} />
-                  <p>Search for extensions from the VS Code Marketplace</p>
-                </div>
-              )}
+                );
+              })}
             </div>
           </>
         )}
@@ -601,13 +723,21 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
               </div>
             ) : (
               <>
-            {installedExtensions.map((ext) => (
+            {installedExtensions.map((ext) => {
+              const repoUpdate = installedUpdateMap.get(ext.id);
+              return (
               <div key={ext.id} className="installed-extension">
                 <div className="ext-info">
-                  <h3>{ext.displayName || ext.name}</h3>
+                  <div className="ext-title-row">
+                    <h3>{ext.displayName || ext.name}</h3>
+                    {repoUpdate && <span className="ext-badge update">Update</span>}
+                  </div>
                   <p className="ext-id">{ext.id}</p>
                   <p className="ext-description">{ext.description || 'No description'}</p>
                   <span className="ext-version">v{ext.version}</span>
+                  {repoUpdate && (
+                    <span className="ext-installed-version">latest v{repoUpdate.version}</span>
+                  )}
                   {activeExtensionIds.has(ext.id) ? (
                     <span className="ext-status active">Active</span>
                   ) : (
@@ -616,6 +746,22 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
                 </div>
 
                 <div className="ext-actions-row">
+                  {repoUpdate && (
+                    <button
+                      className="btn-install btn-update"
+                      onClick={() => void installRepoExtension(repoUpdate)}
+                      disabled={installingExt === ext.id}
+                    >
+                      {installingExt === ext.id ? (
+                        'Updating...'
+                      ) : (
+                        <>
+                          <IconArrowUp size={15} />
+                          Update to v{repoUpdate.version}
+                        </>
+                      )}
+                    </button>
+                  )}
                   {hasExtensionConfiguration(ext) && (
                     <button
                       className="btn-settings"
@@ -660,7 +806,8 @@ export default function ExtensionGallery({ visible = false, onClose }: Extension
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
 
             {installedExtensions.length === 0 && (
               <div className="empty-state">

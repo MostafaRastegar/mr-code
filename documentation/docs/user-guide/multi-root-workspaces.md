@@ -6,9 +6,8 @@ MRCode supports **multi-root workspaces**, allowing you to work with multiple pr
 
 ## Adding Workspace Folders
 
-<!-- SCREENSHOT: screenshots/user-guide/multi-root-workspace.png -->
-!!! screenshot "Explorer → Add Folder to Workspace → two roots listed"
-    Capture the Explorer with two workspace root folders expanded.
+!!! note "Current Explorer behaviour"
+    The workspace manager and the extension API track multiple workspace folders (`workspace.json` / `workspace_folders`), and extensions can add or remove folders through `vscode.workspace.updateWorkspaceFolders()`. The Explorer currently renders the active workspace folder tree; dedicated multi-root root groups are not yet exposed in the Explorer UI.
 
 ### From the Menu
 

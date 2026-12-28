@@ -4,6 +4,8 @@
  * Provides access to the official VS Code Extension Marketplace
  * API endpoint: https://marketplace.visualstudio.com/_apis/public/gallery
  */
+pub mod repo;
+
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::Duration;

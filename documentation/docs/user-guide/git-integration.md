@@ -9,9 +9,7 @@ MRCode includes built-in Git support powered by the [`git2`](https://docs.rs/git
 
 ## Source Control View
 
-<!-- SCREENSHOT: screenshots/user-guide/git-source-control.png -->
-!!! screenshot "Activity Bar → Source Control → modified files list and commit box"
-    Capture the Source Control sidebar with staged and unstaged sections, branch indicator, and commit message input.
+![Activity Bar → Source Control → modified files list and commit box](../assets/screenshots/user-guide/git-source-control.png)
 
 Open the Source Control (SCM) view by clicking the branch icon in the Activity Bar, or press ++ctrl+shift+g++.
 
@@ -102,9 +100,7 @@ fn get_signature(repo: &Repository) -> Result<Signature<'static>, GitError> {
 
 ## Viewing Diffs
 
-<!-- SCREENSHOT: screenshots/user-guide/git-diff-view.png -->
-!!! screenshot "Source Control → click a changed file → side-by-side diff view"
-    Capture the diff viewer showing HEAD vs working-tree changes with green/red highlights.
+![Source Control → click a changed file → side-by-side diff view](../assets/screenshots/user-guide/git-diff-view.png)
 
 Click any changed file in the SCM view to open a diff showing what has changed.
 

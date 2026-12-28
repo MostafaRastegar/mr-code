@@ -205,6 +205,51 @@ pub async fn install_from_marketplace(
 }
 
 #[tauri::command]
+pub async fn list_repo_marketplace(
+    app_dirs: State<'_, AppDirectories>,
+    session: State<'_, Arc<SessionManager>>,
+    force_refresh: Option<bool>,
+) -> Result<marketplace::repo::RepoMarketplaceCatalog, String> {
+    let mut catalog = marketplace::repo::list_repo_extensions(
+        &app_dirs.storage_dir,
+        force_refresh.unwrap_or(true),
+    )
+    .await?;
+    let installed = session.list_extensions_detailed().await.unwrap_or_default();
+    let installed_versions: Vec<(String, String)> = installed
+        .into_iter()
+        .map(|extension| (extension.id, extension.version))
+        .collect();
+    marketplace::repo::apply_installed_versions(&mut catalog, &installed_versions);
+    Ok(catalog)
+}
+
+#[tauri::command]
+pub async fn install_repo_marketplace(
+    app_dirs: State<'_, AppDirectories>,
+    session: State<'_, Arc<SessionManager>>,
+    publisher: String,
+    name: String,
+    version: String,
+) -> Result<InstalledExtension, String> {
+    let vsix_path = marketplace::repo::download_repo_extension(
+        &app_dirs.storage_dir,
+        &publisher,
+        &name,
+        &version,
+    )
+    .await?;
+    let vsix_string = vsix_path.to_string_lossy().to_string();
+    let installed = session.install_vsix_package(vsix_string).await;
+    if let Err(err) = tokio::fs::remove_file(&vsix_path).await {
+        if err.kind() != std::io::ErrorKind::NotFound {
+            tracing::warn!("[MarketplaceRepo] Failed to delete temporary VSIX {:?}: {}", vsix_path, err);
+        }
+    }
+    installed
+}
+
+#[tauri::command]
 pub async fn extension_tree_get_children(
     session: State<'_, Arc<SessionManager>>, view_id: String, element: Option<Value>,
 ) -> Result<Vec<Value>, String> {

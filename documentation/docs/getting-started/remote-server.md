@@ -67,17 +67,11 @@ Then open the **Server folder path** on the server.
 
 Use the same dialog from the Explorer plug icon or the status bar **Offline** indicator. The browser connects directly over HTTP/SSE, so the server must be reachable from the browser (use an SSH tunnel or TLS reverse proxy if needed).
 
-<!-- SCREENSHOT: screenshots/remote/remote-dialog-desktop.png -->
-!!! screenshot "Explorer → plug icon (or status bar Remote/SSH) → Remote server dialog in desktop app"
-    Capture the dialog with the Direct URL and SSH tunnel modes visible (SSH fields: host, user, port, identity file, remote port, token, start command) and the Remote Workspace section.
+![Explorer → plug icon (or status bar Remote/SSH) → Remote server dialog in desktop app](../assets/screenshots/remote/remote-dialog-desktop.png)
 
-<!-- SCREENSHOT: screenshots/remote/remote-connected.png -->
-!!! screenshot "Status bar connected to a remote server and Explorer showing a remote folder"
-    Capture the status bar remote indicator showing the connected server URL/workspace and the Explorer with the remote workspace root.
+![Status bar connected to a remote server and Explorer showing a remote folder](../assets/screenshots/remote/remote-connected.png)
 
-<!-- SCREENSHOT: screenshots/remote/terminal-remote.png -->
-!!! screenshot "Remote workspace → Terminal panel with a running remote PTY terminal"
-    Capture an integrated terminal running a command on the remote host, with the remote indicator in the status bar.
+![Remote workspace → Terminal panel with a running remote PTY terminal](../assets/screenshots/remote/terminal-remote.png)
 
 ---
 

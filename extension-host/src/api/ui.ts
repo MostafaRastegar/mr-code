@@ -360,6 +360,7 @@ class WebviewImpl implements Webview {
   private _options: WebviewOptions;
   private _onDidReceiveMessage = new EventEmitter<unknown>();
   private _pendingSends = new Set<Promise<unknown>>();
+  private _ready: Promise<unknown> = Promise.resolve();
 
   readonly onDidReceiveMessage = this._onDidReceiveMessage.event;
   readonly cspSource = 'mrcode-ext: http://mrcode-ext.localhost';
@@ -409,6 +410,10 @@ class WebviewImpl implements Webview {
     this._onDidReceiveMessage.fire(message);
   }
 
+  setReady(ready: Promise<unknown>): void {
+    this._ready = ready.catch(() => undefined);
+  }
+
   dispose(): void {
     this._onDidReceiveMessage.dispose();
   }
@@ -416,12 +421,14 @@ class WebviewImpl implements Webview {
   private send(action: string, payload: Record<string, unknown>): Promise<unknown> {
     const idKey = this.kind === 'view' ? 'viewId' : 'panelId';
     const type = this.kind === 'view' ? `webviewView:${action}` : `webviewPanel:${action}`;
-    const pending = this.bridge
-      .send(type, {
-        ...payload,
-        [idKey]: this.targetId,
-        owner: this.owner,
-      })
+    const pending = this._ready
+      .then(() =>
+        this.bridge.send(type, {
+          ...payload,
+          [idKey]: this.targetId,
+          owner: this.owner,
+        })
+      )
       .catch((error) => {
         console.error(`[Webview] Failed to send ${type}:`, error);
       });
@@ -467,6 +474,10 @@ class WebviewPanelImpl implements WebviewPanel {
 
   get webview(): Webview {
     return this._webview;
+  }
+
+  setReady(ready: Promise<unknown>): void {
+    this._webview.setReady(ready);
   }
 
   get title(): string {
@@ -877,17 +888,17 @@ export class UIAPI {
     );
     webviewPanels.set(panelId, panel);
 
-    void this.bridge
-      .send('webviewPanel:create', {
-        panelId,
-        viewType,
-        title,
-        viewColumn,
-        options: options || {},
-        webviewOptions,
-        owner,
-      })
-      .catch(() => {});
+    const createRequest = this.bridge.send('webviewPanel:create', {
+      panelId,
+      viewType,
+      title,
+      viewColumn,
+      options: options || {},
+      webviewOptions,
+      owner,
+    });
+    panel.setReady(createRequest);
+    void createRequest.catch(() => {});
 
     return panel;
   }

@@ -166,7 +166,7 @@ MRCode aims for maximum compatibility with the VS Code ecosystem:
 - **Extension format:** Compatible with `.vsix` packages
 - **Configuration files:** Reads `settings.json`, `keybindings.json`, `tasks.json`, `launch.json`
 - **Theme format:** Supports VS Code TextMate themes
-- **Marketplace:** VS Code Marketplace gallery API with local `.vsix` install support
+- **Marketplace:** Dynamic GitHub-backed MRCode Marketplace for the repository `extensions/` folder, plus local `.vsix` install support
 
 ### 3. Native Experience
 

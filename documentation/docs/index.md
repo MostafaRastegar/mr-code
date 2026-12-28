@@ -25,9 +25,7 @@ The code editor you can take apart. A familiar VS Code experience on a Rust core
 
 </div>
 
-<!-- SCREENSHOT: screenshots/home/hero-editor.png -->
-!!! screenshot "Landing hero: full MRCode desktop window with a project open"
-    Capture the full window at 1440×900 or larger: Activity Bar, Explorer, an open file with syntax highlighting, the Agent sidebar, and the status bar. Use the default dark theme.
+![Landing hero: full MRCode desktop window with a project open](assets/screenshots/home/hero-editor.png)
 
 ---
 

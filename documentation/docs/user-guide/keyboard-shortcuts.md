@@ -6,9 +6,7 @@ MRCode features a comprehensive keyboard shortcut system managed by the Rust `Ke
 
 ## Customizing Shortcuts
 
-<!-- SCREENSHOT: screenshots/user-guide/keyboard-shortcuts-editor.png -->
-!!! screenshot "Keyboard Shortcuts editor open with search results"
-    Capture the keyboard shortcuts table showing Command, Keybinding, When, and Source columns.
+![Keyboard Shortcuts editor open with search results](../assets/screenshots/user-guide/keyboard-shortcuts-editor.png)
 
 ### Keyboard Shortcuts Editor
 

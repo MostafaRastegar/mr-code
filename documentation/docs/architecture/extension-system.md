@@ -436,15 +436,15 @@ sequenceDiagram
     participant User as User
     participant UI as Marketplace UI
     participant Rust as Rust Backend
-    participant Marketplace as VS Code Marketplace Gallery
+    participant GitHub as GitHub extensions/ folder
     participant FS as File System
 
     User->>UI: Click "Install" on extension
-    UI->>Rust: invoke("install_from_marketplace", {id})
-    Rust->>Marketplace: POST /_apis/public/gallery/extensionquery
-    Marketplace-->>Rust: Extension metadata + .vsix download URL
-    Rust->>Marketplace: GET .vsix package from CDN
-    Marketplace-->>Rust: .vsix binary
+    UI->>Rust: invoke("install_repo_marketplace", {publisher, name, version})
+    Rust->>GitHub: Read repository tree and package.json
+    GitHub-->>Rust: Extension metadata + .vsix download URL
+    Rust->>GitHub: GET .vsix package
+    GitHub-->>Rust: .vsix binary
     Rust->>FS: Extract to extensions directory
     Rust->>Rust: Parse package.json contributions
     Rust->>Rust: Register commands, menus, keybindings, themes

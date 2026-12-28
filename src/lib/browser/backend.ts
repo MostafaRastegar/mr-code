@@ -517,7 +517,6 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'get_extension_contributions':
     case 'get_extension_snippets':
     case 'list_extensions':
-    case 'search_marketplace':
     case 'get_status_bar_items':
     case 'extension_tree_get_children':
       return [] as T;
@@ -621,12 +620,22 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
       return 0 as T;
     case 'apply_text_edits':
       return [] as T;
+    case 'list_repo_marketplace':
+      return {
+        repo: '',
+        branch: '',
+        source_url: 'https://github.com/MostafaRastegar/mr-code/tree/main/extensions',
+        extensions: [],
+        from_cache: false,
+        fetched_at: 0,
+        warning: 'MRCode Marketplace is available in the desktop app.',
+      } as T;
     case 'get_installed_extensions':
     case 'get_active_extensions':
     case 'session_load_extension':
     case 'session_unload_extension':
     case 'session_delete_extension':
-    case 'install_from_marketplace':
+    case 'install_repo_marketplace':
     case 'install_extension':
     case 'uninstall_extension':
     case 'extension_execute_command':

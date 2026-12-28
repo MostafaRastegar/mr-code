@@ -7,9 +7,7 @@ description: Enable, disable, configure, and remove extensions in MRCode, and in
 
 Open the Extensions view (++ctrl+shift+x++) and switch to the **Installed** tab to see every extension known to MRCode.
 
-<!-- SCREENSHOT: screenshots/extensions/extensions-installed.png -->
-!!! screenshot "Extensions view → Installed tab"
-    Capture the Installed tab with several extensions listed, showing each extension's icon, name, `publisher.name` ID, version, and the **Active** / **Inactive** status label.
+![Extensions view → Installed tab](../assets/screenshots/extensions/extensions-installed.png)
 
 ---
 
@@ -71,11 +69,17 @@ Uninstalling removes the extension package and its contributions. Extension sett
 
 ## Updating extensions
 
-Installed extensions do not update automatically. To update:
+Installed extensions do not update automatically. Extensions from the repository's `extensions/` folder are checked against the MRCode Marketplace catalog (the latest `.vsix` version in each folder) when you open the Extensions view.
 
-1. Open the **Marketplace** tab and search for the extension.
-2. If the marketplace version is newer than the installed version, MRCode shows **Install** instead of **Installed**.
-3. Click **Install** to replace the installed version, then reload the window.
+### Update from MRCode Marketplace
+
+1. Open the Extensions view (++ctrl+shift+x++) and select the **Marketplace** tab.
+2. If any installed extension has a newer `.vsix` in `MostafaRastegar/mr-code/extensions`, the **Extensions** icon in the Activity Bar shows an update count badge, the Marketplace tab shows a badge with the number of updates, and an **updates available** banner appears. Use **Show updates** to filter the list.
+3. Click **Update to vX** on the card, or open the **Installed** tab and click the **Update to vX** button on the outdated extension.
+4. MRCode downloads the new `.vsix`, installs it over the old version, and refreshes the Installed list and the catalog.
+
+![Extensions view → Installed tab with an outdated extension](../assets/screenshots/extensions/managing-update-button.png)
+
 
 ---
 
