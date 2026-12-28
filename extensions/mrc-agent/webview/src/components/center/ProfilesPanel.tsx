@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconBolt, IconChevronDown, IconRobot } from '@tabler/icons-react';
 import type { AgentModelRef, OpenCodeModel } from '../../lib/agent/api';
 import {
@@ -92,6 +92,25 @@ export function ProfilesPanel({ center }: { center: AgentCenterModel }) {
       ? modelKey(modelProviderId(activeModel), modelRefId(activeModel))
       : '';
   const activeVariant = activeProfile?.variant ?? '';
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [modelSearch, setModelSearch] = useState('');
+  const modelPickerRef = useRef<HTMLDivElement>(null);
+  const filteredModelOptions = useMemo(() => {
+    const query = modelSearch.trim().toLowerCase();
+    if (!query) return modelOptions;
+    return modelOptions.filter((model) => {
+      const providerID = modelProviderId(model);
+      const id = modelRefId(model);
+      const label = `${model.name ?? ''} ${id} ${providerID}`.toLowerCase();
+      return label.includes(query);
+    });
+  }, [modelOptions, modelSearch]);
+  const modelButtonLabel =
+    activeProfile && activeModel
+      ? `${activeModel.name ?? modelRefId(activeModel)} · ${modelProviderId(activeModel) || 'provider'}`
+      : `Agent default${
+          defaultRef ? ` (${findModel(modelOptions, defaultRef)?.name ?? defaultRef.id})` : ''
+        }`;
   const variantOptions = useMemo(() => {
     const options = (activeModel?.variants ?? [])
       .map((variant) => ({
@@ -109,7 +128,27 @@ export function ProfilesPanel({ center }: { center: AgentCenterModel }) {
     await updateAgentProfiles({ profiles: { [agentId]: profile } });
   }
 
+  useEffect(() => {
+    if (!modelMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!modelPickerRef.current?.contains(event.target as Node)) {
+        setModelMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setModelMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [modelMenuOpen]);
+
   function handleModelChange(value: string) {
+    setModelMenuOpen(false);
+    setModelSearch('');
     if (!value) {
       void saveProfile(null);
       return;
@@ -209,33 +248,74 @@ export function ProfilesPanel({ center }: { center: AgentCenterModel }) {
           </div>
         </label>
 
-        <label className="opencode-profile-field">
+        <div className="opencode-profile-field">
           <span>Model</span>
-          <div className="opencode-profile-select-wrap">
-            <select
-              className="opencode-profile-select"
-              value={activeModelValue}
+          <div ref={modelPickerRef} className="opencode-profile-select-wrap">
+            <button
+              type="button"
+              className="opencode-profile-select opencode-profile-select-button"
               disabled={pending || modelOptions.length === 0}
-              onChange={(event) => handleModelChange(event.target.value)}
+              aria-haspopup="listbox"
+              aria-expanded={modelMenuOpen}
               aria-label="Model"
+              title={modelButtonLabel}
+              onClick={() => {
+                setModelSearch('');
+                setModelMenuOpen((open) => !open);
+              }}
             >
-              <option value="">
-                Agent default
-                {defaultRef ? ` (${findModel(modelOptions, defaultRef)?.name ?? defaultRef.id})` : ''}
-              </option>
-              {modelOptions.map((model) => {
-                const providerID = modelProviderId(model);
-                const id = modelRefId(model);
-                return (
-                  <option key={`${providerID}:${id}`} value={modelKey(providerID, id)}>
-                    {model.name ?? id} · {providerID || 'provider'}
-                  </option>
-                );
-              })}
-            </select>
+              {modelButtonLabel}
+            </button>
             <IconChevronDown size={13} />
+            {modelMenuOpen && (
+              <div className="opencode-profile-menu" role="listbox" aria-label="Models">
+                <input
+                  className="opencode-input opencode-profile-search"
+                  autoFocus
+                  value={modelSearch}
+                  onChange={(event) => setModelSearch(event.target.value)}
+                  placeholder="Search models or providers…"
+                  aria-label="Search models"
+                />
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={!activeProfile}
+                  className={`opencode-profile-option${!activeProfile ? ' active' : ''}`}
+                  onClick={() => handleModelChange('')}
+                >
+                  <span>{`Agent default${
+                    defaultRef
+                      ? ` (${findModel(modelOptions, defaultRef)?.name ?? defaultRef.id})`
+                      : ''
+                  }`}</span>
+                </button>
+                {filteredModelOptions.map((model) => {
+                  const providerID = modelProviderId(model);
+                  const id = modelRefId(model);
+                  const value = modelKey(providerID, id);
+                  const selected = activeModelValue !== '' && activeModelValue === value;
+                  return (
+                    <button
+                      key={`${providerID}:${id}`}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      className={`opencode-profile-option${selected ? ' active' : ''}`}
+                      onClick={() => handleModelChange(value)}
+                    >
+                      <span>{model.name ?? id}</span>
+                      <small>{providerID || 'provider'}</small>
+                    </button>
+                  );
+                })}
+                {filteredModelOptions.length === 0 && (
+                  <div className="opencode-profile-menu-empty">No matching models</div>
+                )}
+              </div>
+            )}
           </div>
-        </label>
+        </div>
 
         <label className="opencode-profile-field">
           <span>
