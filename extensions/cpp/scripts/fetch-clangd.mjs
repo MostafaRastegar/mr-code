@@ -58,4 +58,12 @@ if (!existsSync(binaryPath)) {
   rmSync(extractedDir, { recursive: true, force: true });
   execFileSync('cp', ['-R', sourceDir, extractedDir], { stdio: 'inherit' });
 }
+if (process.platform !== 'win32' && existsSync(binaryPath)) {
+  try {
+    const args = process.platform === 'darwin' ? ['-x', binaryPath] : ['--strip-all', binaryPath];
+    execFileSync('strip', args, { stdio: 'inherit' });
+  } catch (error) {
+    console.warn(`clangd was not stripped: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
 console.log(`clangd ${version} is vendored at ${extractedDir}`);

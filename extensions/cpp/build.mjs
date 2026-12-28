@@ -26,6 +26,17 @@ function vendorClangd() {
   const target = join(outdir, 'server', 'clangd', 'clangd_18.1.3');
   mkdirSync(dirname(target), { recursive: true });
   cpSync(source, target, { recursive: true });
+  stripClangd(join(target, 'bin', process.platform === 'win32' ? 'clangd.exe' : 'clangd'));
+}
+
+function stripClangd(binaryPath) {
+  if (process.platform === 'win32' || !existsSync(binaryPath)) return;
+  const args = process.platform === 'darwin' ? ['-x', binaryPath] : ['--strip-all', binaryPath];
+  try {
+    execFileSync('strip', args, { stdio: 'inherit' });
+  } catch (error) {
+    console.warn(`clangd was not stripped: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 const extensionOptions = {
