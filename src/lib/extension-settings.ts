@@ -265,6 +265,49 @@ export function isExtensionSettingModified(
   return !valuesEqual(extra[key], defaultValue);
 }
 
+function collectDefaultLeaves(
+  prefix: string,
+  value: unknown,
+  out: Array<[string, unknown]>
+): void {
+  if (isRecord(value)) {
+    for (const [key, entry] of Object.entries(value)) {
+      collectDefaultLeaves(`${prefix}.${key}`, entry, out);
+    }
+    return;
+  }
+  out.push([prefix, value]);
+}
+
+export function pruneExtensionDefaultValues(
+  settings: Settings,
+  sections: ExtensionSettingsSection[]
+): boolean {
+  let changed = false;
+  const defaultLeaves: Array<[string, unknown]> = [];
+  for (const section of sections) {
+    for (const entry of section.entries) {
+      if (Object.prototype.hasOwnProperty.call(settings.extra, entry.key)) {
+        if (valuesEqual(settings.extra[entry.key], entry.defaultValue)) {
+          delete settings.extra[entry.key];
+          changed = true;
+        }
+      }
+      if (isRecord(entry.defaultValue)) {
+        collectDefaultLeaves(entry.key, entry.defaultValue, defaultLeaves);
+      }
+    }
+  }
+  for (const [key, defaultValue] of defaultLeaves) {
+    if (!Object.prototype.hasOwnProperty.call(settings.extra, key)) continue;
+    if (valuesEqual(settings.extra[key], defaultValue)) {
+      delete settings.extra[key];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 export function formatExtensionSettingValue(value: unknown): string {
   if (typeof value === 'string') return value.length > 0 ? value : '""';
   if (value === undefined) return 'undefined';

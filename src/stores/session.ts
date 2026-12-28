@@ -26,6 +26,7 @@ import {
 import { extensionCommands, sessionCommands } from '../lib/contracts/commands';
 import { executeCommand } from '../lib/command-dispatcher';
 import { resolveLanguageForFile } from '../lib/language-resolver';
+import { syncExtensionSettingsSources } from '../lib/extension-settings-registry';
 import {
   registerOutputChannel,
   appendOutputChannel,
@@ -157,6 +158,7 @@ export async function initializeSession() {
           // synchronization mechanism between backend and frontend. All derived
           // stores (installedExtensions, activeExtensions, etc.) will recompute.
           sessionState.set(data.state);
+          syncExtensionSettingsSources(data.state?.installed_extensions);
           // CAUTION: This updates an external store (e.g., setStatusBarItems).
           // If this call throws, sessionState is already updated but the external
           // store is stale. No rollback mechanism exists. Consider wrapping in
@@ -171,6 +173,7 @@ export async function initializeSession() {
             ...s,
             installed_extensions: data.extensions,
           }));
+          syncExtensionSettingsSources(data.extensions);
           refreshExtensionRuntimeContributions();
           console.log('[Session] Extensions list updated');
           break;
@@ -583,6 +586,7 @@ export async function initializeSession() {
     // Load initial state
     const state = await sessionCommands.getState<SessionState>();
     sessionState.set(state);
+    syncExtensionSettingsSources(state.installed_extensions);
     setStatusBarItems(state.status_bar_items || []);
     void restoreWorkspaceFromState(state);
 
@@ -733,6 +737,7 @@ export async function refreshSessionState(): Promise<void> {
   try {
     const state = await sessionCommands.getState<SessionState>();
     sessionState.set(state);
+    syncExtensionSettingsSources(state.installed_extensions);
     console.log('[Session] State refreshed');
   } catch (error) {
     console.error('[Session] Failed to refresh state:', error);
