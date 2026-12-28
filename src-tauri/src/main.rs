@@ -130,6 +130,7 @@ fn main() {
             git_unstage_file,
             git_stage_all,
             git_get_diff,
+            git_get_file_at_head,
             git_push,
             git_pull,
             git_fetch,
