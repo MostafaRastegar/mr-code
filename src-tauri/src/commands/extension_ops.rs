@@ -158,7 +158,14 @@ pub async fn sync_vscode_settings(
 pub async fn get_session_configuration(
     session: State<'_, Arc<SessionManager>>,
 ) -> Result<Value, String> {
-    Ok(session.get_effective_configuration().await)
+    Ok(session.get_user_configuration().await)
+}
+
+#[tauri::command]
+pub async fn set_core_configuration_defaults(
+    session: State<'_, Arc<SessionManager>>, settings: Value,
+) -> Result<(), String> {
+    session.set_core_configuration_defaults(settings).await
 }
 
 #[tauri::command]

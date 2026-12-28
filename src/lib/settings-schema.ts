@@ -11,6 +11,14 @@ export type TabCompletion = 'on' | 'off' | 'onlySnippets';
 export type AutoIndent = 'none' | 'keep' | 'brackets' | 'advanced' | 'full';
 export type ScrollbarVisibility = 'auto' | 'visible' | 'hidden';
 export type QuickSuggestionsValue = boolean | 'on' | 'off' | 'inline';
+export type CodeActionsOnSaveValue = boolean | 'explicit' | 'always' | 'never';
+export type EditorLabelFormat = 'default' | 'short' | 'medium' | 'long';
+
+export interface TerminalDefaultProfiles {
+  windows: string;
+  linux: string;
+  osx: string;
+}
 
 export interface QuickSuggestionsOptions {
   other?: QuickSuggestionsValue;
@@ -53,6 +61,7 @@ export interface EditorSettings {
   trimAutoWhitespace: boolean;
   showUnused: boolean;
   defaultFormatter: string;
+  codeActionsOnSave: Record<string, CodeActionsOnSaveValue>;
 }
 
 export interface Settings {
@@ -64,6 +73,7 @@ export interface Settings {
     fontSize: number;
     fontFamily: string;
     scrollSensitivity: number;
+    defaultProfile: TerminalDefaultProfiles;
   };
   git: {
     autoFetch: boolean;
@@ -84,6 +94,11 @@ export interface Settings {
     editorShowTabs: boolean;
     notificationsPosition: 'bottom-right' | 'bottom-left' | 'top-right';
     notificationsShowInTitleBar: boolean;
+    editorLabelFormat: EditorLabelFormat;
+    editorLimitEnabled: boolean;
+    editorLimit: number;
+    editorEnablePreviewFromQuickOpen: boolean;
+    centeredLayoutFixedWidth: boolean;
   };
   window: {
     density: 'default' | 'compact';
@@ -98,6 +113,7 @@ export interface Settings {
   };
   json: {
     validate: boolean;
+    schemaDownload: boolean;
   };
   languageOverrides: Record<string, Record<string, unknown>>;
   extra: Record<string, unknown>;
@@ -139,6 +155,7 @@ export const defaultSettings: Settings = {
     trimAutoWhitespace: false,
     showUnused: false,
     defaultFormatter: '',
+    codeActionsOnSave: {},
   },
   theme: {
     colorTheme: 'dark',
@@ -147,6 +164,7 @@ export const defaultSettings: Settings = {
     fontSize: 14,
     fontFamily: "'Droid Sans Mono', 'Vazirmatn', monospace",
     scrollSensitivity: 1,
+    defaultProfile: { windows: '', linux: '', osx: '' },
   },
   git: {
     autoFetch: false,
@@ -167,6 +185,11 @@ export const defaultSettings: Settings = {
     editorShowTabs: true,
     notificationsPosition: 'bottom-right',
     notificationsShowInTitleBar: false,
+    editorLabelFormat: 'default',
+    editorLimitEnabled: false,
+    editorLimit: 10,
+    editorEnablePreviewFromQuickOpen: false,
+    centeredLayoutFixedWidth: true,
   },
   window: {
     density: 'default',
@@ -181,6 +204,7 @@ export const defaultSettings: Settings = {
   },
   json: {
     validate: true,
+    schemaDownload: true,
   },
   languageOverrides: {},
   extra: {},
@@ -196,9 +220,13 @@ export function cloneDefaults(): Settings {
         typeof defaultSettings.editor.quickSuggestions === 'object'
           ? { ...defaultSettings.editor.quickSuggestions }
           : defaultSettings.editor.quickSuggestions,
+      codeActionsOnSave: { ...defaultSettings.editor.codeActionsOnSave },
     },
     theme: { ...defaultSettings.theme },
-    terminal: { ...defaultSettings.terminal },
+    terminal: {
+      ...defaultSettings.terminal,
+      defaultProfile: { ...defaultSettings.terminal.defaultProfile },
+    },
     git: { ...defaultSettings.git },
     workbench: {
       ...defaultSettings.workbench,

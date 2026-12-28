@@ -43,7 +43,40 @@ impl ConfigurationStore {
                 reconcile_string_leaf(&mut self.workspace, key);
             }
         }
+        self.prune_global_defaults(&defaults);
         self.defaults_by_owner.insert(owner.to_string(), defaults);
+    }
+
+    pub fn prune_global_defaults(&mut self, defaults: &Map<String, Value>) -> bool {
+        let mut removed = false;
+        for (key, default) in defaults {
+            if self.global.get(key) == Some(default) {
+                self.global.remove(key);
+                removed = true;
+            }
+            if default.is_object() {
+                let mut flat_defaults = Map::new();
+                flatten_into(key, default, &mut flat_defaults, false);
+                for (flat_key, flat_value) in flat_defaults {
+                    if self.global.get(&flat_key) == Some(&flat_value) {
+                        self.global.remove(&flat_key);
+                        removed = true;
+                    }
+                }
+            }
+        }
+        if removed {
+            let _ = self.save_global();
+        }
+        removed
+    }
+
+    pub fn set_core_defaults(&mut self, data: Value) -> Result<(), String> {
+        let defaults = value_to_flat(&data);
+        self.prune_global_defaults(&defaults);
+        self.defaults_by_owner
+            .insert("__mrcode_core__".to_string(), defaults);
+        Ok(())
     }
 
     pub fn remove_extension_defaults(&mut self, owner: &str) {
@@ -89,8 +122,15 @@ impl ConfigurationStore {
         merged
     }
 
-    pub fn effective_flat(&self) -> Value {
-        Value::Object(self.effective_flat_map())
+    fn user_flat_map(&self) -> Map<String, Value> {
+        let mut merged = Map::new();
+        merge_layer(&mut merged, &self.global);
+        merge_layer(&mut merged, &self.workspace);
+        merged
+    }
+
+    pub fn user_flat(&self) -> Value {
+        Value::Object(self.user_flat_map())
     }
 
     pub fn flat_layers(&self) -> Value {
@@ -613,5 +653,96 @@ mod tests {
         assert_eq!(saved_workspace["peacock.color"], "#445566");
         let saved_global = fs::read_to_string(dir.path().join("settings.json")).unwrap_or_default();
         assert!(!saved_global.contains("peacock.color"));
+    }
+
+    #[test]
+    fn user_layer_excludes_defaults_and_prunes_leaked_default_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{
+                "mrc-agent": {
+                    "some": { "flag": true },
+                    "keep": "custom"
+                },
+                "editor": { "fontSize": 15 }
+            }"#,
+        )
+        .unwrap();
+
+        let mut store = ConfigurationStore::new(path.clone()).unwrap();
+        let mut defaults = Map::new();
+        defaults.insert("mrc-agent.some.flag".to_string(), json!(true));
+        defaults.insert("mrc-agent.keep".to_string(), json!("default"));
+        store.set_extension_defaults("mrc-agent", defaults);
+
+        let user = store.user_flat();
+        assert!(user.get("mrc-agent.some.flag").is_none());
+        assert_eq!(user.get("mrc-agent.keep").and_then(Value::as_str), Some("custom"));
+        assert_eq!(user.get("editor.fontSize").and_then(Value::as_i64), Some(15));
+
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(saved.pointer("/mrc-agent/some/flag").is_none());
+        assert_eq!(saved.pointer("/mrc-agent/keep").and_then(Value::as_str), Some("custom"));
+
+        let effective = store.snapshot(Some("mrc-agent"));
+        assert_eq!(effective.pointer("/some/flag").and_then(Value::as_bool), Some(true));
+    }
+
+    #[test]
+    fn core_defaults_prune_global_and_nested_defaults_are_isolated() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{
+                "editor": { "fontSize": 14, "tabSize": 4 },
+                "mrc-agent": {
+                    "autoApprove": {
+                        "readAll": false,
+                        "executeAll": true
+                    }
+                }
+            }"#,
+        )
+        .unwrap();
+
+        let mut store = ConfigurationStore::new(path.clone()).unwrap();
+        store
+            .set_core_defaults(json!({ "editor": { "fontSize": 14, "tabSize": 2 } }))
+            .unwrap();
+        let mut defaults = Map::new();
+        defaults.insert(
+            "mrc-agent.autoApprove".to_string(),
+            json!({ "readAll": false, "executeAll": false }),
+        );
+        store.set_extension_defaults("mrc-agent", defaults);
+
+        let user = store.user_flat();
+        assert!(user.get("editor.fontSize").is_none());
+        assert_eq!(user.get("editor.tabSize").and_then(Value::as_i64), Some(4));
+        assert!(user.get("mrc-agent.autoApprove.readAll").is_none());
+        assert_eq!(
+            user.get("mrc-agent.autoApprove.executeAll").and_then(Value::as_bool),
+            Some(true)
+        );
+
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(saved.pointer("/editor/fontSize").is_none());
+        assert_eq!(saved.pointer("/editor/tabSize").and_then(Value::as_i64), Some(4));
+        assert!(saved.pointer("/mrc-agent/autoApprove/readAll").is_none());
+        assert_eq!(
+            saved.pointer("/mrc-agent/autoApprove/executeAll").and_then(Value::as_bool),
+            Some(true)
+        );
+
+        assert_eq!(
+            store
+                .snapshot(Some("editor"))
+                .get("fontSize")
+                .and_then(Value::as_i64),
+            Some(14)
+        );
     }
 }

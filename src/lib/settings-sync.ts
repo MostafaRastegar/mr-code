@@ -1,12 +1,19 @@
 import { invoke } from './tauri';
-import { settingsStore } from './settings-store';
+import { settingsStore, type Settings } from './settings-store';
+import { cloneDefaults } from './settings-schema';
 import {
   flattenToNestedConfig,
   settingsToVscodeJson,
+  settingsToVscodeJsonSparse,
   vscodeJsonToSettings,
   type ThemeReference,
 } from './vscode-settings';
 import { themeManager } from './theme';
+import {
+  ensureExtensionSettingsSourcesReady,
+  pruneRegisteredExtensionDefaults,
+  pruneUnregisteredExtensionSettings,
+} from './extension-settings-registry';
 
 let initialized = false;
 let unsubscribe: (() => void) | null = null;
@@ -22,6 +29,11 @@ async function loadThemeReferences(): Promise<ThemeReference[]> {
   }
 }
 
+function cleanSettings(settings: Settings): void {
+  pruneRegisteredExtensionDefaults(settings);
+  pruneUnregisteredExtensionSettings(settings);
+}
+
 async function fetchEffectiveConfiguration(): Promise<Record<string, unknown> | null> {
   try {
     const effective = await invoke<Record<string, unknown> | null>('get_session_configuration');
@@ -29,12 +41,23 @@ async function fetchEffectiveConfiguration(): Promise<Record<string, unknown> | 
       return null;
     }
 
+    await ensureExtensionSettingsSourcesReady();
     const themes = await loadThemeReferences();
-    const current = settingsStore.getState();
-    const merged = { ...settingsToVscodeJson(current), ...effective };
+    const current = JSON.parse(JSON.stringify(settingsStore.getState())) as Settings;
+    cleanSettings(current);
+    const merged = { ...settingsToVscodeJsonSparse(current), ...effective };
     const next = vscodeJsonToSettings(merged, themes);
+    cleanSettings(next);
+    const nextFlat = settingsToVscodeJsonSparse(next);
+    const deletions: Record<string, unknown> = {};
+    for (const key of Object.keys(effective)) {
+      if (!Object.prototype.hasOwnProperty.call(nextFlat, key)) {
+        deletions[key] = null;
+      }
+    }
     settingsStore.setFromBackend(next);
-    lastKnownFlat = settingsToVscodeJson(next);
+    lastKnownFlat = nextFlat;
+    syncFlatSettings(deletions);
     return effective;
   } catch (error) {
     console.error('[SettingsSync] Failed to load backend configuration:', error);
@@ -65,6 +88,11 @@ function syncFlatSettings(flat: Record<string, unknown>): void {
 }
 
 export async function initializeSettingsSync(): Promise<void> {
+  const defaultFlat = settingsToVscodeJson(cloneDefaults());
+  await invoke('set_core_configuration_defaults', {
+    settings: flattenToNestedConfig(defaultFlat),
+  }).catch(() => {});
+
   const effective = await refreshSettingsFromBackend();
 
   if (initialized) {
@@ -72,7 +100,7 @@ export async function initializeSettingsSync(): Promise<void> {
   }
   initialized = true;
 
-  const currentFlat = settingsToVscodeJson(settingsStore.getState());
+  const currentFlat = settingsToVscodeJsonSparse(settingsStore.getState());
   const missing: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(currentFlat)) {
     if (!effective || !Object.prototype.hasOwnProperty.call(effective, key)) {
@@ -86,7 +114,7 @@ export async function initializeSettingsSync(): Promise<void> {
     if (settingsStore.isApplyingBackendSettings()) {
       return;
     }
-    const nextFlat = settingsToVscodeJson(settings);
+    const nextFlat = settingsToVscodeJsonSparse(settings);
     const changed: Record<string, unknown> = {};
     const keys = new Set([...Object.keys(lastKnownFlat), ...Object.keys(nextFlat)]);
     for (const key of keys) {

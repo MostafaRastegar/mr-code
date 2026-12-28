@@ -109,6 +109,14 @@ impl SessionManager {
                             self.register_extension_contributions(&path, &info.id).await;
                         } else {
                             self.unregister_extension_contributions(&info.id).await;
+                            if let Ok(content) = fs::read_to_string(path.join("package.json")) {
+                                if let Ok(package_json) = serde_json::from_str::<serde_json::Value>(&content) {
+                                    let defaults = collect_extension_configuration_defaults(&package_json);
+                                    if !defaults.is_empty() {
+                                        self.configuration.write().await.prune_global_defaults(&defaults);
+                                    }
+                                }
+                            }
                         }
                         extensions.push(info);
                     }
