@@ -100,9 +100,7 @@ fn get_signature(repo: &Repository) -> Result<Signature<'static>, GitError> {
 
 ## Viewing Diffs
 
-<!-- SCREENSHOT: screenshots/user-guide/git-diff-view.png -->
-!!! screenshot "Source Control → click a changed file → side-by-side diff view"
-    Capture the diff viewer showing HEAD vs working-tree changes with green/red highlights.
+![Source Control → click a changed file → side-by-side diff view](../assets/screenshots/user-guide/git-diff-view.png)
 
 Click any changed file in the SCM view to open a diff showing what has changed.
 

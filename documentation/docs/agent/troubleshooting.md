@@ -55,9 +55,7 @@ If `mrc-agent.binaryPath` is set to a path that does not exist, the extension re
 3. Check the header **⋯** menu: **Retry server** restarts startup, **Stop server** stops the extension-managed connection. **OpenCode Center** shows the current status and version.
 4. If no provider is configured, OpenCode may refuse requests. Set up a provider in OpenCode (for example `opencode auth login`) or in **Agent Center**.
 
-<!-- SCREENSHOT: screenshots/agent/troubleshooting-setup.png -->
-!!! screenshot "Agent sidebar → setup panel with an error or detection failure"
-    Capture the setup panel showing the detection result and error banner, plus the header **⋯** menu with **Retry server**.
+![Agent sidebar → setup panel with an error or detection failure](../assets/screenshots/agent/troubleshooting-setup.png)
 
 ---
 

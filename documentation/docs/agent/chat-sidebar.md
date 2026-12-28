@@ -26,9 +26,7 @@ The Agent sidebar is the main working surface of MRCode Agent. It lives in the *
 └──────────────────────────────────────────┘
 ```
 
-<!-- SCREENSHOT: screenshots/agent/sidebar-layout.png -->
-!!! screenshot "Agent sidebar → annotated layout"
-    Capture the full sidebar and annotate the header tabs, session bar, active conversation, and composer. Use arrows/labels for each region.
+![Agent sidebar → annotated layout](../assets/screenshots/agent/sidebar-layout.png)
 
 ---
 
@@ -57,9 +55,7 @@ The Agent sidebar is the main working surface of MRCode Agent. It lives in the *
 
 Sessions are stored by OpenCode, so they persist across window reloads and can be resumed later.
 
-<!-- SCREENSHOT: screenshots/agent/session-bar.png -->
-!!! screenshot "Agent sidebar → session bar with the session picker open"
-    Capture the open session list showing search, session titles, statuses, and the rename/archive/delete/fork icons on a session row.
+![Agent sidebar → session bar with the session picker open](../assets/screenshots/agent/session-bar.png)
 
 ---
 

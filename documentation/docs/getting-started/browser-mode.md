@@ -27,9 +27,7 @@ npm run preview
 
 Because the site is a static export, it can be hosted on any static web host, but the **File System Access API requires a secure context** (`http://localhost`/`127.0.0.1` or HTTPS).
 
-<!-- SCREENSHOT: screenshots/browser/browser-local-folder.png -->
-!!! screenshot "Browser → Chrome/Edge at localhost:1420 → Open Folder picks a real folder"
-    Capture the browser window with a local folder open in Explorer, a file being edited, and the status bar showing a local browser workspace.
+![Browser → Chrome/Edge at localhost:1420 → Open Folder picks a real folder](../assets/screenshots/browser/browser-local-folder.png)
 
 ---
 
@@ -43,9 +41,7 @@ Because the site is a static export, it can be hosted on any static web host, bu
 
 If the browser does not support `showDirectoryPicker`, MRCode falls back to an **OPFS** workspace under the fixed path `/browser/BrowserWorkspace`. You can edit, create, and search files there, and the workspace is restored after reload.
 
-<!-- SCREENSHOT: screenshots/browser/browser-open-folder.png -->
-!!! screenshot "Browser → Explorer → Open Folder action and folder picker"
-    Capture the Open Folder button in the Explorer toolbar and the browser directory picker (or the OPFS fallback notice if applicable).
+![Browser → Explorer → Open Folder action and folder picker](../assets/screenshots/browser/browser-open-folder.png)
 
 ---
 
@@ -82,9 +78,7 @@ To use the terminal, Git, remote workspaces, search, and the Agent from the brow
 3. In the **Remote server** dialog enter the **Server URL** and optional **Access token**, then connect.
 4. Open the **Server folder path** you want to work on.
 
-<!-- SCREENSHOT: screenshots/browser/remote-dialog-browser.png -->
-!!! screenshot "Browser → Explorer plug icon or status bar Offline → Remote server dialog"
-    Capture the remote dialog with Server URL, Access token, Connect button, and Server folder path.
+![Browser → Explorer plug icon or status bar Offline → Remote server dialog](../assets/screenshots/browser/remote-dialog-browser.png)
 
 ---
 

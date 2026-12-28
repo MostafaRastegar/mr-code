@@ -36,9 +36,7 @@ See [Marketplace](marketplace.md#dynamic-product-list) for how the dynamic list 
 
 Extensions that need a language server or debug adapter are installed with their own dependencies; see [Recommended Extensions](recommended-extensions.md) for the extensions maintained in this repository.
 
-<!-- SCREENSHOT: screenshots/extensions/installing-progress.png -->
-!!! screenshot "Extensions view → install in progress"
-    Capture the moment after clicking **Install** on a Marketplace card: the button showing **Installing…** and the info banner after completion (for example `Installed Git History v1.0.0`).
+![Extensions view → install in progress](../assets/screenshots/extensions/installing-progress.png)
 
 ---
 

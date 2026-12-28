@@ -17,9 +17,7 @@ MRCode extends Monaco's built-in tokenization with a WASM-based TextMate grammar
 
 ## IntelliSense and Autocomplete
 
-<!-- SCREENSHOT: screenshots/user-guide/editor-intellisense.png -->
-!!! screenshot "Editor → typing a symbol → IntelliSense suggestion widget"
-    Capture the autocomplete dropdown with documentation and a highlighted suggestion.
+![Editor → typing a symbol → IntelliSense suggestion widget](../assets/screenshots/user-guide/editor-intellisense.png)
 
 IntelliSense provides smart completions based on variable types, function definitions, and imported modules. MRCode's language features pipeline works as follows:
 

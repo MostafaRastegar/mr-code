@@ -13,7 +13,7 @@ The MRCode repository ships a set of first-party extensions under `extensions/`.
 
 | Extension | ID | What it provides |
 |---|---|---|
-| **MRCode Agent** | `mrcode.mrc-agent` | OpenCode agent sidebar and Agent Center — chat, ask mode, context commands, permissions, git commit messages |
+| **MRCode Agent** | `MostafaRastegar.mrc-agent` | OpenCode agent sidebar and Agent Center — chat, ask mode, context commands, permissions, git commit messages |
 | **Python** | `mrcode.python` | BasedPyright language server, interpreter discovery, running, linting, formatting, testing, diagnostics |
 | **Python Debugger** | `mrcode.python-debugger` | DAP-based Python debugging with bundled open-source debugpy |
 | **C/C++** | `mrcode.cpp` | Bundled clangd IntelliSense, diagnostics, formatting, compiler discovery, building and running |
@@ -48,9 +48,7 @@ Provides native Python language support with the BasedPyright language server:
 
 Pair it with **Python Debugger** for breakpoints, stepping, variables, and call stacks.
 
-<!-- SCREENSHOT: screenshots/extensions/recommended-python.png -->
-!!! screenshot "Editor with a Python file, Problems panel showing BasedPyright diagnostics, and status bar language mode set to Python"
-    Capture a Python file with an intentional type error so the Problems panel and inline squiggles are visible.
+![Editor with a Python file, Problems panel showing BasedPyright diagnostics, and status bar language mode set to Python](../assets/screenshots/extensions/recommended-python.png)
 
 ### C/C++
 

@@ -199,9 +199,7 @@ RPC file read/write round-trip also succeeded (`write_file` + `read_file`).
 
 ## 5. What works remotely
 
-<!-- SCREENSHOT: screenshots/guides/remote-ssh-workspace.png -->
-!!! screenshot "Remote workspace → Explorer remote folder + terminal + Git changes"
-    Capture a remote workspace with remote Explorer, running terminal, and Source Control changes visible.
+![Remote workspace → Explorer remote folder + terminal + Git changes](../assets/screenshots/guides/remote-ssh-workspace.png)
 
 When connected to a remote workspace, MRCode routes these operations to `mrcode-server`:
 - File operations (read/write/create/delete/rename/copy, read directory)

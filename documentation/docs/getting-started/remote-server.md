@@ -69,13 +69,9 @@ Use the same dialog from the Explorer plug icon or the status bar **Offline** in
 
 ![Explorer → plug icon (or status bar Remote/SSH) → Remote server dialog in desktop app](../assets/screenshots/remote/remote-dialog-desktop.png)
 
-<!-- SCREENSHOT: screenshots/remote/remote-connected.png -->
-!!! screenshot "Status bar connected to a remote server and Explorer showing a remote folder"
-    Capture the status bar remote indicator showing the connected server URL/workspace and the Explorer with the remote workspace root.
+![Status bar connected to a remote server and Explorer showing a remote folder](../assets/screenshots/remote/remote-connected.png)
 
-<!-- SCREENSHOT: screenshots/remote/terminal-remote.png -->
-!!! screenshot "Remote workspace → Terminal panel with a running remote PTY terminal"
-    Capture an integrated terminal running a command on the remote host, with the remote indicator in the status bar.
+![Remote workspace → Terminal panel with a running remote PTY terminal](../assets/screenshots/remote/terminal-remote.png)
 
 ---
 

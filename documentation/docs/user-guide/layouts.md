@@ -20,9 +20,7 @@ The title bar has quick layout buttons:
 | **Three columns layout** | Three editor columns |
 | **Split editor right** | Splits the active editor into a new column to the right |
 
-<!-- SCREENSHOT: screenshots/ui/layout-presets.png -->
-!!! screenshot "Title bar → layout preset buttons and a three-column layout"
-    Capture the title bar preset buttons and the editor area with three columns (each with an open file), plus the drag handles between columns.
+![Title bar → layout preset buttons and a three-column layout](../assets/screenshots/ui/layout-presets.png)
 
 ---
 
@@ -52,9 +50,7 @@ Settings are persisted in the workbench layout store and restored on reload.
 - Each column has its own tab bar, active editor, and panel pane.
 - Open a new column with **Split editor right** in the title bar or by dragging a tab to the edge of the editor area.
 
-<!-- SCREENSHOT: screenshots/ui/multi-column-drag.png -->
-!!! screenshot "Dragging a tab to create a new column"
-    Capture the moment a tab is dragged to the editor edge, showing the drop target highlight.
+![Dragging a tab to create a new column](../assets/screenshots/ui/multi-column-drag.png)
 
 ---
 

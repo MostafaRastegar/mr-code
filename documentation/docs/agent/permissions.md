@@ -19,9 +19,7 @@ When a permission request needs review, a card appears in the Chat tab with:
 - **Always allow this action for this workspace** — saves a workspace permission rule
 - A dismiss action for the request
 
-<!-- SCREENSHOT: screenshots/agent/permission-card.png -->
-!!! screenshot "Agent sidebar → Chat tab → permission card"
-    Capture a permission request card showing the command/file details, **Details** expander, allow/deny buttons, and **Always allow this action for this workspace**.
+![Agent sidebar → Chat tab → permission card](../assets/screenshots/agent/permission-card.png)
 
 Responses are streamed back to OpenCode and the card shows the resolved decision.
 
@@ -37,9 +35,7 @@ Open the **Workspace permissions** menu from the permissions shield icon in the 
 
 Saved rules are sent to the OpenCode session alongside the auto-approval policy so the session and the local rules stay in sync.
 
-<!-- SCREENSHOT: screenshots/agent/workspace-permissions-menu.png -->
-!!! screenshot "Agent sidebar header → Workspace permissions menu"
-    Capture the open Workspace permissions popover with the rule form, saved rules list, and delete buttons.
+![Agent sidebar header → Workspace permissions menu](../assets/screenshots/agent/workspace-permissions-menu.png)
 
 ---
 
@@ -66,9 +62,7 @@ Open **Auto Approve settings** from the agent header **⋯** menu (it opens **Ag
 
 When YOLO Mode is active, the badge in the agent header warns you, for example: *YOLO Mode is enabled. Click to manage Auto Approve settings.*
 
-<!-- SCREENSHOT: screenshots/agent/auto-approve-permissions-tab.png -->
-!!! screenshot "Agent Center → Permissions tab (opened from Agent header → ⋯ → Auto Approve settings)"
-    Capture the Permissions tab with the feature switches visible and, if possible, the YOLO badge in the agent header next to it.
+![Agent Center → Permissions tab (opened from Agent header → ⋯ → Auto Approve settings)](../assets/screenshots/agent/auto-approve-permissions-tab.png)
 
 ---
 

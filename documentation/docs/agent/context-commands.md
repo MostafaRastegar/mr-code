@@ -76,9 +76,7 @@ These actions share the same flow:
 | **Debug with Agent** | Investigate a bug systematically and verify a fix |
 | **Deep Plan with Agent** | Produce a detailed ordered implementation plan without editing files |
 
-<!-- SCREENSHOT: screenshots/agent/context-action-composer.png -->
-!!! screenshot "Agent composer after running Fix with Agent on a selection"
-    Capture the composer pre-filled with `/mrc-fix`, the `Target:` line, `Diagnostics (n):` lines, and the selected code block, ready to send.
+![Agent composer after running Fix with Agent on a selection](../assets/screenshots/agent/context-action-composer.png)
 
 ---
 

@@ -37,9 +37,7 @@ When the agent asks to read a file, run a command, or edit outside your auto-app
 
 See [Permissions and Auto Approve](permissions.md) for the full model and how to reduce prompts safely.
 
-<!-- SCREENSHOT: screenshots/agent/quick-start-permission.png -->
-!!! screenshot "Agent sidebar → Chat tab → permission card"
-    Capture a pending permission request with its command/file detail, **Details** expander, approve/deny actions, and **Always allow this action for this workspace**.
+![Agent sidebar → Chat tab → permission card](../assets/screenshots/agent/quick-start-permission.png)
 
 ---
 

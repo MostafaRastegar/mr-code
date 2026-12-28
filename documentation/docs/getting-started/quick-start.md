@@ -76,9 +76,7 @@ Git uses `git2`; no external `git` binary is required for these operations.
 
 ## Browser Mode
 
-<!-- SCREENSHOT: screenshots/getting-started/quick-start-browser.png -->
-!!! screenshot "Browser → Open Folder → local folder in Explorer"
-    Capture the browser editor with a local folder opened through the File System Access picker.
+![Browser → Open Folder → local folder in Explorer](../assets/screenshots/getting-started/quick-start-browser.png)
 
 ```bash
 npm install
@@ -116,9 +114,7 @@ Local files stay local to the browser page:
 
 ## Remote Backend
 
-<!-- SCREENSHOT: screenshots/getting-started/quick-start-remote.png -->
-!!! screenshot "Remote server dialog connected and a remote terminal running"
-    Capture the Remote server dialog with a connected server and the Terminal panel open on a remote workspace.
+![Remote server dialog connected and a remote terminal running](../assets/screenshots/getting-started/quick-start-remote.png)
 
 Start the server:
 
