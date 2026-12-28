@@ -204,6 +204,11 @@ export async function sendPrompt(
     const finishedDuringSend = hasTerminalEventSince(sessionId, eventSeqAtSend);
     updateAgentStore((state) => {
       state.error = null;
+      if (state.sessionRecovery[sessionId]) {
+        const next = { ...state.sessionRecovery };
+        delete next[sessionId];
+        state.sessionRecovery = next;
+      }
       if (shouldStartStreaming) {
         if (finishedDuringSend) {
           state.streaming = false;
@@ -270,6 +275,11 @@ export async function runCommandOnSession(
     const finishedDuringSend = hasTerminalEventSince(sessionId, eventSeqAtSend);
     updateAgentStore((state) => {
       state.error = null;
+      if (state.sessionRecovery[sessionId]) {
+        const next = { ...state.sessionRecovery };
+        delete next[sessionId];
+        state.sessionRecovery = next;
+      }
       if (shouldStartStreaming) {
         if (finishedDuringSend) {
           state.streaming = false;
@@ -341,6 +351,7 @@ export async function runShellCommand(command: string): Promise<Record<string, u
 export async function abortCurrentSession(): Promise<void> {
   const sessionId = get(agentStore).activeSessionId;
   if (!sessionId) return;
+  const wasActive = isSessionStreaming(sessionId) || get(agentStore).inbox.length > 0;
   abortEpoch += 1;
   stopStreamingWatch();
   resetStreamingProjection();
@@ -350,6 +361,9 @@ export async function abortCurrentSession(): Promise<void> {
   updateAgentStore((state) => {
     state.streaming = false;
     state.streamingProjection = null;
+    if (wasActive) {
+      state.sessionRecovery = { ...state.sessionRecovery, [sessionId]: 'aborted' };
+    }
     if (state.activeSessionId === sessionId) state.inbox = [];
     state.sessions = state.sessions.map((session) =>
       session.id === sessionId && session.time

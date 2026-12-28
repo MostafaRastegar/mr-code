@@ -125,6 +125,8 @@ export interface AgentMessage {
   [key: string]: unknown;
 }
 
+export type AgentRecoveryReason = 'aborted' | 'failed' | 'interrupted' | 'error';
+
 export interface AgentState {
   initialized: boolean;
   status: AgentStatus;
@@ -157,6 +159,7 @@ export interface AgentState {
   sessionCursor: string | null;
   hasMoreSessions: boolean;
   resyncing: boolean;
+  sessionRecovery: Record<string, AgentRecoveryReason>;
 }
 
 const initialState: AgentState = {
@@ -191,6 +194,7 @@ const initialState: AgentState = {
   sessionCursor: null,
   hasMoreSessions: false,
   resyncing: false,
+  sessionRecovery: {},
 };
 
 export const agentStore = writable<AgentState>(initialState);
@@ -233,5 +237,6 @@ export function resetAgentStore(): void {
     state.sessionCursor = null;
     state.hasMoreSessions = false;
     state.resyncing = false;
+    state.sessionRecovery = {};
   });
 }

@@ -489,8 +489,39 @@ export function handleAgentEvent(payload: unknown): void {
       if (session) {
         session.time = { ...(session.time ?? {}), busy: Date.now() };
       }
+      if (draft.sessionRecovery[eventSessionId]) {
+        const next = { ...draft.sessionRecovery };
+        delete next[eventSessionId];
+        draft.sessionRecovery = next;
+      }
     });
     scheduleSessionsRefresh();
+  }
+
+  if (eventSessionId && eventType === 'session.execution.succeeded') {
+    updateAgentStore((draft) => {
+      if (!draft.sessionRecovery[eventSessionId]) return;
+      const next = { ...draft.sessionRecovery };
+      delete next[eventSessionId];
+      draft.sessionRecovery = next;
+    });
+  }
+
+  if (
+    eventSessionId &&
+    (eventType === 'session.execution.failed' ||
+      eventType === 'session.execution.interrupted' ||
+      eventType === 'session.execution.aborted')
+  ) {
+    const reason =
+      eventType === 'session.execution.failed'
+        ? 'failed'
+        : eventType === 'session.execution.interrupted'
+          ? 'interrupted'
+          : 'aborted';
+    updateAgentStore((draft) => {
+      draft.sessionRecovery = { ...draft.sessionRecovery, [eventSessionId]: reason };
+    });
   }
 
   if (
@@ -617,6 +648,13 @@ export function handleAgentEvent(payload: unknown): void {
       if (!eventSessionId || !state.activeSessionId || eventSessionId === state.activeSessionId) {
         state.error = message || 'Agent request failed';
         state.streaming = false;
+      }
+      const targetSessionId = eventSessionId || state.activeSessionId;
+      if (targetSessionId) {
+        state.sessionRecovery = {
+          ...state.sessionRecovery,
+          [targetSessionId]: 'error',
+        };
       }
     });
   }

@@ -112,6 +112,16 @@ test('rapid idle event does not leave streaming stuck; stop cancels inbox', asyn
   assert.ok(methods.includes('agent_abort_session'));
   assert.ok(methods.includes('agent_cancel_inbox'));
   assert.equal(stores.agentStore.getState().streaming, false);
+  assert.equal(stores.agentStore.getState().sessionRecovery.s1, 'aborted');
+
+  host.sendEvent({ type: 'session.execution.interrupted', data: { sessionID: 's1' } });
+  assert.equal(stores.agentStore.getState().sessionRecovery.s1, 'interrupted');
+  host.sendEvent({ type: 'session.execution.started', data: { sessionID: 's1' } });
+  assert.equal(stores.agentStore.getState().sessionRecovery.s1, undefined);
+  host.sendEvent({ type: 'session.error', data: { sessionID: 's1', error: 'boom' } });
+  assert.equal(stores.agentStore.getState().sessionRecovery.s1, 'error');
+  host.sendEvent({ type: 'session.execution.succeeded', data: { sessionID: 's1' } });
+  assert.equal(stores.agentStore.getState().sessionRecovery.s1, undefined);
 
   await new Promise((resolve) => setTimeout(resolve, 250));
 

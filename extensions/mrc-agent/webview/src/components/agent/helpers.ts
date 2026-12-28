@@ -250,6 +250,50 @@ export function messageRetryError(message: AgentMessage): string | null {
   return attempt > 0 ? `Attempt ${attempt}: ${text}` : text;
 }
 
+export function shouldShowRetryAction(options: {
+  activeSessionId: string | null;
+  streaming: boolean;
+  sending: boolean;
+  sessionBusy: boolean;
+  recoveryReason?: string | null;
+  hasRetryError: boolean;
+  lastConversationRole?: 'user' | 'assistant' | null;
+}): boolean {
+  if (
+    !options.activeSessionId ||
+    options.streaming ||
+    options.sending ||
+    options.sessionBusy
+  ) {
+    return false;
+  }
+  if (options.recoveryReason) return true;
+  if (options.hasRetryError) return true;
+  return options.lastConversationRole === 'user';
+}
+
+export function isPlanAgentId(agentId?: string | null): boolean {
+  return (agentId ?? '').trim().toLowerCase() === 'plan';
+}
+
+export function shouldOfferPlanContinue(options: {
+  hasActiveSession: boolean;
+  agentId?: string | null;
+  streaming: boolean;
+  sending: boolean;
+  sessionBusy: boolean;
+  hasAssistantText: boolean;
+}): boolean {
+  return (
+    options.hasActiveSession &&
+    isPlanAgentId(options.agentId) &&
+    options.hasAssistantText &&
+    !options.streaming &&
+    !options.sending &&
+    !options.sessionBusy
+  );
+}
+
 export function toolSummary(part: AgentMessagePart): string {
   const input = part.state?.input;
   if (!input) return '';
