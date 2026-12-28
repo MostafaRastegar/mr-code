@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { cancelAgentForm, replyAgentForm } from '../../lib/agent/controller';
 import { AgentForm, AgentFormField } from '../../lib/agent/api';
+import { getTextDirection, textLang } from '../../lib/agent/text-direction';
 import { useStoreValue } from '../../lib/hooks';
 import { toastStore } from '../../lib/error-handler';
 
@@ -49,6 +50,8 @@ export function FormModal({ form, onClose }: FormModalProps) {
     }
     return values;
   }, [fields]);
+  const titleText = form.title ?? '';
+  const titleDirection = getTextDirection(titleText);
   const [values, setValues] = useState<Record<string, unknown>>(initialValues);
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -138,32 +141,48 @@ export function FormModal({ form, onClose }: FormModalProps) {
         role="dialog"
         aria-modal="true"
         aria-label={form.title ?? 'Form'}
+        dir={titleDirection}
       >
         <div className="agent-form-header">
-          <h3>{form.title ?? 'OpenCode needs input'}</h3>
+          <h3 dir={titleDirection} lang={textLang(titleText)}>
+            {form.title ?? 'OpenCode needs input'}
+          </h3>
         </div>
         <div className="agent-form-body">
           {error && (
             <div className="agent-error-banner">
               <IconAlertTriangle size={14} />
-              <span>{error}</span>
+              <span dir={getTextDirection(error)} lang={textLang(error)}>{error}</span>
             </div>
           )}
-          {visibleFields.length === 0 && <p className="agent-muted">This form has no fields.</p>}
+          {visibleFields.length === 0 && (
+            <p className="agent-muted" dir="ltr">This form has no fields.</p>
+          )}
           {visibleFields.map((field) => {
             const value = values[field.key];
             const options = optionsFor(field);
             const customValue = customValues[field.key] ?? '';
             const selectedValues = Array.isArray(value) ? (value as string[]) : [];
+            const labelText = field.title ?? field.key;
             return (
               <div className="agent-form-field" key={field.key}>
                 <label>
-                  <span className="agent-form-label">
-                    {field.title ?? field.key}
+                  <span
+                    className="agent-form-label"
+                    dir={getTextDirection(labelText)}
+                    lang={textLang(labelText)}
+                  >
+                    {labelText}
                     {field.required ? ' *' : ''}
                   </span>
                   {field.description && (
-                    <span className="agent-form-description">{field.description}</span>
+                    <span
+                      className="agent-form-description"
+                      dir={getTextDirection(field.description)}
+                      lang={textLang(field.description)}
+                    >
+                      {field.description}
+                    </span>
                   )}
                   {field.type === 'boolean' ? (
                     <label className="agent-checkbox-label">
@@ -172,7 +191,9 @@ export function FormModal({ form, onClose }: FormModalProps) {
                         checked={Boolean(value)}
                         onChange={(event) => setValue(field.key, event.target.checked)}
                       />
-                      <span>{field.title ?? field.key}</span>
+                      <span dir={getTextDirection(labelText)} lang={textLang(labelText)}>
+                        {labelText}
+                      </span>
                     </label>
                   ) : field.type === 'multiselect' ? (
                     <>
@@ -191,7 +212,9 @@ export function FormModal({ form, onClose }: FormModalProps) {
                                 )
                               }
                             />
-                            <span>{option.label}</span>
+                            <span dir={getTextDirection(option.label)} lang={textLang(option.label)}>
+                              {option.label}
+                            </span>
                           </label>
                         ))}
                         {field.custom &&
@@ -209,7 +232,9 @@ export function FormModal({ form, onClose }: FormModalProps) {
                                     )
                                   }
                                 />
-                                <span>{item}</span>
+                                <span dir={getTextDirection(item)} lang={textLang(item)}>
+                                  {item}
+                                </span>
                               </label>
                             ))}
                       </div>
@@ -217,6 +242,7 @@ export function FormModal({ form, onClose }: FormModalProps) {
                         <div className="agent-form-custom-row">
                           <input
                             type="text"
+                            dir="auto"
                             value={customValue}
                             placeholder="Add a custom answer…"
                             onChange={(event) => setCustomValue(field.key, event.target.value)}
@@ -247,6 +273,7 @@ export function FormModal({ form, onClose }: FormModalProps) {
                       )}
                       <input
                         type="text"
+                        dir="auto"
                         value={typeof value === 'string' ? value : ''}
                         placeholder={field.placeholder}
                         onChange={(event) => setValue(field.key, event.target.value)}
@@ -272,6 +299,7 @@ export function FormModal({ form, onClose }: FormModalProps) {
                         <div className="agent-form-custom-row">
                           <input
                             type="text"
+                            dir="auto"
                             value={customValue}
                             placeholder="Or type a custom answer…"
                             onChange={(event) => setCustomValue(field.key, event.target.value)}
@@ -294,6 +322,7 @@ export function FormModal({ form, onClose }: FormModalProps) {
                   ) : (
                     <input
                       type={field.type === 'number' || field.type === 'integer' ? 'number' : 'text'}
+                      dir="auto"
                       value={
                         typeof value === 'string' || typeof value === 'number' ? String(value) : ''
                       }
