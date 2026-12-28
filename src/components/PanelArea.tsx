@@ -5,6 +5,8 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 
 import { IconAlertTriangle, IconBug, IconFileText, IconHistory, IconMaximize, IconMinimize, IconPlus, IconTerminal2, IconX } from '@tabler/icons-react';
 import { workspaceStore } from '../stores/workspace';
+import { get } from '../lib/store';
+import { settingsStore } from '../lib/settings-store';
 import { outputChannelReveal } from '../stores/outputChannels';
 import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { problemCountsStore } from '../stores/problems';
@@ -37,6 +39,32 @@ interface TerminalTab {
   extensionPty?: boolean;
 }
 
+interface TerminalProfileOption {
+  id: string;
+  name: string;
+}
+
+function resolveDefaultProfileName(profiles: {
+  windows: string;
+  linux: string;
+  osx: string;
+}): string {
+  const platform =
+    typeof navigator !== 'undefined'
+      ? `${navigator.platform || ''} ${navigator.userAgent || ''}`.toLowerCase()
+      : '';
+  if (platform.includes('win')) return profiles.windows.trim();
+  if (platform.includes('mac') || platform.includes('darwin')) return profiles.osx.trim();
+  return profiles.linux.trim();
+}
+
+function looksLikeTerminalExecutable(value: string): boolean {
+  if (/[\\/]/.test(value) || /\.(exe|cmd|bat|com|sh|ps1)$/i.test(value)) return true;
+  return ['bash', 'sh', 'zsh', 'fish', 'pwsh', 'powershell', 'cmd', 'nu', 'wsl'].includes(
+    value.toLowerCase()
+  );
+}
+
 export default function PanelArea() {
   const activePanel = useStoreValue(panelStore);
   const isMaximized = useStoreSelector(workbenchLayoutStore, (s) => s.panelMaximized);
@@ -67,11 +95,44 @@ export default function PanelArea() {
     creatingTerminalRef.current = true;
     try {
       const name = `Terminal ${terminals.length + 1}`;
-      const terminalId = await invoke<string>('create_terminal', {
-        name,
-        shell: null,
-        cwd: rootPath || null,
-      });
+      const profileName = resolveDefaultProfileName(
+        get(settingsStore).terminal.defaultProfile
+      );
+      let terminalId = '';
+      let resolvedProfileId: string | null = null;
+      if (profileName) {
+        try {
+          const profiles = await invoke<TerminalProfileOption[]>('list_terminal_profiles');
+          const match = Array.isArray(profiles)
+            ? profiles.find(
+                (profile) =>
+                  profile.id.toLowerCase() === profileName.toLowerCase() ||
+                  profile.name.toLowerCase() === profileName.toLowerCase()
+              )
+            : undefined;
+          if (match) resolvedProfileId = match.id;
+        } catch {
+          resolvedProfileId = null;
+        }
+      }
+      if (resolvedProfileId) {
+        terminalId = await invoke<string>('create_terminal_with_options', {
+          options: {
+            name,
+            shellPath: null,
+            shellArgs: [],
+            cwd: rootPath || null,
+            env: {},
+            profileId: resolvedProfileId,
+          },
+        });
+      } else {
+        terminalId = await invoke<string>('create_terminal', {
+          name,
+          shell: profileName && looksLikeTerminalExecutable(profileName) ? profileName : null,
+          cwd: rootPath || null,
+        });
+      }
 
       setTerminals((prev) => [...prev, { id: terminalId, name }]);
       setActiveTerminalId(terminalId);
