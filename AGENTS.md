@@ -47,6 +47,17 @@ Before committing changes, always run:
 - **State**: Zustand-backed stores in `src/stores/` (react hooks via `useStoreValue`/`useStoreSelector` in `src/lib/hooks.ts`)
 - **Components**: React components in `src/components/`, lazy-loaded overlays via `next/lazy` + dynamic import in `src/components/AppShell.tsx`, shell state controller in `src/lib/app-shell/controller.ts`
 
+## Documentation (mandatory)
+
+Any new feature or change to an existing feature that affects what users or developers see — UI, settings, commands, keybindings, UI labels/flows, extensions, browser mode, remote server, APIs, architecture, the MRCode Agent extension, or build/contributor workflow — MUST update the documentation site under `documentation/`.
+
+- Load and follow `.opencode/skills/mrcode-docs/SKILL.md` before finishing the change. Use its feature-change map to find all affected pages.
+- For UI changes, add or update screenshot placeholders using `.opencode/skills/mrcode-docs-screenshots/SKILL.md`.
+- Every page added under `documentation/docs/` must be added to `nav:` in `documentation/mkdocs.yml`.
+- Verify the docs before finishing: `.opencode/skills/mrcode-docs/scripts/verify-docs.sh` (`mkdocs build --strict` plus screenshot audit).
+- Commit the docs update together with the code change.
+- `documentation/` is the published MkDocs Material site; `docs/` holds in-repository developer notes. Keep them consistent on developer-facing contracts.
+
 ## Key Conventions
 
 - Use `tokio::sync::Mutex` (NOT `std::sync::Mutex`) in any async context
