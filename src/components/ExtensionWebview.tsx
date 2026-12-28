@@ -9,6 +9,8 @@ import {
   subscribeWebviewViewMessages,
 } from '../stores/webviews';
 import type { WebviewViewState } from '../stores/webviews';
+import { setWebviewInputFocused } from '../lib/command-context';
+import { dispatchForwardedWebviewKey } from '../lib/webview-keys';
 import './ExtensionWebview.css';
 
 interface WebviewFrameProps {
@@ -30,6 +32,18 @@ function prepareWebviewHtml(html: string): string {
   return `${shim}${html}`;
 }
 
+function isEditableWebviewTarget(target: EventTarget | null): boolean {
+  const element = target as { tagName?: unknown; isContentEditable?: unknown } | null;
+  if (!element || typeof element.tagName !== 'string') return false;
+  const tagName = element.tagName.toLowerCase();
+  return (
+    tagName === 'input' ||
+    tagName === 'textarea' ||
+    tagName === 'select' ||
+    element.isContentEditable === true
+  );
+}
+
 export function WebviewFrame({
   html,
   title,
@@ -40,6 +54,7 @@ export function WebviewFrame({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const readyRef = useRef(false);
   const pendingRef = useRef<unknown[]>([]);
+  const detachKeyForwardingRef = useRef<(() => void) | null>(null);
   const onMessageRef = useRef(onMessage);
   onMessageRef.current = onMessage;
 
@@ -79,7 +94,69 @@ export function WebviewFrame({
   useEffect(() => {
     readyRef.current = false;
     pendingRef.current = [];
+    return () => {
+      detachKeyForwardingRef.current?.();
+      detachKeyForwardingRef.current = null;
+    };
   }, [html]);
+
+  function attachKeyForwarding() {
+    detachKeyForwardingRef.current?.();
+    detachKeyForwardingRef.current = null;
+    const frame = iframeRef.current;
+    let frameWindow: Window | null = null;
+    try {
+      frameWindow = frame?.contentWindow ?? null;
+    } catch {
+      frameWindow = null;
+    }
+    if (!frameWindow) return;
+
+    const handleKey = (event: Event) => {
+      const keyEvent = event as KeyboardEvent;
+      const handled = dispatchForwardedWebviewKey({
+        type: keyEvent.type as 'keydown' | 'keyup',
+        key: keyEvent.key,
+        code: keyEvent.code,
+        ctrlKey: keyEvent.ctrlKey,
+        shiftKey: keyEvent.shiftKey,
+        altKey: keyEvent.altKey,
+        metaKey: keyEvent.metaKey,
+        repeat: keyEvent.repeat,
+        isInput: isEditableWebviewTarget(keyEvent.target),
+      });
+      if (handled) {
+        keyEvent.preventDefault();
+        keyEvent.stopPropagation();
+        keyEvent.stopImmediatePropagation();
+      }
+    };
+    const handleFocus = (event: Event) => {
+      setWebviewInputFocused(isEditableWebviewTarget(event.target));
+    };
+
+    try {
+      frameWindow.addEventListener('keydown', handleKey, true);
+      frameWindow.addEventListener('keyup', handleKey, true);
+      frameWindow.document.addEventListener('focusin', handleFocus, true);
+      frameWindow.document.addEventListener('focusout', handleFocus, true);
+    } catch (error) {
+      console.error('[Webview] Failed to attach key forwarding:', error);
+      return;
+    }
+
+    detachKeyForwardingRef.current = () => {
+      try {
+        frameWindow?.removeEventListener('keydown', handleKey, true);
+        frameWindow?.removeEventListener('keyup', handleKey, true);
+        frameWindow?.document.removeEventListener('focusin', handleFocus, true);
+        frameWindow?.document.removeEventListener('focusout', handleFocus, true);
+      } catch {
+        // Frame already destroyed
+      }
+      setWebviewInputFocused(false);
+    };
+  }
 
   function handleLoad() {
     readyRef.current = true;
@@ -87,6 +164,7 @@ export function WebviewFrame({
     for (const message of queued) {
       postToFrame(message);
     }
+    attachKeyForwarding();
   }
 
   return (

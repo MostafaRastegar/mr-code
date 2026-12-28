@@ -30,6 +30,11 @@ export interface CommandContext {
 
 const focusedArea = writable<FocusArea>('other');
 let trackingInitialized = false;
+let webviewInputFocused = false;
+
+export function setWebviewInputFocused(value: boolean): void {
+  webviewInputFocused = value;
+}
 
 function resolveFocusArea(target: EventTarget | null): FocusArea {
   if (!(target instanceof HTMLElement)) {
@@ -89,11 +94,12 @@ export function getCommandContext(): CommandContext {
   const explorerFocused = area === 'sidebar' && activity === 'explorer';
   const activeElement = typeof document !== 'undefined' ? document.activeElement : null;
   const inputFocus =
-    activeElement instanceof HTMLElement &&
-    (activeElement.tagName.toLowerCase() === 'input' ||
-      activeElement.tagName.toLowerCase() === 'textarea' ||
-      activeElement.tagName.toLowerCase() === 'select' ||
-      activeElement.isContentEditable);
+    webviewInputFocused ||
+    (activeElement instanceof HTMLElement &&
+      (activeElement.tagName.toLowerCase() === 'input' ||
+        activeElement.tagName.toLowerCase() === 'textarea' ||
+        activeElement.tagName.toLowerCase() === 'select' ||
+        activeElement.isContentEditable));
   const selectedPath = workspaceState.selectedFile;
   const rootPath = workspaceState.rootPath;
   const explorerResourceIsRoot = Boolean(selectedPath && rootPath && selectedPath === rootPath);
