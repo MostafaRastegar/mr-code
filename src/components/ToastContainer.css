@@ -113,3 +113,31 @@
   background: var(--color-bg-tertiary);
   color: var(--color-text);
 }
+
+.toast-container.toast-position-bottom-left {
+  left: 24px;
+  right: auto;
+  align-items: flex-start;
+}
+
+.toast-container.toast-position-top-right {
+  top: 36px;
+  bottom: auto;
+  right: 24px;
+  flex-direction: column-reverse;
+}
+
+.toast-container.toast-position-top-right .toast-enter {
+  animation: toast-fly-in-top 300ms ease-out;
+}
+
+@keyframes toast-fly-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

@@ -1,7 +1,8 @@
 'use client';
 
 import { toastStore, type Toast } from '../lib/error-handler';
-import { useStoreValue } from '../lib/hooks';
+import { useStoreSelector, useStoreValue } from '../lib/hooks';
+import { settingsStore } from '../lib/settings-store';
 import {
   IconAlertCircle,
   IconCircleCheck,
@@ -40,9 +41,18 @@ function getIconColor(type: Toast['type']) {
 
 export default function ToastContainer() {
   const toasts = useStoreValue(toastStore);
+  const position = useStoreSelector(
+    settingsStore,
+    (s) => s.workbench.notificationsPosition
+  );
 
   return (
-    <div className="toast-container" role="status" aria-live="polite" aria-atomic="true">
+    <div
+      className={`toast-container toast-position-${position}`}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
       {toasts.map((toast) => {
         const Icon = getIcon(toast.type);
         return (

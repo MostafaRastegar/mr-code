@@ -8,8 +8,11 @@ import { resolveAppIcon } from '../lib/app-icons';
 import { keybindingManager } from '../lib/keybinding-manager';
 import { listen, type UnlistenFn } from '../lib/tauri';
 import { installedExtensions } from '../stores/session';
-import { useStoreValue } from '../lib/hooks';
+import { useStoreSelector, useStoreValue } from '../lib/hooks';
+import { settingsStore } from '../lib/settings-store';
+import { getHiddenToolbarActions, hideToolbarAction, resetToolbarMenu } from '../lib/toolbar-actions';
 import { evaluateWhenClause } from '../lib/when-clause';
+import { IconDots } from '@tabler/icons-react';
 import './EditorToolbar.css';
 
 interface EditorMenuItem {
@@ -43,6 +46,39 @@ export default function EditorToolbar({ languageId, resourcePath }: EditorToolba
     top: number;
   } | null>(null);
   const extensions = useStoreValue(installedExtensions);
+  const hiddenSetting = useStoreSelector(settingsStore, (s) => s.extra['toolbar.hiddenActions']);
+  const [toolbarMenu, setToolbarMenu] = useState<{
+    x: number;
+    y: number;
+    actionId?: string;
+    label?: string;
+  } | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const toolbarId = 'editor/title';
+  const hiddenActions = getHiddenToolbarActions()[toolbarId] ?? [];
+  void hiddenSetting;
+
+  useEffect(() => {
+    if (!toolbarMenu) return;
+    const close = () => setToolbarMenu(null);
+    window.addEventListener('mousedown', close);
+    window.addEventListener('blur', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('blur', close);
+    };
+  }, [toolbarMenu]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const close = () => setMoreOpen(false);
+    window.addEventListener('mousedown', close);
+    window.addEventListener('blur', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('blur', close);
+    };
+  }, [moreOpen]);
 
   const reload = useCallback(async () => {
     try {
@@ -130,6 +166,9 @@ export default function EditorToolbar({ languageId, resourcePath }: EditorToolba
     [items, context]
   );
 
+  const shownItems = visibleItems.filter((item) => !hiddenActions.includes(item.command));
+  const hiddenItems = visibleItems.filter((item) => hiddenActions.includes(item.command));
+
   if (!languageId || visibleItems.length === 0) return null;
 
   async function runItem(item: EditorMenuItem) {
@@ -143,13 +182,21 @@ export default function EditorToolbar({ languageId, resourcePath }: EditorToolba
   }
 
   return (
-    <div className="editor-toolbar" role="toolbar" aria-label="Editor actions">
+    <div
+      className="editor-toolbar"
+      role="toolbar"
+      aria-label="Editor actions"
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setToolbarMenu({ x: event.clientX, y: event.clientY });
+      }}
+    >
       <div className="editor-toolbar-items">
-        {visibleItems.map((item, index) => {
+        {shownItems.map((item, index) => {
           const Icon = resolveAppIcon(item.icon);
           const shortcut = shortcuts[item.command];
           const label = item.title || item.command;
-          const showSeparator = index > 0 && groupKey(item) !== groupKey(visibleItems[index - 1]);
+          const showSeparator = index > 0 && groupKey(item) !== groupKey(shownItems[index - 1]);
           const entryKey = `${item.owner}:${item.command}`;
           const showPopover = (element: HTMLElement) => {
             const rect = element.getBoundingClientRect();
@@ -175,6 +222,16 @@ export default function EditorToolbar({ languageId, resourcePath }: EditorToolba
                 onFocus={(event) => showPopover(event.currentTarget)}
                 onBlur={() => setHovered((current) => (current?.key === entryKey ? null : current))}
                 onClick={() => void runItem(item)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setToolbarMenu({
+                    x: event.clientX,
+                    y: event.clientY,
+                    actionId: item.command,
+                    label,
+                  });
+                }}
               >
                 <Icon size={14} />
                 <span>{label}</span>
@@ -182,7 +239,68 @@ export default function EditorToolbar({ languageId, resourcePath }: EditorToolba
             </span>
           );
         })}
+        {hiddenItems.length > 0 && (
+          <div className="editor-toolbar-more">
+            <button
+              type="button"
+              className="editor-toolbar-button"
+              title="More Actions..."
+              aria-label="More Actions"
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={() => setMoreOpen((open) => !open)}
+            >
+              <IconDots size={14} />
+            </button>
+            {moreOpen && (
+              <div className="editor-toolbar-more-menu" role="menu">
+                {hiddenItems.map((item) => (
+                  <button
+                    key={`${item.owner}:${item.command}`}
+                    type="button"
+                    className="editor-toolbar-more-item"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      void runItem(item);
+                    }}
+                  >
+                    {item.title || item.command}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
+      {toolbarMenu && (
+        <div
+          className="editor-toolbar-context-menu"
+          style={{ position: 'fixed', left: toolbarMenu.x, top: toolbarMenu.y, zIndex: 9000 }}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          {toolbarMenu.actionId && (
+            <button
+              className="editor-toolbar-context-item"
+              onClick={() => {
+                if (toolbarMenu.actionId) {
+                  hideToolbarAction(toolbarId, toolbarMenu.actionId);
+                }
+                setToolbarMenu(null);
+              }}
+            >
+              Hide '{toolbarMenu.label ?? toolbarMenu.actionId}'
+            </button>
+          )}
+          <button
+            className="editor-toolbar-context-item"
+            onClick={() => {
+              resetToolbarMenu(toolbarId);
+              setToolbarMenu(null);
+            }}
+          >
+            Reset Menu
+          </button>
+        </div>
+      )}
       {hovered && (
         <div
           className="editor-toolbar-popover"

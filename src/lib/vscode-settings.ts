@@ -24,6 +24,7 @@ const STRUCTURED_KEYS = new Set([
   'terminal',
   'git',
   'workbench',
+  'window',
   'files',
   'search',
   'json',
@@ -331,8 +332,46 @@ function applyFlatKey(
         settings.workbench.activityBarLocation = value ? 'default' : 'hidden';
       }
       return true;
+    case 'workbench.activityBar.compact':
+      if (typeof value === 'boolean') settings.workbench.activityBarCompact = value;
+      return true;
+    case 'workbench.secondarySideBar.defaultVisibility':
+      if (value === 'hidden' || value === 'visible') {
+        settings.workbench.secondarySideBarDefaultVisibility = value;
+      }
+      return true;
     case 'workbench.editor.wrapTabs':
       if (typeof value === 'boolean') settings.workbench.wrapTabs = value;
+      return true;
+    case 'workbench.editor.doubleClickTabToToggleEditorGroupSizes':
+      if (value === 'expand' || value === 'maximize' || value === 'off') {
+        settings.workbench.editorDoubleClickTabToToggleGroupSizes = value;
+      }
+      return true;
+    case 'workbench.editor.pinnedTabSizing':
+      if (value === 'normal' || value === 'shrink' || value === 'compact') {
+        settings.workbench.editorPinnedTabSizing = value;
+      }
+      return true;
+    case 'workbench.editor.pinnedTabsOnSeparateRow':
+      if (typeof value === 'boolean') settings.workbench.editorPinnedTabsOnSeparateRow = value;
+      return true;
+    case 'workbench.editor.autoLockGroups':
+      if (isRecord(value)) settings.workbench.editorAutoLockGroups = booleanRecord(value);
+      return true;
+    case 'workbench.editor.showTabs':
+      if (typeof value === 'boolean') settings.workbench.editorShowTabs = value;
+      return true;
+    case 'workbench.notifications.position':
+      if (value === 'bottom-right' || value === 'bottom-left' || value === 'top-right') {
+        settings.workbench.notificationsPosition = value;
+      }
+      return true;
+    case 'workbench.notifications.showInTitleBar':
+      if (typeof value === 'boolean') settings.workbench.notificationsShowInTitleBar = value;
+      return true;
+    case 'window.density.layout':
+      if (value === 'default' || value === 'compact') settings.window.density = value;
       return true;
     case 'workbench.colorCustomizations':
       if (isRecord(value)) settings.workbench.colorCustomizations = stringRecord(value);
@@ -411,8 +450,59 @@ function applyLegacySettings(settings: Settings, raw: JsonRecord): void {
     if (typeof raw.workbench.wrapTabs === 'boolean') {
       settings.workbench.wrapTabs = raw.workbench.wrapTabs;
     }
+    if (typeof raw.workbench.activityBarCompact === 'boolean') {
+      settings.workbench.activityBarCompact = raw.workbench.activityBarCompact;
+    }
+    if (
+      raw.workbench.secondarySideBarDefaultVisibility === 'hidden' ||
+      raw.workbench.secondarySideBarDefaultVisibility === 'visible'
+    ) {
+      settings.workbench.secondarySideBarDefaultVisibility =
+        raw.workbench.secondarySideBarDefaultVisibility;
+    }
+    if (
+      raw.workbench.editorDoubleClickTabToToggleGroupSizes === 'expand' ||
+      raw.workbench.editorDoubleClickTabToToggleGroupSizes === 'maximize' ||
+      raw.workbench.editorDoubleClickTabToToggleGroupSizes === 'off'
+    ) {
+      settings.workbench.editorDoubleClickTabToToggleGroupSizes =
+        raw.workbench.editorDoubleClickTabToToggleGroupSizes;
+    }
+    if (
+      raw.workbench.editorPinnedTabSizing === 'normal' ||
+      raw.workbench.editorPinnedTabSizing === 'shrink' ||
+      raw.workbench.editorPinnedTabSizing === 'compact'
+    ) {
+      settings.workbench.editorPinnedTabSizing = raw.workbench.editorPinnedTabSizing;
+    }
+    if (typeof raw.workbench.editorPinnedTabsOnSeparateRow === 'boolean') {
+      settings.workbench.editorPinnedTabsOnSeparateRow =
+        raw.workbench.editorPinnedTabsOnSeparateRow;
+    }
+    if (isRecord(raw.workbench.editorAutoLockGroups)) {
+      settings.workbench.editorAutoLockGroups = booleanRecord(raw.workbench.editorAutoLockGroups);
+    }
+    if (typeof raw.workbench.editorShowTabs === 'boolean') {
+      settings.workbench.editorShowTabs = raw.workbench.editorShowTabs;
+    }
+    if (
+      raw.workbench.notificationsPosition === 'bottom-right' ||
+      raw.workbench.notificationsPosition === 'bottom-left' ||
+      raw.workbench.notificationsPosition === 'top-right'
+    ) {
+      settings.workbench.notificationsPosition = raw.workbench.notificationsPosition;
+    }
+    if (typeof raw.workbench.notificationsShowInTitleBar === 'boolean') {
+      settings.workbench.notificationsShowInTitleBar =
+        raw.workbench.notificationsShowInTitleBar;
+    }
     if (isRecord(raw.workbench.colorCustomizations)) {
       settings.workbench.colorCustomizations = stringRecord(raw.workbench.colorCustomizations);
+    }
+  }
+  if (isRecord(raw.window)) {
+    if (raw.window.density === 'default' || raw.window.density === 'compact') {
+      settings.window.density = raw.window.density;
     }
   }
   if (isRecord(raw.files)) {
@@ -524,7 +614,20 @@ export function settingsToVscodeJson(settings: Settings): Record<string, unknown
   raw['workbench.tree.indent'] = settings.workbench.treeIndent;
   raw['workbench.sideBar.location'] = settings.workbench.sideBarLocation;
   raw['workbench.activityBar.location'] = settings.workbench.activityBarLocation;
+  raw['workbench.activityBar.compact'] = settings.workbench.activityBarCompact;
+  raw['workbench.secondarySideBar.defaultVisibility'] =
+    settings.workbench.secondarySideBarDefaultVisibility;
   raw['workbench.editor.wrapTabs'] = settings.workbench.wrapTabs;
+  raw['workbench.editor.doubleClickTabToToggleEditorGroupSizes'] =
+    settings.workbench.editorDoubleClickTabToToggleGroupSizes;
+  raw['workbench.editor.pinnedTabSizing'] = settings.workbench.editorPinnedTabSizing;
+  raw['workbench.editor.pinnedTabsOnSeparateRow'] =
+    settings.workbench.editorPinnedTabsOnSeparateRow;
+  raw['workbench.editor.autoLockGroups'] = { ...settings.workbench.editorAutoLockGroups };
+  raw['workbench.editor.showTabs'] = settings.workbench.editorShowTabs;
+  raw['workbench.notifications.position'] = settings.workbench.notificationsPosition;
+  raw['workbench.notifications.showInTitleBar'] = settings.workbench.notificationsShowInTitleBar;
+  raw['window.density.layout'] = settings.window.density;
   raw['workbench.colorCustomizations'] = { ...settings.workbench.colorCustomizations };
 
   raw['files.associations'] = { ...settings.files.associations };
@@ -606,6 +709,31 @@ function hasFlatAncestorKey(flat: Record<string, unknown>, key: string): boolean
     separator = key.indexOf('.', separator + 1);
   }
   return false;
+}
+
+export function flattenVscodeJson(raw: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  const flattenInto = (prefix: string, value: unknown) => {
+    if (
+      isRecord(value) &&
+      Object.keys(value).length > 0 &&
+      !Object.keys(value).some((key) => key.includes('.') || key.startsWith('['))
+    ) {
+      for (const [key, entry] of Object.entries(value)) {
+        flattenInto(`${prefix}.${key}`, entry);
+      }
+      return;
+    }
+    result[prefix] = value;
+  };
+  for (const [key, entry] of Object.entries(raw)) {
+    if (key.includes('.') || key.startsWith('[')) {
+      result[key] = entry;
+    } else {
+      flattenInto(key, entry);
+    }
+  }
+  return result;
 }
 
 export function flattenToNestedConfig(flat: Record<string, unknown>): Record<string, unknown> {

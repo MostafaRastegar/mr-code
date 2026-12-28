@@ -1,5 +1,5 @@
 import { get } from './store';
-import { invoke, isTauriRuntime } from './tauri';
+import { getCurrentWindow, invoke, isTauriRuntime } from './tauri';
 import { pushExplorerHistory, redoExplorer, undoExplorer } from './explorer-history';
 import { getMonacoInstance } from './monaco-instance';
 import { getLoadedMonaco } from './monaco-loader';
@@ -7,10 +7,13 @@ import { layoutStore } from '../stores/layout';
 import { saveAllTabs, saveTabFile } from './editor-save';
 import { formatEditorDocument } from './formatters';
 import { toggleTerminalPanel } from './panel-actions';
-import { activeActivity, requestExplorerFocus, requestSearchMode } from './activity-store';
+import { activeActivity, secondaryActivity, requestExplorerFocus, requestSearchMode } from './activity-store';
+import { settingsStore } from './settings-store';
+import { workbenchLayoutStore, type PanelAlignment, type PanelPosition } from '../stores/workbench-layout';
 import { loadExtensionViewLayout } from './extension-contributions';
 import { setPendingSettingsQuery } from './settings-navigation';
 import { resetZoom, zoomIn, zoomOut } from './zoom';
+import { resetAllToolbarMenus } from './toolbar-actions';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
 import { resolveLanguageForFile } from './language-resolver';
@@ -912,6 +915,87 @@ async function focusContributedView(viewId: string): Promise<boolean> {
   }
 }
 
+function toggleSideBarLocation() {
+  settingsStore.update((current) => ({
+    ...current,
+    workbench: {
+      ...current.workbench,
+      sideBarLocation: current.workbench.sideBarLocation === 'left' ? 'right' : 'left',
+    },
+  }));
+}
+
+function setPanelPosition(position: PanelPosition) {
+  workbenchLayoutStore.setPanelVisible(true);
+  workbenchLayoutStore.setPanelPosition(position);
+}
+
+function setPanelAlignment(alignment: PanelAlignment) {
+  workbenchLayoutStore.setPanelVisible(true);
+  workbenchLayoutStore.setPanelAlignment(alignment);
+}
+
+function toggleFullScreenWindow() {
+  const win = (typeof window !== 'undefined' ? getCurrentWindow() : null) as unknown as {
+    setFullscreen?: (value: boolean) => Promise<void>;
+    isFullscreen?: () => Promise<boolean>;
+  } | null;
+  if (win?.setFullscreen && win?.isFullscreen) {
+    void win
+      .isFullscreen()
+      .then((value) => win.setFullscreen!(!value))
+      .catch(() => {});
+    return;
+  }
+  if (document.fullscreenElement) {
+    void document.exitFullscreen?.().catch(() => {});
+  } else {
+    void document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+}
+
+function toggleSettingExtraFlag(key: string, defaultValue: boolean) {
+  settingsStore.update((current) => {
+    const currentValue = current.extra[key];
+    const value = typeof currentValue === 'boolean' ? currentValue : defaultValue;
+    return {
+      ...current,
+      extra: { ...current.extra, [key]: !value },
+    };
+  });
+}
+
+function toggleMinimapSetting() {
+  settingsStore.update((current) => ({
+    ...current,
+    editor: { ...current.editor, minimap: !current.editor.minimap },
+  }));
+}
+
+function toggleStickyScrollSetting() {
+  toggleSettingExtraFlag('editor.stickyScroll.enabled', false);
+}
+
+function toggleBreadcrumbsSetting() {
+  toggleSettingExtraFlag('breadcrumbs.enabled', true);
+}
+
+function moveCurrentView() {
+  const locations = workbenchLayoutStore.getState().viewLocations;
+  const candidates = ['search', 'scm', 'debug', 'panel:problems', 'panel:output', 'panel:debug', 'panel:git-history'];
+  const active =
+    secondaryActivity.getState() ??
+    (candidates.includes(activeActivity.getState()) ? activeActivity.getState() : null);
+  if (!active) return;
+  const current = locations[active];
+  const next = current === 'secondary' ? (active.startsWith('panel:') ? 'panel' : 'primary') : 'secondary';
+  workbenchLayoutStore.setViewLocation(active, next as 'primary' | 'secondary' | 'panel');
+  if (next === 'secondary') {
+    secondaryActivity.set(active);
+    workbenchLayoutStore.setSecondarySidebarVisible(true);
+  }
+}
+
 const builtinCommandHandlers: Record<string, CommandHandler> = {
   'explorer.newFile': (args) => createExplorerFile(args),
   'explorer.newFolder': (args) => createExplorerFolder(args),
@@ -920,6 +1004,49 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'workbench.action.newWindow': () => invoke('create_new_window'),
   'workbench.action.splitEditorRight': () => layoutStore.splitActiveEditor(),
   'workbench.action.splitEditorDown': () => layoutStore.splitActiveEditorDown(),
+  'workbench.action.toggleSidebarPosition': () => toggleSideBarLocation(),
+  'workbench.action.toggleSecondarySideBarVisibility': () =>
+    dispatchWindowEvent(WindowEventName.toggleSecondarySideBar),
+  'workbench.action.positionPanelLeft': () => setPanelPosition('left'),
+  'workbench.action.positionPanelRight': () => setPanelPosition('right'),
+  'workbench.action.positionPanelTop': () => setPanelPosition('top'),
+  'workbench.action.positionPanelBottom': () => setPanelPosition('bottom'),
+  'workbench.action.alignPanelCenter': () => setPanelAlignment('center'),
+  'workbench.action.alignPanelJustify': () => setPanelAlignment('justify'),
+  'workbench.action.alignPanelLeft': () => setPanelAlignment('left'),
+  'workbench.action.alignPanelRight': () => setPanelAlignment('right'),
+  'workbench.action.toggleMaximizedPanel': () =>
+    dispatchWindowEvent(WindowEventName.togglePanelMaximized),
+  'workbench.action.toggleZenMode': () => dispatchWindowEvent(WindowEventName.toggleZenMode),
+  'workbench.action.toggleCenteredLayout': () =>
+    dispatchWindowEvent(WindowEventName.toggleCenteredLayout),
+  'workbench.action.toggleFullScreen': () => toggleFullScreenWindow(),
+  'workbench.action.resetViewLocations': () => {
+    dispatchWindowEvent(WindowEventName.resetViewLocations);
+    secondaryActivity.set(null);
+  },
+  'workbench.action.moveView': () => moveCurrentView(),
+  'view.moveView': () => moveCurrentView(),
+  'view.moveFocusedView': () => moveCurrentView(),
+  'workbench.action.moveFocusedView': () => moveCurrentView(),
+  'workbench.action.resetEditorGroupSizes': () => layoutStore.resetGroupSizes(),
+  'workbench.action.toggleMaximizeEditorGroup': () => layoutStore.toggleMaximizeEditorGroup(),
+  'workbench.action.editorLayoutSingle': () => layoutStore.applyEditorLayout('single'),
+  'workbench.action.editorLayoutTwoColumns': () => layoutStore.applyEditorLayout('twoColumns'),
+  'workbench.action.editorLayoutThreeColumns': () => layoutStore.applyEditorLayout('threeColumns'),
+  'workbench.action.editorLayoutTwoRows': () => layoutStore.applyEditorLayout('twoRows'),
+  'workbench.action.editorLayoutThreeRows': () => layoutStore.applyEditorLayout('threeRows'),
+  'workbench.action.editorLayoutGrid2x2': () => layoutStore.applyEditorLayout('grid2x2'),
+  'workbench.action.pinEditor': () => editorStore.setTabPinned(editorStore.getState().activeTabId ?? '', true),
+  'workbench.action.unpinEditor': () => editorStore.setTabPinned(editorStore.getState().activeTabId ?? '', false),
+  'workbench.action.togglePinnedEditor': () => editorStore.togglePinTab(),
+  'workbench.action.lockEditorGroup': () => editorStore.setGroupLocked(editorStore.getState().activeGroupId, true),
+  'workbench.action.unlockEditorGroup': () => editorStore.setGroupLocked(editorStore.getState().activeGroupId, false),
+  'workbench.action.toggleEditorGroupLock': () => editorStore.toggleGroupLock(),
+  'editor.action.toggleMinimap': () => toggleMinimapSetting(),
+  'workbench.action.toggleBreadcrumbs': () => toggleBreadcrumbsSetting(),
+  'editor.toggleStickyScroll': () => toggleStickyScrollSetting(),
+  'workbench.action.resetAllMenus': () => resetAllToolbarMenus(),
   'mrcode.layout.single': () => layoutStore.applyPreset('single'),
   'mrcode.layout.two': () => layoutStore.applyPreset('two'),
   'mrcode.layout.three': () => layoutStore.applyPreset('three'),

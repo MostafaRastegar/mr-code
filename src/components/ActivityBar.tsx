@@ -3,7 +3,9 @@ import { invoke, listen } from '../lib/tauri';
 
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 
-import { activeActivity, type ActivityId } from '../lib/activity-store';
+import { activeActivity, secondaryActivity, type ActivityId } from '../lib/activity-store';
+import { settingsStore } from '../lib/settings-store';
+import { workbenchLayoutStore } from '../stores/workbench-layout';
 import {
   activityBarOrderStore,
   reorderActivityIds,
@@ -57,6 +59,9 @@ export default function ActivityBar({
     position: ActivityDropPosition;
   } | null>(null);
   const currentActivity: ActivityId = useStoreValue(activeActivity);
+  const compact = useStoreSelector(settingsStore, (s) => s.workbench.activityBarCompact);
+  const viewLocations = useStoreSelector(workbenchLayoutStore, (s) => s.viewLocations);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const gitChangeCount = useStoreSelector(
     gitStatusStore,
@@ -201,6 +206,12 @@ export default function ActivityBar({
       return;
     }
 
+    if (viewLocations[id] === 'secondary') {
+      secondaryActivity.set(id);
+      workbenchLayoutStore.setSecondarySidebarVisible(true);
+      return;
+    }
+
     if (currentActivity === id) {
       onSidebarVisibleChange?.(!sidebarVisible);
     } else {
@@ -263,6 +274,27 @@ export default function ActivityBar({
     dispatchWindowEvent(WindowEventName.openSettings);
   }
 
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    window.addEventListener('mousedown', close);
+    window.addEventListener('blur', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('blur', close);
+    };
+  }, [contextMenu]);
+
+  function updateWorkbenchSetting(
+    key: 'sideBarLocation' | 'activityBarLocation' | 'activityBarCompact',
+    value: 'left' | 'right' | 'default' | 'top' | 'bottom' | 'hidden' | boolean
+  ) {
+    settingsStore.update((current) => ({
+      ...current,
+      workbench: { ...current.workbench, [key]: value },
+    }));
+  }
+
   const positionClass =
     position === 'right'
       ? ' right'
@@ -273,9 +305,14 @@ export default function ActivityBar({
           : '';
   return (
     <div
-      className={`activity-bar ${orientation}${positionClass}`}
+      className={`activity-bar ${orientation}${positionClass}${compact ? ' compact' : ''}`}
       role="navigation"
       aria-label="Activity bar"
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setContextMenu({ x: event.clientX, y: event.clientY });
+      }}
     >
       {allActivities.map((activity) => {
         const ActivityIcon = resolveAppIcon(activity.icon);
@@ -331,6 +368,70 @@ export default function ActivityBar({
           <IconSettings size={20} stroke={1.7} />
         </span>
       </button>
+
+      {contextMenu && (
+        <div
+          className="activity-bar-context-menu"
+          style={{ position: 'fixed', left: contextMenu.x, top: contextMenu.y, zIndex: 9000 }}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <button
+            className="activity-bar-context-item"
+            onClick={() => {
+              updateWorkbenchSetting(
+                'sideBarLocation',
+                position === 'right' || position === 'left'
+                  ? position === 'right'
+                    ? 'left'
+                    : 'right'
+                  : settingsStore.getState().workbench.sideBarLocation === 'left'
+                    ? 'right'
+                    : 'left'
+              );
+              setContextMenu(null);
+            }}
+          >
+            Move Primary Side Bar{' '}
+            {settingsStore.getState().workbench.sideBarLocation === 'left' ? 'Right' : 'Left'}
+          </button>
+          <div className="activity-bar-context-label">Activity Bar Position</div>
+          {(['default', 'top', 'bottom', 'hidden'] as const).map((value) => (
+            <button
+              key={value}
+              className="activity-bar-context-item"
+              onClick={() => {
+                updateWorkbenchSetting('activityBarLocation', value);
+                setContextMenu(null);
+              }}
+            >
+              {value === 'default' ? 'Default' : value[0].toUpperCase() + value.slice(1)}
+            </button>
+          ))}
+          {position !== 'top' && position !== 'bottom' && (
+            <>
+              <div className="activity-bar-context-label">Activity Bar Size</div>
+              <button
+                className="activity-bar-context-item"
+                onClick={() => {
+                  updateWorkbenchSetting('activityBarCompact', false);
+                  setContextMenu(null);
+                }}
+              >
+                Default
+              </button>
+              <button
+                className="activity-bar-context-item"
+                onClick={() => {
+                  updateWorkbenchSetting('activityBarCompact', true);
+                  setContextMenu(null);
+                }}
+              >
+                Compact
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

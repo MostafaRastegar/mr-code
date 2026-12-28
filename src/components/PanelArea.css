@@ -267,3 +267,30 @@
 .empty-state button:hover {
   background-color: var(--color-accent-hover);
 }
+
+.panel-tab-menu {
+  min-width: 200px;
+  padding: 4px;
+  background-color: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-tab-menu-item {
+  padding: 6px 10px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--color-text);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.panel-tab-menu-item:hover {
+  background-color: var(--color-surface-hover);
+}

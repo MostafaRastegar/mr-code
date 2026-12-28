@@ -73,8 +73,20 @@ export interface Settings {
     treeIndent: number;
     sideBarLocation: 'left' | 'right';
     activityBarLocation: 'default' | 'top' | 'bottom' | 'hidden';
+    activityBarCompact: boolean;
+    secondarySideBarDefaultVisibility: 'hidden' | 'visible';
     wrapTabs: boolean;
     colorCustomizations: Record<string, string>;
+    editorDoubleClickTabToToggleGroupSizes: 'expand' | 'maximize' | 'off';
+    editorPinnedTabSizing: 'normal' | 'shrink' | 'compact';
+    editorPinnedTabsOnSeparateRow: boolean;
+    editorAutoLockGroups: Record<string, boolean>;
+    editorShowTabs: boolean;
+    notificationsPosition: 'bottom-right' | 'bottom-left' | 'top-right';
+    notificationsShowInTitleBar: boolean;
+  };
+  window: {
+    density: 'default' | 'compact';
   };
   files: {
     associations: Record<string, string>;
@@ -144,8 +156,20 @@ export const defaultSettings: Settings = {
     treeIndent: 8,
     sideBarLocation: 'left',
     activityBarLocation: 'default',
+    activityBarCompact: false,
+    secondarySideBarDefaultVisibility: 'hidden',
     wrapTabs: false,
     colorCustomizations: {},
+    editorDoubleClickTabToToggleGroupSizes: 'expand',
+    editorPinnedTabSizing: 'normal',
+    editorPinnedTabsOnSeparateRow: false,
+    editorAutoLockGroups: { terminal: true },
+    editorShowTabs: true,
+    notificationsPosition: 'bottom-right',
+    notificationsShowInTitleBar: false,
+  },
+  window: {
+    density: 'default',
   },
   files: {
     associations: {},
@@ -179,7 +203,9 @@ export function cloneDefaults(): Settings {
     workbench: {
       ...defaultSettings.workbench,
       colorCustomizations: { ...defaultSettings.workbench.colorCustomizations },
+      editorAutoLockGroups: { ...defaultSettings.workbench.editorAutoLockGroups },
     },
+    window: { ...defaultSettings.window },
     files: {
       ...defaultSettings.files,
       associations: {},

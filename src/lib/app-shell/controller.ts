@@ -4,7 +4,7 @@ import {
 } from '../preload';
 import { enableWindowPersistence } from '../window-persistence';
 import { WindowEventName } from '../contracts/events';
-import { layoutStore } from '../../stores/layout';
+import { workbenchLayoutStore } from '../../stores/workbench-layout';
 
 export interface AppShellState {
   sidebarVisible: boolean;
@@ -59,6 +59,8 @@ export function createAppShellController({
   setState,
 }: AppShellControllerOptions) {
   let cacheInterval: number | null = null;
+  let persistTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingDimensions: { sidebarWidth: number; panelHeight: number } | null = null;
 
   const updateState = (updater: (current: AppShellState) => AppShellState) => {
     setState(updater(getState()));
@@ -74,13 +76,39 @@ export function createAppShellController({
   const clampPanelHeight = (height: number) =>
     Math.max(MIN_PANEL_HEIGHT, Math.min(MAX_PANEL_HEIGHT, height));
 
-  const persistDimensions = (state: AppShellState) => {
-    if (typeof localStorage === 'undefined') {
+  const writePendingDimensions = () => {
+    if (persistTimer !== null) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    const dimensions = pendingDimensions;
+    pendingDimensions = null;
+    if (!dimensions || typeof localStorage === 'undefined') {
       return;
     }
+    localStorage.setItem('sidebarWidth', dimensions.sidebarWidth.toString());
+    localStorage.setItem('panelHeight', dimensions.panelHeight.toString());
+    const state = getState();
+    cacheWorkspaceState({
+      sidebarWidth: dimensions.sidebarWidth,
+      panelHeight: dimensions.panelHeight,
+      sidebarVisible: state.sidebarVisible,
+      panelVisible: state.panelVisible,
+    });
+  };
 
-    localStorage.setItem('sidebarWidth', state.sidebarWidth.toString());
-    localStorage.setItem('panelHeight', state.panelHeight.toString());
+  const persistDimensions = (state: AppShellState) => {
+    pendingDimensions = {
+      sidebarWidth: state.sidebarWidth,
+      panelHeight: state.panelHeight,
+    };
+    if (persistTimer !== null) {
+      return;
+    }
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      writePendingDimensions();
+    }, 200);
   };
 
   const loadPersistedDimensions = () => {
@@ -108,6 +136,9 @@ export function createAppShellController({
       return;
     }
 
+    if (typeof cachedState.sidebarVisible === 'boolean') {
+      workbenchLayoutStore.setPrimarySidebarVisible(cachedState.sidebarVisible);
+    }
     updateState((state) => ({
       ...state,
       sidebarWidth: clampSidebarWidth(cachedState.sidebarWidth || state.sidebarWidth),
@@ -170,18 +201,35 @@ export function createAppShellController({
   }
 
   function toggleSidebar() {
+    workbenchLayoutStore.togglePrimarySidebar();
     updateState((state) => ({
       ...state,
-      sidebarVisible: !state.sidebarVisible,
+      sidebarVisible: workbenchLayoutStore.getState().primarySidebarVisible,
     }));
   }
 
   function togglePanel() {
-    layoutStore.togglePanelPane();
-    updateState((state) => ({
-      ...state,
-      panelVisible: !state.panelVisible,
-    }));
+    workbenchLayoutStore.togglePanel();
+  }
+
+  function toggleSecondarySideBar() {
+    workbenchLayoutStore.toggleSecondarySidebar();
+  }
+
+  function toggleZenMode() {
+    workbenchLayoutStore.toggleZenMode();
+  }
+
+  function toggleCenteredLayout() {
+    workbenchLayoutStore.toggleCenteredLayout();
+  }
+
+  function togglePanelMaximized() {
+    workbenchLayoutStore.togglePanelMaximized();
+  }
+
+  function resetViewLocations() {
+    workbenchLayoutStore.resetViewLocations();
   }
 
   function handleSidebarEvent() {
@@ -193,6 +241,7 @@ export function createAppShellController({
   }
 
   function revealSidebar() {
+    workbenchLayoutStore.setPrimarySidebarVisible(true);
     updateState((state) => ({ ...state, sidebarVisible: true }));
   }
 
@@ -211,20 +260,17 @@ export function createAppShellController({
     });
   }
 
-  function resizePanel(delta: number) {
-    updateState((state) => {
-      const nextState = {
-        ...state,
-        panelHeight: clampPanelHeight(state.panelHeight - delta),
-      };
-      persistDimensions(nextState);
-      return nextState;
-    });
-  }
-
   function initialize() {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeunload', writePendingDimensions);
+    }
     window.addEventListener(WindowEventName.toggleSidebar, handleSidebarEvent);
     window.addEventListener(WindowEventName.togglePanel, handlePanelEvent);
+    window.addEventListener(WindowEventName.toggleSecondarySideBar, toggleSecondarySideBar);
+    window.addEventListener(WindowEventName.toggleZenMode, toggleZenMode);
+    window.addEventListener(WindowEventName.toggleCenteredLayout, toggleCenteredLayout);
+    window.addEventListener(WindowEventName.togglePanelMaximized, togglePanelMaximized);
+    window.addEventListener(WindowEventName.resetViewLocations, resetViewLocations);
     window.addEventListener(WindowEventName.showCommandPalette, showCommandPalette);
     window.addEventListener(WindowEventName.showQuickOpen, showQuickOpen);
     window.addEventListener(WindowEventName.showSymbolSearch, showSymbolSearch);
@@ -249,6 +295,11 @@ export function createAppShellController({
   function destroy() {
     window.removeEventListener(WindowEventName.toggleSidebar, handleSidebarEvent);
     window.removeEventListener(WindowEventName.togglePanel, handlePanelEvent);
+    window.removeEventListener(WindowEventName.toggleSecondarySideBar, toggleSecondarySideBar);
+    window.removeEventListener(WindowEventName.toggleZenMode, toggleZenMode);
+    window.removeEventListener(WindowEventName.toggleCenteredLayout, toggleCenteredLayout);
+    window.removeEventListener(WindowEventName.togglePanelMaximized, togglePanelMaximized);
+    window.removeEventListener(WindowEventName.resetViewLocations, resetViewLocations);
     window.removeEventListener(WindowEventName.showCommandPalette, showCommandPalette);
     window.removeEventListener(WindowEventName.showQuickOpen, showQuickOpen);
     window.removeEventListener(WindowEventName.showSymbolSearch, showSymbolSearch);
@@ -264,13 +315,16 @@ export function createAppShellController({
       window.clearInterval(cacheInterval);
       cacheInterval = null;
     }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('beforeunload', writePendingDimensions);
+    }
+    writePendingDimensions();
   }
 
   return {
     initialize,
     destroy,
     resizeSidebar,
-    resizePanel,
     setOverlayVisibility,
   };
 }

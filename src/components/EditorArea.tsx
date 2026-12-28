@@ -20,6 +20,8 @@ import {
   IconFile,
   IconFileCode,
   IconFileText,
+  IconLock,
+  IconPin,
   IconX,
 } from '@tabler/icons-react';
 import { initializeMonaco } from '../lib/monaco-loader';
@@ -33,7 +35,7 @@ import { saveAllTabs, saveTabFile } from '../lib/editor-save';
 import { formatEditorDocument } from '../lib/formatters';
 import { detectLanguageFromContent, isHtmlFile, isMarkdownFile } from '../lib/languages';
 import { executeCommand as dispatchCommand } from '../lib/command-dispatcher';
-import { notifyLayoutDragEnd, notifyLayoutDragStart } from '../stores/layout';
+import { layoutStore, notifyLayoutDragEnd, notifyLayoutDragStart } from '../stores/layout';
 import ContextMenu from './ContextMenu';
 import { EditorWebviewPanel } from './ExtensionWebviewPanels';
 import { extensionCommands, systemCommands } from '../lib/contracts/commands';
@@ -480,6 +482,27 @@ export default function EditorArea({
 }) {
   const editorState = useStoreValue(editorStore);
   const wrapTabs = useStoreSelector(settingsStore, (s) => s.workbench.wrapTabs);
+  const pinnedTabSizing = useStoreSelector(
+    settingsStore,
+    (s) => s.workbench.editorPinnedTabSizing
+  );
+  const pinnedTabsOnSeparateRow = useStoreSelector(
+    settingsStore,
+    (s) => s.workbench.editorPinnedTabsOnSeparateRow
+  );
+  const doubleClickTabSetting = useStoreSelector(
+    settingsStore,
+    (s) => s.workbench.editorDoubleClickTabToToggleGroupSizes
+  );
+  const showTabs = useStoreSelector(settingsStore, (s) => s.workbench.editorShowTabs);
+  const breadcrumbsEnabled = useStoreSelector(
+    settingsStore,
+    (s) => s.extra['breadcrumbs.enabled'] !== false
+  );
+  const stickyScrollEnabled = useStoreSelector(settingsStore, (s) =>
+    Boolean(s.extra['editor.stickyScroll.enabled'])
+  );
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; tabId: string } | null>(null);
   const group = editorState.groups.find((item) => item.id === groupId);
   const tabs = editorState.tabs.filter((tab) => tab.groupId === groupId);
   const activeTabId = group?.activeTabId ?? null;
@@ -570,7 +593,7 @@ export default function EditorArea({
     language?: string
   ): void {
     const resolved = resolveEditorForFile(settings, path, language);
-    editor.updateOptions(buildMonacoEditorOptions(resolved));
+    editor.updateOptions({ ...buildMonacoEditorOptions(resolved), stickyScroll: { enabled: stickyScrollEnabled } });
     const model = editor.getModel();
     if (model?.updateOptions) {
       model.updateOptions({
@@ -952,6 +975,7 @@ export default function EditorArea({
         theme: getMonacoTheme(currentSettings.theme.colorTheme),
         automaticLayout: true,
         ...buildMonacoEditorOptions(initialEditor),
+        stickyScroll: { enabled: stickyScrollEnabled },
         roundedSelection: false,
         scrollBeyondLastLine: false,
         readOnly: false,
@@ -1445,6 +1469,99 @@ export default function EditorArea({
     });
   }, [activeTabId]);
 
+  useEffect(() => {
+    if (!tabMenu) return;
+    const close = () => setTabMenu(null);
+    window.addEventListener('mousedown', close);
+    window.addEventListener('blur', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('blur', close);
+    };
+  }, [tabMenu]);
+
+  const renderTab = (tab: EditorTab) => {
+    const Icon = tab.kind === 'webview' ? IconFileText : getFileIcon(tab.label);
+    return (
+      <div
+        key={tab.id}
+        className={`tab${tab.id === activeTabId ? ' active' : ''}${
+          tab.isPinned ? ' pinned' : ''
+        }${tab.isPinned ? ` pinned-${pinnedTabSizing}` : ''}`}
+        role="tab"
+        tabIndex={0}
+        draggable
+        title={tab.path}
+        onDragStart={(e) => {
+          e.dataTransfer.setData('application/x-mrcode-tab', tab.id);
+          e.dataTransfer.effectAllowed = 'move';
+          notifyLayoutDragStart('tab', tab.id);
+        }}
+        onDragEnd={() => notifyLayoutDragEnd()}
+        onClick={() => handleTabClick(tab.id)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setTabMenu({ x: e.clientX, y: e.clientY, tabId: tab.id });
+        }}
+        onDoubleClick={(e) => {
+          if (doubleClickTabSetting === 'off') return;
+          e.preventDefault();
+          layoutStore.toggleMaximizeEditorGroup();
+        }}
+        onMouseDown={(e) => {
+          if (e.button === 1) e.preventDefault();
+        }}
+        onAuxClick={(e) => {
+          if (e.button !== 1) return;
+          e.preventDefault();
+          e.stopPropagation();
+          void handleTabClose(e, tab.id).catch((error) =>
+            console.error('[Editor] Close tab failed:', error)
+          );
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') handleTabClick(tab.id);
+        }}
+      >
+        <span className="tab-icon">
+          <Icon size={14} />
+        </span>
+        <span className="tab-label">{tab.label}</span>
+        {tab.isDirty && <span className="dirty-indicator"><IconCircleFilled size={8} /></span>}
+        {tab.isPinned && (
+          <span
+            className="tab-pin"
+            role="button"
+            title="Unpin"
+            aria-label="Unpin tab"
+            onClick={(e) => {
+              e.stopPropagation();
+              editorStore.setTabPinned(tab.id, false);
+            }}
+          >
+            <IconPin size={11} />
+          </span>
+        )}
+        <button
+          className="tab-close"
+          onClick={(e) => {
+            e.stopPropagation();
+            void handleTabClose(e, tab.id).catch((error) =>
+              console.error('[Editor] Close tab failed:', error)
+            );
+          }}
+          title="Close (Ctrl+W)"
+        >
+          <IconX size={13} />
+        </button>
+      </div>
+    );
+  };
+
+  const pinnedTabs = tabs.filter((tab) => tab.isPinned);
+  const regularTabs = tabs.filter((tab) => !tab.isPinned);
+
   return (
     <>
       <div
@@ -1454,7 +1571,13 @@ export default function EditorArea({
         onContextMenuCapture={(event) => event.preventDefault()}
         onMouseDown={() => editorStore.setActiveGroup(groupId)}
       >
-        <div className={`editor-tabs-row${wrapTabs ? ' wrap-tabs' : ''}`}>
+        <div className={`editor-tabs-row${wrapTabs ? ' wrap-tabs' : ''}`} style={showTabs ? undefined : { display: 'none' }}>
+        <div className="editor-tabs-stack">
+        {pinnedTabsOnSeparateRow && pinnedTabs.length > 0 && (
+          <div className={`editor-tabs pinned-row${wrapTabs ? ' wrap-tabs' : ''}`}>
+            {pinnedTabs.map(renderTab)}
+          </div>
+        )}
         <div
           className={`editor-tabs${wrapTabs ? ' wrap-tabs' : ''}`}
           ref={editorTabsContainerRef}
@@ -1463,60 +1586,24 @@ export default function EditorArea({
             <div className="empty-tabs">
               <span className="empty-message">Open a file to start editing</span>
             </div>
+          ) : pinnedTabsOnSeparateRow ? (
+            regularTabs.map(renderTab)
           ) : (
-            tabs.map((tab) => {
-              const Icon = tab.kind === 'webview' ? IconFileText : getFileIcon(tab.label);
-              return (
-                <div
-                  key={tab.id}
-                  className={`tab${tab.id === activeTabId ? ' active' : ''}`}
-                  role="tab"
-                  tabIndex={0}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('application/x-mrcode-tab', tab.id);
-                    e.dataTransfer.effectAllowed = 'move';
-                    notifyLayoutDragStart('tab', tab.id);
-                  }}
-                  onDragEnd={() => notifyLayoutDragEnd()}
-                  onClick={() => handleTabClick(tab.id)}
-                  onMouseDown={(e) => {
-                    if (e.button === 1) e.preventDefault();
-                  }}
-                  onAuxClick={(e) => {
-                    if (e.button !== 1) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    void handleTabClose(e, tab.id).catch((error) =>
-                      console.error('[Editor] Close tab failed:', error)
-                    );
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleTabClick(tab.id);
-                  }}
-                >
-                  <span className="tab-icon">
-                    <Icon size={14} />
-                  </span>
-                  <span className="tab-label">{tab.label}</span>
-                  {tab.isDirty && <span className="dirty-indicator"><IconCircleFilled size={8} /></span>}
-                  <button
-                    className="tab-close"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleTabClose(e, tab.id).catch((error) =>
-                        console.error('[Editor] Close tab failed:', error)
-                      );
-                    }}
-                    title="Close (Ctrl+W)"
-                  >
-                    <IconX size={13} />
-                  </button>
-                </div>
-              );
-            })
+            [...pinnedTabs, ...regularTabs].map(renderTab)
           )}
         </div>
+        </div>
+        <button
+          className={`editor-group-lock${group?.locked ? ' locked' : ''}`}
+          title={group?.locked ? 'Unlock Editor Group' : 'Lock Editor Group'}
+          aria-label={group?.locked ? 'Unlock Editor Group' : 'Lock Editor Group'}
+          onClick={(e) => {
+            e.stopPropagation();
+            editorStore.toggleGroupLock(groupId);
+          }}
+        >
+          {group?.locked ? <IconLock size={13} /> : <IconLock size={13} />}
+        </button>
         {onClosePane && (
           <button
             className="editor-pane-close"
@@ -1535,7 +1622,7 @@ export default function EditorArea({
           <EditorToolbar languageId={activeFile.language} resourcePath={activeTab.path} />
         )}
 
-        {breadcrumbs.length > 0 && (
+        {breadcrumbsEnabled && breadcrumbs.length > 0 && (
           <div className="breadcrumbs">
             <div className="breadcrumb-path">
               {breadcrumbs.map((crumb, i) => (
@@ -1644,6 +1731,75 @@ export default function EditorArea({
           <div className="save-indicator">Unsaved changes - Press Ctrl+S to save</div>
         )}
       </div>
+
+      {tabMenu && (
+        <div
+          className="tab-context-menu"
+          style={{ position: 'fixed', left: tabMenu.x, top: tabMenu.y, zIndex: 9000 }}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <button
+            className="tab-context-menu-item"
+            onClick={() => {
+              editorStore.togglePinTab(tabMenu.tabId);
+              setTabMenu(null);
+            }}
+          >
+            {editorState.tabs.find((tab) => tab.id === tabMenu.tabId)?.isPinned
+              ? 'Unpin'
+              : 'Pin'}
+          </button>
+          <button
+            className="tab-context-menu-item"
+            onClick={() => {
+              const id = tabMenu.tabId;
+              setTabMenu(null);
+              void handleTabClose(null, id);
+            }}
+          >
+            Close
+          </button>
+          <button
+            className="tab-context-menu-item"
+            onClick={() => {
+              const id = tabMenu.tabId;
+              setTabMenu(null);
+              const others = tabs.filter((tab) => tab.id !== id && !tab.isPinned);
+              for (const tab of others) {
+                void handleTabClose(null, tab.id);
+              }
+            }}
+          >
+            Close Others
+          </button>
+          <button
+            className="tab-context-menu-item"
+            onClick={() => {
+              setTabMenu(null);
+              const closable = tabs.filter((tab) => !tab.isPinned);
+              for (const tab of closable) {
+                void handleTabClose(null, tab.id);
+              }
+            }}
+          >
+            Close All
+          </button>
+          <button
+            className="tab-context-menu-item"
+            onClick={() => {
+              setTabMenu(null);
+              const state = get(editorStore);
+              const target = state.tabs.find((tab) => tab.id === tabMenu?.tabId);
+              if (target) {
+                const group = state.groups.find((item) => item.id === target.groupId);
+                if (group) editorStore.toggleGroupLock(group.id);
+              }
+            }}
+          >
+            Toggle Group Lock
+          </button>
+        </div>
+      )}
 
       <ContextMenu
         visible={contextMenuVisible}
