@@ -5,7 +5,10 @@ Welcome to the MRCode documentation. This index covers user guides, architecture
 ## Quick Links
 
 - [Main Project README](../README.md)
-- [MkDocs Documentation Site](../documentation/docs/index.md)
+- [Documentation Site](https://dmware-net.github.io/mrcode/) — published from [documentation/](../documentation/docs/index.md)
+- [MRCode Agent Guide](../documentation/docs/agent/overview.md)
+
+> `docs/` holds repository/developer reference notes. `documentation/` is the MkDocs Material source for the public documentation site.
 - [Browser and Remote Backend](architecture/remote-development.md)
 - [Changelog](../CHANGELOG.md)
 

@@ -23,6 +23,20 @@
 
 ---
 
+## Documentation
+
+📖 **Full documentation and user guides: [dmware-net.github.io/mrcode](https://dmware-net.github.io/mrcode/)**
+
+- [Getting Started](https://dmware-net.github.io/mrcode/getting-started/installation/)
+- [User Guide and Interface Tour](https://dmware-net.github.io/mrcode/user-guide/ui-tour/)
+- [MRCode Agent Guide](https://dmware-net.github.io/mrcode/agent/overview/)
+- [Extensions](https://dmware-net.github.io/mrcode/extensions/installing-extensions/)
+- [Extension Development](https://dmware-net.github.io/mrcode/extension-development/getting-started/)
+- [Architecture](https://dmware-net.github.io/mrcode/architecture/overview/)
+- [Reference](https://dmware-net.github.io/mrcode/reference/cli-commands/)
+
+---
+
 ## Three ways to run MRCode
 
 | Mode | Best for | How it works |
@@ -389,7 +403,8 @@ See [SECURITY.md](SECURITY.md) for the disclosure process.
 - [LSP Integration](docs/architecture/lsp-integration.md)
 - [Library Guide](docs/library-guide.md)
 - [Documentation Index](docs/README.md)
-- [MkDocs Site](documentation/docs/index.md)
+- [Documentation Site Source](documentation/docs/index.md) — published at <https://dmware-net.github.io/mrcode/> via GitHub Pages
+- [Agent Extension](extensions/mrc-agent/README.md) — MRCode Agent sidebar, Agent Center, and settings
 
 ---
 

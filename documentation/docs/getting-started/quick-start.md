@@ -11,6 +11,10 @@ Get productive with MRCode on the desktop, in the browser, or connected to `mrco
 
 ## Desktop App
 
+<!-- SCREENSHOT: screenshots/getting-started/quick-start-desktop.png -->
+!!! screenshot "Desktop → Open Folder → workspace loaded"
+    Capture the Explorer with a freshly opened folder and the editor area ready.
+
 ### Launch from source
 
 ```bash
@@ -74,6 +78,10 @@ Git uses `git2`; no external `git` binary is required for these operations.
 
 ## Browser Mode
 
+<!-- SCREENSHOT: screenshots/getting-started/quick-start-browser.png -->
+!!! screenshot "Browser → Open Folder → local folder in Explorer"
+    Capture the browser editor with a local folder opened through the File System Access picker.
+
 ```bash
 npm install
 npm run dev
@@ -109,6 +117,10 @@ Local files stay local to the browser page:
 ---
 
 ## Remote Backend
+
+<!-- SCREENSHOT: screenshots/getting-started/quick-start-remote.png -->
+!!! screenshot "Remote server dialog connected and a remote terminal running"
+    Capture the Remote server dialog with a connected server and the Terminal panel open on a remote workspace.
 
 Start the server:
 

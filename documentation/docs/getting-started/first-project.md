@@ -23,6 +23,10 @@ cd ~/my-first-project
 
 ## Step 2: Open the Project in MRCode
 
+<!-- SCREENSHOT: screenshots/getting-started/first-project-open-folder.png -->
+!!! screenshot "Explorer → Open Folder → project folder"
+    Capture the Explorer with the new project folder open and an empty editor area.
+
 Open the folder in MRCode using one of these methods:
 
 === "Terminal"
@@ -264,6 +268,10 @@ Once installed, you can right-click `index.html` in the Explorer and select
 ---
 
 ## Step 7: Initialize Git and Make Your First Commit
+
+<!-- SCREENSHOT: screenshots/getting-started/first-project-git-commit.png -->
+!!! screenshot "Source Control view with staged files and a typed commit message"
+    Capture the Source Control sidebar after staging files, with the commit message box filled and the Commit button enabled.
 
 MRCode has built-in Git integration. Let us set up version control for this
 project.
