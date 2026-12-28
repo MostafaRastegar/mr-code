@@ -124,10 +124,25 @@
 
 .tab-label {
   font-size: 13px;
-  flex: 1;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tab-description {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tab.preview .tab-label {
+  font-style: italic;
 }
 
 .dirty-indicator {
@@ -376,6 +391,7 @@
 }
 
 .tab.pinned-compact .tab-label,
+.tab.pinned-compact .tab-description,
 .tab.pinned-compact .tab-close,
 .tab.pinned-compact .dirty-indicator,
 .tab.pinned-compact .tab-pin {

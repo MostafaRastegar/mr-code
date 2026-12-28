@@ -1,5 +1,5 @@
 import { get } from './store';
-import { saveFileDialog } from './tauri';
+import { invoke, saveFileDialog } from './tauri';
 import { systemCommands } from './contracts/commands';
 import { getMonacoInstance } from './monaco-instance';
 import { getLoadedMonaco } from './monaco-loader';
@@ -22,6 +22,117 @@ function syncModelContent(tabPath: string, content: string): void {
   }
 }
 
+type SaveCodeActionSetting = boolean | string;
+
+interface CodeActionProviderInfo {
+  code_action_kinds?: string[];
+}
+
+function requestedSaveCodeActionKinds(actions: Record<string, SaveCodeActionSetting>): string[] {
+  return Object.entries(actions ?? {})
+    .filter(([, value]) => value === true || value === 'explicit' || value === 'always')
+    .map(([kind]) => kind.trim())
+    .filter(Boolean);
+}
+
+function providerSupportsKind(providers: CodeActionProviderInfo[], kind: string): boolean {
+  return providers.some((provider) => {
+    const kinds = Array.isArray(provider.code_action_kinds) ? provider.code_action_kinds : [];
+    if (kinds.length === 0) return true;
+    return kinds.some(
+      (entry) => entry === kind || kind.startsWith(`${entry}.`) || entry.startsWith(`${kind}.`)
+    );
+  });
+}
+
+async function runSaveCodeAction(
+  editor: any,
+  model: any,
+  actionId: string,
+  args: unknown,
+  noChangeWaitMs: number
+): Promise<void> {
+  const action = editor.getAction?.(actionId);
+  if (!action || !action.isSupported?.()) return;
+  let changed = false;
+  let lastChange = 0;
+  const disposable = model?.onDidChangeContent?.(() => {
+    changed = true;
+    lastChange = Date.now();
+  });
+  const started = Date.now();
+  try {
+    await action.run(args);
+    while (Date.now() - started < 2000) {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      if (changed && Date.now() - lastChange >= 120) return;
+      if (!changed && Date.now() - started >= noChangeWaitMs) return;
+    }
+  } finally {
+    disposable?.dispose?.();
+  }
+}
+
+async function applyCodeActionsOnSave(
+  editor: any,
+  model: any,
+  language: string,
+  uri: string,
+  actions: Record<string, SaveCodeActionSetting>
+): Promise<void> {
+  const kinds = requestedSaveCodeActionKinds(actions);
+  if (kinds.length === 0) return;
+  let providers: CodeActionProviderInfo[] = [];
+  try {
+    const response = await invoke<CodeActionProviderInfo[]>('get_code_action_providers', {
+      language,
+      uri,
+    });
+    if (Array.isArray(response)) providers = response;
+  } catch {
+    providers = [];
+  }
+  const hasProviders = providers.length > 0;
+  const noChangeWaitMs = hasProviders ? 1200 : 400;
+  for (const kind of kinds) {
+    try {
+      if (kind === 'source.organizeImports') {
+        const action = editor.getAction?.('editor.action.organizeImports');
+        if (action?.isSupported?.()) {
+          await runSaveCodeAction(
+            editor,
+            model,
+            'editor.action.organizeImports',
+            undefined,
+            noChangeWaitMs
+          );
+          continue;
+        }
+      } else if (kind === 'source.fixAll') {
+        const action = editor.getAction?.('editor.action.fixAll');
+        if (action?.isSupported?.()) {
+          await runSaveCodeAction(editor, model, 'editor.action.fixAll', undefined, noChangeWaitMs);
+          continue;
+        }
+      }
+      if (hasProviders && !providerSupportsKind(providers, kind)) continue;
+      if (!hasProviders && kind !== 'source.fixAll' && kind !== 'source.organizeImports') continue;
+      const sourceAction = editor.getAction?.('editor.action.sourceAction');
+      if (sourceAction?.isSupported?.()) {
+        await runSaveCodeAction(
+          editor,
+          model,
+          'editor.action.sourceAction',
+          { kind, apply: 'first' },
+          noChangeWaitMs
+        );
+      }
+    } catch (error) {
+      console.warn('[Save] Failed to run code action on save:', kind, error);
+    }
+  }
+}
+
 export async function saveTabFile(tabId?: string, contentOverride?: string): Promise<boolean> {
   const state = get(editorStore);
   const id = tabId ?? state.activeTabId;
@@ -30,11 +141,25 @@ export async function saveTabFile(tabId?: string, contentOverride?: string): Pro
   if (!tab) return false;
   const file = state.openFiles.get(tab.path);
   const editor = getMonacoInstance();
+  const settings = get(settingsStore);
+  const language = file?.language ?? languageFromPath(tab.path);
+  const resolvedEditor = resolveEditorForFile(settings, tab.path, language);
+  const monaco: any = getLoadedMonaco();
+  const uri = monaco?.Uri.parse(editorPathToUri(tab.path));
+  const model = uri ? monaco?.editor.getModel(uri) : null;
+
+  if (contentOverride === undefined && editor && model && editor.getModel() === model) {
+    await applyCodeActionsOnSave(
+      editor,
+      model,
+      language,
+      model.uri?.toString?.() ?? uri?.toString() ?? editorPathToUri(tab.path),
+      resolvedEditor.codeActionsOnSave
+    );
+  }
+
   let content = contentOverride ?? file?.content ?? '';
   if (contentOverride === undefined && file) {
-    const monaco = getLoadedMonaco();
-    const uri = monaco?.Uri.parse(editorPathToUri(tab.path));
-    const model = uri ? monaco?.editor.getModel(uri) : null;
     if (model) {
       content = model.getValue();
     } else if (editor) {
@@ -49,8 +174,6 @@ export async function saveTabFile(tabId?: string, contentOverride?: string): Pro
     }
   }
 
-  const settings = get(settingsStore);
-  const language = file?.language ?? languageFromPath(tab.path);
   if (shouldTrimTrailingWhitespace(settings, tab.path, language)) {
     const trimmed = content.replace(/[ \t]+$/gm, '');
     if (trimmed !== content) {
@@ -59,7 +182,6 @@ export async function saveTabFile(tabId?: string, contentOverride?: string): Pro
       syncModelContent(tab.path, trimmed);
     }
   }
-  const resolvedEditor = resolveEditorForFile(settings, tab.path, language);
   if (resolvedEditor.formatOnSave) {
     if (canFormatLanguage(language)) {
       try {

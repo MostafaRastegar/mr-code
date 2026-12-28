@@ -324,7 +324,7 @@ let lastTypeScriptCompilerOptions: any = null;
 let lastJavaScriptCompilerOptions: any = null;
 let typeScriptWorkersMayBeRunning = false;
 let typeScriptDiagnosticsConfigured = false;
-let lastJsonValidate: boolean | null = null;
+let lastJsonDiagnostics: { validate: boolean; schemaDownload: boolean } | null = null;
 
 function isTypeScriptLanguage(language: string): boolean {
   return (
@@ -350,13 +350,23 @@ function configureTypeScriptDiagnostics(monaco: any): void {
   });
 }
 
-function configureJsonDiagnostics(monaco: any, validate: boolean): void {
+function configureJsonDiagnostics(
+  monaco: any,
+  validate: boolean,
+  schemaDownload: boolean
+): void {
   const jsonDefaults = monaco.languages.json?.jsonDefaults;
   if (!jsonDefaults) return;
-  if (lastJsonValidate === validate) return;
-  lastJsonValidate = validate;
+  if (
+    lastJsonDiagnostics &&
+    lastJsonDiagnostics.validate === validate &&
+    lastJsonDiagnostics.schemaDownload === schemaDownload
+  ) {
+    return;
+  }
+  lastJsonDiagnostics = { validate, schemaDownload };
   try {
-    jsonDefaults.setDiagnosticsOptions({ validate });
+    jsonDefaults.setDiagnosticsOptions({ validate, enableSchemaRequest: schemaDownload });
   } catch (error) {
     console.warn('[EditorArea] Failed to set JSON diagnostics options:', error);
   }
@@ -473,6 +483,27 @@ function getFileIcon(label: string) {
   return IconFile;
 }
 
+function tabPathDescription(
+  path: string,
+  rootPath: string | null,
+  format: 'default' | 'short' | 'medium' | 'long'
+): string {
+  if (format === 'default') return '';
+  const normalized = path.replace(/\\/g, '/');
+  const parts = normalized.split('/').filter(Boolean);
+  if (parts.length <= 1) return '';
+  const dirParts = parts.slice(0, -1);
+  if (format === 'short') return dirParts[dirParts.length - 1] ?? '';
+  const root = rootPath ? rootPath.replace(/\\/g, '/').replace(/\/+$/, '') : '';
+  if (format === 'medium') {
+    if (root && normalized.toLowerCase().startsWith(`${root.toLowerCase()}/`)) {
+      return normalized.slice(root.length + 1).split('/').slice(0, -1).join('/');
+    }
+    return dirParts.join('/');
+  }
+  return dirParts.join('/');
+}
+
 export default function EditorArea({
   groupId = 'group-1',
   onClosePane,
@@ -495,6 +526,7 @@ export default function EditorArea({
     (s) => s.workbench.editorDoubleClickTabToToggleGroupSizes
   );
   const showTabs = useStoreSelector(settingsStore, (s) => s.workbench.editorShowTabs);
+  const editorLabelFormat = useStoreSelector(settingsStore, (s) => s.workbench.editorLabelFormat);
   const breadcrumbsEnabled = useStoreSelector(
     settingsStore,
     (s) => s.extra['breadcrumbs.enabled'] !== false
@@ -603,18 +635,15 @@ export default function EditorArea({
       });
     }
     configureTypeScriptDefaults(monaco, resolveShowUnused(settings));
-    configureJsonDiagnostics(monaco, settings.json.validate);
+    configureJsonDiagnostics(monaco, settings.json.validate, settings.json.schemaDownload);
     applyMonacoTheme(monaco, settings);
   }
 
   async function saveCurrentFile() {
     const tab = getActiveTab();
     if (!getActiveFile() || !tab) return;
-    const editor = editorRef.current;
-
     try {
-      const content = editor ? editor.getValue() : undefined;
-      await saveTabFile(tab.id, content);
+      await saveTabFile(tab.id);
     } catch (error) {
       await showAlertPrompt(`Failed to save file: ${error}`, { level: 'error' });
     }
@@ -966,7 +995,11 @@ export default function EditorArea({
 
       configureTypeScriptDefaults(monaco, resolveShowUnused(currentSettings));
       configureTypeScriptDiagnostics(monaco);
-      configureJsonDiagnostics(monaco, currentSettings.json.validate);
+      configureJsonDiagnostics(
+        monaco,
+        currentSettings.json.validate,
+        currentSettings.json.schemaDownload
+      );
 
       applyMonacoTheme(monaco, currentSettings);
 
@@ -1482,12 +1515,13 @@ export default function EditorArea({
 
   const renderTab = (tab: EditorTab) => {
     const Icon = tab.kind === 'webview' ? IconFileText : getFileIcon(tab.label);
+    const description = tabPathDescription(tab.path, workspaceRootPath, editorLabelFormat);
     return (
       <div
         key={tab.id}
         className={`tab${tab.id === activeTabId ? ' active' : ''}${
           tab.isPinned ? ' pinned' : ''
-        }${tab.isPinned ? ` pinned-${pinnedTabSizing}` : ''}`}
+        }${tab.isPinned ? ` pinned-${pinnedTabSizing}` : ''}${tab.isPreview ? ' preview' : ''}`}
         role="tab"
         tabIndex={0}
         draggable
@@ -1528,6 +1562,7 @@ export default function EditorArea({
           <Icon size={14} />
         </span>
         <span className="tab-label">{tab.label}</span>
+        {description && <span className="tab-description">{description}</span>}
         {tab.isDirty && <span className="dirty-indicator"><IconCircleFilled size={8} /></span>}
         {tab.isPinned && (
           <span
