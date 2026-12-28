@@ -6,6 +6,10 @@ MRCode supports **multi-root workspaces**, allowing you to work with multiple pr
 
 ## Adding Workspace Folders
 
+<!-- SCREENSHOT: screenshots/user-guide/multi-root-workspace.png -->
+!!! screenshot "Explorer → Add Folder to Workspace → two roots listed"
+    Capture the Explorer with two workspace root folders expanded.
+
 ### From the Menu
 
 1. Go to **File > Add Folder to Workspace...**

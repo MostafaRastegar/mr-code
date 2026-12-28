@@ -6,6 +6,10 @@ MRCode includes a fully featured integrated terminal so you can run shell comman
 
 ## Terminal Overview
 
+<!-- SCREENSHOT: screenshots/user-guide/terminal-overview.png -->
+!!! screenshot "Panel → Terminal tab with an active shell prompt"
+    Capture the Terminal panel with one tab, a shell prompt, and the panel tab bar visible.
+
 The integrated terminal stack consists of two layers:
 
 - **Frontend** -- `Terminal.tsx` wraps an xterm.js instance with fit and web-links add-ons. User keystrokes are sent through `invoke("write_to_terminal", ...)` and output arrives via `listen("terminal-data:<id>")`; the same code works in desktop mode (Tauri IPC) and browser mode (`mrcode-server` SSE).
@@ -34,6 +38,10 @@ You can also open a terminal from:
 ---
 
 ## Multiple Terminals
+
+<!-- SCREENSHOT: screenshots/user-guide/terminal-multiple-tabs.png -->
+!!! screenshot "Panel → Terminal → two or more terminal tabs"
+    Capture multiple terminal tabs with different shells/directories and the split terminal control if applicable.
 
 MRCode supports multiple concurrent terminal instances. Each terminal runs in its own PTY process and can use a different shell.
 

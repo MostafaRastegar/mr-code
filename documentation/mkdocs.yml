@@ -1,6 +1,6 @@
 site_name: MRCode Documentation
 site_description: Documentation for MRCode — a fast, lightweight VS Code alternative built with Tauri, Next.js, and Monaco Editor
-site_url: https://docs.dipankar.name/mrcode
+site_url: https://dmware-net.github.io/mrcode/
 repo_url: https://github.com/dmware-net/mrcode
 repo_name: dmware-net/mrcode
 edit_uri: edit/main/documentation/docs/
@@ -108,19 +108,36 @@ nav:
   - Getting Started:
     - getting-started/installation.md
     - getting-started/quick-start.md
+    - getting-started/browser-mode.md
+    - getting-started/remote-server.md
     - getting-started/first-project.md
     - getting-started/migrating-from-vscode.md
   - User Guide:
+    - user-guide/ui-tour.md
     - user-guide/editor-features.md
     - user-guide/navigation.md
     - user-guide/search.md
     - user-guide/integrated-terminal.md
     - user-guide/git-integration.md
     - user-guide/debugging.md
+    - user-guide/layouts.md
     - user-guide/settings-and-configuration.md
     - user-guide/keyboard-shortcuts.md
     - user-guide/themes-and-appearance.md
     - user-guide/multi-root-workspaces.md
+  - Agent:
+    - agent/overview.md
+    - agent/installation.md
+    - agent/quick-start.md
+    - agent/chat-sidebar.md
+    - agent/composer.md
+    - agent/ask-mode-btw.md
+    - agent/context-commands.md
+    - agent/agent-center.md
+    - agent/permissions.md
+    - agent/git-commit-messages.md
+    - agent/settings.md
+    - agent/troubleshooting.md
   - Extensions:
     - extensions/installing-extensions.md
     - extensions/managing-extensions.md
@@ -151,12 +168,16 @@ nav:
     - architecture/security.md
     - architecture/performance.md
     - architecture/vscode-compatibility.md
+  - Guides:
+    - guides/remote-ssh.md
   - Contributing:
     - contributing/building-from-source.md
     - contributing/development-setup.md
     - contributing/testing.md
     - contributing/code-style.md
     - contributing/pull-request-guidelines.md
+    - contributing/release-guide.md
+    - contributing/screenshots.md
   - Reference:
     - reference/network-and-data.md
     - reference/cli-commands.md

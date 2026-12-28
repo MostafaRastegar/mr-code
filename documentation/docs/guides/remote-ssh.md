@@ -119,6 +119,10 @@ systemctl --user status mrcode-server
 
 ## 3. Connect from MRCode
 
+<!-- SCREENSHOT: screenshots/guides/remote-ssh-tunnel.png -->
+!!! screenshot "Remote server dialog → SSH tunnel mode with host/user/port fields filled"
+    Capture the Remote server dialog in SSH tunnel mode showing the filled fields and connected status.
+
 Open the **Remote / SSH** dialog (status bar remote button, or sidebar remote button).
 
 ### Mode A — SSH Tunnel (desktop, built in)
@@ -196,6 +200,10 @@ Result:
 RPC file read/write round-trip also succeeded (`write_file` + `read_file`).
 
 ## 5. What works remotely
+
+<!-- SCREENSHOT: screenshots/guides/remote-ssh-workspace.png -->
+!!! screenshot "Remote workspace → Explorer remote folder + terminal + Git changes"
+    Capture a remote workspace with remote Explorer, running terminal, and Source Control changes visible.
 
 When connected to a remote workspace, MRCode routes these operations to `mrcode-server`:
 - File operations (read/write/create/delete/rename/copy, read directory)

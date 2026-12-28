@@ -6,6 +6,10 @@ MRCode provides an integrated debugging experience through the Debug Adapter Pro
 
 ## Debug View
 
+<!-- SCREENSHOT: screenshots/user-guide/debug-view.png -->
+!!! screenshot "Activity Bar → Run and Debug → launch configuration selected and a paused session"
+    Capture the Run and Debug sidebar with Variables, Watch, Call Stack, Breakpoints, and the debug toolbar at the top of the editor.
+
 Open the Debug view by clicking the bug icon in the Activity Bar, or press ++ctrl+shift+d++.
 
 The Debug view contains:
@@ -129,6 +133,10 @@ Use these predefined variables in your launch configurations:
 ---
 
 ## Setting Breakpoints
+
+<!-- SCREENSHOT: screenshots/user-guide/debug-breakpoint.png -->
+!!! screenshot "Editor gutter → breakpoint dot and paused execution line highlight"
+    Capture the editor with a red breakpoint dot in the gutter and the current paused line highlighted.
 
 Breakpoints pause program execution at a specific line, allowing you to inspect state.
 

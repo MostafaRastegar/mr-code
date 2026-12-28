@@ -191,3 +191,95 @@
   margin-right: 0.5rem;
   opacity: 0.7;
 }
+
+/* Screenshot placeholders */
+.md-typeset .admonition.screenshot,
+.md-typeset details.screenshot {
+  border-color: #f9a825;
+  background: rgba(249, 168, 37, 0.08);
+}
+
+.md-typeset .admonition.screenshot > .admonition-title,
+.md-typeset details.screenshot > summary {
+  background: rgba(249, 168, 37, 0.2);
+  border-color: #f9a825;
+}
+
+.md-typeset .admonition.screenshot > .admonition-title::before,
+.md-typeset details.screenshot > summary::before {
+  background-color: #f9a825;
+  -webkit-mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 3L7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9m3 5a5 5 0 0 1 5 5a5 5 0 0 1-5 5a5 5 0 0 1-5-5a5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3a3 3 0 0 0 3 3a3 3 0 0 0 3-3a3 3 0 0 0-3-3z"/></svg>');
+  mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 3L7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9m3 5a5 5 0 0 1 5 5a5 5 0 0 1-5 5a5 5 0 0 1-5-5a5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3a3 3 0 0 0 3 3a3 3 0 0 0 3-3a3 3 0 0 0-3-3z"/></svg>');
+}
+
+/* Landing page */
+.md-typeset .docs-hero {
+  text-align: center;
+  padding: 2.5rem 0 2rem;
+}
+
+.md-typeset .docs-hero h1 {
+  font-size: 2.6rem;
+  font-weight: 800;
+  margin-bottom: 0.5rem;
+}
+
+.md-typeset .docs-hero .hero-subtitle {
+  font-size: 1.2rem;
+  max-width: 46rem;
+  margin: 0 auto 1.5rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-typeset .docs-hero .hero-note {
+  font-size: 0.8rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-typeset .mode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.md-typeset .mode-card {
+  padding: 1.25rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  background: var(--md-code-bg-color);
+}
+
+.md-typeset .mode-card h3 {
+  margin-top: 0;
+  font-size: 1rem;
+}
+
+.md-typeset .mode-card p {
+  margin-bottom: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-typeset .mode-card a {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.md-typeset .feature-card a {
+  font-weight: 600;
+}
+
+.md-typeset .screenshot-frame {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  margin: 1.5rem 0;
+  background: var(--md-code-bg-color);
+}
+
+.md-typeset .screenshot-frame img {
+  display: block;
+  width: 100%;
+  margin: 0;
+}

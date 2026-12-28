@@ -53,7 +53,7 @@ Example message types: `extension-host-ready`, `activate-extension`, `deactivate
 
 The Node.js side runs blocking NNG receive/send in a worker thread (`extension-host/src/nng-ipc.ts`) so the event loop is never blocked. The Rust side uses `tokio::task::spawn_blocking` for NNG operations.
 
-See [Extension Host Protocol](../../../extension-host/PROTOCOL.md) for the full message list.
+See the [Extension Host Protocol](https://github.com/dmware-net/mrcode/blob/main/extension-host/PROTOCOL.md) for the full message list.
 
 ## 3. Extension host IPC (Rust side)
 

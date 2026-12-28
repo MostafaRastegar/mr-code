@@ -23,8 +23,8 @@ MRCode is under active development. This roadmap outlines the major phases of wo
 | 5 | [Terminal](#phase-5-terminal) | :material-check-circle:{ .status-full } **Done** | 0.3.0 |
 | 6 | [Search](#phase-6-search) | :material-check-circle:{ .status-full } **Done** | 0.3.0 |
 | 7 | [Customization](#phase-7-customization) | :material-circle-half-full:{ .status-partial } **In Progress** | Next |
-| 8 | [Polish & Release](#phase-8-polish--release) | :material-circle-outline:{ .status-planned } **Planned** | v1.0.0 |
-| 9 | [Browser & Remote Backend](#phase-9-browser--remote-backend) | :material-check-circle:{ .status-full } **Done** | 0.3.0 |
+| 8 | [Polish & Release](#phase-8-polish-release) | :material-circle-outline:{ .status-planned } **Planned** | v1.0.0 |
+| 9 | [Browser & Remote Backend](#phase-9-browser-remote-backend) | :material-check-circle:{ .status-full } **Done** | 0.3.0 |
 | -- | [Future](#future) | :material-circle-outline:{ .status-planned } **Planned** | Post v1.0 |
 
 ---

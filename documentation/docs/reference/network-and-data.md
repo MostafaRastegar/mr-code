@@ -127,7 +127,7 @@ Git operations use the `git2` library against the remotes you configured. They r
 **MRCode sends no telemetry.** There is no telemetry, analytics, crash-report or usage-reporting code in the tree: no source file under `src/`, `src-tauri/src/`, `crates/` or `extension-host/` mentions telemetry other than two VS Code API compatibility shims (`extension-host/src/api/vscode.ts`, `extension-host/src/api/env.ts`, which exist so extensions that call `env.isTelemetryEnabled` do not break).
 
 !!! warning "Discrepancy with other pages"
-    [`architecture/telemetry.md`](../architecture/telemetry.md) and the Telemetry Settings table in [`configuration-options.md`](configuration-options.md#telemetry-settings) describe a telemetry pipeline, a `telemetry.telemetryLevel` setting and a crash-report endpoint. None of that is implemented in this tree: the setting key is not read by the configuration system, and no such endpoint exists. Until those pages are rewritten, treat this page as authoritative for what leaves the machine, and those pages as design intent.
+    [`architecture/telemetry.md`](../architecture/telemetry.md) and the Telemetry Settings table in [`configuration-options.md`](configuration-options.md#telemetry-and-network) describe a telemetry pipeline, a `telemetry.telemetryLevel` setting and a crash-report endpoint. None of that is implemented in this tree: the setting key is not read by the configuration system, and no such endpoint exists. Until those pages are rewritten, treat this page as authoritative for what leaves the machine, and those pages as design intent.
 
 ## Proxies
 
