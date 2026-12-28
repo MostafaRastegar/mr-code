@@ -1,18 +1,15 @@
-import { layoutStore } from '../stores/layout';
+import { workbenchLayoutStore } from '../stores/workbench-layout';
 import { panelStore } from '../stores/panel';
 
 export function toggleTerminalPanel(): void {
-  const layout = layoutStore.getState();
-  const hasPanel = layout.columns.some((column) =>
-    column.panes.some((pane) => pane.type === 'panel')
-  );
-  if (!hasPanel) {
+  const layout = workbenchLayoutStore.getState();
+  if (!layout.panelVisible) {
     panelStore.set('terminal');
-    layoutStore.togglePanelPane();
+    workbenchLayoutStore.setPanelVisible(true);
     return;
   }
   if (panelStore.getState() === 'terminal') {
-    layoutStore.togglePanelPane();
+    workbenchLayoutStore.togglePanel();
     return;
   }
   panelStore.set('terminal');

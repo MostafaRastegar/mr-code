@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   agentApi,
+  type AgentModelRef,
   type ConfigScope,
   type OpenCodeAgent,
   type OpenCodeCommand,
@@ -31,7 +32,12 @@ import {
 } from '../../lib/agent/jsonc';
 import { agentStore } from '../../stores/agent';
 import { workspaceStore } from '../../stores/workspace';
-import { applyHostSettings, settingsStore, type AutoApproveSettings } from '../../lib/settings-store';
+import {
+  applyHostSettings,
+  settingsStore,
+  type AgentModelMap,
+  type AutoApproveSettings,
+} from '../../lib/settings-store';
 import { request } from '../../vscode';
 import { useStoreSelector, useStoreValue } from '../../lib/hooks';
 import { outputChannels } from '../../stores/outputChannels';
@@ -80,6 +86,12 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
   const outputMap = useStoreValue(outputChannels);
   const autoApprove = useStoreSelector(settingsStore, (state) => state.agent.autoApprove);
   const [autoApprovePending, setAutoApprovePending] = useState<string | null>(null);
+  const isolateAgentProfiles = useStoreSelector(
+    settingsStore,
+    (state) => state.agent.isolateAgentProfiles
+  );
+  const agentProfiles = useStoreSelector(settingsStore, (state) => state.agent.agentProfiles);
+  const [agentProfilePending, setAgentProfilePending] = useState<string | null>(null);
   const logs = outputMap['OpenCode']?.lines ?? [];
 
   const [models, setModels] = useState<OpenCodeModel[]>([]);
@@ -188,6 +200,16 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
       if (target === 'agents') {
         const response = await agentApi.listAgents();
         setAgents(asArray<OpenCodeAgent>(response?.data));
+      }
+      if (target === 'profiles') {
+        const [agentResponse, modelResponse, defaultResponse] = await Promise.all([
+          agentApi.listAgents(),
+          agentApi.listModels(),
+          agentApi.getDefaultModel(),
+        ]);
+        setAgents(asArray<OpenCodeAgent>(agentResponse?.data));
+        setModels(asArray<OpenCodeModel>(modelResponse?.data));
+        setDefaultModel((defaultResponse?.data ?? null) as OpenCodeModel | null);
       }
       if (target === 'commands') {
         const response = await agentApi.listCommands();
@@ -480,6 +502,30 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
       setError(updateError instanceof Error ? updateError.message : String(updateError));
     } finally {
       setAutoApprovePending(null);
+    }
+  }
+
+  async function updateAgentProfiles(updates: {
+    enabled?: boolean;
+    profiles?: Record<string, AgentModelRef | null>;
+  }) {
+    setAgentProfilePending(updates.enabled !== undefined ? 'enabled' : Object.keys(updates.profiles ?? {})[0] ?? 'profiles');
+    setError(null);
+    try {
+      const response = await request<Record<string, unknown>>('host_update_agent_profiles', updates);
+      if (response && typeof response === 'object') {
+        applyHostSettings({
+          isolateAgentProfiles:
+            typeof response.isolateAgentProfiles === 'boolean'
+              ? response.isolateAgentProfiles
+              : undefined,
+          agentProfiles: response.agentProfiles,
+        });
+      }
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : String(updateError));
+    } finally {
+      setAgentProfilePending(null);
     }
   }
 
@@ -851,6 +897,10 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
     updateAutoApprove,
     autoApprove,
     autoApprovePending,
+    isolateAgentProfiles,
+    agentProfiles,
+    agentProfilePending,
+    updateAgentProfiles,
     status,
     detection,
     activeSessionId,

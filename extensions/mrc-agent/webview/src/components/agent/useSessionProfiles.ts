@@ -5,16 +5,18 @@ import {
   setSelectedAgent,
   setSelectedModel,
 } from '../../lib/agent/controller';
-import type { OpenCodeModel } from '../../lib/agent/api';
+import type { AgentModelRef, OpenCodeAgent, OpenCodeModel } from '../../lib/agent/api';
+import { request } from '../../vscode';
+import { applyHostSettings, settingsStore, type AgentModelMap } from '../../lib/settings-store';
 import {
   cloneAgentProfile,
   cloneModelRef,
   modelRefFromOpenCodeModel,
-  normalizeStoredProfile,
   readStoredTabProfiles,
   sameModelRef,
   type AgentProfile,
 } from './helpers';
+import { resolveAgentModelForAgent } from './agentProfiles';
 import { DRAFT_SESSION_KEY, TAB_PROFILES_STORAGE_KEY } from './viewHelpers';
 
 export function useSessionProfiles(options: {
@@ -22,8 +24,19 @@ export function useSessionProfiles(options: {
   activeSession: AgentSession | undefined;
   selectedAgent: string;
   defaultModel: OpenCodeModel | null;
+  agents: OpenCodeAgent[];
+  isolateAgentProfiles: boolean;
+  agentProfiles: AgentModelMap;
 }) {
-  const { activeSessionId, activeSession, selectedAgent, defaultModel } = options;
+  const {
+    activeSessionId,
+    activeSession,
+    selectedAgent,
+    defaultModel,
+    agents,
+    isolateAgentProfiles,
+    agentProfiles,
+  } = options;
   const [sessionProfiles, setSessionProfiles] = useState<Record<string, AgentProfile>>(
     readStoredTabProfiles
   );
@@ -32,30 +45,56 @@ export function useSessionProfiles(options: {
 
   const activeProfileKey = activeSessionId ?? DRAFT_SESSION_KEY;
 
+  function modelForAgent(agentId: string): AgentModelRef | null {
+    return resolveAgentModelForAgent({
+      agentId,
+      profiles: agentProfiles,
+      agents,
+      defaultModel,
+    });
+  }
+
   const activeProfile = useMemo<AgentProfile>(() => {
     const stored = sessionProfiles[activeProfileKey];
     const fallbackAgent = selectedAgent || 'build';
+    let agentId: string;
+    let sessionModel: AgentModelRef | null;
     if (activeSession) {
-      return {
-        agent: activeSession.agent || stored?.agent || fallbackAgent,
-        model:
-          cloneModelRef(activeSession.model) ??
-          stored?.model ??
-          modelRefFromOpenCodeModel(defaultModel),
-      };
+      agentId = activeSession.agent || stored?.agent || fallbackAgent;
+      sessionModel =
+        cloneModelRef(activeSession.model) ??
+        stored?.model ??
+        modelRefFromOpenCodeModel(defaultModel);
+    } else {
+      agentId = stored?.agent ?? fallbackAgent;
+      sessionModel = stored?.model ?? modelRefFromOpenCodeModel(defaultModel);
     }
-    return (
-      stored ?? {
-        agent: fallbackAgent,
-        model: modelRefFromOpenCodeModel(defaultModel),
-      }
-    );
-  }, [activeSession, activeProfileKey, sessionProfiles, selectedAgent, defaultModel]);
+    let model: AgentModelRef | null;
+    if (!isolateAgentProfiles) {
+      model = sessionModel;
+    } else {
+      model =
+        cloneModelRef(agentProfiles[agentId]) ??
+        cloneModelRef(sessionModel) ??
+        resolveAgentModelForAgent({ agentId, profiles: {}, agents, defaultModel });
+    }
+    return { agent: agentId, model };
+  }, [
+    activeSession,
+    activeProfileKey,
+    sessionProfiles,
+    selectedAgent,
+    defaultModel,
+    isolateAgentProfiles,
+    agentProfiles,
+    agents,
+  ]);
 
-  const activeModel =
-    cloneModelRef(activeProfile.model) ??
-    cloneModelRef(activeSession?.model) ??
-    modelRefFromOpenCodeModel(defaultModel);
+  const activeModel = isolateAgentProfiles
+    ? cloneModelRef(activeProfile.model) ?? modelRefFromOpenCodeModel(defaultModel)
+    : cloneModelRef(activeProfile.model) ??
+      cloneModelRef(activeSession?.model) ??
+      modelRefFromOpenCodeModel(defaultModel);
 
   useEffect(() => {
     const key = activeSessionId ?? DRAFT_SESSION_KEY;
@@ -102,6 +141,32 @@ export function useSessionProfiles(options: {
     }
   }, [sessionProfiles]);
 
+  function rememberAgentModel(agentId: string, model: AgentModelRef | null | undefined): void {
+    if (!isolateAgentProfiles) return;
+    const normalized = cloneModelRef(model);
+    if (!normalized) return;
+    const previous = settingsStore.getState().agent.agentProfiles;
+    if (sameModelRef(previous[agentId], normalized)) return;
+    applyHostSettings({ agentProfiles: { ...previous, [agentId]: normalized } });
+    void request<Record<string, unknown>>('host_update_agent_profiles', {
+      profiles: {
+        [agentId]: {
+          providerID: normalized.providerID,
+          id: normalized.id,
+          ...(normalized.variant ? { variant: normalized.variant } : {}),
+        },
+      },
+    })
+      .then((response) => {
+        if (!response || typeof response !== 'object') return;
+        const nextProfiles = (response as { agentProfiles?: unknown }).agentProfiles;
+        if (nextProfiles !== undefined) applyHostSettings({ agentProfiles: nextProfiles });
+      })
+      .catch(() => {
+        applyHostSettings({ agentProfiles: previous });
+      });
+  }
+
   function seedProfileForCreatedSession(sessionId: string, profile: AgentProfile) {
     setSessionProfiles((current) => ({
       ...current,
@@ -146,12 +211,21 @@ export function useSessionProfiles(options: {
   }
 
   async function updateActiveProfile(update: Partial<AgentProfile>) {
+    const currentAgent = activeProfile.agent;
+    const nextAgent = update.agent !== undefined ? update.agent : currentAgent;
+    let nextModel: AgentModelRef | null;
+    if (update.model !== undefined) {
+      nextModel = cloneModelRef(update.model);
+      rememberAgentModel(currentAgent, nextModel);
+    } else if (isolateAgentProfiles && nextAgent !== currentAgent) {
+      if (activeProfile.model) rememberAgentModel(currentAgent, activeProfile.model);
+      nextModel = modelForAgent(nextAgent);
+    } else {
+      nextModel = cloneModelRef(activeProfile.model);
+    }
     const nextProfile: AgentProfile = {
-      agent: update.agent !== undefined ? update.agent : activeProfile.agent,
-      model:
-        update.model !== undefined
-          ? cloneModelRef(update.model)
-          : cloneModelRef(activeProfile.model),
+      agent: nextAgent,
+      model: nextModel,
     };
     setSessionProfiles((current) => ({
       ...current,
@@ -182,5 +256,6 @@ export function useSessionProfiles(options: {
     applyProfileToSession,
     updateActiveProfile,
     createSessionForProfile,
+    rememberAgentModel,
   };
 }

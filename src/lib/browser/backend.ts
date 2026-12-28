@@ -544,6 +544,7 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'import_vscode_settings':
     case 'sync_vscode_settings':
     case 'get_session_configuration':
+    case 'set_core_configuration_defaults':
     case 'extension_tree_notify_event':
     case 'extension_tree_get_item':
     case 'window_message_action':
@@ -556,6 +557,7 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
     case 'stop_watching_file':
     case 'editor_selection_changed':
     case 'editor_visible_ranges_changed':
+    case 'editor_diagnostics_changed':
     case 'editor_document_opened':
     case 'editor_document_changed':
     case 'editor_document_saved':

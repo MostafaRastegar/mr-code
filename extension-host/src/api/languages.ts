@@ -685,6 +685,7 @@ export class LanguagesAPI {
   >();
   private linkedEditingProviders = new Map<string, ProviderEntry<any>[]>();
   private diagnosticCollections = new Set<DiagnosticCollection>();
+  private externalDiagnostics = new Map<string, Diagnostic[]>();
   private diagnosticChangeEmitter = new EventEmitter<{ uris: Uri[] }>();
   private dispatchRegistrar?: (
     command: string,
@@ -698,6 +699,9 @@ export class LanguagesAPI {
 
   constructor(private bridge: ExtensionHostBridge) {
     this.setupMessageHandlers();
+    this.bridge.on('workspaceDiagnosticsChanged', (payload: unknown) => {
+      this.applyWorkspaceDiagnostics(payload);
+    });
   }
 
   setDispatchRegistrar(
@@ -2454,6 +2458,70 @@ export class LanguagesAPI {
     return collection;
   }
 
+  private diagnosticKey(diagnostic: any): string {
+    const range = diagnostic?.range;
+    const code =
+      diagnostic?.code && typeof diagnostic.code === 'object'
+        ? diagnostic.code.value
+        : diagnostic?.code;
+    return [
+      range?.start?.line ?? 0,
+      range?.start?.character ?? 0,
+      range?.end?.line ?? 0,
+      range?.end?.character ?? 0,
+      diagnostic?.severity ?? 0,
+      diagnostic?.message ?? '',
+      diagnostic?.source ?? '',
+      code ?? '',
+    ].join('|');
+  }
+
+  private mergeDiagnostics(diagnostics: Diagnostic[]): Diagnostic[] {
+    const merged: Diagnostic[] = [];
+    const seen = new Set<string>();
+    for (const diagnostic of diagnostics) {
+      const key = this.diagnosticKey(diagnostic);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(diagnostic);
+    }
+    return merged;
+  }
+
+  private applyWorkspaceDiagnostics(payload: unknown): void {
+    const record =
+      payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
+    if (!record) return;
+    const rawUpdates = Array.isArray(record.updates)
+      ? record.updates
+      : typeof record.uri === 'string'
+        ? [record]
+        : [];
+    const changedUris = new Set<string>();
+    for (const rawUpdate of rawUpdates) {
+      const update =
+        rawUpdate && typeof rawUpdate === 'object'
+          ? (rawUpdate as Record<string, unknown>)
+          : null;
+      if (!update || typeof update.uri !== 'string' || !update.uri) continue;
+      const key = DiagnosticCollection.uriKey(update.uri);
+      const diagnostics = Array.isArray(update.diagnostics)
+        ? (update.diagnostics as Diagnostic[])
+        : [];
+      if (diagnostics.length === 0) {
+        this.externalDiagnostics.delete(key);
+      } else {
+        this.externalDiagnostics.set(key, diagnostics);
+      }
+      changedUris.add(key);
+    }
+    if (changedUris.size > 0) {
+      this.diagnosticChangeEmitter.fire({
+        uris: Array.from(changedUris).map((uri) => Uri.parse(uri)),
+      });
+    }
+  }
+
   getDiagnostics(uri?: string | Uri | { fsPath?: string; path?: string }): Diagnostic[] {
     if (uri !== undefined) {
       const key = DiagnosticCollection.uriKey(uri);
@@ -2464,13 +2532,27 @@ export class LanguagesAPI {
           diagnostics.push(...entries);
         }
       }
-      return diagnostics;
+      const external = this.externalDiagnostics.get(key);
+      if (external) diagnostics.push(...external);
+      return this.mergeDiagnostics(diagnostics);
+    }
+    const byUri = new Map<string, Diagnostic[]>();
+    for (const collection of this.diagnosticCollections) {
+      collection.forEach((entryUri, diagnostics) => {
+        const key = entryUri.toString();
+        const entries = byUri.get(key) ?? [];
+        entries.push(...diagnostics);
+        byUri.set(key, entries);
+      });
+    }
+    for (const [key, diagnostics] of this.externalDiagnostics) {
+      const entries = byUri.get(key) ?? [];
+      entries.push(...diagnostics);
+      byUri.set(key, entries);
     }
     const all: Diagnostic[] = [];
-    for (const collection of this.diagnosticCollections) {
-      collection.forEach((_uri, diagnostics) => {
-        all.push(...diagnostics);
-      });
+    for (const diagnostics of byUri.values()) {
+      all.push(...this.mergeDiagnostics(diagnostics));
     }
     return all;
   }

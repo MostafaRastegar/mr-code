@@ -63,6 +63,9 @@ function setupHost() {
           agent_get_messages: { data: [] },
           agent_cancel_inbox: null,
           agent_abort_session: { data: { interrupted: true } },
+          agent_list_active_sessions: { data: {} },
+          agent_list_shells: { data: [] },
+          agent_delete_shell: null,
         };
         setTimeout(() => respond(entry.id, results[entry.method] ?? {}), 0);
       },
@@ -109,5 +112,71 @@ test('rapid idle event does not leave streaming stuck; stop cancels inbox', asyn
   assert.ok(methods.includes('agent_abort_session'));
   assert.ok(methods.includes('agent_cancel_inbox'));
   assert.equal(stores.agentStore.getState().streaming, false);
+
+  await new Promise((resolve) => setTimeout(resolve, 250));
+
+  host.sendEvent({
+    type: 'session.shell.started',
+    data: {
+      sessionID: 's1',
+      shell: { id: 'sh1', status: 'running', command: 'sleep 30', time: { started: Date.now() } },
+    },
+  });
+  assert.equal(stores.agentStore.getState().runningShells.length, 1);
+  assert.equal(stores.agentStore.getState().runningShells[0].sessionID, 's1');
+
+  await controller.killShell('sh1');
+  assert.ok(host.requests.some((request) => request.method === 'agent_delete_shell'));
+  assert.equal(stores.agentStore.getState().runningShells.length, 0);
+
+  host.sendEvent({
+    type: 'session.shell.started',
+    data: {
+      sessionID: 's1',
+      shell: { id: 'sh2', status: 'running', command: 'sleep 60', time: { started: Date.now() } },
+    },
+  });
+  assert.equal(stores.agentStore.getState().runningShells.length, 1);
+  host.sendEvent({
+    type: 'session.shell.ended',
+    data: {
+      sessionID: 's1',
+      shell: { id: 'sh2', status: 'killed', command: 'sleep 60' },
+      output: { output: '', cursor: 0, size: 0, truncated: false },
+    },
+  });
+  assert.equal(stores.agentStore.getState().runningShells.length, 0);
+
+  host.sendEvent({
+    type: 'session.created',
+    data: {
+      info: {
+        id: 'c1',
+        parentID: 's1',
+        agent: 'explore',
+        title: 'Child task',
+        location: { directory: '/workspace' },
+        time: { created: 1, updated: 2 },
+      },
+    },
+  });
+  assert.ok(stores.agentStore.getState().childSessions.some((session) => session.id === 'c1'));
+  assert.ok(!stores.agentStore.getState().sessions.some((session) => session.id === 'c1'));
+
+  controller.openChildSession('c1');
+  assert.equal(stores.agentStore.getState().viewingSessionId, 'c1');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  controller.closeChildSession();
+  assert.equal(stores.agentStore.getState().viewingSessionId, null);
+
+  host.sendEvent({ type: 'session.execution.started', data: { sessionID: 'c1' } });
+  assert.equal(stores.agentStore.getState().activeSessions.c1, 'running');
+  await controller.stopChildSession('c1');
+  assert.ok(
+    host.requests.some(
+      (request) => request.method === 'agent_abort_session' && request.args.sessionId === 'c1'
+    )
+  );
+  assert.equal(stores.agentStore.getState().activeSessions.c1, undefined);
   controller.disposeAgentController();
 });

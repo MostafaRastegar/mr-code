@@ -8,6 +8,7 @@ import { useAgentCenterData } from './center/useAgentCenterData';
 import { OverviewPanel } from './center/OverviewPanel';
 import { ModelsPanel } from './center/ModelsPanel';
 import { AgentsPanel } from './center/AgentsPanel';
+import { ProfilesPanel } from './center/ProfilesPanel';
 import { CommandsPanel } from './center/CommandsPanel';
 import { SkillsPanel } from './center/SkillsPanel';
 import { IntegrationsPanel } from './center/IntegrationsPanel';
@@ -82,6 +83,7 @@ export default function AgentCenter({ visible = false, initialTab, onClose }: Ag
             {tab === 'overview' && <OverviewPanel center={center} />}
             {tab === 'models' && status.state === 'ready' && <ModelsPanel center={center} />}
             {tab === 'agents' && status.state === 'ready' && <AgentsPanel center={center} />}
+            {tab === 'profiles' && status.state === 'ready' && <ProfilesPanel center={center} />}
             {tab === 'commands' && status.state === 'ready' && <CommandsPanel center={center} />}
             {tab === 'skills' && status.state === 'ready' && <SkillsPanel center={center} />}
             {tab === 'integrations' && status.state === 'ready' && <IntegrationsPanel center={center} />}

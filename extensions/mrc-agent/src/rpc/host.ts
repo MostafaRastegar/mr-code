@@ -1,4 +1,9 @@
-import { value, type RpcRoute } from './types';
+import {
+  value,
+  type AgentModelProfile,
+  type AgentProfileSettingsUpdate,
+  type RpcRoute,
+} from './types';
 
 import { detectGitChanges } from '../git-commit';
 
@@ -64,6 +69,28 @@ export const routes: Record<string, RpcRoute> = {
         }
       }
       return deps.updateAutoApprove(updates);
+  },
+
+  host_update_agent_profiles: async (args, deps) => {
+      const updates: AgentProfileSettingsUpdate = {};
+      if (typeof args.enabled === 'boolean') updates.enabled = args.enabled;
+      if (args.profiles && typeof args.profiles === 'object' && !Array.isArray(args.profiles)) {
+        const profiles: Record<string, AgentModelProfile | null> = {};
+        for (const [agentId, raw] of Object.entries(args.profiles)) {
+          if (!agentId) continue;
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            profiles[agentId] = null;
+            continue;
+          }
+          const record = raw as Record<string, unknown>;
+          const providerID = typeof record.providerID === 'string' ? record.providerID : '';
+          const id = typeof record.id === 'string' ? record.id : '';
+          const variant = typeof record.variant === 'string' ? record.variant : undefined;
+          profiles[agentId] = providerID && id ? { providerID, id, ...(variant ? { variant } : {}) } : null;
+        }
+        updates.profiles = profiles;
+      }
+      return deps.updateAgentProfiles(updates);
   },
 
   host_read_file: async (args, deps) => {

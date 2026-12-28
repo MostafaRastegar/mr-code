@@ -119,7 +119,7 @@ function repackDeb(filePath) {
 
     const build = run(
       'dpkg-deb',
-      ['--root-owner-group', '-Zxz', '-z9', '--build', extractDir, outputPath],
+      ['--root-owner-group', '-Zxz', '-z6', '--threads-max=0', '--build', extractDir, outputPath],
       { stdio: 'inherit' }
     );
     if (build.status !== 0) {

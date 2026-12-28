@@ -16,6 +16,8 @@ declare global {
         binaryPath: string;
         readPermissionPolicy: string;
         autoApprove?: Record<string, boolean>;
+        isolateAgentProfiles?: boolean;
+        agentProfiles?: Record<string, unknown>;
       };
     };
   }

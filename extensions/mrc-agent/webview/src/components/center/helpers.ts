@@ -5,6 +5,7 @@ export const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'models', label: 'Models' },
   { id: 'agents', label: 'Agents' },
+  { id: 'profiles', label: 'Agent Profiles' },
   { id: 'commands', label: 'Commands' },
   { id: 'skills', label: 'Skills' },
   { id: 'integrations', label: 'Integrations' },

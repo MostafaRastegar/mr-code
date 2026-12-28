@@ -9,6 +9,7 @@ import {
   formatExtensionSettingValue,
   getExtensionSettingValue,
   isExtensionSettingModified,
+  pruneExtensionDefaultValues,
 } from './extension-settings';
 
 describe('extension settings schema', () => {
@@ -126,6 +127,64 @@ describe('extension settings schema', () => {
     );
     expect(formatExtensionSettingValue('')).toBe('""');
     expect(formatExtensionSettingValue(false)).toBe('false');
+  });
+
+  it('prunes extension overrides that only repeat schema defaults', () => {
+    const settings = cloneDefaults();
+    settings.extra['mrcode.python.languageServer'] = 'basedpyright';
+    settings.extra['mrcode.python.analysis.extraPaths'] = ['custom'];
+    const sections = [
+      {
+        id: 'mrcode.python',
+        title: 'Python',
+        extensionName: 'python',
+        enabled: true,
+        active: true,
+        entries: [
+          {
+            key: 'mrcode.python.languageServer',
+            property: { type: 'string', default: 'basedpyright' },
+            label: 'Language Server',
+            defaultValue: 'basedpyright',
+          },
+          {
+            key: 'mrcode.python.analysis.extraPaths',
+            property: { type: 'array', default: ['a', 'b'] },
+            label: 'Extra Paths',
+            defaultValue: ['a', 'b'],
+          },
+        ],
+      },
+    ];
+    expect(pruneExtensionDefaultValues(settings, sections)).toBe(true);
+    expect(settings.extra['mrcode.python.languageServer']).toBeUndefined();
+    expect(settings.extra['mrcode.python.analysis.extraPaths']).toEqual(['custom']);
+  });
+
+  it('prunes nested extension default leaves without touching customized values', () => {
+    const settings = cloneDefaults();
+    settings.extra['mrc-agent.autoApprove.readAll'] = false;
+    settings.extra['mrc-agent.autoApprove.executeAll'] = true;
+    const sections = [
+      {
+        id: 'mrcode.mrc-agent',
+        title: 'Mrc Agent',
+        extensionName: 'mrc-agent',
+        enabled: true,
+        active: true,
+        entries: [
+          {
+            key: 'mrc-agent.autoApprove',
+            property: { type: 'object' },
+            label: 'Auto Approve',
+            defaultValue: { readAll: false, executeAll: false },
+          },
+        ],
+      },
+    ];
+    expect(pruneExtensionDefaultValues(settings, sections)).toBe(true);
+    expect(settings.extra['mrc-agent.autoApprove.readAll']).toBeUndefined();
+    expect(settings.extra['mrc-agent.autoApprove.executeAll']).toBe(true);
   });
 
   it('finds the extension settings tab for @ext queries', () => {

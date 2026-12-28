@@ -24,6 +24,7 @@ const STRUCTURED_KEYS = new Set([
   'terminal',
   'git',
   'workbench',
+  'window',
   'files',
   'search',
   'json',
@@ -78,6 +79,26 @@ function sanitizeQuickSuggestions(
     }
   }
   return hasValue ? result : undefined;
+}
+
+function sanitizeCodeActionsOnSave(
+  value: unknown
+): Record<string, boolean | 'explicit' | 'always' | 'never'> | null {
+  if (value === null) return {};
+  if (!isRecord(value)) return null;
+  const result: Record<string, boolean | 'explicit' | 'always' | 'never'> = {};
+  for (const [kind, setting] of Object.entries(value)) {
+    if (!kind.trim()) continue;
+    if (
+      typeof setting === 'boolean' ||
+      setting === 'explicit' ||
+      setting === 'always' ||
+      setting === 'never'
+    ) {
+      result[kind] = setting;
+    }
+  }
+  return result;
 }
 
 function applyEditorOption(editor: EditorSettings, key: string, value: unknown): boolean {
@@ -241,6 +262,11 @@ function applyEditorOption(editor: EditorSettings, key: string, value: unknown):
     case 'defaultFormatter':
       if (typeof value === 'string') editor.defaultFormatter = value;
       return true;
+    case 'codeActionsOnSave': {
+      const sanitized = sanitizeCodeActionsOnSave(value);
+      if (sanitized) editor.codeActionsOnSave = sanitized;
+      return true;
+    }
     default:
       return false;
   }
@@ -331,8 +357,72 @@ function applyFlatKey(
         settings.workbench.activityBarLocation = value ? 'default' : 'hidden';
       }
       return true;
+    case 'workbench.activityBar.compact':
+      if (typeof value === 'boolean') settings.workbench.activityBarCompact = value;
+      return true;
+    case 'workbench.secondarySideBar.defaultVisibility':
+      if (value === 'hidden' || value === 'visible') {
+        settings.workbench.secondarySideBarDefaultVisibility = value;
+      }
+      return true;
     case 'workbench.editor.wrapTabs':
       if (typeof value === 'boolean') settings.workbench.wrapTabs = value;
+      return true;
+    case 'workbench.editor.doubleClickTabToToggleEditorGroupSizes':
+      if (value === 'expand' || value === 'maximize' || value === 'off') {
+        settings.workbench.editorDoubleClickTabToToggleGroupSizes = value;
+      }
+      return true;
+    case 'workbench.editor.pinnedTabSizing':
+      if (value === 'normal' || value === 'shrink' || value === 'compact') {
+        settings.workbench.editorPinnedTabSizing = value;
+      }
+      return true;
+    case 'workbench.editor.pinnedTabsOnSeparateRow':
+      if (typeof value === 'boolean') settings.workbench.editorPinnedTabsOnSeparateRow = value;
+      return true;
+    case 'workbench.editor.autoLockGroups':
+      if (isRecord(value)) settings.workbench.editorAutoLockGroups = booleanRecord(value);
+      return true;
+    case 'workbench.editor.showTabs':
+      if (typeof value === 'boolean') settings.workbench.editorShowTabs = value;
+      return true;
+    case 'workbench.editor.labelFormat':
+      if (
+        value === 'default' ||
+        value === 'short' ||
+        value === 'medium' ||
+        value === 'long'
+      ) {
+        settings.workbench.editorLabelFormat = value;
+      }
+      return true;
+    case 'workbench.editor.limit.enabled':
+      if (typeof value === 'boolean') settings.workbench.editorLimitEnabled = value;
+      return true;
+    case 'workbench.editor.limit.value':
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 1) {
+        settings.workbench.editorLimit = Math.floor(value);
+      }
+      return true;
+    case 'workbench.editor.enablePreviewFromQuickOpen':
+      if (typeof value === 'boolean') {
+        settings.workbench.editorEnablePreviewFromQuickOpen = value;
+      }
+      return true;
+    case 'workbench.editor.centeredLayoutFixedWidth':
+      if (typeof value === 'boolean') settings.workbench.centeredLayoutFixedWidth = value;
+      return true;
+    case 'workbench.notifications.position':
+      if (value === 'bottom-right' || value === 'bottom-left' || value === 'top-right') {
+        settings.workbench.notificationsPosition = value;
+      }
+      return true;
+    case 'workbench.notifications.showInTitleBar':
+      if (typeof value === 'boolean') settings.workbench.notificationsShowInTitleBar = value;
+      return true;
+    case 'window.density.layout':
+      if (value === 'default' || value === 'compact') settings.window.density = value;
       return true;
     case 'workbench.colorCustomizations':
       if (isRecord(value)) settings.workbench.colorCustomizations = stringRecord(value);
@@ -351,6 +441,18 @@ function applyFlatKey(
       return true;
     case 'json.validate.enable':
       if (typeof value === 'boolean') settings.json.validate = value;
+      return true;
+    case 'json.schemaDownload.enable':
+      if (typeof value === 'boolean') settings.json.schemaDownload = value;
+      return true;
+    case 'terminal.integrated.defaultProfile.windows':
+      if (typeof value === 'string') settings.terminal.defaultProfile.windows = value;
+      return true;
+    case 'terminal.integrated.defaultProfile.linux':
+      if (typeof value === 'string') settings.terminal.defaultProfile.linux = value;
+      return true;
+    case 'terminal.integrated.defaultProfile.osx':
+      if (typeof value === 'string') settings.terminal.defaultProfile.osx = value;
       return true;
     default:
       return false;
@@ -384,6 +486,12 @@ function applyLegacySettings(settings: Settings, raw: JsonRecord): void {
     if (typeof sensitivity === 'number' && Number.isFinite(sensitivity) && sensitivity > 0) {
       settings.terminal.scrollSensitivity = sensitivity;
     }
+    if (isRecord(raw.terminal.defaultProfile)) {
+      const profiles = raw.terminal.defaultProfile;
+      if (typeof profiles.windows === 'string') settings.terminal.defaultProfile.windows = profiles.windows;
+      if (typeof profiles.linux === 'string') settings.terminal.defaultProfile.linux = profiles.linux;
+      if (typeof profiles.osx === 'string') settings.terminal.defaultProfile.osx = profiles.osx;
+    }
   }
   if (isRecord(raw.git)) {
     if (typeof raw.git.autoFetch === 'boolean') settings.git.autoFetch = raw.git.autoFetch;
@@ -411,8 +519,84 @@ function applyLegacySettings(settings: Settings, raw: JsonRecord): void {
     if (typeof raw.workbench.wrapTabs === 'boolean') {
       settings.workbench.wrapTabs = raw.workbench.wrapTabs;
     }
+    if (typeof raw.workbench.activityBarCompact === 'boolean') {
+      settings.workbench.activityBarCompact = raw.workbench.activityBarCompact;
+    }
+    if (
+      raw.workbench.secondarySideBarDefaultVisibility === 'hidden' ||
+      raw.workbench.secondarySideBarDefaultVisibility === 'visible'
+    ) {
+      settings.workbench.secondarySideBarDefaultVisibility =
+        raw.workbench.secondarySideBarDefaultVisibility;
+    }
+    if (
+      raw.workbench.editorDoubleClickTabToToggleGroupSizes === 'expand' ||
+      raw.workbench.editorDoubleClickTabToToggleGroupSizes === 'maximize' ||
+      raw.workbench.editorDoubleClickTabToToggleGroupSizes === 'off'
+    ) {
+      settings.workbench.editorDoubleClickTabToToggleGroupSizes =
+        raw.workbench.editorDoubleClickTabToToggleGroupSizes;
+    }
+    if (
+      raw.workbench.editorPinnedTabSizing === 'normal' ||
+      raw.workbench.editorPinnedTabSizing === 'shrink' ||
+      raw.workbench.editorPinnedTabSizing === 'compact'
+    ) {
+      settings.workbench.editorPinnedTabSizing = raw.workbench.editorPinnedTabSizing;
+    }
+    if (typeof raw.workbench.editorPinnedTabsOnSeparateRow === 'boolean') {
+      settings.workbench.editorPinnedTabsOnSeparateRow =
+        raw.workbench.editorPinnedTabsOnSeparateRow;
+    }
+    if (isRecord(raw.workbench.editorAutoLockGroups)) {
+      settings.workbench.editorAutoLockGroups = booleanRecord(raw.workbench.editorAutoLockGroups);
+    }
+    if (typeof raw.workbench.editorShowTabs === 'boolean') {
+      settings.workbench.editorShowTabs = raw.workbench.editorShowTabs;
+    }
+    if (
+      raw.workbench.notificationsPosition === 'bottom-right' ||
+      raw.workbench.notificationsPosition === 'bottom-left' ||
+      raw.workbench.notificationsPosition === 'top-right'
+    ) {
+      settings.workbench.notificationsPosition = raw.workbench.notificationsPosition;
+    }
+    if (typeof raw.workbench.notificationsShowInTitleBar === 'boolean') {
+      settings.workbench.notificationsShowInTitleBar =
+        raw.workbench.notificationsShowInTitleBar;
+    }
     if (isRecord(raw.workbench.colorCustomizations)) {
       settings.workbench.colorCustomizations = stringRecord(raw.workbench.colorCustomizations);
+    }
+    if (
+      raw.workbench.editorLabelFormat === 'default' ||
+      raw.workbench.editorLabelFormat === 'short' ||
+      raw.workbench.editorLabelFormat === 'medium' ||
+      raw.workbench.editorLabelFormat === 'long'
+    ) {
+      settings.workbench.editorLabelFormat = raw.workbench.editorLabelFormat;
+    }
+    if (typeof raw.workbench.editorLimitEnabled === 'boolean') {
+      settings.workbench.editorLimitEnabled = raw.workbench.editorLimitEnabled;
+    }
+    if (
+      typeof raw.workbench.editorLimit === 'number' &&
+      Number.isFinite(raw.workbench.editorLimit) &&
+      raw.workbench.editorLimit >= 1
+    ) {
+      settings.workbench.editorLimit = Math.floor(raw.workbench.editorLimit);
+    }
+    if (typeof raw.workbench.editorEnablePreviewFromQuickOpen === 'boolean') {
+      settings.workbench.editorEnablePreviewFromQuickOpen =
+        raw.workbench.editorEnablePreviewFromQuickOpen;
+    }
+    if (typeof raw.workbench.centeredLayoutFixedWidth === 'boolean') {
+      settings.workbench.centeredLayoutFixedWidth = raw.workbench.centeredLayoutFixedWidth;
+    }
+  }
+  if (isRecord(raw.window)) {
+    if (raw.window.density === 'default' || raw.window.density === 'compact') {
+      settings.window.density = raw.window.density;
     }
   }
   if (isRecord(raw.files)) {
@@ -429,8 +613,11 @@ function applyLegacySettings(settings: Settings, raw: JsonRecord): void {
   if (isRecord(raw.search) && isRecord(raw.search.exclude)) {
     settings.search.exclude = booleanRecord(raw.search.exclude);
   }
-  if (isRecord(raw.json) && typeof raw.json.validate === 'boolean') {
-    settings.json.validate = raw.json.validate;
+  if (isRecord(raw.json)) {
+    if (typeof raw.json.validate === 'boolean') settings.json.validate = raw.json.validate;
+    if (typeof raw.json.schemaDownload === 'boolean') {
+      settings.json.schemaDownload = raw.json.schemaDownload;
+    }
   }
   if (isRecord(raw.languageOverrides)) {
     for (const [scope, overrides] of Object.entries(raw.languageOverrides)) {
@@ -512,10 +699,14 @@ export function settingsToVscodeJson(settings: Settings): Record<string, unknown
   raw['editor.trimAutoWhitespace'] = editor.trimAutoWhitespace;
   raw['editor.showUnused'] = editor.showUnused;
   raw['editor.defaultFormatter'] = editor.defaultFormatter;
+  raw['editor.codeActionsOnSave'] = cloneRecord(editor.codeActionsOnSave);
 
   raw['terminal.integrated.fontSize'] = settings.terminal.fontSize;
   raw['terminal.integrated.fontFamily'] = settings.terminal.fontFamily;
   raw['terminal.integrated.mouseWheelScrollSensitivity'] = settings.terminal.scrollSensitivity;
+  raw['terminal.integrated.defaultProfile.windows'] = settings.terminal.defaultProfile.windows;
+  raw['terminal.integrated.defaultProfile.linux'] = settings.terminal.defaultProfile.linux;
+  raw['terminal.integrated.defaultProfile.osx'] = settings.terminal.defaultProfile.osx;
 
   raw['git.autofetch'] = settings.git.autoFetch;
   raw['git.confirmSync'] = settings.git.confirmSync;
@@ -524,7 +715,27 @@ export function settingsToVscodeJson(settings: Settings): Record<string, unknown
   raw['workbench.tree.indent'] = settings.workbench.treeIndent;
   raw['workbench.sideBar.location'] = settings.workbench.sideBarLocation;
   raw['workbench.activityBar.location'] = settings.workbench.activityBarLocation;
+  raw['workbench.activityBar.compact'] = settings.workbench.activityBarCompact;
+  raw['workbench.secondarySideBar.defaultVisibility'] =
+    settings.workbench.secondarySideBarDefaultVisibility;
   raw['workbench.editor.wrapTabs'] = settings.workbench.wrapTabs;
+  raw['workbench.editor.doubleClickTabToToggleEditorGroupSizes'] =
+    settings.workbench.editorDoubleClickTabToToggleGroupSizes;
+  raw['workbench.editor.pinnedTabSizing'] = settings.workbench.editorPinnedTabSizing;
+  raw['workbench.editor.pinnedTabsOnSeparateRow'] =
+    settings.workbench.editorPinnedTabsOnSeparateRow;
+  raw['workbench.editor.autoLockGroups'] = { ...settings.workbench.editorAutoLockGroups };
+  raw['workbench.editor.showTabs'] = settings.workbench.editorShowTabs;
+  raw['workbench.editor.labelFormat'] = settings.workbench.editorLabelFormat;
+  raw['workbench.editor.limit.enabled'] = settings.workbench.editorLimitEnabled;
+  raw['workbench.editor.limit.value'] = settings.workbench.editorLimit;
+  raw['workbench.editor.enablePreviewFromQuickOpen'] =
+    settings.workbench.editorEnablePreviewFromQuickOpen;
+  raw['workbench.editor.centeredLayoutFixedWidth'] =
+    settings.workbench.centeredLayoutFixedWidth;
+  raw['workbench.notifications.position'] = settings.workbench.notificationsPosition;
+  raw['workbench.notifications.showInTitleBar'] = settings.workbench.notificationsShowInTitleBar;
+  raw['window.density.layout'] = settings.window.density;
   raw['workbench.colorCustomizations'] = { ...settings.workbench.colorCustomizations };
 
   raw['files.associations'] = { ...settings.files.associations };
@@ -532,12 +743,38 @@ export function settingsToVscodeJson(settings: Settings): Record<string, unknown
   raw['files.trimTrailingWhitespace'] = settings.files.trimTrailingWhitespace;
   raw['search.exclude'] = { ...settings.search.exclude };
   raw['json.validate.enable'] = settings.json.validate;
+  raw['json.schemaDownload.enable'] = settings.json.schemaDownload;
 
   for (const [scope, overrides] of Object.entries(settings.languageOverrides)) {
     raw[`[${scope}]`] = cloneRecord(overrides);
   }
 
   return raw;
+}
+
+let cachedDefaultRaw: Record<string, unknown> | null = null;
+
+function defaultVscodeJsonRaw(): Record<string, unknown> {
+  if (!cachedDefaultRaw) {
+    cachedDefaultRaw = settingsToVscodeJson(cloneDefaults());
+  }
+  return cachedDefaultRaw;
+}
+
+export function settingsToVscodeJsonSparse(settings: Settings): Record<string, unknown> {
+  const raw = settingsToVscodeJson(settings);
+  const defaults = defaultVscodeJsonRaw();
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (
+      Object.prototype.hasOwnProperty.call(defaults, key) &&
+      JSON.stringify(value) === JSON.stringify(defaults[key])
+    ) {
+      continue;
+    }
+    result[key] = value;
+  }
+  return result;
 }
 
 export function resolveLanguageScope(language?: string, path?: string): string | undefined {
@@ -564,6 +801,7 @@ export function resolveEditorForFile(
       typeof settings.editor.quickSuggestions === 'object'
         ? { ...settings.editor.quickSuggestions }
         : settings.editor.quickSuggestions,
+    codeActionsOnSave: { ...settings.editor.codeActionsOnSave },
   };
   const scope = resolveLanguageScope(language, path);
   if (!scope) return editor;
@@ -599,6 +837,40 @@ export function shouldTrimTrailingWhitespace(
   return settings.files.trimTrailingWhitespace;
 }
 
+function hasFlatAncestorKey(flat: Record<string, unknown>, key: string): boolean {
+  let separator = key.indexOf('.');
+  while (separator !== -1) {
+    if (Object.prototype.hasOwnProperty.call(flat, key.slice(0, separator))) return true;
+    separator = key.indexOf('.', separator + 1);
+  }
+  return false;
+}
+
+export function flattenVscodeJson(raw: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  const flattenInto = (prefix: string, value: unknown) => {
+    if (
+      isRecord(value) &&
+      Object.keys(value).length > 0 &&
+      !Object.keys(value).some((key) => key.includes('.') || key.startsWith('['))
+    ) {
+      for (const [key, entry] of Object.entries(value)) {
+        flattenInto(`${prefix}.${key}`, entry);
+      }
+      return;
+    }
+    result[prefix] = value;
+  };
+  for (const [key, entry] of Object.entries(raw)) {
+    if (key.includes('.') || key.startsWith('[')) {
+      result[key] = entry;
+    } else {
+      flattenInto(key, entry);
+    }
+  }
+  return result;
+}
+
 export function flattenToNestedConfig(flat: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(flat)) {
@@ -606,6 +878,7 @@ export function flattenToNestedConfig(flat: Record<string, unknown>): Record<str
       result[key] = value;
       continue;
     }
+    if (hasFlatAncestorKey(flat, key)) continue;
     const segments = key.split('.');
     let current = result;
     for (let index = 0; index < segments.length - 1; index += 1) {

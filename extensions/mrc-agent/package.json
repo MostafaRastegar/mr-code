@@ -34,7 +34,13 @@
     "onCommand:mrc-agent.generateCommitMessages",
     "onCommand:mrc-agent.stopCommitGeneration",
     "onCommand:mrc-agent.addSelectionToChat",
-    "onCommand:mrc-agent.addFileToChat"
+    "onCommand:mrc-agent.addFileToChat",
+    "onCommand:mrc-agent.fixWithAgent",
+    "onCommand:mrc-agent.explainWithAgent",
+    "onCommand:mrc-agent.reviewWithAgent",
+    "onCommand:mrc-agent.refactorWithAgent",
+    "onCommand:mrc-agent.debugWithAgent",
+    "onCommand:mrc-agent.deepPlanWithAgent"
   ],
   "contributes": {
     "viewsContainers": {
@@ -116,6 +122,36 @@
         "command": "mrc-agent.addFileToChat",
         "title": "Add File to Chat",
         "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.fixWithAgent",
+        "title": "Fix with Agent",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.explainWithAgent",
+        "title": "Explain with Agent",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.reviewWithAgent",
+        "title": "Review Code with Agent",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.refactorWithAgent",
+        "title": "Refactor with Agent",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.debugWithAgent",
+        "title": "Debug with Agent",
+        "category": "MRCode Agent"
+      },
+      {
+        "command": "mrc-agent.deepPlanWithAgent",
+        "title": "Deep Plan with Agent",
+        "category": "MRCode Agent"
       }
     ],
     "menus": {
@@ -130,6 +166,68 @@
           "command": "mrc-agent.addFileToChat",
           "title": "Add File to Chat",
           "group": "5_chat"
+        },
+        {
+          "command": "mrc-agent.fixWithAgent",
+          "title": "Fix with Agent",
+          "group": "6_agent"
+        },
+        {
+          "command": "mrc-agent.explainWithAgent",
+          "title": "Explain with Agent",
+          "group": "6_agent"
+        },
+        {
+          "command": "mrc-agent.reviewWithAgent",
+          "title": "Review Code with Agent",
+          "group": "6_agent"
+        },
+        {
+          "command": "mrc-agent.refactorWithAgent",
+          "title": "Refactor with Agent",
+          "group": "6_agent"
+        },
+        {
+          "command": "mrc-agent.debugWithAgent",
+          "title": "Debug with Agent",
+          "group": "6_agent"
+        },
+        {
+          "command": "mrc-agent.deepPlanWithAgent",
+          "title": "Deep Plan with Agent",
+          "group": "6_agent"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "mrc-agent.fixWithAgent",
+          "title": "Fix with Agent",
+          "group": "6_agent"
+        },
+        {
+          "command": "mrc-agent.explainWithAgent",
+          "title": "Explain with Agent",
+          "group": "6_agent"
+        },
+        {
+          "command": "mrc-agent.reviewWithAgent",
+          "title": "Review Code with Agent",
+          "group": "6_agent"
+        },
+        {
+          "command": "mrc-agent.refactorWithAgent",
+          "title": "Refactor with Agent",
+          "group": "6_agent"
+        },
+        {
+          "command": "mrc-agent.debugWithAgent",
+          "title": "Debug with Agent",
+          "group": "6_agent"
+        },
+        {
+          "command": "mrc-agent.deepPlanWithAgent",
+          "title": "Deep Plan with Agent",
+          "group": "6_agent"
         }
       ]
     },
@@ -178,7 +276,7 @@
         },
         "mrc-agent.autoApprove.readProject": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "description": "Workspace setting. Auto-approve reading files, listing files, and searching inside the workspace."
         },
         "mrc-agent.autoApprove.readAll": {
@@ -188,7 +286,7 @@
         },
         "mrc-agent.autoApprove.editProject": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "description": "Workspace setting. Auto-approve creating and editing files inside the workspace."
         },
         "mrc-agent.autoApprove.editAll": {
@@ -198,7 +296,7 @@
         },
         "mrc-agent.autoApprove.executeSafe": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "description": "Workspace setting. Auto-approve terminal commands classified as safe."
         },
         "mrc-agent.autoApprove.executeAll": {
@@ -220,6 +318,16 @@
           "type": "boolean",
           "default": false,
           "description": "Global setting. Show host and OS notifications for required approvals and commands running longer than 30 seconds."
+        },
+        "mrc-agent.isolateAgentProfiles": {
+          "type": "boolean",
+          "default": false,
+          "description": "Keep model and reasoning effort separate per agent. Managed from Agent Center → Agent Profiles."
+        },
+        "mrc-agent.agentProfiles": {
+          "type": "string",
+          "default": "",
+          "description": "Per-agent model and effort profiles managed from Agent Center → Agent Profiles."
         }
       }
     }

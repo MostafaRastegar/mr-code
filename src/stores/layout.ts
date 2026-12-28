@@ -20,6 +20,13 @@ export interface WorkspaceLayout {
 }
 
 export type LayoutPreset = 'single' | 'two' | 'three' | 'reset';
+export type EditorLayoutPreset =
+  | 'single'
+  | 'twoColumns'
+  | 'threeColumns'
+  | 'twoRows'
+  | 'threeRows'
+  | 'grid2x2';
 export type DropPosition = 'left' | 'right' | 'center';
 
 const STORAGE_KEY = 'mrcode-workspace-layout-v2';
@@ -30,6 +37,7 @@ const MAX_PANE_HEIGHT = 800;
 let counter = 0;
 
 export const maximizedPaneStore = writable<string | null>(null);
+export const maximizedEditorGroupStore = writable<string | null>(null);
 
 function nextId(prefix: string): string {
   counter += 1;
@@ -42,10 +50,7 @@ function defaultLayout(): WorkspaceLayout {
       {
         id: 'col-1',
         width: 1,
-        panes: [
-          { id: 'group-1', type: 'editor' },
-          { id: 'panel-1', type: 'panel' },
-        ],
+        panes: [{ id: 'group-1', type: 'editor' }],
       },
     ],
   };
@@ -66,7 +71,7 @@ function sanitizeLayout(input: unknown): WorkspaceLayout {
       if (!rawPane || typeof rawPane !== 'object') continue;
       const pane = rawPane as { id?: unknown; type?: unknown; height?: unknown };
       if (typeof pane.id !== 'string' || seen.has(pane.id)) continue;
-      if (pane.type !== 'editor' && pane.type !== 'panel') continue;
+      if (pane.type !== 'editor') continue;
       seen.add(pane.id);
       const normalized: LayoutPane = { id: pane.id, type: pane.type };
       if (typeof pane.height === 'number' && Number.isFinite(pane.height)) {
@@ -119,6 +124,9 @@ function loadLayout(): WorkspaceLayout {
   }
 }
 
+let pendingLayout: WorkspaceLayout | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
 function saveLayout(layout: WorkspaceLayout): void {
   if (typeof localStorage === 'undefined') return;
   try {
@@ -126,6 +134,28 @@ function saveLayout(layout: WorkspaceLayout): void {
   } catch {
     // ignore persistence failure
   }
+}
+
+function scheduleSaveLayout(layout: WorkspaceLayout): void {
+  pendingLayout = layout;
+  if (typeof window === 'undefined') return;
+  if (saveTimer !== null) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    const pending = pendingLayout;
+    pendingLayout = null;
+    if (pending) saveLayout(pending);
+  }, 250);
+}
+
+export function flushLayoutSave(): void {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  const pending = pendingLayout;
+  pendingLayout = null;
+  if (pending) saveLayout(pending);
 }
 
 function findPane(layout: WorkspaceLayout, paneId: string): { column: LayoutColumn; index: number } | null {
@@ -161,11 +191,15 @@ function createLayoutStore() {
   const mutate = (updater: (layout: WorkspaceLayout) => WorkspaceLayout) => {
     update((layout) => {
       const next = sanitizeLayout(updater(layout));
-      saveLayout(next);
+      scheduleSaveLayout(next);
       reconcileEditorGroups(next);
       const maximizedId = get(maximizedPaneStore);
       if (maximizedId && !findPane(next, maximizedId)) {
         maximizedPaneStore.set(null);
+      }
+      const maximizedGroup = get(maximizedEditorGroupStore);
+      if (maximizedGroup && !editorPaneIds(next).includes(maximizedGroup)) {
+        maximizedEditorGroupStore.set(null);
       }
       return next;
     });
@@ -284,27 +318,59 @@ function createLayoutStore() {
     splitActiveEditor: () => splitActiveEditor('right'),
     splitActiveEditorDown: () => splitActiveEditor('down'),
 
-    togglePanelPane: () => {
-      const state = getState();
-      const existing = state.columns.flatMap((column) => column.panes).find((pane) => pane.type === 'panel');
-      if (existing) {
-        mutate((layout) => {
-          const found = findPane(layout, existing.id);
-          if (!found) return layout;
-          found.column.panes.splice(found.index, 1);
-          if (found.column.panes.length === 0) {
-            layout.columns = layout.columns.filter((column) => column.id !== found.column.id);
+    applyEditorLayout: (preset: EditorLayoutPreset) => {
+      maximizedEditorGroupStore.set(null);
+      const desired: number[][] =
+        preset === 'single'
+          ? [[1]]
+          : preset === 'twoColumns'
+            ? [[1], [1]]
+            : preset === 'threeColumns'
+              ? [[1], [1], [1]]
+              : preset === 'twoRows'
+                ? [[2]]
+                : preset === 'threeRows'
+                  ? [[3]]
+                  : [
+                      [2],
+                      [2],
+                    ];
+      mutate((layout) => {
+        const available = layout.columns.flatMap((column) =>
+          column.panes.filter((pane) => pane.type === 'editor').map((pane) => pane.id)
+        );
+        const total = desired.reduce((sum, counts) => sum + counts[0], 0);
+        while (available.length < total) {
+          available.push(createEditorPane().id);
+        }
+        const extra = available.slice(total);
+        let cursor = 0;
+        layout.columns = desired.map((counts) => {
+          const panes: LayoutPane[] = [];
+          for (let index = 0; index < counts[0]; index += 1) {
+            panes.push({ id: available[cursor], type: 'editor' });
+            cursor += 1;
           }
-          ensureColumnNotEmpty(layout);
-          return layout;
+          return { id: nextId('col'), width: 1, panes };
         });
-      } else {
-        mutate((layout) => {
-          const target = layout.columns[0];
-          target.panes.push({ id: nextId('panel'), type: 'panel' });
-          return layout;
-        });
-      }
+        for (const id of extra) {
+          editorStore.closeGroup(id);
+        }
+        return layout;
+      });
+    },
+
+    resetGroupSizes: () => {
+      mutate((layout) => {
+        layout.columns = layout.columns.map((column) => ({ ...column, width: 1 }));
+        return layout;
+      });
+    },
+
+    toggleMaximizeEditorGroup: () => {
+      const current = get(maximizedEditorGroupStore);
+      const active = editorStore.getState().activeGroupId;
+      maximizedEditorGroupStore.set(current === active ? null : active);
     },
 
     closeColumn: (columnId: string) => {
@@ -459,6 +525,10 @@ function createLayoutStore() {
 export const layoutStore = createLayoutStore();
 export function getLayout(): WorkspaceLayout {
   return get(layoutStore);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', () => flushLayoutSave());
 }
 
 export interface LayoutDragInfo {

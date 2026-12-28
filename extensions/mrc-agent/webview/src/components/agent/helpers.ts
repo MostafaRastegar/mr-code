@@ -405,6 +405,107 @@ export function fileNameFromPath(path: string): string {
   return parts[parts.length - 1] || normalized;
 }
 
+export interface AgentActionDiagnostic {
+  line?: number;
+  column?: number;
+  endLine?: number;
+  endColumn?: number;
+  severity?: number;
+  message?: string;
+  source?: string;
+  code?: string | number;
+}
+
+export interface AgentActionPayload {
+  action?: string;
+  command?: string;
+  skill?: string;
+  path?: string;
+  text?: string;
+  languageId?: string;
+  startLine?: number;
+  endLine?: number;
+  scope?: 'selection' | 'file';
+  diagnostics?: AgentActionDiagnostic[];
+}
+
+const DIAGNOSTIC_SEVERITY_LABELS: Record<number, string> = {
+  0: 'error',
+  1: 'warning',
+  2: 'info',
+  3: 'hint',
+};
+
+export const AGENT_ACTION_FALLBACK_COMMANDS: Record<string, string> = {
+  'mrc-fix':
+    'Fix the reported type, lint, or runtime errors in the target below. Find the root cause, make the smallest correct change, and verify it with the nearest relevant check or test.',
+  'mrc-explain':
+    'Explain the target below clearly, covering behavior, data flow, interfaces, and edge cases. Do not edit files.',
+  'mrc-review':
+    'Review the target below for correctness, security, performance, and missing tests. Report findings ordered by severity with file:line references. Do not edit files.',
+  'mrc-refactor':
+    'Refactor the target below to improve clarity and structure while preserving behavior. Validate with relevant checks or tests.',
+  'mrc-debug':
+    'Investigate the bug in the target below, identify its root cause, fix it, and verify the fix.',
+  'mrc-deep-plan':
+    'Produce a detailed, ordered implementation plan for the target below with affected files, risks, and validation steps. Do not edit files.',
+};
+
+export function formatDiagnosticLine(diagnostic: AgentActionDiagnostic): string {
+  const line = typeof diagnostic.line === 'number' ? diagnostic.line : 0;
+  const column = typeof diagnostic.column === 'number' ? diagnostic.column : 0;
+  const severity =
+    typeof diagnostic.severity === 'number'
+      ? (DIAGNOSTIC_SEVERITY_LABELS[diagnostic.severity] ?? 'diagnostic')
+      : 'diagnostic';
+  const source = diagnostic.source ? ` [${diagnostic.source}]` : '';
+  const code =
+    diagnostic.code !== undefined && diagnostic.code !== null && diagnostic.code !== ''
+      ? ` (${String(diagnostic.code)})`
+      : '';
+  const message = (diagnostic.message ?? '').replace(/\s+/g, ' ').trim();
+  return `- ${line}:${column} ${severity}${source}${code}: ${message}`;
+}
+
+export function formatAgentActionComposerPrompt(payload: AgentActionPayload): string {
+  const action = typeof payload.action === 'string' ? payload.action : 'fix';
+  const command =
+    typeof payload.command === 'string' && payload.command
+      ? payload.command
+      : `mrc-${action}`;
+  const path = typeof payload.path === 'string' ? payload.path : '';
+  const scope =
+    payload.scope === 'selection' || (payload.text && payload.text.length > 0)
+      ? 'selection'
+      : 'file';
+  const lines: string[] = [`/${command}`];
+  if (path) {
+    const lineRange =
+      scope === 'selection' &&
+      typeof payload.startLine === 'number' &&
+      typeof payload.endLine === 'number'
+        ? ` (lines ${payload.startLine}-${payload.endLine})`
+        : '';
+    lines.push(`Target: \`${path}\`${lineRange}`);
+  }
+  if (scope === 'file') {
+    lines.push('Scope: the entire target file is attached to this request.');
+  }
+  const diagnostics = Array.isArray(payload.diagnostics) ? payload.diagnostics : [];
+  if (diagnostics.length > 0) {
+    lines.push(`Diagnostics (${diagnostics.length}):`);
+    for (const diagnostic of diagnostics) {
+      lines.push(formatDiagnosticLine(diagnostic));
+    }
+  } else {
+    lines.push('Diagnostics: none reported by the editor for this target.');
+  }
+  if (scope === 'selection' && typeof payload.text === 'string' && payload.text.length > 0) {
+    lines.push(formatSelectionForComposer(undefined, payload.text, payload.languageId));
+  }
+  return lines.join('\n');
+}
+
 export function formatSelectionForComposer(
   path: string | undefined,
   text: string,

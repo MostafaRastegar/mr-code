@@ -37,7 +37,46 @@ impl ConfigurationStore {
     }
 
     pub fn set_extension_defaults(&mut self, owner: &str, defaults: Map<String, Value>) {
+        for (key, default) in &defaults {
+            if default.is_string() {
+                reconcile_string_leaf(&mut self.global, key);
+                reconcile_string_leaf(&mut self.workspace, key);
+            }
+        }
+        self.prune_global_defaults(&defaults);
         self.defaults_by_owner.insert(owner.to_string(), defaults);
+    }
+
+    pub fn prune_global_defaults(&mut self, defaults: &Map<String, Value>) -> bool {
+        let mut removed = false;
+        for (key, default) in defaults {
+            if self.global.get(key) == Some(default) {
+                self.global.remove(key);
+                removed = true;
+            }
+            if default.is_object() {
+                let mut flat_defaults = Map::new();
+                flatten_into(key, default, &mut flat_defaults, false);
+                for (flat_key, flat_value) in flat_defaults {
+                    if self.global.get(&flat_key) == Some(&flat_value) {
+                        self.global.remove(&flat_key);
+                        removed = true;
+                    }
+                }
+            }
+        }
+        if removed {
+            let _ = self.save_global();
+        }
+        removed
+    }
+
+    pub fn set_core_defaults(&mut self, data: Value) -> Result<(), String> {
+        let defaults = value_to_flat(&data);
+        self.prune_global_defaults(&defaults);
+        self.defaults_by_owner
+            .insert("__mrcode_core__".to_string(), defaults);
+        Ok(())
     }
 
     pub fn remove_extension_defaults(&mut self, owner: &str) {
@@ -83,8 +122,15 @@ impl ConfigurationStore {
         merged
     }
 
-    pub fn effective_flat(&self) -> Value {
-        Value::Object(self.effective_flat_map())
+    fn user_flat_map(&self) -> Map<String, Value> {
+        let mut merged = Map::new();
+        merge_layer(&mut merged, &self.global);
+        merge_layer(&mut merged, &self.workspace);
+        merged
+    }
+
+    pub fn user_flat(&self) -> Value {
+        Value::Object(self.user_flat_map())
     }
 
     pub fn flat_layers(&self) -> Value {
@@ -125,9 +171,12 @@ impl ConfigurationStore {
         if use_workspace {
             let changed = if value.is_null() {
                 self.workspace.remove(&full_key).is_some()
+            } else if has_leaf_ancestor(&self.workspace, &full_key) {
+                false
             } else {
                 let changed = self.workspace.get(&full_key) != Some(&value);
                 if changed {
+                    remove_descendant_keys(&mut self.workspace, &full_key);
                     self.workspace.insert(full_key, value);
                 }
                 changed
@@ -141,9 +190,12 @@ impl ConfigurationStore {
         let previous = self.global.clone();
         let changed = if value.is_null() {
             self.global.remove(&full_key).is_some()
+        } else if has_leaf_ancestor(&self.global, &full_key) {
+            false
         } else {
             let changed = self.global.get(&full_key) != Some(&value);
             if changed {
+                remove_descendant_keys(&mut self.global, &full_key);
                 self.global.insert(full_key, value);
             }
             changed
@@ -167,7 +219,10 @@ impl ConfigurationStore {
                 if self.global.remove(&key).is_some() {
                     changed.push(key);
                 }
+            } else if has_leaf_ancestor(&self.global, &key) {
+                continue;
             } else if self.global.get(&key) != Some(&value) {
+                remove_descendant_keys(&mut self.global, &key);
                 self.global.insert(key.clone(), value);
                 changed.push(key);
             }
@@ -303,6 +358,41 @@ fn flatten_into(prefix: &str, value: &Value, out: &mut Map<String, Value>, inclu
     }
 }
 
+fn has_leaf_ancestor(flat: &Map<String, Value>, key: &str) -> bool {
+    key.match_indices('.')
+        .any(|(index, _)| flat.get(&key[..index]).is_some_and(|value| !value.is_object()))
+}
+
+fn remove_descendant_keys(flat: &mut Map<String, Value>, key: &str) {
+    let prefix = format!("{}.", key);
+    flat.retain(|existing, _| !existing.starts_with(&prefix));
+}
+
+fn reconcile_string_leaf(flat: &mut Map<String, Value>, key: &str) {
+    let prefix = format!("{}.", key);
+    let mut descendants = Map::new();
+    for (existing, value) in flat.iter() {
+        let Some(rest) = existing.strip_prefix(&prefix) else {
+            continue;
+        };
+        if !rest.is_empty() {
+            descendants.insert(rest.to_string(), value.clone());
+        }
+    }
+    if descendants.is_empty() {
+        return;
+    }
+    let parent_exists = flat.contains_key(key);
+    remove_descendant_keys(flat, key);
+    if parent_exists {
+        return;
+    }
+    let nested = flat_to_nested(&descendants);
+    if let Ok(serialized) = serde_json::to_string(&nested) {
+        flat.insert(key.to_string(), Value::String(serialized));
+    }
+}
+
 fn flat_to_nested(flat: &Map<String, Value>) -> Value {
     let mut root = Map::new();
     for (key, value) in flat {
@@ -323,7 +413,7 @@ fn insert_nested(root: &mut Map<String, Value>, key: &str, value: Value) {
             .entry((*segment).to_string())
             .or_insert_with(|| Value::Object(Map::new()));
         if !entry.is_object() {
-            *entry = Value::Object(Map::new());
+            return;
         }
         current = entry.as_object_mut().expect("nested configuration segment must be an object");
     }
@@ -423,6 +513,109 @@ mod tests {
     }
 
     #[test]
+    fn leaf_setting_wins_over_stale_flattened_descendants() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{
+                "mrc-agent.agentProfiles": "{\"build\":{\"providerID\":\"opencode-go\",\"id\":\"deepseek-v4.1-flash\",\"variant\":\"low\"}}",
+                "mrc-agent.agentProfiles.build.id": "deepseek-v4.1-flash",
+                "mrc-agent.agentProfiles.build.providerID": "opencode-go",
+                "mrc-agent.agentProfiles.build.variant": "old"
+            }"#,
+        )
+        .unwrap();
+
+        let mut store = ConfigurationStore::new(path.clone()).unwrap();
+        assert_eq!(
+            store
+                .snapshot(Some("mrc-agent"))
+                .get("agentProfiles")
+                .and_then(|value| value.as_str()),
+            Some(r#"{"build":{"providerID":"opencode-go","id":"deepseek-v4.1-flash","variant":"low"}}"#)
+        );
+
+        store
+            .update_scoped(Some("mrc-agent"), "isolateAgentProfiles", serde_json::json!(true), Some("global"))
+            .unwrap();
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            saved["mrc-agent"]["agentProfiles"].as_str(),
+            Some(r#"{"build":{"providerID":"opencode-go","id":"deepseek-v4.1-flash","variant":"low"}}"#)
+        );
+        assert!(saved.pointer("/mrc-agent/agentProfiles/build").is_none());
+
+        let reloaded = ConfigurationStore::new(path).unwrap();
+        assert_eq!(
+            reloaded
+                .snapshot(Some("mrc-agent"))
+                .get("agentProfiles")
+                .and_then(|value| value.as_str()),
+            Some(r#"{"build":{"providerID":"opencode-go","id":"deepseek-v4.1-flash","variant":"low"}}"#)
+        );
+    }
+
+    #[test]
+    fn legacy_flattened_object_is_recovered_for_string_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{
+                "mrc-agent": {
+                    "agentProfiles": {
+                        "build": {
+                            "id": "deepseek-v4.1-flash",
+                            "providerID": "opencode-go",
+                            "variant": "low"
+                        }
+                    }
+                }
+            }"#,
+        )
+        .unwrap();
+        let mut store = ConfigurationStore::new(path).unwrap();
+        let mut defaults = Map::new();
+        defaults.insert("mrc-agent.agentProfiles".to_string(), Value::String(String::new()));
+        store.set_extension_defaults("mrc-agent", defaults);
+
+        let snapshot = store.snapshot(Some("mrc-agent"));
+        let raw = snapshot.get("agentProfiles").and_then(Value::as_str).unwrap();
+        let parsed: Value = serde_json::from_str(raw).unwrap();
+        assert_eq!(parsed["build"]["id"], "deepseek-v4.1-flash");
+        assert_eq!(parsed["build"]["variant"], "low");
+    }
+
+    #[test]
+    fn descendant_updates_do_not_override_leaf_setting() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{ "mrc-agent.agentProfiles": "{\"build\":{\"id\":\"m1\",\"providerID\":\"p\"}}" }"#,
+        )
+        .unwrap();
+        let mut store = ConfigurationStore::new(path).unwrap();
+        let changed = store
+            .update_scoped(
+                Some("mrc-agent"),
+                "agentProfiles.build",
+                serde_json::json!({ "id": "m2", "providerID": "p" }),
+                Some("global"),
+            )
+            .unwrap();
+        assert!(!changed);
+        assert_eq!(
+            store
+                .snapshot(Some("mrc-agent"))
+                .get("agentProfiles")
+                .and_then(|value| value.as_str()),
+            Some(r#"{"build":{"id":"m1","providerID":"p"}}"#)
+        );
+    }
+
+    #[test]
     fn workspace_updates_are_scoped_and_preserved() {
         let dir = tempfile::tempdir().unwrap();
         let workspace = dir.path().join("project");
@@ -460,5 +653,96 @@ mod tests {
         assert_eq!(saved_workspace["peacock.color"], "#445566");
         let saved_global = fs::read_to_string(dir.path().join("settings.json")).unwrap_or_default();
         assert!(!saved_global.contains("peacock.color"));
+    }
+
+    #[test]
+    fn user_layer_excludes_defaults_and_prunes_leaked_default_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{
+                "mrc-agent": {
+                    "some": { "flag": true },
+                    "keep": "custom"
+                },
+                "editor": { "fontSize": 15 }
+            }"#,
+        )
+        .unwrap();
+
+        let mut store = ConfigurationStore::new(path.clone()).unwrap();
+        let mut defaults = Map::new();
+        defaults.insert("mrc-agent.some.flag".to_string(), json!(true));
+        defaults.insert("mrc-agent.keep".to_string(), json!("default"));
+        store.set_extension_defaults("mrc-agent", defaults);
+
+        let user = store.user_flat();
+        assert!(user.get("mrc-agent.some.flag").is_none());
+        assert_eq!(user.get("mrc-agent.keep").and_then(Value::as_str), Some("custom"));
+        assert_eq!(user.get("editor.fontSize").and_then(Value::as_i64), Some(15));
+
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(saved.pointer("/mrc-agent/some/flag").is_none());
+        assert_eq!(saved.pointer("/mrc-agent/keep").and_then(Value::as_str), Some("custom"));
+
+        let effective = store.snapshot(Some("mrc-agent"));
+        assert_eq!(effective.pointer("/some/flag").and_then(Value::as_bool), Some(true));
+    }
+
+    #[test]
+    fn core_defaults_prune_global_and_nested_defaults_are_isolated() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{
+                "editor": { "fontSize": 14, "tabSize": 4 },
+                "mrc-agent": {
+                    "autoApprove": {
+                        "readAll": false,
+                        "executeAll": true
+                    }
+                }
+            }"#,
+        )
+        .unwrap();
+
+        let mut store = ConfigurationStore::new(path.clone()).unwrap();
+        store
+            .set_core_defaults(json!({ "editor": { "fontSize": 14, "tabSize": 2 } }))
+            .unwrap();
+        let mut defaults = Map::new();
+        defaults.insert(
+            "mrc-agent.autoApprove".to_string(),
+            json!({ "readAll": false, "executeAll": false }),
+        );
+        store.set_extension_defaults("mrc-agent", defaults);
+
+        let user = store.user_flat();
+        assert!(user.get("editor.fontSize").is_none());
+        assert_eq!(user.get("editor.tabSize").and_then(Value::as_i64), Some(4));
+        assert!(user.get("mrc-agent.autoApprove.readAll").is_none());
+        assert_eq!(
+            user.get("mrc-agent.autoApprove.executeAll").and_then(Value::as_bool),
+            Some(true)
+        );
+
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(saved.pointer("/editor/fontSize").is_none());
+        assert_eq!(saved.pointer("/editor/tabSize").and_then(Value::as_i64), Some(4));
+        assert!(saved.pointer("/mrc-agent/autoApprove/readAll").is_none());
+        assert_eq!(
+            saved.pointer("/mrc-agent/autoApprove/executeAll").and_then(Value::as_bool),
+            Some(true)
+        );
+
+        assert_eq!(
+            store
+                .snapshot(Some("editor"))
+                .get("fontSize")
+                .and_then(Value::as_i64),
+            Some(14)
+        );
     }
 }

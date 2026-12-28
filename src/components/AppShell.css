@@ -12,10 +12,36 @@
   overflow: hidden;
 }
 
+.app .layout.workbench-grid {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+}
+
+.workbench-grid .grid-cell {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.workbench-grid .grid-activity {
+  overflow: visible;
+}
+
+.workbench-grid .grid-activity .activity-bar.vertical {
+  height: 100%;
+}
+
 .app .sidebar-container {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
 }
 
 .app .sidebar-container.sidebar-right .sidebar {
@@ -31,15 +57,180 @@
 }
 
 .app .editor-container {
-  flex: 1;
   overflow: hidden;
   min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
-.app .panel-container {
+.app .editor-container.centered-layout .layout-grid {
+  width: calc(100% - 120px);
+  margin: 0 auto;
+  border-left: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border);
+}
+
+.app .editor-container.centered-layout-fixed .layout-grid {
+  max-width: 1200px;
+}
+
+.panel-region {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
+  position: relative;
+}
+
+.panel-region > .panel-area {
+  flex: 1;
+  min-height: 0;
+}
+
+.panel-region.panel-position-top > .panel-area {
+  border-top: none;
+  border-bottom: 1px solid var(--panel-border, var(--color-border));
+}
+
+.panel-region.panel-position-left > .panel-area,
+.panel-region.panel-position-right > .panel-area {
+  border-top: none;
+}
+
+.panel-region.panel-position-left > .panel-area {
+  border-right: 1px solid var(--panel-border, var(--color-border));
+}
+
+.panel-region.panel-position-right > .panel-area {
+  border-left: 1px solid var(--panel-border, var(--color-border));
+}
+
+.region-resize {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+}
+
+.region-resize-right {
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 4px;
+  flex-direction: column;
+}
+
+.region-resize-left {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  flex-direction: column;
+}
+
+.region-resize-top {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 4px;
+  flex-direction: row;
+}
+
+.region-resize-bottom {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  flex-direction: row;
+}
+
+.region-resize .resize-handle.horizontal {
+  width: 4px;
+  flex: 1;
+}
+
+.region-resize .resize-handle.vertical {
+  height: 4px;
+  flex: 1;
+}
+
+.app.density-compact .layout-grid {
+  --density-panel-gap: 0px;
+}
+
+.app.density-compact .panel-area {
+  --panel-header-height: 28px;
+}
+
+.app.density-compact .panel-tabs {
+  padding: 0 4px;
+}
+
+.app.density-compact .titlebar {
+  height: 24px;
+  min-height: 24px;
+}
+
+.app.density-compact .titlebar-actions > button,
+.app.density-compact .titlebar-layouts > button,
+.app.density-compact .titlebar-customize > button,
+.app.density-compact .titlebar-controls > button {
+  height: 20px;
+  width: 26px;
+}
+
+.app.density-compact .activity-bar.vertical {
+  width: 44px;
+  padding: 4px 0;
+}
+
+.app.density-compact .activity-item {
+  width: 34px;
+  height: 34px;
+}
+
+.app.density-compact .panel-tabs {
+  height: 28px;
+}
+
+.app.density-compact .panel-tab {
+  height: 22px;
+  padding: 0 6px;
+}
+
+.app.density-compact .editor-tabs-row {
+  min-height: 0;
+}
+
+.app.density-compact .tab {
+  height: 26px;
+  padding: 0 6px;
+}
+
+.app.density-compact .breadcrumbs {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+
+.app.density-compact .sidebar-container {
+  --sidebar-padding-y: 0px;
+}
+
+.workbench-grid .middle-region {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workbench-grid .middle-region > .panel-region,
+.workbench-grid .middle-region > .editor-container {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workbench-grid .middle-region > .editor-container {
+  height: 100%;
 }

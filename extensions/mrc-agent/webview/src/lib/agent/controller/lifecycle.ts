@@ -52,10 +52,14 @@ import {
 } from './state';
 import {
   refreshActiveSessionPermissions,
+  refreshActiveSessions,
   refreshCatalogs,
+  refreshChildSessions,
   refreshContextUsage,
   refreshForms,
   refreshInbox,
+  refreshShells,
+  refreshViewingMessages,
   resetResourceRuntime,
 } from './resources';
 import { handleAgentEvent } from './events';
@@ -98,6 +102,8 @@ export async function initializeAgent(): Promise<void> {
           void refreshSessions();
           void refreshCatalogs();
           void refreshForms();
+          void refreshActiveSessions();
+          void refreshShells();
           scheduleCatalogRefreshRetries();
         }
       }),
@@ -124,10 +130,17 @@ export async function initializeAgent(): Promise<void> {
           state.resyncing = true;
         });
         const resyncSessionId = get(agentStore).activeSessionId;
+        const resyncViewingId = get(agentStore).viewingSessionId;
         void Promise.all([
           refreshSessions(),
           refreshCatalogs(),
           refreshForms(),
+          refreshActiveSessions(),
+          refreshShells(),
+          refreshChildSessions(),
+          resyncViewingId
+            ? refreshViewingMessages(resyncViewingId)
+            : Promise.resolve(),
           resyncSessionId
             ? refreshMessages(resyncSessionId)
             : Promise.resolve(),
@@ -208,6 +221,9 @@ export async function ensureAgent(): Promise<void> {
       refreshSessions(),
       refreshCatalogs(),
       refreshForms(),
+      refreshActiveSessions(),
+      refreshShells(),
+      current.activeSessionId ? refreshChildSessions(current.activeSessionId) : Promise.resolve(),
       current.activeSessionId ? refreshMessages(current.activeSessionId) : Promise.resolve(),
       refreshInbox(),
     ]);
@@ -255,7 +271,13 @@ export async function startAgent(): Promise<void> {
       state.error = status.state === 'error' ? status.error ?? 'Failed to start OpenCode' : null;
     });
     if (status.state === 'ready') {
-      await Promise.all([refreshSessions(), refreshCatalogs(), refreshForms()]);
+      await Promise.all([
+        refreshSessions(),
+        refreshCatalogs(),
+        refreshForms(),
+        refreshActiveSessions(),
+        refreshShells(),
+      ]);
       scheduleCatalogRefreshRetries();
     }
   } catch (error) {
@@ -282,6 +304,12 @@ export async function stopAgent(): Promise<void> {
       state.permissions = [];
       state.forms = [];
       state.inbox = [];
+      state.activeSessions = {};
+      state.runningShells = [];
+      state.childSessions = [];
+      state.viewingSessionId = null;
+      state.viewingMessages = [];
+      state.viewingLoading = false;
       state.streaming = false;
       state.error = null;
       state.sessionCursor = null;
@@ -373,6 +401,9 @@ export async function performSessionsRefresh(reset: boolean, append: boolean): P
           state.contextUsage = null;
           state.permissions = [];
           state.inbox = [];
+          state.viewingSessionId = null;
+          state.viewingMessages = [];
+          state.viewingLoading = false;
           state.streaming = false;
           state.streamingProjection = null;
         }
@@ -380,15 +411,24 @@ export async function performSessionsRefresh(reset: boolean, append: boolean): P
       if (activeSession?.agent) {
         state.selectedAgent = activeSession.agent;
       }
+      if (!activeId) {
+        state.childSessions = [];
+        state.viewingSessionId = null;
+        state.viewingMessages = [];
+        state.viewingLoading = false;
+      }
     });
     if (activeChanged) writeCachedSession(activeId);
 
+    void refreshActiveSessions();
+    void refreshShells();
     if (activeId) {
       await Promise.all([
         refreshMessages(activeId),
         refreshActiveSessionPermissions(activeId),
         refreshContextUsage(activeId),
         refreshInbox(activeId),
+        refreshChildSessions(activeId),
       ]);
     }
   } catch (error) {
@@ -475,9 +515,13 @@ export async function createSession(
       updateAgentStore((state) => {
         state.activeSessionId = created.id;
         state.messages = [];
+        state.childSessions = [];
         state.contextUsage = null;
         state.permissions = [];
         state.inbox = [];
+        state.viewingSessionId = null;
+        state.viewingMessages = [];
+        state.viewingLoading = false;
         state.streaming = false;
         state.error = null;
       });
@@ -501,9 +545,13 @@ export async function selectSession(sessionId: string): Promise<void> {
   updateAgentStore((state) => {
     state.activeSessionId = sessionId;
     state.messages = [];
+    state.childSessions = [];
     state.contextUsage = null;
     state.permissions = [];
     state.inbox = [];
+    state.viewingSessionId = null;
+    state.viewingMessages = [];
+    state.viewingLoading = false;
     state.streaming = false;
     state.error = null;
     if (session?.agent) state.selectedAgent = session.agent;
@@ -513,6 +561,9 @@ export async function selectSession(sessionId: string): Promise<void> {
     refreshActiveSessionPermissions(sessionId),
     refreshContextUsage(sessionId),
     refreshInbox(sessionId),
+    refreshChildSessions(sessionId),
+    refreshActiveSessions(),
+    refreshShells(),
   ]);
 }
 

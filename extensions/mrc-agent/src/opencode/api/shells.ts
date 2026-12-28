@@ -17,11 +17,11 @@ export class ShellsApi {
   }
 
   getShell(shellId: string): Promise<unknown> {
-    return this.client.request('GET', `/api/shell/${shellId}`);
+    return this.client.request('GET', this.client.withLocation(`/api/shell/${shellId}`));
   }
 
   deleteShell(shellId: string): Promise<unknown> {
-    return this.client.request('DELETE', `/api/shell/${shellId}`);
+    return this.client.request('DELETE', this.client.withLocation(`/api/shell/${shellId}`));
   }
 
   getShellOutput(shellId: string, cursor?: number | null, limit?: number | null): Promise<unknown> {
@@ -32,6 +32,6 @@ export class ShellsApi {
       params.length > 0
         ? `/api/shell/${shellId}/output?${encodeParams(params)}`
         : `/api/shell/${shellId}/output`;
-    return this.client.request('GET', path);
+    return this.client.request('GET', this.client.withLocation(path));
   }
 }

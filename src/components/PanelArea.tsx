@@ -5,13 +5,18 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 
 import { IconAlertTriangle, IconBug, IconFileText, IconHistory, IconMaximize, IconMinimize, IconPlus, IconTerminal2, IconX } from '@tabler/icons-react';
 import { workspaceStore } from '../stores/workspace';
+import { get } from '../lib/store';
+import { settingsStore } from '../lib/settings-store';
 import { outputChannelReveal } from '../stores/outputChannels';
 import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { problemCountsStore } from '../stores/problems';
 import { panelStore } from '../stores/panel';
-import { maximizedPaneStore } from '../stores/layout';
+import { workbenchLayoutStore } from '../stores/workbench-layout';
 import { useMonacoInstance, useStoreSelector, useStoreValue } from '../lib/hooks';
 import { toastStore } from '../lib/error-handler';
+import { VIEW_DRAG_MIME } from './SecondarySidebar';
+import { panelViewKey } from '../lib/view-locations';
+import { secondaryActivity } from '../lib/activity-store';
 import './PanelArea.css';
 
 const ProblemsPanel = lazy(() => import('./ProblemsPanel'));
@@ -34,11 +39,44 @@ interface TerminalTab {
   extensionPty?: boolean;
 }
 
-export default function PanelArea({ paneId }: { paneId?: string }) {
+interface TerminalProfileOption {
+  id: string;
+  name: string;
+}
+
+function resolveDefaultProfileName(profiles: {
+  windows: string;
+  linux: string;
+  osx: string;
+}): string {
+  const platform =
+    typeof navigator !== 'undefined'
+      ? `${navigator.platform || ''} ${navigator.userAgent || ''}`.toLowerCase()
+      : '';
+  if (platform.includes('win')) return profiles.windows.trim();
+  if (platform.includes('mac') || platform.includes('darwin')) return profiles.osx.trim();
+  return profiles.linux.trim();
+}
+
+function looksLikeTerminalExecutable(value: string): boolean {
+  if (/[\\/]/.test(value) || /\.(exe|cmd|bat|com|sh|ps1)$/i.test(value)) return true;
+  return ['bash', 'sh', 'zsh', 'fish', 'pwsh', 'powershell', 'cmd', 'nu', 'wsl'].includes(
+    value.toLowerCase()
+  );
+}
+
+export default function PanelArea() {
   const activePanel = useStoreValue(panelStore);
-  const maximizedPaneId = useStoreValue(maximizedPaneStore);
-  const isMaximized = Boolean(paneId && maximizedPaneId === paneId);
+  const isMaximized = useStoreSelector(workbenchLayoutStore, (s) => s.panelMaximized);
+  const viewLocations = useStoreSelector(workbenchLayoutStore, (s) => s.viewLocations);
   const setActivePanel = (panel: string) => panelStore.set(panel as any);
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; panelId: string } | null>(null);
+  const secondaryPanels = new Set(
+    panels
+      .filter((panel) => viewLocations[panelViewKey(panel.id)] === 'secondary')
+      .map((panel) => panel.id)
+  );
+  const visiblePanels = panels.filter((panel) => !secondaryPanels.has(panel.id));
   const [mountedPanels, setMountedPanels] = useState<Set<string>>(() => new Set(['problems']));
   const problemCounts = useStoreValue(problemCountsStore);
   const monacoInstance = useMonacoInstance();
@@ -57,11 +95,44 @@ export default function PanelArea({ paneId }: { paneId?: string }) {
     creatingTerminalRef.current = true;
     try {
       const name = `Terminal ${terminals.length + 1}`;
-      const terminalId = await invoke<string>('create_terminal', {
-        name,
-        shell: null,
-        cwd: rootPath || null,
-      });
+      const profileName = resolveDefaultProfileName(
+        get(settingsStore).terminal.defaultProfile
+      );
+      let terminalId = '';
+      let resolvedProfileId: string | null = null;
+      if (profileName) {
+        try {
+          const profiles = await invoke<TerminalProfileOption[]>('list_terminal_profiles');
+          const match = Array.isArray(profiles)
+            ? profiles.find(
+                (profile) =>
+                  profile.id.toLowerCase() === profileName.toLowerCase() ||
+                  profile.name.toLowerCase() === profileName.toLowerCase()
+              )
+            : undefined;
+          if (match) resolvedProfileId = match.id;
+        } catch {
+          resolvedProfileId = null;
+        }
+      }
+      if (resolvedProfileId) {
+        terminalId = await invoke<string>('create_terminal_with_options', {
+          options: {
+            name,
+            shellPath: null,
+            shellArgs: [],
+            cwd: rootPath || null,
+            env: {},
+            profileId: resolvedProfileId,
+          },
+        });
+      } else {
+        terminalId = await invoke<string>('create_terminal', {
+          name,
+          shell: profileName && looksLikeTerminalExecutable(profileName) ? profileName : null,
+          cwd: rootPath || null,
+        });
+      }
 
       setTerminals((prev) => [...prev, { id: terminalId, name }]);
       setActiveTerminalId(terminalId);
@@ -91,13 +162,29 @@ export default function PanelArea({ paneId }: { paneId?: string }) {
   }
 
   function maximizePanel() {
-    if (!paneId) return;
-    maximizedPaneStore.set(maximizedPaneId === paneId ? null : paneId);
+    workbenchLayoutStore.togglePanelMaximized();
   }
 
   function closePanel() {
     dispatchWindowEvent(WindowEventName.togglePanel);
   }
+
+  useEffect(() => {
+    if (!secondaryPanels.has(activePanel)) return;
+    const fallback = panels.find((panel) => !secondaryPanels.has(panel.id));
+    if (fallback) setActivePanel(fallback.id);
+  }, [activePanel, viewLocations]);
+
+  useEffect(() => {
+    if (!tabMenu) return;
+    const close = () => setTabMenu(null);
+    window.addEventListener('mousedown', close);
+    window.addEventListener('blur', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('blur', close);
+    };
+  }, [tabMenu]);
 
   useEffect(() => {
     setMountedPanels((prev) => {
@@ -191,11 +278,31 @@ export default function PanelArea({ paneId }: { paneId?: string }) {
 
   return (
     <div className="panel-area" role="region" aria-label="Panel">
-      <div className="panel-tabs">
-        {panels.map((panel) => (
+      <div
+        className="panel-tabs"
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes(VIEW_DRAG_MIME)) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          const viewId = event.dataTransfer.getData(VIEW_DRAG_MIME);
+          if (!viewId || !viewId.startsWith('panel:')) return;
+          event.preventDefault();
+          workbenchLayoutStore.setViewLocation(viewId, 'panel');
+        }}
+      >
+        {visiblePanels.map((panel) => (
           <button
             key={panel.id}
             className={`panel-tab${activePanel === panel.id ? ' active' : ''}`}
+            draggable
+            onDragStart={(event) => {
+              event.dataTransfer.setData(VIEW_DRAG_MIME, panelViewKey(panel.id));
+              event.dataTransfer.effectAllowed = 'move';
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setTabMenu({ x: event.clientX, y: event.clientY, panelId: panel.id });
+            }}
             onClick={() => setActivePanel(panel.id)}
           >
             <span className="panel-icon">
@@ -230,6 +337,35 @@ export default function PanelArea({ paneId }: { paneId?: string }) {
           </button>
         </div>
       </div>
+      {tabMenu && (
+        <div
+          className="panel-tab-menu"
+          style={{ position: 'fixed', left: tabMenu.x, top: tabMenu.y, zIndex: 9000 }}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <button
+            className="panel-tab-menu-item"
+            onClick={() => {
+              const key = panelViewKey(tabMenu.panelId);
+              workbenchLayoutStore.setViewLocation(key, 'secondary');
+              secondaryActivity.set(key);
+              workbenchLayoutStore.setSecondarySidebarVisible(true);
+              setTabMenu(null);
+            }}
+          >
+            Move to Secondary Side Bar
+          </button>
+          <button
+            className="panel-tab-menu-item"
+            onClick={() => {
+              workbenchLayoutStore.setViewLocation(panelViewKey(tabMenu.panelId), 'panel');
+              setTabMenu(null);
+            }}
+          >
+            Reset Location
+          </button>
+        </div>
+      )}
 
       <div className="panel-content">
         <div className={`panel-view${activePanel !== 'problems' ? ' hidden' : ''}`}>

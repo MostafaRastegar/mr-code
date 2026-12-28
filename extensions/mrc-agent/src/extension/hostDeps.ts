@@ -1,8 +1,12 @@
 import { promises as fs } from 'node:fs';
 import * as vscode from 'vscode';
-import type { HostConfig, HostDeps } from '../rpc';
+import type { AgentProfileSettingsUpdate, HostConfig, HostDeps } from '../rpc';
 import type { AutoApproveSettings } from '../autoApprove';
-import { currentWorkspaceRoot, updateAutoApproveSettings } from './workspace';
+import {
+  currentWorkspaceRoot,
+  updateAgentProfileSettings,
+  updateAutoApproveSettings,
+} from './workspace';
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -15,6 +19,8 @@ export interface HostDepsController {
   openAgentFullscreen(): Promise<void>;
   closeAgentFullscreen(): Promise<void>;
   onAutoApproveSettingsUpdated(settings: AutoApproveSettings): Promise<void>;
+  onAgentProfileSettingsUpdated(): Promise<void>;
+  syncSessionPermissions(sessionId: string): Promise<void>;
 }
 
 export function createHostDeps(
@@ -98,6 +104,12 @@ export function createHostDeps(
       await controller.onAutoApproveSettingsUpdated(settings);
       return settings;
     },
+    updateAgentProfiles: async (updates: AgentProfileSettingsUpdate) => {
+      await updateAgentProfileSettings(updates);
+      await controller.onAgentProfileSettingsUpdated();
+      return controller.getHostConfig();
+    },
+    syncSessionPermissions: (sessionId) => controller.syncSessionPermissions(sessionId),
     readFile: async (path) => fs.readFile(String(path), 'utf8'),
     openTextDocument: async (path) => {
       try {

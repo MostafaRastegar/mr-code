@@ -9,7 +9,13 @@ import { routes as shellRoutes } from './rpc/shells';
 import { routes as catalogRoutes } from './rpc/catalog';
 import { errorMessage } from './rpc/types';
 
-export type { HostConfig, HostDeps } from './rpc/types';
+export type {
+  AgentModelProfile,
+  AgentModelProfileMap,
+  AgentProfileSettingsUpdate,
+  HostConfig,
+  HostDeps,
+} from './rpc/types';
 
 export { errorMessage };
 

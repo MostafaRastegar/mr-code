@@ -841,8 +841,12 @@ impl SessionManager {
         Ok(())
     }
 
-    pub async fn get_effective_configuration(&self) -> Value {
-        self.configuration.read().await.effective_flat()
+    pub async fn get_user_configuration(&self) -> Value {
+        self.configuration.read().await.user_flat()
+    }
+
+    pub async fn set_core_configuration_defaults(&self, settings: Value) -> Result<(), String> {
+        self.configuration.write().await.set_core_defaults(settings)
     }
 
     pub(crate) async fn show_os_notification(

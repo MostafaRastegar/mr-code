@@ -4,10 +4,12 @@ import { getCurrentWindow, invoke } from '../lib/tauri';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ActivityBar from './ActivityBar';
 import Sidebar from './Sidebar';
+import SecondarySidebar, { VIEW_DRAG_MIME } from './SecondarySidebar';
 import StatusBar from './StatusBar';
 import ResizeHandle from './ResizeHandle';
 import TitleBar from './TitleBar';
 import LayoutGrid from './LayoutGrid';
+import PanelArea from './PanelArea';
 import ToastContainer from './ToastContainer';
 import RemoteDialog from './RemoteDialog';
 import { settingsStore } from '../lib/settings-store';
@@ -30,7 +32,10 @@ import {
 import { workspaceStore } from '../stores/workspace';
 import { initializeEditorFileSync } from '../lib/editor-file-sync';
 import { initializeExtensionEditorSync } from '../lib/extension-editor-sync';
+import { initializeExtensionDiagnosticsSync } from '../lib/extension-diagnostics-sync';
 import { initializeEditorSessionPersistence } from '../lib/editor-session-persistence';
+import { workbenchLayoutStore } from '../stores/workbench-layout';
+import { viewDescriptor } from '../lib/view-locations';
 
 import { startupPhase } from '../stores/startup';
 import { startupController } from '../lib/startup/controller';
@@ -64,6 +69,15 @@ export default function AppShell() {
     settingsStore,
     (s) => s.workbench.activityBarLocation
   );
+  const density = useStoreSelector(settingsStore, (s) => s.window.density);
+  const secondaryDefaultVisibility = useStoreSelector(
+    settingsStore,
+    (s) => s.workbench.secondarySideBarDefaultVisibility
+  );
+  const centeredLayoutFixedWidth = useStoreSelector(
+    settingsStore,
+    (s) => s.workbench.centeredLayoutFixedWidth
+  );
   const rootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const windowPrompt = useStoreValue(windowPromptStore);
   const localInputBox = useStoreValue(localInputBoxStore);
@@ -72,6 +86,7 @@ export default function AppShell() {
   const inputBox = useStoreValue(inputBoxStore);
   const appError = useStoreValue(appErrorStore);
   const phase = useStoreValue(startupPhase);
+  const wb = useStoreValue(workbenchLayoutStore);
 
   const [shellState, setShellState] = useState<AppShellState>(createDefaultAppShellState);
   const shellStateRef = useRef(shellState);
@@ -114,6 +129,23 @@ export default function AppShell() {
   }, [rootPath]);
 
   useEffect(() => {
+    if (secondaryDefaultVisibility === 'visible') {
+      workbenchLayoutStore.setSecondarySidebarVisible(true);
+    }
+  }, [secondaryDefaultVisibility]);
+
+  useEffect(() => {
+    if (!wb.zenMode) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        workbenchLayoutStore.setZenMode(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [wb.zenMode]);
+
+  useEffect(() => {
     const disposeZoom = initializeZoom();
     return disposeZoom;
   }, []);
@@ -131,6 +163,11 @@ export default function AppShell() {
 
   useEffect(() => {
     const dispose = initializeExtensionEditorSync();
+    return () => dispose();
+  }, []);
+
+  useEffect(() => {
+    const dispose = initializeExtensionDiagnosticsSync();
     return () => dispose();
   }, []);
 
@@ -215,7 +252,9 @@ export default function AppShell() {
     (delta: number) => appShellController.resizeSidebar(delta),
     [appShellController]
   );
-  const showActivityBar = activityBarLocation !== 'hidden';
+
+  const zen = wb.zenMode;
+  const showActivityBar = !zen && activityBarLocation !== 'hidden';
   const activityBarPosition =
     activityBarLocation === 'top' || activityBarLocation === 'bottom'
       ? activityBarLocation
@@ -226,61 +265,284 @@ export default function AppShell() {
     activityBarPosition === 'top' || activityBarPosition === 'bottom' ? 'horizontal' : 'vertical';
   const activityBar = showActivityBar ? (
     <ActivityBar
-      sidebarVisible={shellState.sidebarVisible}
+      sidebarVisible={wb.primarySidebarVisible}
       onSidebarVisibleChange={(visible) =>
-        setShellState((state) => ({ ...state, sidebarVisible: visible }))
+        workbenchLayoutStore.setPrimarySidebarVisible(visible)
       }
       orientation={activityBarOrientation}
       position={activityBarPosition}
     />
   ) : null;
 
-  return (
-    <main className={`app theme-${theme}`}>
-      <TitleBar />
-      {activityBarPosition === 'top' && activityBar}
-      <div className="layout">
-        {activityBarPosition === 'left' && activityBar}
+  const primaryVisible = !zen && wb.primarySidebarVisible;
+  const secondaryVisible = !zen && wb.secondarySidebarVisible;
+  const panelVisible = !zen && wb.panelVisible;
+  const panelHorizontal = wb.panelPosition === 'left' || wb.panelPosition === 'right';
+  const panelMaximized = panelVisible && wb.panelMaximized;
 
-        {shellState.sidebarVisible && sideBarLocation === 'left' && (
-          <>
-            <div
-              className="sidebar-container"
-              data-command-focus="sidebar"
-              style={{ width: `${shellState.sidebarWidth}px` }}
-            >
-              <Sidebar />
-            </div>
-            <ResizeHandle direction="horizontal" onResize={handleSidebarResize} />
-          </>
+  type GridColKey = 'activity' | 'primary' | 'editor' | 'secondary' | 'panel';
+  const columns: Array<{ key: GridColKey; width: string }> = [];
+  if (secondaryVisible && sideBarLocation === 'right') {
+    columns.push({ key: 'secondary', width: `${wb.secondarySidebarWidth}px` });
+  }
+  if (showActivityBar && activityBarPosition === 'left') {
+    columns.push({ key: 'activity', width: 'auto' });
+  }
+  if (primaryVisible && sideBarLocation === 'left') {
+    columns.push({ key: 'primary', width: `${shellState.sidebarWidth}px` });
+  }
+  if (panelVisible && panelHorizontal && wb.panelPosition === 'left') {
+    columns.push({ key: 'panel', width: panelMaximized ? '1fr' : `${wb.panelSize}px` });
+  }
+  if (!(panelMaximized && panelHorizontal)) {
+    columns.push({ key: 'editor', width: '1fr' });
+  }
+  if (panelVisible && panelHorizontal && wb.panelPosition === 'right') {
+    columns.push({ key: 'panel', width: panelMaximized ? '1fr' : `${wb.panelSize}px` });
+  }
+  if (primaryVisible && sideBarLocation === 'right') {
+    columns.push({ key: 'primary', width: `${shellState.sidebarWidth}px` });
+  }
+  if (secondaryVisible && sideBarLocation === 'left') {
+    columns.push({ key: 'secondary', width: `${wb.secondarySidebarWidth}px` });
+  }
+  if (showActivityBar && activityBarPosition === 'right') {
+    columns.push({ key: 'activity', width: 'auto' });
+  }
+
+  const panelVertical = panelVisible && !panelHorizontal;
+  const effectiveAlignment = panelMaximized ? 'center' : wb.panelAlignment;
+  const verticalPanelTop = panelVertical && wb.panelPosition === 'top';
+  let rowTemplate = '1fr';
+  let panelRow = 1;
+  let editorRow = 1;
+  if (panelVertical && !panelMaximized) {
+    if (verticalPanelTop) {
+      rowTemplate = `${wb.panelSize}px 1fr`;
+      panelRow = 1;
+      editorRow = 2;
+    } else {
+      rowTemplate = `1fr ${wb.panelSize}px`;
+      panelRow = 2;
+      editorRow = 1;
+    }
+  }
+
+  const colTemplate = columns.map((column) => column.width).join(' ');
+  const colIndex = (key: GridColKey): number =>
+    columns.findIndex((column) => column.key === key) + 1;
+  const editorCol = colIndex('editor');
+  const panelCol = colIndex('panel');
+  const totalCols = columns.length;
+
+  const gridStyle = {
+    gridTemplateColumns: colTemplate,
+    gridTemplateRows: rowTemplate,
+  } as React.CSSProperties;
+
+  let panelSpanStart = editorCol > 0 ? editorCol : panelCol;
+  let panelSpanEnd = panelSpanStart;
+  let panelGridRow: string | number = 1;
+  if (panelVisible && !panelHorizontal) {
+    panelGridRow = panelMaximized ? '1 / -1' : panelRow;
+    if (effectiveAlignment === 'justify') {
+      panelSpanStart = 1;
+      panelSpanEnd = totalCols;
+    } else if (effectiveAlignment === 'left') {
+      panelSpanStart = 1;
+      panelSpanEnd = editorCol;
+    } else if (effectiveAlignment === 'right') {
+      panelSpanStart = editorCol;
+      panelSpanEnd = totalCols;
+    } else {
+      panelSpanStart = editorCol;
+      panelSpanEnd = editorCol;
+    }
+  } else if (panelVisible && panelHorizontal) {
+    panelSpanStart = panelCol;
+    panelSpanEnd = panelCol;
+    panelGridRow = '1 / -1';
+  }
+
+  const isColumnCoveredByPanel = (columnIndex: number, key: GridColKey): boolean => {
+    if (!panelVisible) return false;
+    if (panelHorizontal) return key === 'panel';
+    if (panelMaximized) return key === 'editor';
+    return columnIndex >= panelSpanStart && columnIndex <= panelSpanEnd;
+  };
+
+  const cellRow = (columnIndex: number, key: GridColKey): string | number => {
+    if (key === 'panel') return panelGridRow;
+    if (isColumnCoveredByPanel(columnIndex, key)) return editorRow;
+    if (panelVertical && !panelMaximized) return '1 / -1';
+    return 1;
+  };
+
+  const panelHandleClass = panelHorizontal
+    ? wb.panelPosition === 'left'
+      ? 'region-resize-right'
+      : 'region-resize-left'
+    : wb.panelPosition === 'bottom'
+      ? 'region-resize-top'
+      : 'region-resize-bottom';
+
+  const renderPanelRegion = (style: React.CSSProperties) => (
+    <div
+      className={`grid-cell panel-region panel-position-${wb.panelPosition}${
+        panelMaximized ? ' panel-maximized' : ''
+      }`}
+      style={style}
+    >
+      {!panelMaximized && (
+        <div className={`region-resize ${panelHandleClass}`}>
+          <ResizeHandle
+            direction={panelHorizontal ? 'horizontal' : 'vertical'}
+            onResize={panelResize}
+          />
+        </div>
+      )}
+      <PanelArea />
+    </div>
+  );
+
+  const panelResize = (delta: number) => {
+    const current = workbenchLayoutStore.getState().panelSize;
+    if (wb.panelPosition === 'bottom') workbenchLayoutStore.setPanelSize(current - delta);
+    else if (wb.panelPosition === 'top') workbenchLayoutStore.setPanelSize(current + delta);
+    else if (wb.panelPosition === 'left') workbenchLayoutStore.setPanelSize(current + delta);
+    else workbenchLayoutStore.setPanelSize(current - delta);
+  };
+
+  const handlePrimaryDrop = (event: React.DragEvent) => {
+    const viewId = event.dataTransfer.getData(VIEW_DRAG_MIME);
+    if (!viewId) return;
+    const descriptor = viewDescriptor(viewId);
+    if (!descriptor || descriptor.kind !== 'sidebar') return;
+    event.preventDefault();
+    workbenchLayoutStore.setViewLocation(viewId, 'primary');
+  };
+
+  return (
+    <main
+      className={`app theme-${theme}${density === 'compact' ? ' density-compact' : ''}${
+        zen ? ' zen-mode' : ''
+      }`}
+    >
+      {!zen && <TitleBar />}
+      {activityBarPosition === 'top' && activityBar}
+      <div className="layout workbench-grid" style={gridStyle}>
+        {showActivityBar && activityBarPosition === 'left' && (
+          <div
+            className="grid-cell grid-activity"
+            style={{ gridColumn: colIndex('activity'), gridRow: cellRow(colIndex('activity'), 'activity') }}
+          >
+            {activityBar}
+          </div>
         )}
 
-        <div className="main-content">
-          <div className="editor-container" data-command-focus="editor">
+        {primaryVisible && sideBarLocation === 'left' && (
+          <div
+            className="grid-cell grid-primary"
+            style={{ gridColumn: colIndex('primary'), gridRow: cellRow(colIndex('primary'), 'primary') }}
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes(VIEW_DRAG_MIME)) event.preventDefault();
+            }}
+            onDrop={handlePrimaryDrop}
+          >
+            <div className="sidebar-container" data-command-focus="sidebar">
+              <Sidebar />
+            </div>
+            <div className="region-resize region-resize-right">
+              <ResizeHandle direction="horizontal" onResize={handleSidebarResize} />
+            </div>
+          </div>
+        )}
+
+        {!panelMaximized && editorCol > 0 && (
+          <div
+            className={`grid-cell editor-container${
+              wb.centeredLayout ? ' centered-layout' : ''
+            }${wb.centeredLayout && centeredLayoutFixedWidth ? ' centered-layout-fixed' : ''}`}
+            data-command-focus="editor"
+            style={{ gridColumn: editorCol, gridRow: editorRow }}
+          >
             <LayoutGrid />
           </div>
-        </div>
+        )}
 
-        {shellState.sidebarVisible && sideBarLocation === 'right' && (
-          <>
-            <ResizeHandle
-              direction="horizontal"
-              onResize={(delta) => appShellController.resizeSidebar(-delta)}
-            />
-            <div
-              className="sidebar-container sidebar-right"
-              data-command-focus="sidebar"
-              style={{ width: `${shellState.sidebarWidth}px` }}
-            >
+        {panelVisible && renderPanelRegion({
+          gridColumn: `${panelSpanStart} / ${panelSpanEnd + 1}`,
+          gridRow: panelGridRow,
+        })}
+
+        {primaryVisible && sideBarLocation === 'right' && (
+          <div
+            className="grid-cell grid-primary"
+            style={{ gridColumn: colIndex('primary'), gridRow: cellRow(colIndex('primary'), 'primary') }}
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes(VIEW_DRAG_MIME)) event.preventDefault();
+            }}
+            onDrop={handlePrimaryDrop}
+          >
+            <div className="region-resize region-resize-left">
+              <ResizeHandle
+                direction="horizontal"
+                onResize={(delta) => appShellController.resizeSidebar(-delta)}
+              />
+            </div>
+            <div className="sidebar-container sidebar-right" data-command-focus="sidebar">
               <Sidebar />
             </div>
-          </>
+          </div>
         )}
-        {activityBarPosition === 'right' && activityBar}
+
+        {secondaryVisible && sideBarLocation === 'left' && (
+          <div
+            className="grid-cell grid-secondary"
+            style={{ gridColumn: colIndex('secondary'), gridRow: cellRow(colIndex('secondary'), 'secondary') }}
+          >
+            <div className="region-resize region-resize-left">
+              <ResizeHandle
+                direction="horizontal"
+                onResize={(delta) => {
+                  const current = workbenchLayoutStore.getState().secondarySidebarWidth;
+                  workbenchLayoutStore.setSecondarySidebarWidth(current - delta);
+                }}
+              />
+            </div>
+            <SecondarySidebar />
+          </div>
+        )}
+        {secondaryVisible && sideBarLocation === 'right' && (
+          <div
+            className="grid-cell grid-secondary"
+            style={{ gridColumn: colIndex('secondary'), gridRow: cellRow(colIndex('secondary'), 'secondary') }}
+          >
+            <SecondarySidebar />
+            <div className="region-resize region-resize-right">
+              <ResizeHandle
+                direction="horizontal"
+                onResize={(delta) => {
+                  const current = workbenchLayoutStore.getState().secondarySidebarWidth;
+                  workbenchLayoutStore.setSecondarySidebarWidth(current + delta);
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {showActivityBar && activityBarPosition === 'right' && (
+          <div
+            className="grid-cell grid-activity"
+            style={{ gridColumn: colIndex('activity'), gridRow: cellRow(colIndex('activity'), 'activity') }}
+          >
+            {activityBar}
+          </div>
+        )}
       </div>
       {activityBarPosition === 'bottom' && activityBar}
 
-      <StatusBar />
+      {!zen && <StatusBar />}
 
       <ToastContainer />
       <RemoteDialog />

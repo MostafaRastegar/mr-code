@@ -46,6 +46,20 @@ export interface AgentSession {
   [key: string]: unknown;
 }
 
+export interface AgentShellInfo {
+  id: string;
+  status?: string;
+  command: string;
+  cwd?: string;
+  pid?: number;
+  exit?: number;
+  signal?: string;
+  sessionID?: string;
+  time?: { started?: number; completed?: number };
+  metadata?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
 export interface AgentPermission {
   id: string;
   sessionID?: string;
@@ -113,6 +127,12 @@ export interface AgentState {
   permissions: AgentPermission[];
   forms: AgentForm[];
   inbox: AgentInboxItem[];
+  activeSessions: Record<string, 'running'>;
+  runningShells: AgentShellInfo[];
+  childSessions: AgentSession[];
+  viewingSessionId: string | null;
+  viewingMessages: AgentMessage[];
+  viewingLoading: boolean;
   agents: OpenCodeAgent[];
   commands: OpenCodeCommand[];
   models: OpenCodeModel[];
@@ -140,6 +160,12 @@ const initialState: AgentState = {
   permissions: [],
   forms: [],
   inbox: [],
+  activeSessions: {},
+  runningShells: [],
+  childSessions: [],
+  viewingSessionId: null,
+  viewingMessages: [],
+  viewingLoading: false,
   agents: [],
   commands: [],
   models: [],
@@ -176,6 +202,12 @@ export function resetAgentStore(): void {
     state.permissions = [];
     state.forms = [];
     state.inbox = [];
+    state.activeSessions = {};
+    state.runningShells = [];
+    state.childSessions = [];
+    state.viewingSessionId = null;
+    state.viewingMessages = [];
+    state.viewingLoading = false;
     state.agents = [];
     state.commands = [];
     state.models = [];

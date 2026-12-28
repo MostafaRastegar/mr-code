@@ -99,7 +99,10 @@ export class KeybindingManager {
       return;
     }
 
-    const inputFocused = this.isInputElement(event.target);
+    const webviewInput = Boolean(
+      (event as KeyboardEvent & { __mrcodeWebviewInput?: boolean }).__mrcodeWebviewInput
+    );
+    const inputFocused = webviewInput || this.isInputElement(event.target);
     const now = Date.now();
 
     if (this.currentSequence) {

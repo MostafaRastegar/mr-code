@@ -4,6 +4,8 @@ import { invoke } from '../lib/tauri';
 import { useEffect, useRef, useState } from 'react';
 
 import { useStoreSelector } from '../lib/hooks';
+import { get } from '../lib/store';
+import { settingsStore } from '../lib/settings-store';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
 import { resolveLanguageForFile } from '../lib/language-resolver';
@@ -105,7 +107,7 @@ export default function QuickOpen({ visible = false, onClose }: QuickOpenProps) 
     };
   }, [visible]);
 
-  async function openFile(file: FileSearchResult) {
+  async function openFile(file: FileSearchResult, preview: boolean = false) {
     try {
       const currentEditor = editorStore.getState();
       if (currentEditor.openFiles.has(file.path)) {
@@ -119,8 +121,12 @@ export default function QuickOpen({ visible = false, onClose }: QuickOpenProps) 
 
       const content = await invoke<string>('read_file', { path: file.path });
       const language = await invoke<string>('get_file_language', { path: file.path });
+      const usePreview =
+        preview && get(settingsStore).workbench.editorEnablePreviewFromQuickOpen;
 
-      editorStore.openFile(file.path, content, resolveLanguageForFile(file.path, language));
+      editorStore.openFile(file.path, content, resolveLanguageForFile(file.path, language), undefined, {
+        preview: usePreview,
+      });
       workspaceStore.selectFile(file.path);
       onCloseRef.current();
     } catch (error) {
@@ -162,7 +168,7 @@ export default function QuickOpen({ visible = false, onClose }: QuickOpenProps) 
         case 'Enter':
           e.preventDefault();
           if (filteredFiles[selectedIndex]) {
-            void openFile(filteredFiles[selectedIndex]);
+            void openFile(filteredFiles[selectedIndex], true);
           }
           break;
       }
@@ -235,7 +241,8 @@ export default function QuickOpen({ visible = false, onClose }: QuickOpenProps) 
                 <button
                   key={file.path}
                   className={`file-item${index === selectedIndex ? ' selected' : ''}`}
-                  onClick={() => openFile(file)}
+                  onClick={() => openFile(file, true)}
+                  onDoubleClick={() => openFile(file, false)}
                   onMouseEnter={() => setSelectedIndex(index)}
                   role="option"
                   aria-selected={index === selectedIndex}

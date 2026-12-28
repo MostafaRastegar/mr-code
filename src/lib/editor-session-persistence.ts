@@ -93,6 +93,7 @@ function buildSnapshot(
         group.activeTabId && persistedPaths.has(group.activeTabId)
           ? group.activeTabId
           : null,
+      locked: group.locked || undefined,
     }))
     .filter((group) => group.tabIds.length > 0);
   const normalizedGroups =
@@ -331,6 +332,7 @@ async function hydrateSnapshot(
         id: groupId,
         tabIds,
         activeTabId: persistedActive ?? tabIds[tabIds.length - 1] ?? null,
+        locked: persisted?.locked || undefined,
       };
     }
   );

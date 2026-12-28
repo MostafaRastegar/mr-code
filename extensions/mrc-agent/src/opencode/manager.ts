@@ -102,8 +102,13 @@ export class AgentManager {
     model?: unknown;
     parentId?: string | null;
     location?: string | null;
+    permissions?: unknown;
   }): Promise<unknown> {
     return this.api.sessions.createSession(options);
+  }
+
+  setSessionPermissions(sessionId: string, permissions: unknown): Promise<unknown> {
+    return this.api.sessions.setSessionPermissions(sessionId, permissions);
   }
 
   getSession(sessionId: string): Promise<unknown> {
@@ -176,6 +181,10 @@ export class AgentManager {
 
   abortSession(sessionId: string): Promise<unknown> {
     return this.api.sessions.abortSession(sessionId);
+  }
+
+  listActiveSessions(): Promise<unknown> {
+    return this.api.sessions.listActiveSessions();
   }
 
   listPermissions(sessionId: string): Promise<unknown> {

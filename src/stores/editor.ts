@@ -1,7 +1,8 @@
-import { writable } from '../lib/store';
+import { get, writable } from '../lib/store';
 import { getLoadedMonaco } from '../lib/monaco-loader';
 import { getMonacoInstance } from '../lib/monaco-instance';
 import { isHtmlFile, isMarkdownFile } from '../lib/languages';
+import { settingsStore } from '../lib/settings-store';
 
 /**
  * STATE MACHINE: DocumentLifecycle
@@ -82,6 +83,7 @@ export interface EditorTab {
   label: string;
   isDirty: boolean;
   isPinned: boolean;
+  isPreview?: boolean;
   groupId: string;
   kind?: 'file' | 'webview';
   webviewPanelId?: string;
@@ -93,6 +95,7 @@ export interface EditorGroup {
   id: string;
   tabIds: string[];
   activeTabId: string | null;
+  locked?: boolean;
 }
 
 interface EditorState {
@@ -101,6 +104,7 @@ interface EditorState {
   groups: EditorGroup[];
   activeGroupId: string;
   activeTabId: string | null;
+  recentGroupIds: string[];
   autoSaveEnabled: boolean;
   autoSaveDelay: number;
 }
@@ -129,6 +133,32 @@ function syncActiveGroup(state: EditorState): void {
   }
   const activeGroup = state.groups.find((group) => group.id === state.activeGroupId);
   state.activeTabId = activeGroup?.activeTabId ?? null;
+  if (state.activeGroupId) {
+    state.recentGroupIds = [
+      state.activeGroupId,
+      ...state.recentGroupIds.filter((id) => id !== state.activeGroupId),
+    ];
+  }
+  const validGroupIds = new Set(state.groups.map((group) => group.id));
+  state.recentGroupIds = state.recentGroupIds.filter((id) => validGroupIds.has(id));
+}
+
+function resolveUnlockedGroup(state: EditorState, preferred: string): string {
+  const target = state.groups.find((group) => group.id === preferred);
+  if (target && !target.locked) return preferred;
+  for (const id of state.recentGroupIds) {
+    const group = state.groups.find((item) => item.id === id);
+    if (group && !group.locked) return group.id;
+  }
+  const unlocked = state.groups.find((group) => !group.locked);
+  return unlocked?.id ?? preferred;
+}
+
+function reorderPinnedTabs(state: EditorState, group: EditorGroup): void {
+  const isPinned = (id: string) => Boolean(state.tabs.find((tab) => tab.id === id)?.isPinned);
+  const pinned = group.tabIds.filter(isPinned);
+  const rest = group.tabIds.filter((id) => !isPinned(id));
+  group.tabIds = [...pinned, ...rest];
 }
 
 /** Derive tab isDirty from the OpenFile state for backward compatibility. */
@@ -150,6 +180,7 @@ function createEditorStore() {
     groups: [{ id: 'group-1', tabIds: [], activeTabId: null }],
     activeGroupId: 'group-1',
     activeTabId: null,
+    recentGroupIds: ['group-1'],
     autoSaveEnabled: false,
     autoSaveDelay: 1000,
   });
@@ -234,14 +265,39 @@ function createEditorStore() {
       content: string,
       language: string = 'typescript',
       groupId?: string,
-      options?: { languageAuto?: boolean }
+      options?: { languageAuto?: boolean; preview?: boolean }
     ) => {
       update((state) => {
         const id = path;
         const label = path.split('/').pop() || path;
-        const targetGroupId = groupId ?? state.activeGroupId;
+        const requestedGroupId = groupId ?? state.activeGroupId;
+        const preview = options?.preview === true;
+        const existingTab = state.tabs.find((t) => t.id === id);
+        const targetGroupId =
+          existingTab?.groupId && !groupId ? existingTab.groupId : resolveUnlockedGroup(state, requestedGroupId);
         if (!state.groups.some((group) => group.id === targetGroupId)) {
           state.groups.push({ id: targetGroupId, tabIds: [], activeTabId: null });
+        }
+
+        if (preview) {
+          const group = state.groups.find((item) => item.id === targetGroupId);
+          const stalePreviewIds = (group?.tabIds ?? []).filter((tabId) => {
+            if (tabId === id) return false;
+            const candidate = state.tabs.find((tab) => tab.id === tabId);
+            if (!candidate || !candidate.isPreview || candidate.isPinned) return false;
+            const candidateFile = state.openFiles.get(candidate.path);
+            return !isDocumentDirty(candidateFile?.state ?? 'Closed');
+          });
+          for (const previewId of stalePreviewIds) {
+            const candidate = state.tabs.find((tab) => tab.id === previewId);
+            if (!candidate) continue;
+            state.openFiles.delete(candidate.path);
+            state.tabs = state.tabs.filter((tab) => tab.id !== previewId);
+            if (group) {
+              group.tabIds = group.tabIds.filter((tabId) => tabId !== previewId);
+              if (group.activeTabId === previewId) group.activeTabId = null;
+            }
+          }
         }
 
         state.openFiles.set(path, {
@@ -260,6 +316,7 @@ function createEditorStore() {
             label,
             isDirty: false,
             isPinned: false,
+            isPreview: preview,
             groupId: targetGroupId,
           });
           const targetGroup = state.groups.find((group) => group.id === targetGroupId)!;
@@ -267,12 +324,36 @@ function createEditorStore() {
           targetGroup.activeTabId = id;
           state.activeGroupId = targetGroupId;
         } else {
+          if (!preview) existing.isPreview = false;
           existing.groupId = existing.groupId || targetGroupId;
           const group = state.groups.find((item) => item.id === existing.groupId);
           if (group) {
             if (!group.tabIds.includes(id)) group.tabIds.push(id);
             group.activeTabId = id;
             state.activeGroupId = group.id;
+          }
+        }
+
+        const settings = get(settingsStore);
+        if (settings.workbench.editorLimitEnabled && settings.workbench.editorLimit >= 1) {
+          const limit = settings.workbench.editorLimit;
+          const targetGroup = state.groups.find((group) => group.id === targetGroupId);
+          if (targetGroup && targetGroup.tabIds.length > limit) {
+            for (const candidateId of [...targetGroup.tabIds]) {
+              if (targetGroup.tabIds.length <= limit) break;
+              if (candidateId === id) continue;
+              const candidate = state.tabs.find((tab) => tab.id === candidateId);
+              if (!candidate || candidate.isPinned) continue;
+              const candidateFile = state.openFiles.get(candidate.path);
+              if (isDocumentDirty(candidateFile?.state ?? 'Closed')) continue;
+              state.openFiles.delete(candidate.path);
+              state.tabs = state.tabs.filter((tab) => tab.id !== candidateId);
+              const index = targetGroup.tabIds.indexOf(candidateId);
+              if (index !== -1) targetGroup.tabIds.splice(index, 1);
+              if (targetGroup.activeTabId === candidateId) {
+                targetGroup.activeTabId = targetGroup.tabIds[Math.max(0, index - 1)] ?? null;
+              }
+            }
           }
         }
 
@@ -324,6 +405,7 @@ function createEditorStore() {
         if (activeGroup && state.activeTabId) {
           activeGroup.activeTabId = state.activeTabId;
         }
+        state.recentGroupIds = [state.activeGroupId];
         syncActiveGroup(state);
         return state;
       });
@@ -385,6 +467,7 @@ function createEditorStore() {
       update((state) => {
         const tab = state.tabs.find((t) => t.id === tabId);
         if (!tab) return state;
+        if (tab.isPreview) tab.isPreview = false;
 
         const group = state.groups.find((item) => item.id === tab.groupId);
         if (group) {
@@ -393,6 +476,48 @@ function createEditorStore() {
         }
         syncActiveGroup(state);
 
+        return state;
+      });
+    },
+
+    setTabPinned: (tabId: string, pinned: boolean) => {
+      update((state) => {
+        const tab = state.tabs.find((item) => item.id === tabId);
+        if (!tab || tab.isPinned === pinned) return state;
+        tab.isPinned = pinned;
+        const group = state.groups.find((item) => item.id === tab.groupId);
+        if (group) reorderPinnedTabs(state, group);
+        return state;
+      });
+    },
+
+    togglePinTab: (tabId?: string) => {
+      update((state) => {
+        const targetId = tabId ?? state.activeTabId;
+        const tab = state.tabs.find((item) => item.id === targetId);
+        if (!tab) return state;
+        tab.isPinned = !tab.isPinned;
+        const group = state.groups.find((item) => item.id === tab.groupId);
+        if (group) reorderPinnedTabs(state, group);
+        return state;
+      });
+    },
+
+    setGroupLocked: (groupId: string, locked: boolean) => {
+      update((state) => {
+        const group = state.groups.find((item) => item.id === groupId);
+        if (!group) return state;
+        group.locked = locked || undefined;
+        return state;
+      });
+    },
+
+    toggleGroupLock: (groupId?: string) => {
+      update((state) => {
+        const targetId = groupId ?? state.activeGroupId;
+        const group = state.groups.find((item) => item.id === targetId);
+        if (!group) return state;
+        group.locked = group.locked ? undefined : true;
         return state;
       });
     },
@@ -587,6 +712,9 @@ function createEditorStore() {
         const file = state.openFiles.get(path);
         if (file) {
           state.openFiles.set(path, { ...file, content });
+        }
+        for (const tab of state.tabs) {
+          if (tab.path === path && tab.isPreview) tab.isPreview = false;
         }
         return state;
       });

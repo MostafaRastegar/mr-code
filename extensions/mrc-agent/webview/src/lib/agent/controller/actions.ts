@@ -42,13 +42,21 @@ import {
   removePermission,
   sameModelRefValue,
   scheduleMessagesRefresh,
+  scheduleOperationsRefresh,
   setStreamProjection,
   normalizePath,
   stopStreamingWatch,
   workspaceRootPath,
   writeCachedSession,
 } from './state';
-import { refreshContextUsage, refreshInbox } from './resources';
+import {
+  refreshActiveSessions,
+  refreshChildSessions,
+  refreshContextUsage,
+  refreshInbox,
+  refreshShells,
+  refreshViewingMessages,
+} from './resources';
 import { refreshSessions, selectSession, createSession } from './lifecycle';
 import { refreshMessages } from './messages';
 
@@ -412,6 +420,75 @@ export async function refreshSavedPermissions(): Promise<SavedPermission[]> {
   } catch {
     return [];
   }
+}
+
+export async function killShell(shellId: string): Promise<boolean> {
+  if (!shellId) return false;
+  try {
+    await agentApi.deleteShell(shellId);
+    updateAgentStore((state) => {
+      state.runningShells = state.runningShells.filter((shell) => shell.id !== shellId);
+    });
+    void refreshShells();
+    return true;
+  } catch (error) {
+    updateAgentStore((state) => {
+      state.error = errorMessage(error);
+    });
+    return false;
+  }
+}
+
+export async function stopChildSession(sessionId: string): Promise<boolean> {
+  if (!sessionId) return false;
+  try {
+    await agentApi.abortSession(sessionId);
+    updateAgentStore((state) => {
+      if (state.activeSessions[sessionId]) {
+        const next = { ...state.activeSessions };
+        delete next[sessionId];
+        state.activeSessions = next;
+      }
+      state.childSessions = state.childSessions.map((session) =>
+        session.id === sessionId && session.time
+          ? { ...session, time: { ...session.time, idle: Date.now(), busy: undefined } }
+          : session
+      );
+    });
+    scheduleOperationsRefresh();
+    return true;
+  } catch (error) {
+    updateAgentStore((state) => {
+      state.error = errorMessage(error);
+    });
+    return false;
+  }
+}
+
+export function openChildSession(sessionId: string): void {
+  if (!sessionId) return;
+  updateAgentStore((state) => {
+    state.viewingSessionId = sessionId;
+    state.viewingMessages = [];
+    state.viewingLoading = true;
+  });
+  void refreshViewingMessages(sessionId);
+}
+
+export function closeChildSession(): void {
+  updateAgentStore((state) => {
+    state.viewingSessionId = null;
+    state.viewingMessages = [];
+    state.viewingLoading = false;
+  });
+}
+
+export async function refreshOperations(): Promise<void> {
+  await Promise.allSettled([
+    refreshActiveSessions(),
+    refreshShells(),
+    refreshChildSessions(),
+  ]);
 }
 
 export function clearAgentError(): void {

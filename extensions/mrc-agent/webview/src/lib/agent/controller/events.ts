@@ -14,6 +14,7 @@ import {
   type AgentMessage,
   type AgentPermission,
   type AgentSession,
+  type AgentShellInfo,
   type AgentStatus,
 } from '../../../stores/agent';
 import { settingsStore } from '../../settings-store';
@@ -47,8 +48,10 @@ import {
   removePermission,
   resetStreamingProjection,
   scheduleCatalogsRefresh,
+  scheduleChildMessagesRefresh,
   scheduleFormsRefresh,
   scheduleMessagesRefresh,
+  scheduleOperationsRefresh,
   scheduleSessionsRefresh,
   scheduleStreamFlush,
   scheduleWorkspaceRefresh,
@@ -66,6 +69,37 @@ import {
   refreshInbox,
 } from './resources';
 
+function shellFromRecord(record: Record<string, unknown>): AgentShellInfo | null {
+  if (typeof record.id !== 'string' || !record.id) return null;
+  if (typeof record.command !== 'string') return null;
+  return { ...(record as unknown as AgentShellInfo), id: record.id, command: record.command };
+}
+
+function removeRunningShell(shellId: string): void {
+  updateAgentStore((state) => {
+    state.runningShells = state.runningShells.filter((shell) => shell.id !== shellId);
+  });
+}
+
+function upsertRunningShell(shell: AgentShellInfo, sessionId?: string): void {
+  const status = typeof shell.status === 'string' ? shell.status : 'running';
+  if (status !== 'running') {
+    removeRunningShell(shell.id);
+    return;
+  }
+  const next: AgentShellInfo = {
+    ...shell,
+    status,
+    sessionID: shell.sessionID ?? sessionId,
+  };
+  updateAgentStore((state) => {
+    const exists = state.runningShells.some((item) => item.id === next.id);
+    state.runningShells = exists
+      ? state.runningShells.map((item) => (item.id === next.id ? { ...item, ...next } : item))
+      : [...state.runningShells, next];
+  });
+}
+
 export function handleSessionListEvent(eventType: string, data: Record<string, unknown>): void {
   const infoRecord =
     data.info && typeof data.info === 'object' && !Array.isArray(data.info)
@@ -79,6 +113,17 @@ export function handleSessionListEvent(eventType: string, data: Record<string, u
   if (eventType === 'session.deleted' && sessionId) {
     updateAgentStore((state) => {
       state.sessions = state.sessions.filter((session) => session.id !== sessionId);
+      state.childSessions = state.childSessions.filter((session) => session.id !== sessionId);
+      if (state.activeSessions[sessionId]) {
+        const next = { ...state.activeSessions };
+        delete next[sessionId];
+        state.activeSessions = next;
+      }
+      if (state.viewingSessionId === sessionId) {
+        state.viewingSessionId = null;
+        state.viewingMessages = [];
+        state.viewingLoading = false;
+      }
       if (state.activeSessionId === sessionId) {
         state.activeSessionId = null;
         state.messages = [];
@@ -90,6 +135,7 @@ export function handleSessionListEvent(eventType: string, data: Record<string, u
       }
     });
     scheduleSessionsRefresh();
+    scheduleOperationsRefresh();
     return;
   }
   if (eventType === 'session.renamed' && sessionId && typeof data.title === 'string') {
@@ -114,15 +160,28 @@ export function handleSessionListEvent(eventType: string, data: Record<string, u
         return;
       }
       const created = { ...(source as unknown as AgentSession), id: sessionId };
-      if (created.location?.directory || !created.parentID) {
-        state.sessions = [created, ...state.sessions];
+      if (created.parentID) {
+        if (created.parentID === state.activeSessionId) {
+          state.childSessions = [
+            created,
+            ...state.childSessions.filter((session) => session.id !== sessionId),
+          ];
+        }
+        return;
       }
+      state.sessions = [created, ...state.sessions];
     });
   }
   if (eventType === 'session.updated' && sessionId) {
     const source = infoRecord ?? data;
     updateAgentStore((state) => {
       state.sessions = state.sessions.map((session) => {
+        if (session.id !== sessionId) return session;
+        const next = { ...session };
+        applySessionInfo(next, source);
+        return next;
+      });
+      state.childSessions = state.childSessions.map((session) => {
         if (session.id !== sessionId) return session;
         const next = { ...session };
         applySessionInfo(next, source);
@@ -234,6 +293,13 @@ export function handleSessionListEvent(eventType: string, data: Record<string, u
     scheduleMessagesRefresh(sessionId);
   }
   scheduleSessionsRefresh();
+  if (
+    eventType === 'session.created' ||
+    eventType === 'session.updated' ||
+    eventType === 'session.deleted'
+  ) {
+    scheduleOperationsRefresh();
+  }
 }
 
 export function handleAgentEvent(payload: unknown): void {
@@ -248,6 +314,35 @@ export function handleAgentEvent(payload: unknown): void {
     (typeof data.sessionId === 'string' && data.sessionId) ||
     (typeof event.sessionID === 'string' && event.sessionID) ||
     '';
+
+  if (eventType === 'session.shell.started') {
+    const shellRecord =
+      data.shell && typeof data.shell === 'object' && !Array.isArray(data.shell)
+        ? (data.shell as Record<string, unknown>)
+        : null;
+    const shell = shellRecord ? shellFromRecord(shellRecord) : null;
+    if (shell) upsertRunningShell(shell, eventSessionId);
+  }
+  if (eventType === 'session.shell.ended') {
+    const shellRecord =
+      data.shell && typeof data.shell === 'object' && !Array.isArray(data.shell)
+        ? (data.shell as Record<string, unknown>)
+        : null;
+    const shellId = typeof shellRecord?.id === 'string' ? shellRecord.id : '';
+    if (shellId) removeRunningShell(shellId);
+  }
+  if (eventType === 'shell.created') {
+    const info =
+      data.info && typeof data.info === 'object' && !Array.isArray(data.info)
+        ? (data.info as Record<string, unknown>)
+        : null;
+    const shell = info ? shellFromRecord(info) : null;
+    if (shell) upsertRunningShell(shell);
+  }
+  if (eventType === 'shell.exited' || eventType === 'shell.deleted') {
+    const shellId = typeof data.id === 'string' ? data.id : '';
+    if (shellId) removeRunningShell(shellId);
+  }
 
   if (eventType === 'permission.asked') {
     upsertPermission(data as unknown as AgentPermission);
@@ -403,6 +498,43 @@ export function handleAgentEvent(payload: unknown): void {
       }
     });
     scheduleSessionsRefresh();
+  }
+
+  if (
+    eventSessionId &&
+    (eventType === 'session.execution.started' ||
+      eventType === 'session.execution.succeeded' ||
+      eventType === 'session.execution.failed' ||
+      eventType === 'session.execution.interrupted' ||
+      eventType === 'session.idle')
+  ) {
+    updateAgentStore((draft) => {
+      if (eventType === 'session.execution.started') {
+        draft.activeSessions = { ...draft.activeSessions, [eventSessionId]: 'running' };
+      } else if (draft.activeSessions[eventSessionId]) {
+        const next = { ...draft.activeSessions };
+        delete next[eventSessionId];
+        draft.activeSessions = next;
+      }
+      if (eventSessionId !== draft.activeSessionId) {
+        draft.childSessions = draft.childSessions.map((session) => {
+          if (session.id !== eventSessionId) return session;
+          const time = { ...(session.time ?? {}) };
+          if (eventType === 'session.execution.started') {
+            time.busy = Date.now();
+          } else {
+            time.idle = Date.now();
+            time.busy = undefined;
+          }
+          return { ...session, time };
+        });
+      }
+    });
+    scheduleOperationsRefresh();
+  }
+
+  if (eventSessionId && get(agentStore).viewingSessionId === eventSessionId) {
+    scheduleChildMessagesRefresh(eventSessionId);
   }
 
   if (eventType.startsWith('session.usage.') && eventSessionId) {

@@ -1,5 +1,10 @@
 import * as vscode from 'vscode';
-import type { HostConfig } from '../rpc';
+import type {
+  AgentModelProfile,
+  AgentModelProfileMap,
+  AgentProfileSettingsUpdate,
+  HostConfig,
+} from '../rpc';
 import {
   AUTO_APPROVE_KEYS,
   isAutoApproveSettingKey,
@@ -63,11 +68,41 @@ function readAutoApproveSettings(
   return withLegacyReadPolicy(normalizeAutoApproveSettings(raw), legacyReadPolicy);
 }
 
+export function normalizeAgentProfiles(value: unknown): AgentModelProfileMap {
+  let source = value;
+  if (typeof source === 'string') {
+    const trimmed = source.trim();
+    if (!trimmed) return {};
+    try {
+      source = JSON.parse(trimmed) as unknown;
+    } catch {
+      return {};
+    }
+  }
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return {};
+  const result: AgentModelProfileMap = {};
+  for (const [agentId, raw] of Object.entries(source as Record<string, unknown>)) {
+    if (!agentId || !raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const record = raw as Record<string, unknown>;
+    const providerID = typeof record.providerID === 'string' ? record.providerID.trim() : '';
+    const id = typeof record.id === 'string' ? record.id.trim() : '';
+    if (!providerID || !id) continue;
+    const variant = typeof record.variant === 'string' ? record.variant.trim() : '';
+    const profile: AgentModelProfile = variant
+      ? { providerID, id, variant }
+      : { providerID, id };
+    result[agentId] = profile;
+  }
+  return result;
+}
+
 export function readSettings(): {
   binaryPath: string;
   readPermissionPolicy: string;
   prewarm: boolean;
   autoApprove: AutoApproveSettings;
+  isolateAgentProfiles: boolean;
+  agentProfiles: AgentModelProfileMap;
 } {
   const config = vscode.workspace.getConfiguration('mrc-agent');
   const readPermissionPolicy = config.get<string>('readPermissionPolicy', 'ask');
@@ -76,6 +111,8 @@ export function readSettings(): {
     readPermissionPolicy,
     prewarm: config.get<boolean>('prewarm', true),
     autoApprove: readAutoApproveSettings(config, readPermissionPolicy),
+    isolateAgentProfiles: config.get<boolean>('isolateAgentProfiles', false),
+    agentProfiles: normalizeAgentProfiles(config.get<unknown>('agentProfiles', {})),
   };
 }
 
@@ -86,7 +123,37 @@ export function readHostConfig(): HostConfig {
     binaryPath: settings.binaryPath,
     readPermissionPolicy: settings.readPermissionPolicy,
     autoApprove: settings.autoApprove,
+    isolateAgentProfiles: settings.isolateAgentProfiles,
+    agentProfiles: settings.agentProfiles,
   };
+}
+
+export async function updateAgentProfileSettings(
+  updates: AgentProfileSettingsUpdate
+): Promise<void> {
+  const config = vscode.workspace.getConfiguration('mrc-agent');
+  const tasks: Thenable<void>[] = [];
+  if (typeof updates.enabled === 'boolean') {
+    tasks.push(
+      config.update('isolateAgentProfiles', updates.enabled, vscode.ConfigurationTarget.Global)
+    );
+  }
+  if (updates.profiles) {
+    const next = normalizeAgentProfiles(config.get<unknown>('agentProfiles', ''));
+    for (const [agentId, profile] of Object.entries(updates.profiles)) {
+      if (!agentId) continue;
+      if (!profile) {
+        delete next[agentId];
+        continue;
+      }
+      const normalized = normalizeAgentProfiles({ [agentId]: profile })[agentId];
+      if (normalized) next[agentId] = normalized;
+    }
+    tasks.push(
+      config.update('agentProfiles', JSON.stringify(next), vscode.ConfigurationTarget.Global)
+    );
+  }
+  await Promise.all(tasks);
 }
 
 export async function updateAutoApproveSettings(

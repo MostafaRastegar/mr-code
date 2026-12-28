@@ -1,10 +1,13 @@
 'use client';
 
 import { IconAlertTriangle, IconCopy, IconRobot, IconTerminal, IconX } from '@tabler/icons-react';
-import type { AgentMessage, AgentPermission } from '../../stores/agent';
+import { agentStore, type AgentMessage, type AgentPermission } from '../../stores/agent';
+import { useStoreSelector } from '../../lib/hooks';
 import type { AgentForm } from '../../lib/agent/api';
 import { agentApi } from '../../lib/agent/api';
 import VirtualMessageList from '../VirtualMessageList';
+import { AgentOperationsPanel } from './AgentOperationsPanel';
+import { AgentSubagentView } from './AgentSubagentView';
 import { PermissionCard } from './PermissionCard';
 import { FormModal } from './FormModal';
 import { MessageView } from './MessageView';
@@ -79,6 +82,7 @@ export function AgentChatPanel({
   onPermissionResolved,
   todos,
 }: AgentChatPanelProps) {
+  const viewingSessionId = useStoreSelector(agentStore, (state) => state.viewingSessionId);
   const lastChatItem = chatItems[chatItems.length - 1];
   const showStreamingFooter =
     streaming &&
@@ -143,8 +147,13 @@ export function AgentChatPanel({
         </div>
       )}
 
+      <AgentOperationsPanel />
+
       <AgentTodoPanel todos={todos} />
 
+      {viewingSessionId ? (
+        <AgentSubagentView />
+      ) : (
       <VirtualMessageList
         key={activeSessionId ?? 'no-session'}
         className="agent-messages"
@@ -217,6 +226,7 @@ export function AgentChatPanel({
           ) : null
         }
       />
+      )}
 
       {activeForms.length > 0 && (
         <div className="agent-forms-banner">

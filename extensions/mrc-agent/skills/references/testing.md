@@ -39,3 +39,6 @@ npm run package
 - Confirm an eligible OpenCode permission request is answered with `once` without creating saved permissions.
 - Confirm OpenCode hard-deny policies still block actions with YOLO Mode enabled.
 - Confirm notifications fire for pending approvals, and for auto-approved shell commands running past 30 seconds in MRCode/VS Code.
+- Toggle edit/read/shell permissions off/on and confirm the agent prompts when off and proceeds silently when on; verify agent hard-deny policies (e.g. Plan agent edits) and saved always-allow rules still hold.
+- Type an unsent draft, switch to another sidebar activity and back, switch sessions, and reload: the draft must be restored per session and cleared after send.
+- Switch agents (including a custom `.opencode/agents` color) and confirm the composer border/focus/tint uses the agent's declared `color`.

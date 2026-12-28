@@ -613,9 +613,60 @@ impl SessionManager {
                 }))
             }
             "registerTreeDataProvider" => Ok(json!({ "success": true })),
-            "registerWebviewViewProvider" | "unregisterWebviewViewProvider" => {
+            "registerWebviewViewProvider" => {
+                if let Some(view_id) = payload
+                    .get("viewId")
+                    .and_then(Value::as_str)
+                    .filter(|id| !id.is_empty())
+                    .map(ToString::to_string)
+                {
+                    let has_existing = {
+                        let views = self.webview_views.read().await;
+                        views
+                            .get(&view_id)
+                            .is_some_and(|state| !state.html.is_empty())
+                    };
+                    if has_existing {
+                        {
+                            let mut views = self.webview_views.write().await;
+                            views.remove(&view_id);
+                        }
+                        self.emit_event(SessionEvent::WebviewViewDisposed {
+                            view_id: view_id.clone(),
+                        });
+                        let ipc_manager = Arc::clone(&self.ipc_manager);
+                        tokio::spawn(async move {
+                            match ipc_manager
+                                .request(
+                                    "main",
+                                    "webviewView:resolve",
+                                    json!({ "viewId": view_id }),
+                                )
+                                .await
+                            {
+                                Ok(response)
+                                    if response
+                                        .get("success")
+                                        .and_then(Value::as_bool)
+                                        .unwrap_or(false) => {}
+                                Ok(response) => warn!(
+                                    "[SessionManager] Failed to revive webview view: {}",
+                                    response
+                                        .get("error")
+                                        .and_then(serde_json::Value::as_str)
+                                        .unwrap_or("unknown error")
+                                ),
+                                Err(err) => warn!(
+                                    "[SessionManager] Failed to revive webview view: {}",
+                                    err
+                                ),
+                            }
+                        });
+                    }
+                }
                 Ok(json!({ "success": true }))
             }
+            "unregisterWebviewViewProvider" => Ok(json!({ "success": true })),
             "updateStatusBarItem" => {
                 let id = payload
                     .get("id")
@@ -1453,12 +1504,13 @@ impl SessionManager {
                 drop(store);
 
                 if changed {
-                    self.notify_configuration_changed(
-                        section,
-                        Some(key.to_string()),
-                        Some(value),
-                    )
-                    .await;
+                    let manager = self.clone_for_handler();
+                    let key = key.to_string();
+                    tokio::spawn(async move {
+                        manager
+                            .notify_configuration_changed(section, Some(key), Some(value))
+                            .await;
+                    });
                 }
 
                 Ok(json!({"success": true}))

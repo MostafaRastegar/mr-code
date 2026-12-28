@@ -8,6 +8,8 @@ export type ActivityId = BuiltInActivityId | string;
 
 export const activeActivity = writable<ActivityId>('explorer');
 
+export const secondaryActivity = writable<string | null>(null);
+
 export const explorerFocusRequest = writable(false);
 
 export function requestExplorerFocus() {
