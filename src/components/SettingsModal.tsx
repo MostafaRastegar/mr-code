@@ -8,12 +8,24 @@ import { useStoreValue } from '../lib/hooks';
 import { IconX } from '@tabler/icons-react';
 import { ZOOM_LEVELS, setZoom, zoomStore } from '../lib/zoom';
 import { importVscodeSettings } from '../lib/settings-import';
-import { settingsToVscodeJson, vscodeJsonToSettings } from '../lib/vscode-settings';
+import {
+  flattenVscodeJson,
+  settingsToVscodeJsonSparse,
+  vscodeJsonToSettings,
+} from '../lib/vscode-settings';
 import { consumePendingSettingsQuery } from '../lib/settings-navigation';
 import {
   buildExtensionSettingsSections,
   findExtensionSectionForQuery,
+  type ExtensionSettingsSource,
 } from '../lib/extension-settings';
+import {
+  ensureExtensionSettingsSourcesReady,
+  pruneRegisteredExtensionDefaults,
+  pruneUnregisteredExtensionSettings,
+  syncExtensionSettingsSources,
+} from '../lib/extension-settings-registry';
+import { extensionCommands } from '../lib/contracts/commands';
 import { installedExtensions } from '../stores/session';
 import ExtensionSettingsPanel from './ExtensionSettingsPanel';
 import './SettingsModal.css';
@@ -40,9 +52,16 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
   const storeSettings = useStoreValue(settingsStore);
   const zoom = useStoreValue(zoomStore);
   const installed = useStoreValue(installedExtensions);
+  const [fallbackInstalled, setFallbackInstalled] = useState<ExtensionSettingsSource[] | null>(
+    null
+  );
+  const extensionSources = useMemo<ExtensionSettingsSource[]>(() => {
+    if (installed && installed.length > 0) return installed;
+    return fallbackInstalled ?? [];
+  }, [installed, fallbackInstalled]);
   const extensionSections = useMemo(
-    () => buildExtensionSettingsSections(installed || []),
-    [installed]
+    () => buildExtensionSettingsSections(extensionSources),
+    [extensionSources]
   );
   const extensionTabKeys = useMemo(
     () => extensionSections.map((section) => `extension:${section.id}` as const),
@@ -111,6 +130,25 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
   }, [visible, activeTab, extensionSections]);
 
   useEffect(() => {
+    if (!visible || (installed && installed.length > 0)) return;
+    let cancelled = false;
+    extensionCommands
+      .list<ExtensionSettingsSource>()
+      .then((sources) => {
+        if (cancelled) return;
+        const list = Array.isArray(sources) ? sources : [];
+        setFallbackInstalled(list);
+        if (list.length > 0) syncExtensionSettingsSources(list);
+      })
+      .catch(() => {
+        if (!cancelled) setFallbackInstalled([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, installed]);
+
+  useEffect(() => {
     if (!visible) return;
     void import('../lib/theme')
       .then(({ themeManager }) => themeManager.getAllColorThemes())
@@ -120,7 +158,7 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
 
   useEffect(() => {
     if (activeTab === 'json') {
-      setJsonText(JSON.stringify(settingsToVscodeJson(settings), null, 2));
+      setJsonText(JSON.stringify(settingsToVscodeJsonSparse(settings), null, 2));
       setJsonError(null);
     }
   }, [activeTab, settings]);
@@ -153,7 +191,7 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
     });
   }
 
-  function handleSave() {
+  async function handleSave() {
     if (activeTab === 'json') {
       try {
         const parsed = JSON.parse(jsonText);
@@ -161,6 +199,9 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
           throw new Error('Settings JSON must be an object');
         }
         const next = vscodeJsonToSettings(parsed, extensionThemes);
+        await ensureExtensionSettingsSourcesReady();
+        pruneRegisteredExtensionDefaults(next);
+        pruneUnregisteredExtensionSettings(next);
         settingsStore.set(next);
         setJsonError(null);
         onClose();
@@ -169,18 +210,31 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
       }
       return;
     }
-    settingsStore.set(settings);
+    await ensureExtensionSettingsSourcesReady();
+    const next = JSON.parse(JSON.stringify(settings)) as Settings;
+    pruneRegisteredExtensionDefaults(next);
+    pruneUnregisteredExtensionSettings(next);
+    settingsStore.set(next);
     onClose();
   }
 
   async function handleImportVscodeSettings() {
     try {
-      const { raw } = await importVscodeSettings(extensionThemes);
-      const mergedRaw = { ...settingsToVscodeJson(settings), ...raw };
+      const { raw, skippedKeys } = await importVscodeSettings(extensionThemes);
+      const mergedRaw = {
+        ...settingsToVscodeJsonSparse(settings),
+        ...flattenVscodeJson(raw),
+      };
       const next = vscodeJsonToSettings(mergedRaw, extensionThemes);
+      pruneRegisteredExtensionDefaults(next);
+      pruneUnregisteredExtensionSettings(next);
       setSettings(next);
+      const skipped =
+        skippedKeys.length > 0
+          ? ` Ignored ${skippedKeys.length} unsupported setting${skippedKeys.length === 1 ? '' : 's'} not available in MRCode: ${skippedKeys.slice(0, 5).join(', ')}${skippedKeys.length > 5 ? ', …' : ''}`
+          : '';
       setImportNotice(
-        'Imported VS Code settings. Supported keys are applied and other keys are preserved. Review and click Save to apply.'
+        `Imported VS Code settings. Supported keys and installed extension settings are applied; other keys are ignored.${skipped} Review and click Save to apply.`
       );
       setJsonError(null);
     } catch (error) {
@@ -632,7 +686,7 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
             <button className="cancel-btn" onClick={onClose}>
               Cancel
             </button>
-            <button className="save-btn" onClick={handleSave}>
+            <button className="save-btn" onClick={() => void handleSave()}>
               Save
             </button>
           </div>

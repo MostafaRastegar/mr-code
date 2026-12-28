@@ -1,15 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import {
+  flattenVscodeJson,
   resolveEditorForFile,
   resolveLanguageScope,
   settingsToExtensionConfig,
   settingsToVscodeJson,
+  settingsToVscodeJsonSparse,
   shouldTrimTrailingWhitespace,
   vscodeJsonToSettings,
 } from './vscode-settings';
 import { isExcludedByRules, matchesGlob } from './glob';
 
 describe('vscode settings conversion', () => {
+  it('serializes only modified settings in sparse JSON', () => {
+    const settings = vscodeJsonToSettings({
+      'editor.fontSize': 16,
+      'mrc-agent.binaryPath': '/opt/opencode',
+    });
+    const sparse = settingsToVscodeJsonSparse(settings);
+    expect(sparse['editor.fontSize']).toBe(16);
+    expect(sparse['mrc-agent.binaryPath']).toBe('/opt/opencode');
+    expect(sparse['editor.tabSize']).toBeUndefined();
+    expect(sparse['workbench.colorTheme']).toBeUndefined();
+  });
+
+  it('flattens nested VS Code settings so imported values win during merge', () => {
+    expect(
+      flattenVscodeJson({
+        editor: { fontSize: 18, minimap: { enabled: false } },
+        'files.exclude': { '**/.git': true },
+        '[typescript]': { 'editor.tabSize': 4 },
+      })
+    ).toEqual({
+      'editor.fontSize': 18,
+      'editor.minimap.enabled': false,
+      'files.exclude': { '**/.git': true },
+      '[typescript]': { 'editor.tabSize': 4 },
+    });
+  });
+
   it('lets flat VS Code keys override legacy nested MRCode blocks', () => {
     const settings = vscodeJsonToSettings({
       editor: {
@@ -90,7 +119,7 @@ describe('vscode settings conversion', () => {
     expect(settings.json.validate).toBe(false);
     expect(settings.extra['files.watcherExclude']).toEqual({ '**/.git/**': true });
     expect(settings.extra['tailwindCSS.includeLanguages']).toEqual({ plaintext: 'html' });
-    expect(settings.extra['editor.codeActionsOnSave']).toEqual({
+    expect(settings.editor.codeActionsOnSave).toEqual({
       'source.fixAll': 'explicit',
     });
     expect(settings.extra['editor.tokenColorCustomizations']).toEqual({
