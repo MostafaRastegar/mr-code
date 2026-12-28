@@ -168,6 +168,30 @@ export default function ActivityBar({
   }, [rootPath]);
 
   useEffect(() => {
+    if (!rootPath) return;
+    let cancelled = false;
+    let inFlight = false;
+    const runAutoFetch = async () => {
+      if (cancelled || inFlight) return;
+      if (!settingsStore.getState().git.autoFetch) return;
+      inFlight = true;
+      try {
+        await invoke<string>('git_fetch', { repoPath: rootPath });
+        if (!cancelled) await refreshGitStatus(rootPath);
+      } catch {
+        // Background fetch errors are surfaced by explicit Git actions.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const timer = setInterval(() => void runAutoFetch(), 180_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [rootPath]);
+
+  useEffect(() => {
     let disposed = false;
     let unlistenActivityBarChanged: (() => void) | null = null;
 
