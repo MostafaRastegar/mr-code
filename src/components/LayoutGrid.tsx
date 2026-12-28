@@ -1,10 +1,12 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { IconGripVertical, IconX } from '@tabler/icons-react';
+import { writable } from '../lib/store';
 import {
   LAYOUT_DRAG_EVENT,
   flushLayoutSave,
+  getActiveLayoutDrag,
   layoutStore,
   maximizedPaneStore,
   maximizedEditorGroupStore,
@@ -25,6 +27,73 @@ const MIN_PANE_HEIGHT = 100;
 const MAX_PANE_HEIGHT = 800;
 const DEFAULT_PANE_HEIGHT = 220;
 const MIN_COLUMN_WEIGHT = 0.2;
+const SPLIT_EDGE_THRESHOLD_X = 64;
+const SPLIT_EDGE_THRESHOLD_Y = 96;
+
+interface SplitPreview {
+  paneId: string;
+  position: DropPosition;
+  key: string;
+}
+
+function computePaneDropPosition(event: React.DragEvent<HTMLElement>): DropPosition {
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return 'center';
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const thresholdX = Math.min(SPLIT_EDGE_THRESHOLD_X, rect.width * 0.3);
+  const thresholdY = Math.min(SPLIT_EDGE_THRESHOLD_Y, rect.height * 0.3);
+  const candidates: Array<{ position: DropPosition; score: number; distance: number }> = [];
+  if (x <= thresholdX) candidates.push({ position: 'left', score: x / thresholdX, distance: x });
+  if (rect.width - x <= thresholdX) {
+    candidates.push({
+      position: 'right',
+      score: (rect.width - x) / thresholdX,
+      distance: rect.width - x,
+    });
+  }
+  if (y <= thresholdY) candidates.push({ position: 'up', score: y / thresholdY, distance: y });
+  if (rect.height - y <= thresholdY) {
+    candidates.push({
+      position: 'down',
+      score: (rect.height - y) / thresholdY,
+      distance: rect.height - y,
+    });
+  }
+  if (candidates.length === 0) return 'center';
+  candidates.sort((a, b) => a.score - b.score || a.distance - b.distance);
+  return candidates[0].position;
+}
+
+function splitPreviewLabel(position: DropPosition): string {
+  if (position === 'left') return 'Split Left';
+  if (position === 'right') return 'Split Right';
+  if (position === 'up') return 'Split Up';
+  if (position === 'down') return 'Split Down';
+  return '';
+}
+
+const splitPreviewStore = writable<SplitPreview | null>(null);
+
+function updateSplitPreview(paneId: string, position: DropPosition): void {
+  if (position === 'center') {
+    if (splitPreviewStore.getState()) splitPreviewStore.set(null);
+    return;
+  }
+  const key = `${paneId}:${position}`;
+  if (splitPreviewStore.getState()?.key === key) return;
+  splitPreviewStore.set({ paneId, position, key });
+}
+
+function PaneSplitPreview({ paneId }: { paneId: string }) {
+  const preview = useStoreValue(splitPreviewStore);
+  if (!preview || preview.paneId !== paneId || preview.position === 'center') return null;
+  return (
+    <div className={`pane-split-preview ${preview.position}`} aria-hidden="true">
+      <span>{splitPreviewLabel(preview.position)}</span>
+    </div>
+  );
+}
 
 interface ColumnResizeDrag {
   columnId: string;
@@ -62,61 +131,118 @@ export default function LayoutGrid() {
   const paneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const columnDragRef = useRef<ColumnResizeDrag | null>(null);
   const paneDragRef = useRef<PaneResizeDrag | null>(null);
-  const [drag, setDrag] = useState<LayoutDragInfo | null>(null);
-  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
-  const [hoverPaneId, setHoverPaneId] = useState<string | null>(null);
+  const dragRef = useRef<LayoutDragInfo | null>(getActiveLayoutDrag());
+  const previewClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelPreviewClear = () => {
+    if (previewClearTimerRef.current !== null) {
+      clearTimeout(previewClearTimerRef.current);
+      previewClearTimerRef.current = null;
+    }
+  };
+
+  const schedulePreviewClear = () => {
+    cancelPreviewClear();
+    previewClearTimerRef.current = setTimeout(() => {
+      previewClearTimerRef.current = null;
+      splitPreviewStore.set(null);
+    }, 120);
+  };
 
   useEffect(() => {
     const handler = (event: Event) => {
-      const detail = (event as CustomEvent<LayoutDragInfo | null>).detail;
-      setDrag(detail ?? null);
+      const detail = (event as CustomEvent<LayoutDragInfo | null>).detail ?? null;
+      dragRef.current = detail;
       if (!detail) {
-        setHoverEdge(null);
-        setHoverPaneId(null);
+        cancelPreviewClear();
+        splitPreviewStore.set(null);
       }
     };
     window.addEventListener(LAYOUT_DRAG_EVENT, handler);
-    return () => window.removeEventListener(LAYOUT_DRAG_EVENT, handler);
+    return () => {
+      window.removeEventListener(LAYOUT_DRAG_EVENT, handler);
+      cancelPreviewClear();
+    };
   }, []);
+
+  const activeDrag = (): LayoutDragInfo | null => dragRef.current ?? getActiveLayoutDrag();
 
   const startPaneDrag = (event: React.DragEvent, paneId: string) => {
     event.dataTransfer.setData('application/x-mrcode-pane', paneId);
+    event.dataTransfer.setData('text/plain', paneId);
     event.dataTransfer.effectAllowed = 'move';
+    dragRef.current = { kind: 'pane', id: paneId };
     window.dispatchEvent(
       new CustomEvent(LAYOUT_DRAG_EVENT, { detail: { kind: 'pane', id: paneId } })
     );
   };
 
-  const handleEdgeDrop = (event: React.DragEvent, column: LayoutColumn, position: DropPosition) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (drag) {
-      if (drag.kind === 'pane') {
-        layoutStore.movePane(drag.id, column.id, position);
+  const applyPaneDrop = (
+    currentDrag: LayoutDragInfo,
+    pane: LayoutPane,
+    column: LayoutColumn,
+    position: DropPosition
+  ) => {
+    if (position === 'up' || position === 'down') {
+      if (currentDrag.kind === 'pane') {
+        if (currentDrag.id !== pane.id) {
+          layoutStore.movePaneOnPane(currentDrag.id, pane.id, position);
+        }
       } else {
-        layoutStore.dropTab(drag.id, column.id, position);
+        layoutStore.dropTabOnPane(currentDrag.id, pane.id, position);
       }
+      return;
     }
-    notifyLayoutDragEnd();
+    if (position === 'left' || position === 'right') {
+      if (currentDrag.kind === 'pane') {
+        layoutStore.movePane(currentDrag.id, column.id, position);
+      } else {
+        layoutStore.dropTab(currentDrag.id, column.id, position);
+      }
+      return;
+    }
+    if (currentDrag.kind === 'pane') {
+      if (currentDrag.id !== pane.id) layoutStore.movePane(currentDrag.id, column.id, 'center');
+    } else if (pane.type === 'editor') {
+      editorStore.moveTab(currentDrag.id, pane.id);
+    } else {
+      layoutStore.dropTab(currentDrag.id, column.id, 'center');
+    }
   };
 
   const handlePaneDrop = (
-    event: React.DragEvent,
+    event: React.DragEvent<HTMLDivElement>,
     pane: LayoutPane,
     column: LayoutColumn
   ) => {
+    const currentDrag = activeDrag();
+    if (!currentDrag) return;
     event.preventDefault();
     event.stopPropagation();
-    if (drag) {
-      if (drag.kind === 'pane') {
-        if (drag.id !== pane.id) layoutStore.movePane(drag.id, column.id, 'center');
-      } else if (pane.type === 'editor') {
-        editorStore.moveTab(drag.id, pane.id);
-      } else {
-        layoutStore.dropTab(drag.id, column.id, 'center');
-      }
-    }
+    const position = pane.type === 'editor' ? computePaneDropPosition(event) : 'center';
+    applyPaneDrop(currentDrag, pane, column, position);
+    dragRef.current = null;
+    cancelPreviewClear();
+    splitPreviewStore.set(null);
     notifyLayoutDragEnd();
+  };
+
+  const handlePaneDragOver = (
+    event: React.DragEvent<HTMLDivElement>,
+    pane: LayoutPane
+  ) => {
+    if (!activeDrag()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancelPreviewClear();
+    const position = pane.type === 'editor' ? computePaneDropPosition(event) : 'center';
+    updateSplitPreview(pane.id, position);
+  };
+
+  const handlePaneDragLeave = (event: React.DragEvent<HTMLDivElement>, pane: LayoutPane) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    const current = splitPreviewStore.getState();
+    if (current?.paneId === pane.id) schedulePreviewClear();
   };
 
   const handleResize = (index: number, delta: number) => {
@@ -263,7 +389,10 @@ export default function LayoutGrid() {
   };
 
   return (
-    <div className={`layout-grid${effectiveMaximized ? ' has-maximized-pane' : ''}`} ref={gridRef}>
+    <div
+      className={`layout-grid${effectiveMaximized ? ' has-maximized-pane' : ''}`}
+      ref={gridRef}
+    >
       {layout.columns.map((column, columnIndex) => (
         <Fragment key={column.id}>
         <div
@@ -280,38 +409,9 @@ export default function LayoutGrid() {
           }`}
           style={{ flexGrow: column.width, flexBasis: 0, minWidth: 0 }}
           onDragOver={(event) => {
-            if (drag) event.preventDefault();
+            if (activeDrag()) event.preventDefault();
           }}
         >
-          {drag && (
-            <>
-              <div
-                className={`column-drop-edge left${hoverEdge === `${column.id}-left` ? ' active' : ''}`}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setHoverEdge(`${column.id}-left`);
-                }}
-                onDragLeave={() => setHoverEdge(null)}
-                onDrop={(event) => handleEdgeDrop(event, column, 'left')}
-              >
-                <span>Split Left</span>
-              </div>
-              <div
-                className={`column-drop-edge right${hoverEdge === `${column.id}-right` ? ' active' : ''}`}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setHoverEdge(`${column.id}-right`);
-                }}
-                onDragLeave={() => setHoverEdge(null)}
-                onDrop={(event) => handleEdgeDrop(event, column, 'right')}
-              >
-                <span>Split Right</span>
-              </div>
-            </>
-          )}
-
           {layout.columns.length > 1 && !effectiveMaximized && (
             <div className="column-header">
               <button
@@ -355,8 +455,6 @@ export default function LayoutGrid() {
                     else paneRefs.current.delete(pane.id);
                   }}
                   className={`layout-pane pane-${pane.type}${active ? ' active' : ''}${
-                    hoverPaneId === pane.id ? ' drop-target' : ''
-                  }${
                     effectiveMaximized
                       ? pane.id === effectiveMaximized
                         ? ' maximized-pane'
@@ -364,15 +462,11 @@ export default function LayoutGrid() {
                       : ''
                   }`}
                   style={paneStyle}
-                  onDragOver={(event) => {
-                    if (!drag) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setHoverPaneId(pane.id);
-                  }}
-                  onDragLeave={() => setHoverPaneId(null)}
+                  onDragOver={(event) => handlePaneDragOver(event, pane)}
+                  onDragLeave={(event) => handlePaneDragLeave(event, pane)}
                   onDrop={(event) => handlePaneDrop(event, pane, column)}
                 >
+                  <PaneSplitPreview paneId={pane.id} />
                   {pane.type === 'editor' ? (
                     <EditorArea
                       groupId={pane.id}

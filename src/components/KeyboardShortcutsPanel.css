@@ -1,0 +1,491 @@
+.settings-modal.settings-modal-wide {
+  width: 1040px;
+}
+
+.ks-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ks-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.ks-search {
+  position: relative;
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+}
+
+.ks-search > svg {
+  position: absolute;
+  left: 9px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.ks-search input[type='text'] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 28px 7px 30px !important;
+}
+
+.ks-clear-search {
+  position: absolute;
+  right: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 4px;
+}
+
+.ks-clear-search:hover {
+  background: var(--color-surface-hover);
+  color: var(--text-primary);
+}
+
+.ks-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ks-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ks-toolbar-btn:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.ks-toolbar-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ks-json-heading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-primary);
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+}
+
+.ks-summary {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.ks-error {
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--color-error-bg);
+  color: var(--color-toast-error);
+  font-size: 12px;
+}
+
+.ks-table-wrap {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: auto;
+  max-height: calc(88vh - 250px);
+}
+
+.ks-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.ks-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  background: var(--color-bg-secondary);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.ks-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: middle;
+}
+
+.ks-command-group:last-child tr:last-child td {
+  border-bottom: none;
+}
+
+.ks-command-cell {
+  vertical-align: top !important;
+  min-width: 190px;
+  max-width: 320px;
+}
+
+.ks-command-main {
+  min-width: 0;
+}
+
+.ks-command-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.ks-command-id {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  overflow-wrap: anywhere;
+}
+
+.ks-command-actions {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.ks-key-cell {
+  white-space: normal;
+  min-width: 130px;
+}
+
+.ks-key-button {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 3px 5px;
+  margin: -3px -5px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  font-family: inherit;
+  color: var(--text-primary);
+}
+
+.ks-key-button:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  border-color: var(--border-color);
+}
+
+.ks-key-button:disabled {
+  cursor: default;
+}
+
+.ks-key-combo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.ks-key-chord {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ks-kbd {
+  display: inline-block;
+  min-width: 16px;
+  text-align: center;
+  padding: 1px 5px;
+  border: 1px solid var(--border-color);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--color-bg);
+  color: var(--text-primary);
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.ks-add-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px dashed var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-family: inherit;
+  font-size: 11.5px;
+}
+
+.ks-add-key:hover:not(:disabled) {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  background: var(--color-surface-hover);
+}
+
+.ks-when-cell {
+  max-width: 230px;
+  color: var(--text-secondary);
+}
+
+.ks-when-cell code {
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  font-size: 10.5px;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+
+.ks-muted {
+  color: var(--text-secondary);
+  opacity: 0.6;
+}
+
+.ks-source-cell {
+  white-space: nowrap;
+}
+
+.ks-source {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.ks-source.default {
+  background: var(--color-bg-secondary);
+  color: var(--text-secondary);
+}
+
+.ks-source.user {
+  background: var(--color-selection-bg);
+  color: var(--accent-color);
+}
+
+.ks-source.extension {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.ks-row-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.ks-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: 5px;
+  padding: 0;
+}
+
+.ks-icon-btn:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  color: var(--text-primary);
+}
+
+.ks-icon-btn.danger:hover:not(:disabled) {
+  color: var(--color-toast-error);
+  background: var(--color-error-bg);
+}
+
+.ks-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ks-empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.ks-json-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ks-json-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.ks-json-hint code {
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  font-size: 11px;
+  background: var(--color-bg-secondary);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.ks-json-textarea {
+  min-height: 340px;
+}
+
+.ks-json-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ks-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--modal-overlay-bg);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.ks-dialog {
+  width: 460px;
+  max-width: 92vw;
+  background: var(--modal-bg);
+  border: 1px solid var(--modal-border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+  padding: 16px 18px;
+  box-sizing: border-box;
+}
+
+.ks-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.ks-dialog-header h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ks-dialog-command {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ks-recorder-box {
+  position: relative;
+  min-height: 58px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--color-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  cursor: text;
+}
+
+.ks-recorder-box:focus-within {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 3px var(--color-selection-bg);
+}
+
+.ks-recorder-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: text;
+  border: none;
+  background: transparent;
+}
+
+.ks-recorder-placeholder {
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.ks-dialog-hint {
+  margin: 8px 0 12px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.ks-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.ks-field > span {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.ks-field input[type='text'] {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace) !important;
+  font-size: 12px !important;
+}
+
+.ks-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

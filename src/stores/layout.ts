@@ -27,7 +27,8 @@ export type EditorLayoutPreset =
   | 'twoRows'
   | 'threeRows'
   | 'grid2x2';
-export type DropPosition = 'left' | 'right' | 'center';
+export type DropPosition = 'left' | 'right' | 'up' | 'down' | 'center';
+export type PaneDropPosition = 'up' | 'down';
 
 const STORAGE_KEY = 'mrcode-workspace-layout-v2';
 const LEGACY_STORAGE_KEY = 'mrcode-workspace-layout-v1';
@@ -183,26 +184,57 @@ function reconcileEditorGroups(layout: WorkspaceLayout): void {
   }
 }
 
+let layoutMutating = 0;
+
+function pruneEmptyEditorPanesFromLayout(layout: WorkspaceLayout): void {
+  const editorPaneCount = layout.columns.reduce(
+    (count, column) => count + column.panes.filter((pane) => pane.type === 'editor').length,
+    0
+  );
+  if (editorPaneCount <= 1) return;
+  const state = editorStore.getState();
+  const removed: string[] = [];
+  for (const column of layout.columns) {
+    column.panes = column.panes.filter((pane) => {
+      if (pane.type !== 'editor') return true;
+      const group = state.groups.find((item) => item.id === pane.id);
+      if (group && group.tabIds.length > 0) return true;
+      removed.push(pane.id);
+      return false;
+    });
+  }
+  if (removed.length === 0) return;
+  layout.columns = layout.columns.filter((column) => column.panes.length > 0);
+  for (const id of removed) {
+    editorStore.closeGroup(id);
+  }
+}
+
 function createLayoutStore() {
   const initial = loadLayout();
   const { subscribe, update, getState } = writable<WorkspaceLayout>(initial);
   reconcileEditorGroups(initial);
 
   const mutate = (updater: (layout: WorkspaceLayout) => WorkspaceLayout) => {
-    update((layout) => {
-      const next = sanitizeLayout(updater(layout));
-      scheduleSaveLayout(next);
-      reconcileEditorGroups(next);
-      const maximizedId = get(maximizedPaneStore);
-      if (maximizedId && !findPane(next, maximizedId)) {
-        maximizedPaneStore.set(null);
-      }
-      const maximizedGroup = get(maximizedEditorGroupStore);
-      if (maximizedGroup && !editorPaneIds(next).includes(maximizedGroup)) {
-        maximizedEditorGroupStore.set(null);
-      }
-      return next;
-    });
+    layoutMutating += 1;
+    try {
+      update((layout) => {
+        const next = sanitizeLayout(updater(layout));
+        scheduleSaveLayout(next);
+        reconcileEditorGroups(next);
+        const maximizedId = get(maximizedPaneStore);
+        if (maximizedId && !findPane(next, maximizedId)) {
+          maximizedPaneStore.set(null);
+        }
+        const maximizedGroup = get(maximizedEditorGroupStore);
+        if (maximizedGroup && !editorPaneIds(next).includes(maximizedGroup)) {
+          maximizedEditorGroupStore.set(null);
+        }
+        return next;
+      });
+    } finally {
+      layoutMutating -= 1;
+    }
   };
 
   const createEditorPane = (): LayoutPane => {
@@ -230,7 +262,7 @@ function createLayoutStore() {
     }
   };
 
-  const splitActiveEditor = (mode: 'right' | 'down') => {
+  const splitActiveEditor = (mode: 'left' | 'right' | 'up' | 'down') => {
     mutate((layout) => {
       const activeGroupId = editorStore.getState().activeGroupId;
       let sourceColumn = layout.columns.find((column) =>
@@ -248,18 +280,18 @@ function createLayoutStore() {
       const sourceState = editorStore.getState();
       const sourceGroup = sourceState.groups.find((group) => group.id === sourceGroupId);
       const tabToMove = sourceGroup?.activeTabId;
-      if (mode === 'right') {
+      if (mode === 'left' || mode === 'right') {
         const columnIndex = layout.columns.findIndex((column) => column.id === sourceColumn!.id);
-        layout.columns.splice(columnIndex + 1, 0, {
+        layout.columns.splice(mode === 'left' ? columnIndex : columnIndex + 1, 0, {
           id: nextId('col'),
           width: 1,
           panes: [newPane],
         });
       } else {
         const paneIndex = sourceColumn.panes.findIndex((pane) => pane.id === sourceGroupId);
-        sourceColumn.panes.splice(paneIndex + 1, 0, newPane);
+        sourceColumn.panes.splice(mode === 'up' ? paneIndex : paneIndex + 1, 0, newPane);
       }
-      if (tabToMove) {
+      if (tabToMove && (sourceGroup?.tabIds.length ?? 0) > 1) {
         editorStore.moveTab(tabToMove, newPane.id);
       } else {
         editorStore.setActiveGroup(newPane.id);
@@ -316,7 +348,9 @@ function createLayoutStore() {
     },
 
     splitActiveEditor: () => splitActiveEditor('right'),
+    splitActiveEditorLeft: () => splitActiveEditor('left'),
     splitActiveEditorDown: () => splitActiveEditor('down'),
+    splitActiveEditorUp: () => splitActiveEditor('up'),
 
     applyEditorLayout: (preset: EditorLayoutPreset) => {
       maximizedEditorGroupStore.set(null);
@@ -436,6 +470,7 @@ function createLayoutStore() {
             panes: [pane],
           });
         }
+        pruneEmptyEditorPanesFromLayout(layout);
         ensureColumnNotEmpty(layout);
         return layout;
       });
@@ -455,6 +490,7 @@ function createLayoutStore() {
         if (position === 'center') {
           const groupId = ensureEditorInColumn(targetColumn);
           editorStore.moveTab(tabId, groupId);
+          pruneEmptyEditorPanesFromLayout(layout);
           return layout;
         }
         const pane = createEditorPane();
@@ -465,6 +501,49 @@ function createLayoutStore() {
           panes: [pane],
         });
         editorStore.moveTab(tabId, pane.id);
+        pruneEmptyEditorPanesFromLayout(layout);
+        return layout;
+      });
+    },
+
+    dropTabOnPane: (tabId: string, targetPaneId: string, position: PaneDropPosition) => {
+      mutate((layout) => {
+        const found = findPane(layout, targetPaneId);
+        if (!found) return layout;
+        const pane = createEditorPane();
+        found.column.panes.splice(position === 'up' ? found.index : found.index + 1, 0, pane);
+        editorStore.moveTab(tabId, pane.id);
+        pruneEmptyEditorPanesFromLayout(layout);
+        return layout;
+      });
+    },
+
+    movePaneOnPane: (paneId: string, targetPaneId: string, position: PaneDropPosition) => {
+      mutate((layout) => {
+        if (paneId === targetPaneId) return layout;
+        const source = findPane(layout, paneId);
+        const target = findPane(layout, targetPaneId);
+        if (!source || !target) return layout;
+        const pane = source.column.panes[source.index];
+        source.column.panes.splice(source.index, 1);
+        if (source.column.panes.length === 0) {
+          layout.columns = layout.columns.filter((column) => column.id !== source.column.id);
+        }
+        const targetIndex = target.column.panes.findIndex((item) => item.id === targetPaneId);
+        if (targetIndex === -1) {
+          ensureColumnNotEmpty(layout);
+          return layout;
+        }
+        target.column.panes.splice(position === 'up' ? targetIndex : targetIndex + 1, 0, pane);
+        pruneEmptyEditorPanesFromLayout(layout);
+        ensureColumnNotEmpty(layout);
+        return layout;
+      });
+    },
+
+    pruneEmptyEditorPanes: () => {
+      mutate((layout) => {
+        pruneEmptyEditorPanesFromLayout(layout);
         return layout;
       });
     },
@@ -527,6 +606,28 @@ export function getLayout(): WorkspaceLayout {
   return get(layoutStore);
 }
 
+let pruningEmptyPanes = false;
+editorStore.subscribe(() => {
+  if (layoutMutating > 0 || pruningEmptyPanes) return;
+  const layout = get(layoutStore);
+  const state = editorStore.getState();
+  const editorPanes = layout.columns.flatMap((column) =>
+    column.panes.filter((pane) => pane.type === 'editor')
+  );
+  if (editorPanes.length <= 1) return;
+  const hasEmpty = editorPanes.some((pane) => {
+    const group = state.groups.find((item) => item.id === pane.id);
+    return !group || group.tabIds.length === 0;
+  });
+  if (!hasEmpty) return;
+  pruningEmptyPanes = true;
+  try {
+    layoutStore.pruneEmptyEditorPanes();
+  } finally {
+    pruningEmptyPanes = false;
+  }
+});
+
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', () => flushLayoutSave());
 }
@@ -538,12 +639,22 @@ export interface LayoutDragInfo {
 
 export const LAYOUT_DRAG_EVENT = 'mrcode-layout-drag';
 
+let activeLayoutDrag: LayoutDragInfo | null = null;
+
+export function getActiveLayoutDrag(): LayoutDragInfo | null {
+  return activeLayoutDrag;
+}
+
 export function notifyLayoutDragStart(kind: LayoutDragInfo['kind'], id: string): void {
+  activeLayoutDrag = { kind, id };
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent(LAYOUT_DRAG_EVENT, { detail: { kind, id } }));
+  window.dispatchEvent(
+    new CustomEvent(LAYOUT_DRAG_EVENT, { detail: activeLayoutDrag })
+  );
 }
 
 export function notifyLayoutDragEnd(): void {
+  activeLayoutDrag = null;
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent(LAYOUT_DRAG_EVENT, { detail: null }));
 }

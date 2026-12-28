@@ -13,7 +13,10 @@ import {
   settingsToVscodeJsonSparse,
   vscodeJsonToSettings,
 } from '../lib/vscode-settings';
-import { consumePendingSettingsQuery } from '../lib/settings-navigation';
+import {
+  consumePendingSettingsQuery,
+  consumePendingSettingsTab,
+} from '../lib/settings-navigation';
 import {
   buildExtensionSettingsSections,
   findExtensionSectionForQuery,
@@ -28,15 +31,24 @@ import {
 import { extensionCommands } from '../lib/contracts/commands';
 import { installedExtensions } from '../stores/session';
 import ExtensionSettingsPanel from './ExtensionSettingsPanel';
+import KeyboardShortcutsPanel from './KeyboardShortcutsPanel';
 import './SettingsModal.css';
 
-type CoreSettingsTab = 'editor' | 'theme' | 'terminal' | 'git' | 'json';
+type CoreSettingsTab = 'editor' | 'keybindings' | 'theme' | 'terminal' | 'git' | 'json';
 type SettingsTab = CoreSettingsTab | `extension:${string}`;
 
-const coreTabKeys: CoreSettingsTab[] = ['editor', 'theme', 'terminal', 'git', 'json'];
+const coreTabKeys: CoreSettingsTab[] = [
+  'editor',
+  'keybindings',
+  'theme',
+  'terminal',
+  'git',
+  'json',
+];
 
 const coreTabLabels: Record<CoreSettingsTab, string> = {
   editor: 'Editor',
+  keybindings: 'Keyboard Shortcuts',
   theme: 'Theme',
   terminal: 'Terminal',
   git: 'Git',
@@ -108,6 +120,12 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
   useEffect(() => {
     if (!visible) return;
     const query = consumePendingSettingsQuery();
+    const pendingTab = consumePendingSettingsTab();
+    if (pendingTab && tabKeys.includes(pendingTab as SettingsTab)) {
+      setActiveTab(pendingTab as SettingsTab);
+      setImportNotice(null);
+      return;
+    }
     if (!query) return;
     const section = findExtensionSectionForQuery(query, extensionSections);
     if (section) {
@@ -117,7 +135,7 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
     }
     setActiveTab('json');
     setImportNotice(`Opened settings JSON for "${query}"`);
-  }, [visible, extensionSections]);
+  }, [visible, extensionSections, tabKeys]);
 
   useEffect(() => {
     if (!visible) return;
@@ -297,7 +315,7 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
     >
       <div
         ref={modalContainerRef}
-        className="settings-modal"
+        className={`settings-modal${activeTab === 'keybindings' ? ' settings-modal-wide' : ''}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -495,6 +513,8 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
               </>
             )}
 
+            {activeTab === 'keybindings' && <KeyboardShortcutsPanel />}
+
             {activeTab === 'theme' && (
               <>
                 <h3>Theme Settings</h3>
@@ -678,19 +698,32 @@ export default function SettingsModal({ visible = false, onClose }: SettingsModa
           </div>
         </div>
 
-        <div className="settings-footer">
-          <button className="reset-btn" onClick={handleReset}>
-            Reset to Defaults
-          </button>
-          <div className="footer-actions">
-            <button className="cancel-btn" onClick={onClose}>
-              Cancel
-            </button>
-            <button className="save-btn" onClick={() => void handleSave()}>
-              Save
-            </button>
+        {activeTab === 'keybindings' ? (
+          <div className="settings-footer">
+            <span className="settings-footer-note">
+              Keyboard shortcut changes are saved automatically.
+            </span>
+            <div className="footer-actions">
+              <button className="cancel-btn" onClick={onClose}>
+                Close
+              </button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="settings-footer">
+            <button className="reset-btn" onClick={handleReset}>
+              Reset to Defaults
+            </button>
+            <div className="footer-actions">
+              <button className="cancel-btn" onClick={onClose}>
+                Cancel
+              </button>
+              <button className="save-btn" onClick={() => void handleSave()}>
+                Save
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
