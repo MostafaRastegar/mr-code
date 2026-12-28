@@ -9,9 +9,7 @@ MRCode includes built-in Git support powered by the [`git2`](https://docs.rs/git
 
 ## Source Control View
 
-<!-- SCREENSHOT: screenshots/user-guide/git-source-control.png -->
-!!! screenshot "Activity Bar → Source Control → modified files list and commit box"
-    Capture the Source Control sidebar with staged and unstaged sections, branch indicator, and commit message input.
+![Activity Bar → Source Control → modified files list and commit box](../assets/screenshots/user-guide/git-source-control.png)
 
 Open the Source Control (SCM) view by clicking the branch icon in the Activity Bar, or press ++ctrl+shift+g++.
 

@@ -7,9 +7,7 @@ description: Enable, disable, configure, and remove extensions in MRCode, and in
 
 Open the Extensions view (++ctrl+shift+x++) and switch to the **Installed** tab to see every extension known to MRCode.
 
-<!-- SCREENSHOT: screenshots/extensions/extensions-installed.png -->
-!!! screenshot "Extensions view → Installed tab"
-    Capture the Installed tab with several extensions listed, showing each extension's icon, name, `publisher.name` ID, version, and the **Active** / **Inactive** status label.
+![Extensions view → Installed tab](../assets/screenshots/extensions/extensions-installed.png)
 
 ---
 
@@ -80,9 +78,7 @@ Installed extensions do not update automatically. Extensions from the repository
 3. Click **Update to vX** on the card, or open the **Installed** tab and click the **Update to vX** button on the outdated extension.
 4. MRCode downloads the new `.vsix`, installs it over the old version, and refreshes the Installed list and the catalog.
 
-<!-- SCREENSHOT: screenshots/extensions/managing-update-button.png -->
-!!! screenshot "Extensions view → Installed tab with an outdated extension"
-    Capture an installed extension showing the **Update** badge, the latest version next to the installed version, and the **Update to vX** button.
+![Extensions view → Installed tab with an outdated extension](../assets/screenshots/extensions/managing-update-button.png)
 
 
 ---

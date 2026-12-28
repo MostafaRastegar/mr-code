@@ -119,9 +119,7 @@ systemctl --user status mrcode-server
 
 ## 3. Connect from MRCode
 
-<!-- SCREENSHOT: screenshots/guides/remote-ssh-tunnel.png -->
-!!! screenshot "Remote server dialog → SSH tunnel mode with host/user/port fields filled"
-    Capture the Remote server dialog in SSH tunnel mode showing the filled fields and connected status.
+![Remote server dialog → SSH tunnel mode with host/user/port fields filled](../assets/screenshots/guides/remote-ssh-tunnel.png)
 
 Open the **Remote / SSH** dialog (status bar remote button, or sidebar remote button).
 

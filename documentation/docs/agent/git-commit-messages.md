@@ -25,9 +25,7 @@ fix(git): include untracked files in status refresh
 docs: update remote server setup guide
 ```
 
-<!-- SCREENSHOT: screenshots/agent/git-commit-messages.png -->
-!!! screenshot "Command Palette → MRCode Agent: Generate Commit Messages → generated commit suggestions"
-    Capture the picker/notification with multiple generated commit messages, or the Source Control commit box after pasting one. Include the working-tree changes it was generated from if possible.
+![Command Palette → MRCode Agent: Generate Commit Messages → generated commit suggestions](../assets/screenshots/agent/git-commit-messages.png)
 
 ---
 
@@ -55,9 +53,7 @@ If there is nothing to commit, the command notifies **No git changes found.** St
 - The OpenCode server must be running and a model configured; the extension uses the active agent/model for the generation.
 - Large diffs may take longer or be truncated by the model context; review the generated file lists carefully.
 
-<!-- SCREENSHOT: screenshots/agent/git-commit-source-control.png -->
-!!! screenshot "Source Control view with working-tree changes and a generated commit message pasted in the message box"
-    Capture the Source Control view with staged/unstaged files and the commit message box filled from a generated message.
+![Source Control view with working-tree changes and a generated commit message pasted in the message box](../assets/screenshots/agent/git-commit-source-control.png)
 
 ---
 

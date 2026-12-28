@@ -306,9 +306,7 @@ Product icons use icon fonts (such as Codicons) where each icon is defined by a 
 
 ## Font Customization
 
-<!-- SCREENSHOT: screenshots/user-guide/themes-font-settings.png -->
-!!! screenshot "Settings → font family / font size / line height controls"
-    Capture the font settings section with custom font family and size values.
+![Settings → font family / font size / line height controls](../assets/screenshots/user-guide/themes-font-settings.png)
 
 ### Editor Font
 

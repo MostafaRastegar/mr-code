@@ -9,13 +9,9 @@ MRCode Agent adds actions to the editor context menu and the Explorer file/folde
 
 All actions open the Agent sidebar and pre-fill a structured prompt with the target file, the selected line range (when there is a selection), editor diagnostics, and the selected code. The prompt begins with the matching `mrc-*` skill command (for example `/mrc-fix`).
 
-<!-- SCREENSHOT: screenshots/agent/context-menu-editor.png -->
-!!! screenshot "Editor → right-click on a text selection → MRCode Agent group"
-    Capture the editor context menu with a selection active, showing **Add Selection to Chat**, **Add File to Chat**, and the **MRCode Agent** group with **Fix with Agent**, **Explain with Agent**, **Review Code with Agent**, **Refactor with Agent**, **Debug with Agent**, and **Deep Plan with Agent**.
+![Editor → right-click on a text selection → MRCode Agent group](../assets/screenshots/agent/context-menu-editor.png)
 
-<!-- SCREENSHOT: screenshots/agent/context-menu-explorer.png -->
-!!! screenshot "Explorer → right-click a file → MRCode Agent group"
-    Capture the Explorer context menu on a file showing the six agent actions.
+![Explorer → right-click a file → MRCode Agent group](../assets/screenshots/agent/context-menu-explorer.png)
 
 ---
 

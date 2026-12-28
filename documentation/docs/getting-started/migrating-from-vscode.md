@@ -74,9 +74,7 @@ MRCode uses the same `settings.json` format as VS Code. Copy your configuration 
 
 ## Step 3: Install Extensions
 
-<!-- SCREENSHOT: screenshots/getting-started/migrating-import-vscode.png -->
-!!! screenshot "Extensions view → Installed tab → Import from VS Code panel"
-    Capture the import panel listing VS Code extensions with checkboxes.
+![Extensions view → Installed tab → Import from VS Code panel](../assets/screenshots/getting-started/migrating-import-vscode.png)
 
 MRCode searches and installs through the Visual Studio Marketplace gallery API and can also install local `.vsix` packages. Some extensions restrict third-party clients or depend on APIs not yet implemented in MRCode.
 

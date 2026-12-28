@@ -12,9 +12,7 @@ MRCode includes a built-in **Marketplace** for its own extensions. The product l
 !!! note "Where extensions come from"
     The Marketplace lists every folder under `extensions/` that contains a `package.json` and at least one `.vsix` file. Other extensions can be installed from a VSIX file or imported from a local VS Code installation — see [Installing Extensions](installing-extensions.md).
 
-<!-- SCREENSHOT: screenshots/extensions/extensions-marketplace.png -->
-!!! screenshot "Extensions view → Marketplace tab → MRCode Marketplace source"
-    Capture the Marketplace tab with the search box, **Refresh** button, category chips, and several extension cards with **Install** buttons.
+![Extensions view → Marketplace tab → MRCode Marketplace source](../assets/screenshots/extensions/extensions-marketplace.png)
 
 ---
 
@@ -43,13 +41,9 @@ When an extension is installed, its installed version is compared with the lates
 - The **Installed** tab shows an **Update** badge and an **Update to vX** button for each outdated extension.
 - Clicking **Install** or **Update** downloads that `.vsix` from the repository and installs it through the standard VS Code-compatible extension installer, then reloads the installed list and the catalog.
 
-<!-- SCREENSHOT: screenshots/extensions/activitybar-update-badge.png -->
-!!! screenshot "Activity Bar → Extensions icon → update count badge"
-    Capture the Activity Bar with a numeric badge (for example `2`) on the **Extensions** icon, and the Extensions view Marketplace tab open showing the **Update** badges next to it.
+![Activity Bar → Extensions icon → update count badge](../assets/screenshots/extensions/activitybar-update-badge.png)
 
-<!-- SCREENSHOT: screenshots/extensions/mrcode-marketplace-updates.png -->
-!!! screenshot "Extensions view → Marketplace tab with update available and the Installed tab Update button"
-    Capture a repository extension with the **Update** badge and **Update to vX** button in the Marketplace, plus an outdated installed extension with the same update button in the Installed tab.
+![Extensions view → Marketplace tab with update available and the Installed tab Update button](../assets/screenshots/extensions/mrcode-marketplace-updates.png)
 
 ---
 

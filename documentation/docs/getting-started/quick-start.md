@@ -11,9 +11,7 @@ Get productive with MRCode on the desktop, in the browser, or connected to `mrco
 
 ## Desktop App
 
-<!-- SCREENSHOT: screenshots/getting-started/quick-start-desktop.png -->
-!!! screenshot "Desktop → Open Folder → workspace loaded"
-    Capture the Explorer with a freshly opened folder and the editor area ready.
+![Desktop → Open Folder → workspace loaded](../assets/screenshots/getting-started/quick-start-desktop.png)
 
 ### Launch from source
 

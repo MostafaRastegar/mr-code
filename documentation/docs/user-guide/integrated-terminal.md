@@ -6,9 +6,7 @@ MRCode includes a fully featured integrated terminal so you can run shell comman
 
 ## Terminal Overview
 
-<!-- SCREENSHOT: screenshots/user-guide/terminal-overview.png -->
-!!! screenshot "Panel → Terminal tab with an active shell prompt"
-    Capture the Terminal panel with one tab, a shell prompt, and the panel tab bar visible.
+![Panel → Terminal tab with an active shell prompt](../assets/screenshots/user-guide/terminal-overview.png)
 
 The integrated terminal stack consists of two layers:
 
@@ -39,9 +37,7 @@ You can also open a terminal from:
 
 ## Multiple Terminals
 
-<!-- SCREENSHOT: screenshots/user-guide/terminal-multiple-tabs.png -->
-!!! screenshot "Panel → Terminal → two or more terminal tabs"
-    Capture multiple terminal tabs with different shells/directories and the split terminal control if applicable.
+![Panel → Terminal → two or more terminal tabs](../assets/screenshots/user-guide/terminal-multiple-tabs.png)
 
 MRCode supports multiple concurrent terminal instances. Each terminal runs in its own PTY process and can use a different shell.
 

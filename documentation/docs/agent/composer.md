@@ -7,9 +7,7 @@ description: Use the MRCode Agent composer — slash commands, @ mentions, attac
 
 The composer sits at the bottom of the Agent sidebar and is used by both **Chat** and **Ask** tabs (Ask disables conversation-changing controls). Drag its top edge to resize it.
 
-<!-- SCREENSHOT: screenshots/agent/composer.png -->
-!!! screenshot "Agent sidebar → composer with attachments and a typed prompt"
-    Capture the composer showing the text area, controls row, and (if possible) the attachment chip and model/effort selectors.
+![Agent sidebar → composer with attachments and a typed prompt](../assets/screenshots/agent/composer.png)
 
 ---
 
@@ -45,9 +43,7 @@ Type `/` at the start of a line to open the command picker. Built-in commands:
 
 The picker also lists commands exposed by the OpenCode server (for example commands from prompts, skills, or configured integrations). Typing filters the list; press ++enter++ to insert.
 
-<!-- SCREENSHOT: screenshots/agent/composer-slash-commands.png -->
-!!! screenshot "Agent composer → type `/` to open the slash-command picker"
-    Capture the command picker showing the built-in commands (`/new`, `/btw`, `/compact`, `/fork`, `/abort`, `/center`) and any OpenCode commands.
+![Agent composer → type `/` to open the slash-command picker](../assets/screenshots/agent/composer-slash-commands.png)
 
 ---
 
@@ -61,9 +57,7 @@ Type `@` to mention:
 
 Mentions appear as removable chips above the text area.
 
-<!-- SCREENSHOT: screenshots/agent/composer-mentions.png -->
-!!! screenshot "Agent composer → type `@` to open the mention picker"
-    Capture the mention picker with file/skill/agent suggestions and a selected mention chip in the composer.
+![Agent composer → type `@` to open the mention picker](../assets/screenshots/agent/composer-mentions.png)
 
 ---
 
@@ -85,9 +79,7 @@ Toggle **Shell mode** to run a command in the integrated terminal context instea
 - **Reasoning effort** — choose among the effort variants supported by the selected model.
 - With `mrc-agent.isolateAgentProfiles` enabled, the model and effort are stored per agent; manage these in **Agent Center → Agent Profiles**.
 
-<!-- SCREENSHOT: screenshots/agent/composer-model-picker.png -->
-!!! screenshot "Agent composer → model picker open"
-    Capture the model picker with the search box, provider grouping, and the selected model highlighted.
+![Agent composer → model picker open](../assets/screenshots/agent/composer-model-picker.png)
 
 ---
 

@@ -43,9 +43,7 @@ Drag the right edge of the Sidebar to resize it. The resize handle is provided b
 
 ## Command Palette
 
-<!-- SCREENSHOT: screenshots/user-guide/navigation-command-palette.png -->
-!!! screenshot "Ctrl+Shift+P → Command Palette overlay"
-    Capture the palette with a query typed and matching commands with keybindings.
+![Ctrl+Shift+P → Command Palette overlay](../assets/screenshots/user-guide/navigation-command-palette.png)
 
 The Command Palette is the primary way to access every command in MRCode. Open it with:
 
@@ -67,9 +65,7 @@ The Command Palette (`CommandPalette.tsx`) queries the Rust `command_registry` f
 
 ## Quick Open
 
-<!-- SCREENSHOT: screenshots/user-guide/navigation-quick-open.png -->
-!!! screenshot "Ctrl+P → Quick Open overlay"
-    Capture Quick Open with a file search query and file results.
+![Ctrl+P → Quick Open overlay](../assets/screenshots/user-guide/navigation-quick-open.png)
 
 Quick Open lets you navigate to any file in your workspace by typing part of its name. Open it with:
 

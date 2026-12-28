@@ -18,9 +18,7 @@ There are two ways to start:
 
 The Ask tab shows its own message list (labelled **Ask**) and uses the bottom composer. The main **Chat** tab keeps the normal conversation untouched.
 
-<!-- SCREENSHOT: screenshots/agent/ask-mode-btw.png -->
-!!! screenshot "Agent sidebar → Ask tab with a side question and answer"
-    Capture the **Ask** tab: the **Ask** heading, the side-question conversation (`You` / `Ask` messages), the clear-chat button, and the composer at the bottom.
+![Agent sidebar → Ask tab with a side question and answer](../assets/screenshots/agent/ask-mode-btw.png)
 
 ---
 
@@ -48,9 +46,7 @@ Tooltips in the composer explain the disabled state, for example *Attachments ar
 - Click the **Chat** tab to return to the normal conversation and resume work.
 - The `/btw` command is also available from the slash-command picker in the Chat composer.
 
-<!-- SCREENSHOT: screenshots/agent/ask-mode-disabled-controls.png -->
-!!! screenshot "Ask mode composer with disabled controls"
-    Capture the composer while the Ask tab is active, showing disabled attachment/mention/shell/model controls and their tooltips.
+![Ask mode composer with disabled controls](../assets/screenshots/agent/ask-mode-disabled-controls.png)
 
 ---
 

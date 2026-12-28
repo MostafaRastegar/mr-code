@@ -41,9 +41,7 @@ Click **Customize Layout** (⋯ icon in the title bar) to open a popover with:
 
 Settings are persisted in the workbench layout store and restored on reload.
 
-<!-- SCREENSHOT: screenshots/ui/customize-layout-menu.png -->
-!!! screenshot "Title bar → Customize Layout popover"
-    Capture the full **Customize Layout** popover with all sections visible: Visibility, Panel Position, Panel Alignment, Primary Side Bar Position, Activity Bar Position, Activity Bar Size, Layout Density, and Layout Modes.
+![Title bar → Customize Layout popover](../assets/screenshots/ui/customize-layout-menu.png)
 
 ---
 

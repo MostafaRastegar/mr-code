@@ -20,9 +20,7 @@ Extensions add languages, debuggers, tools, and agent capabilities to MRCode. MR
 
 The Extensions panel opens with two tabs: **Marketplace** and **Installed (N)**. The Marketplace tab lists the repository's extensions from `MostafaRastegar/mr-code/extensions`.
 
-<!-- SCREENSHOT: screenshots/extensions/extensions-marketplace.png -->
-!!! screenshot "Extensions view → Marketplace tab → MRCode Marketplace"
-    Capture the Extensions view with the Marketplace tab active, showing several repository extension cards with icons, descriptions, versions, category tags, and **Install** buttons.
+![Extensions view → Marketplace tab → MRCode Marketplace](../assets/screenshots/extensions/extensions-marketplace.png)
 
 ---
 
@@ -67,9 +65,7 @@ MRCode can detect extensions installed in a local Visual Studio Code installatio
 3. A panel lists the VS Code extensions found on this machine. Use the filter box to search, select the extensions you want, and confirm the import.
 4. MRCode installs matching VSIX packages into its own extensions directory. Extensions with no compatible build are skipped and reported in the panel.
 
-<!-- SCREENSHOT: screenshots/extensions/import-from-vscode.png -->
-!!! screenshot "Extensions view → Installed tab → Import from VS Code panel"
-    Capture the import panel listing detected VS Code extensions with checkboxes, the filter search box, and the Import/Clear selection buttons.
+![Extensions view → Installed tab → Import from VS Code panel](../assets/screenshots/extensions/import-from-vscode.png)
 
 ---
 

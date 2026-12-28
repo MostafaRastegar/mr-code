@@ -140,9 +140,7 @@ npm run download-node:all   # all supported platforms
 
 ## Run the Desktop App
 
-<!-- SCREENSHOT: screenshots/getting-started/desktop-window.png -->
-!!! screenshot "Desktop app → first launch with the welcome window"
-    Capture the MRCode desktop window right after `npm run tauri:dev` starts, showing the empty workspace, Activity Bar, and title bar.
+![Desktop app → first launch with the welcome window](../assets/screenshots/getting-started/desktop-window.png)
 
 ```bash
 npm run tauri:dev
@@ -167,9 +165,7 @@ Outputs under `src-tauri/target/release/bundle/`: `.deb`/`.AppImage` on Linux, `
 
 ## Run Browser Mode
 
-<!-- SCREENSHOT: screenshots/getting-started/browser-mode-window.png -->
-!!! screenshot "Browser → http://localhost:1420 → editor shell"
-    Capture the browser tab at localhost:1420 showing the editor shell without Tauri window controls.
+![Browser → http://localhost:1420 → editor shell](../assets/screenshots/getting-started/browser-mode-window.png)
 
 ```bash
 npm run dev

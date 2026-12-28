@@ -25,9 +25,7 @@ The extension is maintained in this repository at `extensions/mrc-agent/` and is
 | **Git commit messages** | Generate semantic, split commit messages from working-tree changes |
 | **Settings & commands** | `mrc-agent.*` settings and Command Palette commands under **MRCode Agent** |
 
-<!-- SCREENSHOT: screenshots/agent/sidebar-overview.png -->
-!!! screenshot "Activity Bar → MRCode Agent icon → Agent sidebar"
-    Capture the whole Agent sidebar with the tabs **Chat / Ask / Changes / Context**, the session bar, a conversation with at least one tool call, and the composer at the bottom.
+![Activity Bar → MRCode Agent icon → Agent sidebar](../assets/screenshots/agent/sidebar-overview.png)
 
 ---
 

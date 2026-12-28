@@ -15,9 +15,7 @@ Click the **MRCode Agent** icon in the Activity Bar. If the extension is not vis
 
 The sidebar header has four tabs: **Chat**, **Ask**, **Changes**, and **Context**.
 
-<!-- SCREENSHOT: screenshots/agent/quick-start-empty.png -->
-!!! screenshot "Agent sidebar → Chat tab → empty session"
-    Capture the initial Chat tab with the session bar, empty message area, and composer visible.
+![Agent sidebar → Chat tab → empty session](../assets/screenshots/agent/quick-start-empty.png)
 
 ---
 
@@ -29,9 +27,7 @@ The sidebar header has four tabs: **Chat**, **Ask**, **Changes**, and **Context*
 
 While the agent works, the Chat tab streams text, tool calls, and any subagent activity. Queued follow-up messages show above the composer and can be cancelled before they run.
 
-<!-- SCREENSHOT: screenshots/agent/quick-start-streaming.png -->
-!!! screenshot "Agent sidebar → Chat tab with a running session"
-    Capture a session mid-run: streamed assistant text, an expanded tool call, the activity/operations indicator, and the **Stop agent** button in the composer.
+![Agent sidebar → Chat tab with a running session](../assets/screenshots/agent/quick-start-streaming.png)
 
 ---
 
@@ -51,9 +47,7 @@ See [Permissions and Auto Approve](permissions.md) for the full model and how to
 
 Open the **Changes** tab to see the file changes the agent made in this session. From there you can open diffs, inspect the stat summary, and commit, keep, or revert changes.
 
-<!-- SCREENSHOT: screenshots/agent/quick-start-changes.png -->
-!!! screenshot "Agent sidebar → Changes tab"
-    Capture the **Change review** panel with the **Agent changes** and **Files affected** stats and a list of changed files with diff/open actions.
+![Agent sidebar → Changes tab](../assets/screenshots/agent/quick-start-changes.png)
 
 ---
 
@@ -66,9 +60,7 @@ Open the **Changes** tab to see the file changes the agent made in this session.
 
 See [Git Commit Messages](git-commit-messages.md) for details.
 
-<!-- SCREENSHOT: screenshots/agent/quick-start-commit.png -->
-!!! screenshot "Command Palette → MRCode Agent: Generate Commit Messages result"
-    Capture the quick-pick/notification showing the generated commit message(s), or the Source Control view after pasting a generated message into the commit box.
+![Command Palette → MRCode Agent: Generate Commit Messages result](../assets/screenshots/agent/quick-start-commit.png)
 
 ---
 
