@@ -102,7 +102,11 @@ import {
   isSessionBusy,
   messageCopyText,
   messageHasRunningBackground,
+  messageRetryError,
+  messageRole,
   modelRefFromOpenCodeModel,
+  shouldOfferPlanContinue,
+  shouldShowRetryAction,
   normalizeStoredProfile,
   readStoredTabProfiles,
   sameModelRef,
@@ -188,6 +192,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   const selectedAgent = useStoreSelector(agentStore, (s) => s.selectedAgent);
   const hasMoreSessions = useStoreSelector(agentStore, (s) => s.hasMoreSessions);
   const resyncing = useStoreSelector(agentStore, (s) => s.resyncing);
+  const sessionRecovery = useStoreSelector(agentStore, (s) => s.sessionRecovery);
   const storeRootPath = useStoreSelector(workspaceStore, (s) => s.rootPath);
   const rootPath = storeRootPath ?? status.workspace ?? null;
   const contextUsage = useStoreSelector(agentStore, (s) => s.contextUsage);
@@ -800,6 +805,42 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
       if (!isCancelled()) setSending(false);
     }
   }
+  async function handleRetryActiveSession() {
+    if (sending || streaming || activeSessionBusy) return;
+    const sessionId = agentStore.getState().activeSessionId;
+    if (!sessionId) return;
+    setSending(true);
+    try {
+      await applyProfileToSession(activeProfile);
+      if (agentStore.getState().activeSessionId !== sessionId) return;
+      const ok = await sendPrompt('Continue', undefined, { sessionId });
+      if (ok) {
+        lastPromptRef.current = { sessionId, text: 'Continue' };
+      }
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handlePlanContinue() {
+    if (sending || streaming || activeSessionBusy) return;
+    const sessionId = agentStore.getState().activeSessionId;
+    if (!sessionId) return;
+    setSending(true);
+    try {
+      await updateActiveProfile({ agent: 'build' });
+      const state = agentStore.getState();
+      const session = state.sessions.find((item) => item.id === sessionId);
+      if (!session || session.agent !== 'build') return;
+      const ok = await sendPrompt('Continue', undefined, { sessionId });
+      if (ok) {
+        lastPromptRef.current = { sessionId, text: 'Continue' };
+      }
+    } finally {
+      setSending(false);
+    }
+  }
+
   async function handleNewSession() {
     setSessionBusyId('new');
     await createSessionForProfile(activeProfile);
@@ -1183,6 +1224,41 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   const btwActive = activeTab === 'btw';
   const activeSessionBusy = Boolean(activeSession && isSessionBusy(activeSession));
   const showStopButton = !btwActive && !shellMode && (streaming || sending || activeSessionBusy);
+  const conversationMessages = displayMessages.filter((message) => {
+    const type = String(message.type ?? message.role ?? '').toLowerCase();
+    return type === 'user' || type === 'assistant' || type === 'model';
+  });
+  const lastConversationMessage = conversationMessages[conversationMessages.length - 1];
+  const lastAssistantMessage = [...conversationMessages]
+    .reverse()
+    .find((message) => messageRole(message) === 'assistant');
+  const lastConversationRole = lastConversationMessage
+    ? messageRole(lastConversationMessage)
+    : null;
+  const recoveryReason = activeSessionId ? sessionRecovery[activeSessionId] : undefined;
+  const showRetryAction =
+    !btwActive &&
+    shouldShowRetryAction({
+      activeSessionId,
+      streaming,
+      sending,
+      sessionBusy: activeSessionBusy,
+      recoveryReason,
+      hasRetryError: Boolean(lastAssistantMessage && messageRetryError(lastAssistantMessage)),
+      lastConversationRole,
+    });
+  const showPlanContinue =
+    activeTab === 'chat' &&
+    shouldOfferPlanContinue({
+      hasActiveSession: Boolean(activeSessionId),
+      agentId: activeProfile.agent,
+      streaming,
+      sending,
+      sessionBusy: activeSessionBusy,
+      hasAssistantText: Boolean(
+        lastAssistantMessage && messageCopyText(lastAssistantMessage).trim()
+      ),
+    });
   const activeAgent = agents.find((agent) => agent.id === activeProfile.agent);
   const modeLabel = activeAgent?.name ?? activeProfile.agent;
   const agentThemeMode = detectWebviewThemeMode();
@@ -1656,6 +1732,10 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
               handleReviewDiff={handleReviewDiff}
               onPermissionResolved={markPermissionChangesResolved}
               todos={todos}
+              showRetryAction={showRetryAction}
+              onRetry={() => void handleRetryActiveSession()}
+              showPlanContinue={showPlanContinue}
+              onPlanContinue={() => void handlePlanContinue()}
             />
           )}
 
@@ -1753,6 +1833,8 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             modeLabel={modeLabel}
             onSelectTab={handleSelectTab}
             composerInputRef={composerInputRef}
+            composerRootRef={composerRootRef}
+            suggestionPopupRef={suggestionPopupRef}
             modelPickerRef={modelPickerRef}
             effortPickerRef={effortPickerRef}
             agentPickerRef={agentPickerRef}
@@ -1779,7 +1861,6 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             forkSession={forkSession}
           />
 
-          <div ref={composerRootRef} />
         </>
       )}
 

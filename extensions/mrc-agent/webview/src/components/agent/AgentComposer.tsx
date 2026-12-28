@@ -73,6 +73,8 @@ interface AgentComposerProps {
   modeLabel: string;
   onSelectTab: (tab: AgentTabId) => void;
   composerInputRef: React.RefObject<HTMLTextAreaElement | null>;
+  composerRootRef: React.RefObject<HTMLDivElement | null>;
+  suggestionPopupRef: React.RefObject<HTMLDivElement | null>;
   modelPickerRef: React.RefObject<HTMLDivElement | null>;
   effortPickerRef: React.RefObject<HTMLDivElement | null>;
   agentPickerRef: React.RefObject<HTMLDivElement | null>;
@@ -153,6 +155,8 @@ export function AgentComposer({
   modeLabel,
   onSelectTab,
   composerInputRef,
+  composerRootRef,
+  suggestionPopupRef,
   modelPickerRef,
   effortPickerRef,
   agentPickerRef,
@@ -186,6 +190,7 @@ export function AgentComposer({
 
   return (
     <div
+      ref={composerRootRef}
       className={`agent-composer forge-composer${agentColor ? ' has-agent-color' : ''}`}
       style={agentColor ? ({ '--agent-accent': agentColor } as React.CSSProperties) : undefined}
     >
@@ -208,6 +213,7 @@ export function AgentComposer({
       />
       {composerTrigger && !shellMode && (
         <div
+          ref={suggestionPopupRef}
           className="agent-popover agent-composer-popover forge-composer-suggestions"
         >
           <div className="agent-command-list">

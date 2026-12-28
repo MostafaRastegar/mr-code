@@ -1381,6 +1381,16 @@ summary.agent-message-role::-webkit-details-marker,
   padding: 1px 4px;
 }
 
+.agent-recovery-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--color-border);
+  flex-shrink: 0;
+}
+
 .agent-forms-banner {
   display: flex;
   align-items: center;
@@ -2319,6 +2329,11 @@ summary.agent-message-role::-webkit-details-marker,
 
 .forge-agent .forge-chat-panel .agent-forms-banner {
   margin: 0 16px 10px;
+}
+
+.forge-agent .forge-chat-panel .agent-recovery-bar {
+  border-top-color: var(--forge-border);
+  background: rgba(29, 35, 44, 0.35);
 }
 
 .forge-agent .forge-chat-panel .agent-shell-result {

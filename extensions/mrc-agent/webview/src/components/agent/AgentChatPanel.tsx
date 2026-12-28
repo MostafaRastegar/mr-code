@@ -1,6 +1,13 @@
 'use client';
 
-import { IconAlertTriangle, IconCopy, IconRobot, IconTerminal, IconX } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconCopy,
+  IconRefresh,
+  IconRobot,
+  IconTerminal,
+  IconX,
+} from '@tabler/icons-react';
 import { agentStore, type AgentMessage, type AgentPermission, type AgentPermissionResolution } from '../../stores/agent';
 import { useStoreSelector } from '../../lib/hooks';
 import { dismissPermissionResolution } from '../../lib/agent/controller/state';
@@ -56,6 +63,10 @@ interface AgentChatPanelProps {
   handleReviewDiff: () => void;
   onPermissionResolved: (permissionId: string) => void;
   todos: TodoItem[];
+  showRetryAction: boolean;
+  onRetry: () => void;
+  showPlanContinue: boolean;
+  onPlanContinue: () => void;
 }
 
 export function AgentChatPanel({
@@ -84,6 +95,10 @@ export function AgentChatPanel({
   handleReviewDiff,
   onPermissionResolved,
   todos,
+  showRetryAction,
+  onRetry,
+  showPlanContinue,
+  onPlanContinue,
 }: AgentChatPanelProps) {
   const viewingSessionId = useStoreSelector(agentStore, (state) => state.viewingSessionId);
   const lastChatItem = chatItems[chatItems.length - 1];
@@ -229,6 +244,31 @@ export function AgentChatPanel({
           ) : null
         }
       />
+      )}
+
+      {(showRetryAction || showPlanContinue) && (
+        <div className="agent-recovery-bar">
+          {showRetryAction && (
+            <button
+              type="button"
+              className="agent-btn primary"
+              onClick={onRetry}
+              title="Continue the stopped agent run"
+            >
+              <IconRefresh size={13} /> Retry
+            </button>
+          )}
+          {showPlanContinue && (
+            <button
+              type="button"
+              className="agent-btn primary"
+              onClick={onPlanContinue}
+              title="Switch to Build mode and continue the plan"
+            >
+              <IconRefresh size={13} /> Switch to Build &amp; Continue
+            </button>
+          )}
+        </div>
       )}
 
       {activeForms.length > 0 && (
