@@ -179,7 +179,7 @@ Event names match Tauri event names used by the frontend:
 
 **`GET /health`**
 
-Returns `{ "ok": true, "name": "mrcode-server", "version": "0.3.0" }`. Health is subject to token auth when a token is configured.
+Returns `{ "ok": true, "name": "mrcode-server", "version": "1.0.0" }`. Health is subject to token auth when a token is configured.
 
 CORS is enabled for browser clients (`Access-Control-Allow-Origin: *`, `OPTIONS` preflight support, `Authorization` and `Content-Type` headers).
 

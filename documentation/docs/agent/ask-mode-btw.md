@@ -36,6 +36,8 @@ While Ask mode is active, the following composer features are disabled:
 | **Model / reasoning effort** | The side question uses the current session model |
 | **Compact session** | Compacting changes the main session context |
 
+The **agent picker** in the composer stays available in Ask mode and selects the **Ask agent** for the current session. It is stored per session and does not change the Chat agent. When the session is idle, MRCode switches the session to the Ask agent for the side question and restores the Chat agent afterwards; while a run is busy, the side question uses the session's current agent. You can also cycle the Ask agent with ++tab++ / ++shift+tab++.
+
 Tooltips in the composer explain the disabled state, for example *Attachments are disabled in Ask mode*.
 
 ---

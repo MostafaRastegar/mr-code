@@ -25,6 +25,24 @@ const GLOBAL_AUTO_APPROVE_ROWS: Array<{
   },
 ];
 
+const GLOBAL_GIT_ROWS: Array<{
+  key: keyof AutoApproveSettings;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: 'gitCommit',
+    label: 'Git commit',
+    description: 'Allow git commit commands by default. Workspace settings override this.',
+  },
+  {
+    key: 'gitPush',
+    label: 'Git push',
+    description:
+      'Allow git push commands by default. Workspaces can override this. Force pushes and deletes still require approval.',
+  },
+];
+
 export function PermissionsPanel({ center }: { center: AgentCenterModel }) {
   const { autoApprove, autoApprovePending, updateAutoApprove } = center;
 
@@ -47,6 +65,48 @@ export function PermissionsPanel({ center }: { center: AgentCenterModel }) {
           These settings apply everywhere. Workspace-specific permissions for files and commands
           are managed from the prompt box in the Agent chat.
         </p>
+      </div>
+
+      <div className="opencode-section">
+        <div>
+          <h4>Git permissions (default)</h4>
+          <p className="opencode-note">
+            Defaults for every workspace. Each workspace can override them from the prompt box.
+            Force pushes, mirrored pushes, and remote branch deletes always require approval unless
+            Execute all commands or YOLO Mode is on.
+          </p>
+        </div>
+        <div className="opencode-list">
+          {GLOBAL_GIT_ROWS.map((row) => {
+            const pending = autoApprovePending === row.key;
+            return (
+              <div className="opencode-row opencode-feature-row" key={row.key} title={row.description}>
+                <div className="opencode-row-main">
+                  <strong>{row.label}</strong>
+                  <span>{row.description}</span>
+                </div>
+                <span
+                  className={`opencode-state-badge state-${
+                    pending ? 'warn' : autoApprove[row.key] ? 'on' : 'off'
+                  }`}
+                >
+                  {pending ? 'Saving…' : autoApprove[row.key] ? 'On' : 'Off'}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoApprove[row.key]}
+                  aria-label={`${autoApprove[row.key] ? 'Disable' : 'Enable'} ${row.label}`}
+                  className={`opencode-switch${autoApprove[row.key] ? ' on' : ''}`}
+                  disabled={autoApprovePending !== null}
+                  onClick={() => void updateAutoApprove(row.key, !autoApprove[row.key], 'global')}
+                >
+                  <span />
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div className={`opencode-auto-approve-yolo${autoApprove.yolo ? ' active' : ''}`}>

@@ -8,6 +8,7 @@ import {
   IconChevronDown,
   IconCommand,
   IconFile,
+  IconHelp,
   IconPaperclip,
   IconPlayerStop,
   IconRobot,
@@ -396,6 +397,14 @@ export function AgentComposer({
             >
               <IconSettings size={15} />
             </button>
+            <button
+              className="forge-tool-btn"
+              title="Help & quick guide"
+              aria-label="Help & quick guide"
+              onClick={() => onSelectTab('help')}
+            >
+              <IconHelp size={15} />
+            </button>
             <span className="forge-composer-hint">
               {btwActive
                 ? 'Enter to ask · Isolated Ask chat'
@@ -548,11 +557,10 @@ export function AgentComposer({
             <button
               className="forge-mode-btn"
               onClick={() => setAgentMenuOpen((open) => !open)}
-              disabled={btwActive}
               aria-expanded={agentMenuOpen}
               title={
                 btwActive
-                  ? 'Agent mode changes are disabled in Ask mode'
+                  ? 'Ask agent for this session (Tab / Shift+Tab)'
                   : 'Agent mode for this session (Tab / Shift+Tab)'
               }
             >

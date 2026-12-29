@@ -16,12 +16,12 @@ MRCode Agent is an extension for MRCode and Visual Studio Code. It requires a lo
     The repository includes a packaged VSIX:
 
     ```bash
-    extensions/mrc-agent/mrc-agent-1.1.0.vsix
+    extensions/mrc-agent/mrc-agent-1.2.4.vsix
     ```
 
     1. Open the Extensions view (++ctrl+shift+x++).
     2. Switch to the **Installed** tab and click **Install from VSIX…**.
-    3. Select `mrc-agent-1.1.0.vsix` and reload the window when prompted.
+    3. Select `mrc-agent-1.2.4.vsix` and reload the window when prompted.
 
 === "Build and package"
 
@@ -32,7 +32,7 @@ MRCode Agent is an extension for MRCode and Visual Studio Code. It requires a lo
     npm test
     npm run build
     npm run package
-    # installs mrc-agent-1.1.0.vsix
+    # installs mrc-agent-1.2.4.vsix
     ```
 
 === "From the marketplace"
@@ -54,18 +54,30 @@ opencode --version
 # must report 2.6.0 or newer
 ```
 
-Install OpenCode using its own installer or package manager for your platform (for example `npm`, `bun`, `brew`, or the official install script). Make sure the `opencode` executable is available on `PATH`.
+The setup panel can detect OpenCode automatically and can start an installer for you in the integrated terminal. You can also install from [opencode.ai](https://opencode.ai/) or run one of these commands:
+
+| Method | Command | Platforms |
+|---|---|---|
+| Install script | `curl -fsSL https://opencode.ai/v2/install \| bash` | Linux, macOS |
+| npm | `npm install -g @opencode/cli` | Linux, macOS, Windows |
+| Bun | `bun install -g --trust @opencode/cli` | Linux, macOS, Windows |
+| Homebrew | `brew install anomalyco/tap/opencode-v2` | Linux, macOS |
+| Arch (paru) | `paru -S opencode-beta` | Linux |
+
+The OpenCode desktop app is also detected (for example `%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-desktop.exe` on Windows).
 
 ### Binary discovery locations
 
-If `mrc-agent.binaryPath` is empty, the extension searches for `opencode` in:
+If `mrc-agent.binaryPath` is empty, the extension searches for `opencode` in this order:
 
-- `PATH`
-- `~/.opencode/bin`
-- `~/.local/bin`
-- `/usr/local/bin`
-- `/usr/bin`
-- Version-manager locations: nvm, volta, asdf, bun, pnpm, fnm
+1. The `OPENCODE_BINARY` environment variable.
+2. `which -a opencode` on Linux/macOS, or `where opencode` on Windows (PATH results).
+3. `PATH` directories.
+4. Version-manager and package-manager locations: nvm, volta, asdf, bun, pnpm, fnm, npm global prefix, Scoop, Chocolatey, WinGet.
+5. Platform locations: `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, `/snap/bin`, `/home/linuxbrew/.linuxbrew/bin`, `~/.opencode/bin`, `~/.local/bin`, `~/bin`.
+6. The Windows desktop app folder: `%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode*.exe` and `%LOCALAPPDATA%\Programs\opencode\opencode*.exe`.
+
+When a Windows npm shim (`opencode.cmd`) is found, the extension resolves the real binary next to it (`node_modules\@opencode\cli\bin\opencode.exe`) and prefers that; otherwise it runs the shim through `cmd /C`.
 
 You can also:
 
@@ -76,9 +88,11 @@ You can also:
 
 ## 3. Configure a provider
 
-The agent uses the providers and models configured in OpenCode. If no provider is configured, the sidebar shows setup guidance:
+The agent uses the providers and models configured in OpenCode. If no provider is configured, the sidebar shows setup guidance in three steps (binary, provider/model, start server):
 
 ![Activity Bar → MRCode Agent → setup panel when OpenCode is not ready](../assets/screenshots/agent/setup-not-connected.png)
+
+Errors such as a missing OpenCode binary appear in a dismissible banner above the setup panel; they do not block the panel or the composer once the client is connected.
 
 Configure a provider/model using OpenCode's own setup (for example `opencode auth login` or an OpenCode config file), then retry from the sidebar or reload the window.
 

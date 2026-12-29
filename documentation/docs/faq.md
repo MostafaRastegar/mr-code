@@ -217,7 +217,7 @@ Find answers to the most common questions about MRCode below. Each question expa
 
 ??? question "When will MRCode v1.0 be released?"
 
-    MRCode is currently at **0.3.0**. The path to 1.0 involves completing extension API gaps, debugging polish, customization improvements, and documentation cleanup.
+    MRCode is currently at **1.0.0**. Remaining work focuses on extension API gaps, debugging polish, customization improvements, and documentation cleanup.
 
     There is no fixed date for v1.0. Development is driven by community feedback and contribution velocity. See the [Roadmap](roadmap.md) for the current plan and phase status.
 

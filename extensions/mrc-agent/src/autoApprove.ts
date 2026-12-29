@@ -8,6 +8,8 @@ export interface AutoApproveSettings {
   editAll: boolean;
   executeSafe: boolean;
   executeAll: boolean;
+  gitCommit: boolean;
+  gitPush: boolean;
   browser: boolean;
   mcp: boolean;
   notifications: boolean;
@@ -21,6 +23,8 @@ export const AUTO_APPROVE_KEYS = [
   'editAll',
   'executeSafe',
   'executeAll',
+  'gitCommit',
+  'gitPush',
   'browser',
   'mcp',
   'notifications',
@@ -36,6 +40,8 @@ export const WORKSPACE_AUTO_APPROVE_KEYS = [
   'editAll',
   'executeSafe',
   'executeAll',
+  'gitCommit',
+  'gitPush',
 ] as const satisfies readonly AutoApproveSettingKey[];
 
 export const GLOBAL_AUTO_APPROVE_KEYS = [
@@ -55,6 +61,8 @@ export const DEFAULT_AUTO_APPROVE_SETTINGS: AutoApproveSettings = {
   editAll: false,
   executeSafe: true,
   executeAll: false,
+  gitCommit: false,
+  gitPush: false,
   browser: false,
   mcp: false,
   notifications: false,
@@ -103,6 +111,8 @@ export type AutoApproveCategory =
   | 'edit-all'
   | 'execute-safe'
   | 'execute-all'
+  | 'git-commit'
+  | 'git-push'
   | 'browser'
   | 'mcp'
   | 'external-directory'
@@ -270,6 +280,86 @@ function safeRuntimeVersionOrTest(tokens: string[]): boolean {
   return first === '-m' && second === 'pytest';
 }
 
+export type GitTransferKind = 'commit' | 'push' | 'push-force';
+
+const GIT_PUSH_FORCE_FLAGS = new Set([
+  '-f',
+  '--force',
+  '--force-with-lease',
+  '--force-if-includes',
+  '--mirror',
+  '--delete',
+  '-d',
+  '--prune',
+]);
+
+function hasShellMetacharacters(command: string): boolean {
+  return /[;&|<>\n`$]/.test(command);
+}
+
+export function tokenizeShellCommand(command: string): string[] {
+  const tokens: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  for (let index = 0; index < command.length; index += 1) {
+    const character = command[index];
+    if (quote) {
+      if (character === quote) quote = null;
+      else current += character;
+      continue;
+    }
+    if (character === '"' || character === "'") {
+      quote = character;
+      continue;
+    }
+    if (/\s/.test(character)) {
+      if (current) {
+        tokens.push(current);
+        current = '';
+      }
+      continue;
+    }
+    current += character;
+  }
+  if (current) tokens.push(current);
+  return tokens;
+}
+
+export function classifyGitTransfer(command: string): GitTransferKind | null {
+  const trimmed = command.trim();
+  if (!trimmed || hasShellMetacharacters(trimmed)) return null;
+  const tokens = tokenizeShellCommand(trimmed);
+  if (tokens.length < 2 || tokens[0] !== 'git') return null;
+  let index = 1;
+  while (index < tokens.length) {
+    const token = tokens[index];
+    if (['-C', '-c', '--git-dir', '--work-tree', '--namespace'].includes(token)) {
+      index += 2;
+      continue;
+    }
+    if (token.startsWith('-')) {
+      index += 1;
+      continue;
+    }
+    break;
+  }
+  const subcommand = tokens[index];
+  if (subcommand === 'commit') return 'commit';
+  if (subcommand !== 'push') return null;
+  const args = tokens.slice(index + 1);
+  if (
+    args.some(
+      (arg) =>
+        GIT_PUSH_FORCE_FLAGS.has(arg) ||
+        arg.startsWith('--force-with-lease=') ||
+        arg.startsWith('+')
+    )
+  ) {
+    return 'push-force';
+  }
+  return 'push';
+}
+
 export function isSafeShellCommand(command: string): boolean {
   const trimmed = command.trim();
   if (!trimmed) return false;
@@ -428,6 +518,15 @@ export function evaluateAutoApproval(
   }
 
   if (action === 'shell' || action === 'bash') {
+    const transfers = resources.map(classifyGitTransfer);
+    if (resources.length > 0 && transfers.every((kind) => kind === 'commit')) {
+      if (settings.gitCommit) return approved('git-commit', 'Git commit is enabled');
+      return denied('Git commit is disabled');
+    }
+    if (resources.length > 0 && transfers.every((kind) => kind === 'push')) {
+      if (settings.gitPush) return approved('git-push', 'Git push is enabled');
+      return denied('Git push is disabled');
+    }
     if (!settings.executeSafe) return denied('Execute safe commands is disabled');
     if (allResources(resources, isSafeShellCommand)) {
       return approved('execute-safe', 'Safe shell command');

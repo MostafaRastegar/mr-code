@@ -6,6 +6,7 @@ import {
   currentWorkspaceRoot,
   updateAgentProfileSettings,
   updateAutoApproveSettings,
+  updateBinaryPathSetting,
 } from './workspace';
 
 function errorMessage(error: unknown): string {
@@ -20,6 +21,7 @@ export interface HostDepsController {
   closeAgentFullscreen(): Promise<void>;
   onAutoApproveSettingsUpdated(settings: AutoApproveSettings): Promise<void>;
   onAgentProfileSettingsUpdated(): Promise<void>;
+  onAgentConfigUpdated(): Promise<void>;
   syncSessionPermissions(sessionId: string): Promise<void>;
 }
 
@@ -99,8 +101,8 @@ export function createHostDeps(
       else if (type === 'warning') void vscode.window.showWarningMessage(message);
       else void vscode.window.showInformationMessage(message);
     },
-    updateAutoApprove: async (updates) => {
-      const settings = await updateAutoApproveSettings(updates);
+    updateAutoApprove: async (updates, scope) => {
+      const settings = await updateAutoApproveSettings(updates, scope);
       await controller.onAutoApproveSettingsUpdated(settings);
       return settings;
     },
@@ -118,6 +120,24 @@ export function createHostDeps(
       } catch (error) {
         console.warn('[mrc-agent] Failed to open document:', errorMessage(error));
       }
+    },
+    runInTerminal: async (command, title) => {
+      const trimmed = String(command ?? '').trim();
+      if (!trimmed) return;
+      const terminal = vscode.window.createTerminal({
+        name: title?.trim() || 'MRC Agent',
+      });
+      terminal.show(true);
+      terminal.sendText(trimmed, true);
+    },
+    setBinaryPath: async (path) => {
+      await updateBinaryPathSetting(path);
+      await controller.onAgentConfigUpdated();
+    },
+    openExternal: async (url) => {
+      const value = String(url ?? '').trim();
+      if (!/^https?:\/\//i.test(value)) return;
+      await vscode.env.openExternal(vscode.Uri.parse(value));
     },
   };
 }

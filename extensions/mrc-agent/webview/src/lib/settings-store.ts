@@ -25,6 +25,8 @@ export interface AutoApproveSettings {
   editAll: boolean;
   executeSafe: boolean;
   executeAll: boolean;
+  gitCommit: boolean;
+  gitPush: boolean;
   browser: boolean;
   mcp: boolean;
   notifications: boolean;
@@ -38,6 +40,8 @@ export const AUTO_APPROVE_KEYS: Array<keyof AutoApproveSettings> = [
   'editAll',
   'executeSafe',
   'executeAll',
+  'gitCommit',
+  'gitPush',
   'browser',
   'mcp',
   'notifications',
@@ -51,6 +55,8 @@ export const WORKSPACE_AUTO_APPROVE_KEYS: Array<keyof AutoApproveSettings> = [
   'editAll',
   'executeSafe',
   'executeAll',
+  'gitCommit',
+  'gitPush',
 ];
 
 export const GLOBAL_AUTO_APPROVE_KEYS: Array<keyof AutoApproveSettings> = [
@@ -67,6 +73,8 @@ export const DEFAULT_AUTO_APPROVE_SETTINGS: AutoApproveSettings = {
   editAll: false,
   executeSafe: true,
   executeAll: false,
+  gitCommit: false,
+  gitPush: false,
   browser: false,
   mcp: false,
   notifications: false,

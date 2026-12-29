@@ -90,7 +90,7 @@ MRCODE_SERVER_TOKEN=secret mrcode-server --host 0.0.0.0 --port 7331
 |---|---|---|
 | `POST` | `/rpc` | Execute `{ "command": "...", "args": {...} }` |
 | `GET` | `/events` | Server-Sent Events stream |
-| `GET` | `/health` | `{ "ok": true, "name": "mrcode-server", "version": "0.3.0" }` |
+| `GET` | `/health` | `{ "ok": true, "name": "mrcode-server", "version": "1.0.0" }` |
 | `OPTIONS` | any | CORS preflight response |
 
 Example:

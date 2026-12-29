@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to mrc-agent will be documented in this file.
+
+## [1.2.3] - 2026-12-29
+
+### Fixed
+
+- simplify setup guide with inline binary path and copy-only install commands
+
+## [1.2.2] - 2026-12-29
+
+### Fixed
+
+- focus Help tab on MRC custom commands and document mrc-* workflows
+
+## [1.2.1] - 2026-12-29
+
+### Fixed
+
+- move help into a Help tab and expose setup guide from composer
+
+## [1.2.0] - 2026-12-29
+
+### Added
+
+- Detect the OpenCode binary on Linux, macOS, and Windows across PATH, package managers, and the desktop app
+- Non-blocking setup panel with three-step guide, one-click install commands, and opencode.ai link
+- Workspace and global auto-approve permissions for git commit and git push (force push still asks)
+- Ask tab agent override without changing the Chat agent, plus quick guide popover in the header

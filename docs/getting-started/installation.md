@@ -195,7 +195,7 @@ For remote access, prefer an SSH tunnel or a TLS reverse proxy. See [Browser and
 
 ```bash
 curl http://127.0.0.1:7331/health
-# {"ok":true,"name":"mrcode-server","version":"0.3.0"}
+# {"ok":true,"name":"mrcode-server","version":"1.0.0"}
 ```
 
 ---

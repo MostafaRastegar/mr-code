@@ -89,7 +89,7 @@ curl -s -H 'Authorization: Bearer <strong-token>' http://127.0.0.1:7331/health
 Expected:
 
 ```json
-{"name":"mrcode-server","ok":true,"version":"0.4.0"}
+{"name":"mrcode-server","ok":true,"version":"1.0.0"}
 ```
 
 ### Optional: keep it running with systemd (user service)
@@ -192,7 +192,7 @@ curl -s -H 'Authorization: Bearer testtoken' http://127.0.0.1:17331/health
 Result:
 
 ```json
-{"name":"mrcode-server","ok":true,"version":"0.4.0"}
+{"name":"mrcode-server","ok":true,"version":"1.0.0"}
 ```
 
 RPC file read/write round-trip also succeeded (`write_file` + `read_file`).

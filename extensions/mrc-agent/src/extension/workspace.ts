@@ -156,8 +156,19 @@ export async function updateAgentProfileSettings(
   await Promise.all(tasks);
 }
 
+export async function updateBinaryPathSetting(path: string): Promise<string> {
+  const config = vscode.workspace.getConfiguration('mrc-agent');
+  const trimmed = path.trim();
+  const target = currentWorkspaceRoot()
+    ? vscode.ConfigurationTarget.Workspace
+    : vscode.ConfigurationTarget.Global;
+  await config.update('binaryPath', trimmed, target);
+  return trimmed;
+}
+
 export async function updateAutoApproveSettings(
-  updates: Partial<Record<AutoApproveSettingKey, boolean>>
+  updates: Partial<Record<AutoApproveSettingKey, boolean>>,
+  scope?: 'workspace' | 'global'
 ): Promise<AutoApproveSettings> {
   const config = vscode.workspace.getConfiguration('mrc-agent');
   const hasWorkspace = Boolean(currentWorkspaceRoot());
@@ -175,9 +186,12 @@ export async function updateAutoApproveSettings(
           vscode.ConfigurationTarget.Global
         );
       }
-      const target = hasWorkspace
-        ? vscode.ConfigurationTarget.Workspace
-        : vscode.ConfigurationTarget.Global;
+      const target =
+        scope === 'global'
+          ? vscode.ConfigurationTarget.Global
+          : hasWorkspace
+            ? vscode.ConfigurationTarget.Workspace
+            : vscode.ConfigurationTarget.Global;
       await config.update(`autoApprove.${rawKey}`, value, target);
       continue;
     }

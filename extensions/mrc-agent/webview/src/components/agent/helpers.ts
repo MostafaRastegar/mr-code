@@ -73,6 +73,182 @@ export const BUILTIN_COMMANDS = [
   { name: 'center', label: 'OpenCode Center', description: 'Open settings and management center' },
 ] as const;
 
+export type InstallPlatform = 'linux' | 'macos' | 'windows';
+
+export interface InstallCommandOption {
+  id: string;
+  label: string;
+  command: string;
+  platforms: InstallPlatform[];
+  tool: string;
+}
+
+export const OPENCODE_HOME_URL = 'https://opencode.ai/';
+
+export const OPENCODE_INSTALL_COMMANDS: InstallCommandOption[] = [
+  {
+    id: 'script',
+    label: 'Install script',
+    command: 'curl -fsSL https://opencode.ai/v2/install | bash',
+    platforms: ['linux', 'macos'],
+    tool: 'curl',
+  },
+  {
+    id: 'npm',
+    label: 'npm',
+    command: 'npm install -g @opencode/cli',
+    platforms: ['linux', 'macos', 'windows'],
+    tool: 'npm',
+  },
+  {
+    id: 'bun',
+    label: 'Bun',
+    command: 'bun install -g --trust @opencode/cli',
+    platforms: ['linux', 'macos', 'windows'],
+    tool: 'bun',
+  },
+  {
+    id: 'brew',
+    label: 'Homebrew',
+    command: 'brew install anomalyco/tap/opencode-v2',
+    platforms: ['linux', 'macos'],
+    tool: 'brew',
+  },
+  {
+    id: 'paru',
+    label: 'Arch (paru)',
+    command: 'paru -S opencode-beta',
+    platforms: ['linux'],
+    tool: 'paru',
+  },
+];
+
+export function detectInstallPlatform(
+  source: string = typeof navigator !== 'undefined'
+    ? `${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`
+    : ''
+): InstallPlatform {
+  const value = source.toLowerCase();
+  if (value.includes('win')) return 'windows';
+  if (value.includes('mac') || value.includes('darwin')) return 'macos';
+  return 'linux';
+}
+
+export function installCommandsForPlatform(platform: InstallPlatform): InstallCommandOption[] {
+  return OPENCODE_INSTALL_COMMANDS.filter((option) => option.platforms.includes(platform));
+}
+
+export interface QuickGuideItem {
+  label: string;
+  description: string;
+}
+
+export interface QuickGuideSection {
+  title: string;
+  items: QuickGuideItem[];
+}
+
+export interface MrcWorkflowCommand {
+  name: string;
+  description: string;
+  agent: 'build' | 'plan';
+}
+
+export const MRC_WORKFLOW_COMMANDS: MrcWorkflowCommand[] = [
+  {
+    name: 'mrc-debug',
+    description:
+      'Investigate a bug in the selected code or file, find the root cause, fix it, and verify the fix',
+    agent: 'build',
+  },
+  {
+    name: 'mrc-deep-plan',
+    description:
+      'Produce a detailed ordered implementation plan with risks and validation steps without editing files',
+    agent: 'plan',
+  },
+  {
+    name: 'mrc-explain',
+    description:
+      'Explain the selected code or file clearly — behavior, data flow, interfaces, and edge cases — without editing',
+    agent: 'plan',
+  },
+  {
+    name: 'mrc-fix',
+    description:
+      'Fix type, lint, or runtime errors in the selected code or file with the smallest correct change and verify it',
+    agent: 'build',
+  },
+  {
+    name: 'mrc-refactor',
+    description:
+      'Refactor the selected code or file while preserving behavior, then verify with checks or tests',
+    agent: 'build',
+  },
+  {
+    name: 'mrc-review',
+    description:
+      'Review the selected code or file for correctness, regressions, security, performance, and missing tests without modifying files',
+    agent: 'plan',
+  },
+];
+
+export const QUICK_GUIDE_SECTIONS: QuickGuideSection[] = [
+  {
+    title: 'Tabs',
+    items: [
+      { label: 'Chat', description: 'Main conversation with the selected agent.' },
+      {
+        label: 'Ask',
+        description: 'Isolated side question (/btw). Does not change chat history.',
+      },
+      {
+        label: 'Changes',
+        description: 'Review and accept or reject file edits and permission requests.',
+      },
+      {
+        label: 'Context',
+        description: 'Token usage, attached files, skills, and auto-context.',
+      },
+      {
+        label: 'Help',
+        description: 'This guide plus the OpenCode connection setup steps.',
+      },
+    ],
+  },
+  {
+    title: 'MRC slash commands',
+    items: [
+      ...BUILTIN_COMMANDS.map((command) => ({
+        label: `/${command.name}`,
+        description: `${command.label} — ${command.description}`,
+      })),
+    ],
+  },
+  {
+    title: 'MRC workflow commands (mrc-*)',
+    items: MRC_WORKFLOW_COMMANDS.map((command) => ({
+      label: `/${command.name}`,
+      description: `${command.description} — ${command.agent} agent`,
+    })),
+  },
+  {
+    title: 'Mentions & shortcuts',
+    items: [
+      {
+        label: '@agent / @skill / @file',
+        description: 'Attach an agent, skill, or workspace file to the prompt.',
+      },
+      {
+        label: 'Tab / Shift+Tab',
+        description: 'Cycle the agent mode (in the Ask tab, cycles the Ask agent).',
+      },
+      { label: '↑', description: 'At an empty prompt, recall the previous prompt.' },
+      { label: 'Esc', description: 'Stop the current run.' },
+    ],
+  },
+];
+
 export function cloneModelRef(model: AgentModelRef | null | undefined): AgentModelRef | null {
   if (!model || typeof model.id !== 'string' || !model.id) return null;
   if (typeof model.providerID !== 'string' || !model.providerID) return null;

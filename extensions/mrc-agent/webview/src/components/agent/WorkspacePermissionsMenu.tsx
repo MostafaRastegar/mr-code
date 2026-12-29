@@ -62,6 +62,16 @@ const WORKSPACE_ROWS: Array<{
     dependsOn: 'executeSafe',
     dependsLabel: 'Execute safe commands',
   },
+  {
+    key: 'gitCommit',
+    label: 'Git commit',
+    description: 'Allow git commit commands in this workspace.',
+  },
+  {
+    key: 'gitPush',
+    label: 'Git push',
+    description: 'Allow git push commands in this workspace. Force pushes and deletes still require approval.',
+  },
 ];
 
 function errorMessage(error: unknown): string {
@@ -124,6 +134,7 @@ export function WorkspacePermissionsMenu() {
       const response = await request<Partial<AutoApproveSettings>>('host_update_auto_approve', {
         key,
         value,
+        scope: 'workspace',
       });
       if (response && typeof response === 'object') {
         applyHostSettings({ autoApprove: response });

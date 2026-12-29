@@ -52,6 +52,8 @@ Open **Auto Approve settings** from the agent header **⋯** menu (it opens **Ag
 | `mrc-agent.autoApprove.editAll` | Workspace | `false` | Extend edit auto-approval outside the workspace (requires **Edit project files**) |
 | `mrc-agent.autoApprove.executeSafe` | Workspace | `true` | Auto-approve terminal commands classified as safe |
 | `mrc-agent.autoApprove.executeAll` | Workspace | `false` | Extend command auto-approval to commands that require approval (requires **Execute safe commands**) |
+| `mrc-agent.autoApprove.gitCommit` | Workspace (global default) | `false` | Auto-approve `git commit` commands. Set globally in **Agent Center → Permissions** and override per workspace from the composer permissions menu |
+| `mrc-agent.autoApprove.gitPush` | Workspace (global default) | `false` | Auto-approve plain `git push` commands. Force pushes (`--force`, `-f`, `--force-with-lease`, `--mirror`, `--delete`, `+refspec`) still require approval unless **Execute all commands** or YOLO Mode is on |
 | `mrc-agent.autoApprove.browser` | Global | `false` | Auto-approve browser web fetch and web search tools |
 | `mrc-agent.autoApprove.mcp` | Global | `false` | Auto-approve MCP server tools and resources |
 | `mrc-agent.autoApprove.notifications` | Global | `false` | Show host and OS notifications for required approvals and commands running longer than 30 seconds |
@@ -72,7 +74,7 @@ For each permission request the extension:
 
 1. Normalizes the OpenCode permission and the active rule set (global and workspace).
 2. Checks OpenCode's hard-deny policies first — these can never be bypassed by Auto Approve or YOLO mode.
-3. Evaluates Auto Approve scopes from most specific (workspace read/edit/execute) to broader (read all, edit all, execute all) and global switches (browser, MCP).
+3. Evaluates Auto Approve scopes from most specific (workspace read/edit/execute/git commit/git push) to broader (read all, edit all, execute all) and global switches (browser, MCP).
 4. Applies saved workspace permission rules.
 5. If no rule matches, shows the permission card for a manual decision.
 

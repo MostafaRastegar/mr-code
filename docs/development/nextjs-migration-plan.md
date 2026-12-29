@@ -104,7 +104,7 @@ Migration phases 0–4 are complete. Phase 5 verification results:
   backend session reached `Ready`, and the extension host reported `Ready`.
 - `npx tauri build --no-bundle` — release binary built at `target/release/mrcode`.
 - `npx tauri build --bundles deb` — Linux package built at
-  `target/release/bundle/deb/MRCode_0.3.0_amd64.deb`.
+  `target/release/bundle/deb/MRCode_1.0.0_amd64.deb`.
 - Browser runtime check (dev server and static `out/`) — no console errors or 404s, no error
   overlay, startup reaches `Ready`, and interactive store updates work.
 

@@ -209,7 +209,7 @@ This produces a production-ready binary with:
     +-- macos/
     |   +-- MRCode.app           # Application bundle
     +-- dmg/
-        +-- MRCode_0.3.0_aarch64.dmg  # Disk image installer
+        +-- MRCode_1.0.0_aarch64.dmg  # Disk image installer
     ```
 
 === "Linux"
@@ -217,11 +217,11 @@ This produces a production-ready binary with:
     ```
     src-tauri/target/release/bundle/
     +-- deb/
-    |   +-- mrcode_0.3.0_amd64.deb    # Debian package
+    |   +-- mrcode_1.0.0_amd64.deb    # Debian package
     +-- appimage/
-    |   +-- mrcode_0.3.0_amd64.AppImage
+    |   +-- mrcode_1.0.0_amd64.AppImage
     +-- rpm/
-        +-- mrcode-0.3.0-1.x86_64.rpm
+        +-- mrcode-1.0.0-1.x86_64.rpm
     ```
 
 === "Windows"
@@ -229,9 +229,9 @@ This produces a production-ready binary with:
     ```
     src-tauri\target\release\bundle\
     +-- msi\
-    |   +-- MRCode_0.3.0_x64_en-US.msi   # MSI installer
+    |   +-- MRCode_1.0.0_x64_en-US.msi   # MSI installer
     +-- nsis\
-        +-- MRCode_0.3.0_x64-setup.exe    # NSIS installer
+        +-- MRCode_1.0.0_x64-setup.exe    # NSIS installer
     ```
 
 ---

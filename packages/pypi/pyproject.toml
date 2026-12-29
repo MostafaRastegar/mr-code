@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mrcode-app"
-version = "0.3.0"
+version = "1.0.0"
 description = "MRCode — a fast, hackable Visual Studio Code alternative built in Rust. Installs the native binary automatically."
 readme = "README.md"
 license = {text = "MIT"}

@@ -263,6 +263,10 @@ class ExtensionController implements vscode.Disposable, HostDepsController {
     void this.broadcastEvent('host/config', this.getHostConfig());
   }
 
+  async onAgentConfigUpdated(): Promise<void> {
+    void this.broadcastEvent('host/config', this.getHostConfig());
+  }
+
   private asPermission(payload: unknown): PermissionLike | null {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
     const record = payload as Record<string, unknown>;

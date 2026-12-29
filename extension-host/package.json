@@ -1,6 +1,6 @@
 {
   "name": "mrcode-extension-host",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "VS Code-compatible extension host for running VS Code extensions in any editor",
   "author": "MRCode Contributors",
   "license": "MIT",

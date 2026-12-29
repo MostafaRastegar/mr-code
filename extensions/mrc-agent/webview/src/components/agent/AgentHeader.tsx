@@ -1,6 +1,16 @@
 'use client';
 
-import { IconAlertTriangle, IconDots, IconHistory, IconMaximize, IconMinimize, IconPlus, IconRefresh, IconSettings, IconX } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconDots,
+  IconHistory,
+  IconMaximize,
+  IconMinimize,
+  IconPlus,
+  IconRefresh,
+  IconSettings,
+  IconX,
+} from '@tabler/icons-react';
 import type { AgentTabId } from './projections';
 
 interface AgentHeaderProps {
@@ -72,6 +82,7 @@ export function AgentHeader({
       tone: changeCount > 0 ? 'warn' as const : undefined,
     },
     { id: 'context' as AgentTabId, label: 'Context' },
+    { id: 'help' as AgentTabId, label: 'Help' },
   ];
 
   return (

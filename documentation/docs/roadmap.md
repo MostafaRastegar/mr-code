@@ -7,8 +7,8 @@ description: The development roadmap for MRCode, from the current alpha to v1.0 
 
 MRCode is under active development. This roadmap outlines the major phases of work, what has been completed, what is in progress, and what is planned for future releases.
 
-!!! info "Current Version: 0.3.0"
-    Core editing, terminal, Git, Agent integration, extension hosting, browser local editing, and the `mrcode-server` remote backend are implemented. Expect breaking changes before 1.0.
+!!! info "Current Version: 1.0.0"
+    Core editing, terminal, Git, Agent integration, extension hosting, browser local editing, and the `mrcode-server` remote backend are implemented and released as 1.0.0.
 
 ---
 

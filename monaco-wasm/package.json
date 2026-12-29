@@ -1,6 +1,6 @@
 {
   "name": "@mrcode/monaco-wasm",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "WASM-based fast syntax tokenizer for Monaco Editor, built for MRCode",
   "keywords": [
     "mrcode",

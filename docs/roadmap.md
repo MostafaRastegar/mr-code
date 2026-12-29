@@ -2,7 +2,7 @@
 
 > A drop-in replacement for VS Code built with Tauri + Rust + React
 
-## Current Status (0.3.0)
+## Current Status (1.0.0)
 
 ### ✅ Completed
 - **Desktop app**: Tauri 2 + Rust backend, Next.js 16/React 19 frontend, custom titlebar, multi-column layouts
