@@ -17,7 +17,7 @@ Before you begin, make sure you have the following installed:
 |------|----------------|---------|
 | **Node.js** | 18.0+ | Extension host runtime |
 | **npm** | 9.0+ | Package management |
-| **MRCode** | 0.3.0+ | Editor to test in |
+| **MRCode** | 1.0.0+ | Editor to test in |
 
 !!! tip "Check your versions"
     ```bash
@@ -107,7 +107,7 @@ The `package.json` file is the heart of every extension. It declares metadata, a
 }
 ```
 
-1. MRCode uses the same engine compatibility range as VS Code. Extensions targeting `^1.85.0` are the compatibility target for MRCode 0.3.0+.
+1. MRCode uses the same engine compatibility range as VS Code. Extensions targeting `^1.85.0` are the compatibility target for MRCode 1.0.0+.
 2. When `activationEvents` is empty, MRCode infers events from `contributes`. Here, it auto-generates `onCommand:hello-mrcode.helloWorld`.
 3. Points to the compiled JavaScript entry file. MRCode's extension host loads this when the extension activates.
 4. The `contributes.commands` array registers commands that appear in the Command Palette.

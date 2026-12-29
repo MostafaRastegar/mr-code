@@ -105,10 +105,10 @@ Tags are local only (`v<version>` for `mrcode`, `<package>-v<version>` for indep
 
 ```bash
 # Preview what will happen (does not execute)
-./scripts/release.sh --dry-run 0.3.0
+./scripts/release.sh --dry-run 1.0.0
 
 # Actually release
-./scripts/release.sh 0.3.0
+./scripts/release.sh 1.0.0
 ```
 
 The script will:

@@ -21,7 +21,7 @@ The code editor you can take apart. A familiar VS Code experience on a Rust core
 [MRCode Agent](agent/overview.md){ .secondary }
 </div>
 
-<p class="hero-note">Current version: 0.3.0 · MIT License · <a href="https://github.com/dmware-net/mrcode">GitHub</a></p>
+<p class="hero-note">Current version: 1.0.0 · MIT License · <a href="https://github.com/dmware-net/mrcode">GitHub</a></p>
 
 </div>
 

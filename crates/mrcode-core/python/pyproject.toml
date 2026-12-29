@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "mrcode-core"
-version = "0.3.0"
+version = "1.0.0"
 description = "Python bindings for mrcode-core: text buffer and configuration utilities for MRCode IDE"
 readme = "README.md"
 license = {text = "MIT"}

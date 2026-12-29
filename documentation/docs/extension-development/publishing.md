@@ -89,7 +89,7 @@ Make sure all required manifest fields are properly set in `package.json`:
 
 1. A publisher ID matching the `publisher` field in `package.json` (for VS Code Marketplace or Open VSX, depending on where you publish).
 2. Path to a 128x128 PNG icon relative to the project root.
-3. Minimum VS Code API version target `^1.85.0` for MRCode 0.3.0 compatibility.
+3. Minimum VS Code API version target `^1.85.0` for MRCode 1.0.0 compatibility.
 4. Categories determine where the extension appears in the marketplace. Valid categories: `Programming Languages`, `Snippets`, `Linters`, `Themes`, `Debuggers`, `Formatters`, `Keymaps`, `SCM Providers`, `Other`, `Extension Packs`, `Language Packs`, `Data Science`, `Machine Learning`, `Visualization`, `Notebooks`, `Education`, `Testing`.
 5. Keywords improve discoverability in search. Maximum 5 keywords.
 

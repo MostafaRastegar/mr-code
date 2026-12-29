@@ -1,6 +1,6 @@
 # MRCode Features
 
-Status for MRCode **0.3.0**. MRCode runs as a desktop Tauri application and as a browser frontend. Browser terminals, Git, Agent, and remote workspaces use `mrcode-server`.
+Status for MRCode **1.0.0**. MRCode runs as a desktop Tauri application and as a browser frontend. Browser terminals, Git, Agent, and remote workspaces use `mrcode-server`.
 
 ---
 

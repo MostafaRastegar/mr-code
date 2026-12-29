@@ -17,6 +17,35 @@ Work in progress for the next release. See the [Roadmap](roadmap.md) for planned
 
 ---
 
+## [1.0.0] - 2026-12-29
+
+### Added
+
+- **Extension marketplace**: dynamic GitHub-backed MRCode extension gallery, update counts on the Activity Bar icon, external marketplace links, and packaged VSIX artifacts
+- **Custom layouts and workbench**: VS Code-style layout editor, fixed-width centered layout, draggable activity bar, and reliable split resizing
+- **Keybindings and shortcuts editor**: when-clause conditions, persistent overrides/removals, and editor context-menu actions
+- **Settings and configuration**: layered VS Code configuration, import filtering and sparse JSON save, extension settings tracking/pruning, and workspace diagnostics sync
+- **Python and C++ tooling**: native Python/C++ debugger and language extensions, bundled formatters, and the `db-explorer` extension
+- **Git and remote**: branch switcher in the status bar, create-branch-from, periodic auto-fetch, remote workspaces, SSH tunnelling, and remote backends
+- **mrc-agent 1.x**: Agent Center, git change review, composer drafts, operations/subagent views, plan mode, `/btw` side questions with Ask-agent override and quick guide, Auto Approve/YOLO, git commit/push permissions, and cross-platform OpenCode auto-detection with a setup/install panel
+- **Documentation**: captured screenshots across the site, Agent guide, and release/extension-development guides
+
+### Changed
+
+- Release builds use thin LTO, lld, mimalloc, and threaded xz compression for `.deb` bundles
+- Added local semantic release automation that bumps package versions and changelogs from conventional commits; workspace versions aligned to 1.0.0
+- Extension host starts lazily on demand; IPC requests are processed concurrently; OpenCode processes are cleaned up on exit
+
+### Fixed
+
+- Git diff viewer reads file contents at HEAD; deleted/untracked files handled in staging and discard
+- Extension host webview panel creation serialized; workspace folders synced and API readiness awaited; extensions kept enabled on shutdown
+- Terminal graceful shutdown, poisoned lock recovery, default `TERM`/`COLORTERM`, and profile selection
+- Editor paste shortcuts and native clipboard bridge; context menu merged into the editor; New File/Window shortcuts
+- Agent optimistic updates roll back safely; running shells scoped to the active session; native OS notifications preferred
+
+---
+
 ## [0.3.0] - 2026-12-22
 
 ### Added
@@ -184,6 +213,7 @@ MRCode is built by a growing community of contributors. Thank you to everyone wh
 ---
 
 <!-- Link definitions -->
-[Unreleased]: https://github.com/dmware-net/mrcode/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/dmware-net/mrcode/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/dmware-net/mrcode/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/dmware-net/mrcode/compare/v0.1.0-alpha...v0.3.0
 [0.1.0-alpha]: https://github.com/dmware-net/mrcode/releases/tag/v0.1.0-alpha

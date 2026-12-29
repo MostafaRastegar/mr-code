@@ -359,6 +359,7 @@ function parseArgs(argv) {
     since: null,
     dryRun: false,
     bump: null,
+    setVersion: null,
     packages: null,
     message: null,
     messageFile: null,
@@ -388,6 +389,9 @@ function parseArgs(argv) {
         break;
       case '--bump':
         options.bump = argv[++index];
+        break;
+      case '--set-version':
+        options.setVersion = argv[++index];
         break;
       case '--packages':
         options.packages = argv[++index]
@@ -425,7 +429,10 @@ function parseArgs(argv) {
   if (options.bump && !BUMP_ORDER[options.bump]) {
     throw new Error(`Invalid --bump value '${options.bump}'. Use patch, minor or major.`);
   }
-  if (!options.mode) options.mode = options.packages || options.bump ? 'changes' : 'since';
+  if (options.setVersion && !parseSemver(options.setVersion)) {
+    throw new Error(`Invalid --set-version value '${options.setVersion}'. Use semver.`);
+  }
+  if (!options.mode) options.mode = options.packages || options.bump || options.setVersion ? 'changes' : 'since';
   if (options.mode === 'since' && !options.since) {
     const lastTag = git(['describe', '--tags', '--abbrev=0'], { allowFailure: true });
     options.since = lastTag || 'HEAD~1';
@@ -445,6 +452,7 @@ Modes:
 Options:
   --dry-run                     Print what would change without writing
   --bump <patch|minor|major>    Force bump level
+  --set-version <semver>        Set an explicit target version (e.g. align to 1.0.0)
   --packages <a,b>              Force target packages
   --message <text>              Commit message (for --changes/synthetic)
   --message-file <path>         Read commit message from file
@@ -562,34 +570,85 @@ function updatePyprojectVersions(files, newVersion) {
   return changedFiles;
 }
 
+function setTomlSectionValue(content, sectionName, key, newValue) {
+  const lines = content.split('\n');
+  let inSection = false;
+  let changed = false;
+  const pattern = new RegExp(`^(\\s*${key}\\s*=\\s*)"[^"]*"`);
+  const nextLines = lines.map((line) => {
+    const trimmed = line.trim();
+    if (/^\[.*\]$/.test(trimmed)) {
+      inSection = trimmed === `[${sectionName}]`;
+      return line;
+    }
+    if (!inSection || !pattern.test(line)) return line;
+    changed = true;
+    return line.replace(pattern, `$1"${newValue}"`);
+  });
+  return { content: nextLines.join('\n'), changed };
+}
+
 function updateCargoPackageVersion(filePath, newVersion) {
   if (!existsSync(join(ROOT, filePath))) return [];
   const content = readText(filePath);
-  const next = content.replace(
-    /(\[package\][\s\S]*?\bversion\s*=\s*)"[^"]+"/,
-    `$1"${newVersion}"`
-  );
-  if (next === content) return [];
-  writeText(filePath, next);
+  const updated = setTomlSectionValue(content, 'package', 'version', newVersion);
+  if (!updated.changed) return [];
+  writeText(filePath, updated.content);
   return [filePath];
+}
+
+function replacePathDependencyVersions(content, newVersion) {
+  return content.replace(/^.*\bpath\s*=\s*"[^"]*".*$/gm, (line) => {
+    if (!/\bversion\s*=\s*"/.test(line)) return line;
+    return line.replace(/\bversion\s*=\s*"[^"]+"/, `version = "${newVersion}"`);
+  });
+}
+
+function updateCargoLockVersion(filePath, newVersion, names) {
+  if (!existsSync(join(ROOT, filePath))) return false;
+  const absolute = join(ROOT, filePath);
+  const lock = readFileSync(absolute, 'utf8');
+  const blocks = lock.split(/(?=\[\[package\]\])/);
+  let changed = false;
+  const nextBlocks = blocks.map((block) => {
+    const name = /^name = "([^"]+)"/m.exec(block)?.[1];
+    if (!name || !names.has(name)) return block;
+    if (/^source = /m.test(block)) return block;
+    const next = block.replace(/^version = "[^"]+"/m, `version = "${newVersion}"`);
+    if (next !== block) changed = true;
+    return next;
+  });
+  if (changed) writeFileSync(absolute, nextBlocks.join(''));
+  return changed;
 }
 
 function updateAppCargo(newVersion) {
   const changed = new Set();
   const cargoFiles = walkFiles(ROOT, (file) => toPosix(relative(ROOT, file)).endsWith('Cargo.toml'));
-  let workspaceVersion = null;
   const workspaceMembers = new Set();
+  let workspaceMembersListed = false;
 
   for (const filePath of cargoFiles) {
-    const absolute = join(ROOT, filePath);
-    const content = readFileSync(absolute, 'utf8');
+    const content = readFileSync(join(ROOT, filePath), 'utf8');
     const pkgName = /\[package\][\s\S]*?\bname\s*=\s*"([^"]+)"/.exec(content)?.[1];
     const usesWorkspaceVersion = /\[package\][\s\S]*?\bversion\.workspace\s*=\s*true/.test(content);
-    if (usesWorkspaceVersion && pkgName) workspaceMembers.add(pkgName);
+    if (pkgName && filePath !== 'monaco-wasm/Cargo.toml') {
+      if (
+        usesWorkspaceVersion ||
+        filePath === 'src-tauri/Cargo.toml' ||
+        filePath.startsWith('crates/')
+      ) {
+        workspaceMembers.add(pkgName);
+      }
+    }
     if (filePath === 'Cargo.toml') {
       const match = /\[workspace\.package\][\s\S]*?\bversion\s*=\s*"([^"]+)"/.exec(content);
-      if (match) workspaceVersion = match[1];
+      if (!match) console.warn('[semantic-release] Could not read workspace Cargo version.');
+      workspaceMembersListed = true;
     }
+  }
+  if (!workspaceMembersListed) {
+    console.warn('[semantic-release] Root Cargo.toml not found.');
   }
 
   for (const filePath of cargoFiles) {
@@ -599,26 +658,12 @@ function updateAppCargo(newVersion) {
     const original = content;
 
     if (filePath === 'Cargo.toml') {
-      content = content.replace(
-        /(\[workspace\.package\][\s\S]*?\bversion\s*=\s*)"[^"]+"/,
-        `$1"${newVersion}"`
-      );
-    }
-    if (filePath === 'src-tauri/Cargo.toml') {
-      content = content.replace(
-        /(\[package\][\s\S]*?\bversion\s*=\s*)"[^"]+"/,
-        `$1"${newVersion}"`
-      );
-      workspaceMembers.add(/\[package\][\s\S]*?\bname\s*=\s*"([^"]+)"/.exec(content)?.[1] ?? 'mrcode');
+      content = setTomlSectionValue(content, 'workspace.package', 'version', newVersion).content;
+    } else if (filePath !== 'monaco-wasm/Cargo.toml') {
+      content = setTomlSectionValue(content, 'package', 'version', newVersion).content;
     }
 
-    content = content
-      .split('\n')
-      .map((line) => {
-        if (!line.includes('path =') || !/\bversion\s*=\s*"/.test(line)) return line;
-        return line.replace(/\bversion\s*=\s*"[^"]+"/, `version = "${newVersion}"`);
-      })
-      .join('\n');
+    content = replacePathDependencyVersions(content, newVersion);
 
     if (content !== original) {
       writeFileSync(absolute, content);
@@ -626,28 +671,10 @@ function updateAppCargo(newVersion) {
     }
   }
 
-  if (existsSync(join(ROOT, 'Cargo.lock'))) {
-    const lockPath = join(ROOT, 'Cargo.lock');
-    const lock = readFileSync(lockPath, 'utf8');
-    const blocks = lock.split(/(?=\[\[package\]\])/);
-    let changedLock = false;
-    const nextBlocks = blocks.map((block) => {
-      const name = /^name = "([^"]+)"/m.exec(block)?.[1];
-      if (!name || !workspaceMembers.has(name)) return block;
-      if (/^source = /m.test(block)) return block;
-      const next = block.replace(/^version = "[^"]+"/m, `version = "${newVersion}"`);
-      if (next !== block) changedLock = true;
-      return next;
-    });
-    if (changedLock) {
-      writeFileSync(lockPath, nextBlocks.join(''));
-      changed.add('Cargo.lock');
-    }
+  if (updateCargoLockVersion('Cargo.lock', newVersion, workspaceMembers)) {
+    changed.add('Cargo.lock');
   }
 
-  if (workspaceVersion === null) {
-    console.warn('[semantic-release] Could not read workspace Cargo version.');
-  }
   return Array.from(changed);
 }
 
@@ -682,6 +709,12 @@ function updatePackageVersions(pkg, newVersion) {
   if (pkg.cargoPackageFile) {
     for (const updated of updateCargoPackageVersion(pkg.cargoPackageFile, newVersion)) {
       changed.add(updated);
+    }
+    const cargoName = /\[package\][\s\S]*?\bname\s*=\s*"([^"]+)"/.exec(
+      existsSync(join(ROOT, pkg.cargoPackageFile)) ? readText(pkg.cargoPackageFile) : ''
+    )?.[1];
+    if (cargoName && updateCargoLockVersion('Cargo.lock', newVersion, new Set([cargoName]))) {
+      changed.add('Cargo.lock');
     }
   }
   return Array.from(changed);
@@ -752,7 +785,9 @@ function main() {
   }
 
   const relevantCommits = commits.filter((commit) => {
-    if (commit.subject && /^chore\(release\):/i.test(commit.subject)) return false;
+    if (!options.setVersion && commit.subject && /^chore\(release\):/i.test(commit.subject)) {
+      return false;
+    }
     if (commit.subject && /^Merge /i.test(commit.subject)) return false;
     return true;
   });
@@ -802,7 +837,7 @@ function main() {
       commitBumps.push(bump);
     }
     const bump = commitBumps.reduce((acc, next) => maxBump(acc, next), null);
-    if (!bump) continue;
+    if (!bump && !options.setVersion) continue;
 
     const currentVersion = readPackageVersion(pkg);
     if (!currentVersion) {
@@ -830,13 +865,19 @@ function main() {
       }
     }
 
-    const nextVersion = bumpSemver(currentVersion, bump);
+    const nextVersion = options.setVersion ?? bumpSemver(currentVersion, bump);
     const packageCommits = relevantCommits.filter(
       (commit) =>
         options.packages ||
         packagesForCommit(files, commit).some((match) => match.id === pkg.id)
     );
-    plan.push({ pkg, bump, currentVersion, nextVersion, commits: packageCommits });
+    plan.push({
+      pkg,
+      bump: options.setVersion ? `set ${options.setVersion}` : bump,
+      currentVersion,
+      nextVersion,
+      commits: packageCommits,
+    });
   }
 
   if (plan.length === 0) {

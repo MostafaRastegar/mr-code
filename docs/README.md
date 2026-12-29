@@ -87,6 +87,6 @@ docs/
 
 ## Documentation Updates
 
-This documentation is actively maintained. Last major update: December 2026 (browser mode, `mrcode-server`, `mrcode-agent`, and `0.3.0` architecture).
+This documentation is actively maintained. Last major update: December 2026 (browser mode, `mrcode-server`, `mrcode-agent`, and `1.0.0` architecture).
 
 Found an issue or want to improve the docs? Contributions are welcome.
