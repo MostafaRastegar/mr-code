@@ -6,6 +6,7 @@ import {
   findBinaryCandidates,
   normalizeConfiguredPath,
   parseVersion,
+  resolveBinary,
   validateVersion,
 } from '../src/opencode/discovery';
 
@@ -109,4 +110,48 @@ test('collectNodeVersionBinDirs sorts newest first', () => {
     join('/home/user', '.nvm', 'versions', 'node', 'v20.0.0', 'bin'),
     join('/home/user', '.nvm', 'versions', 'node', 'v18.1.0', 'bin'),
   ]);
+});
+
+test('resolveBinary rejects unsupported candidates instead of falling back to them', async () => {
+  const desktopBinary = join(
+    'C:\\Users\\test',
+    'AppData',
+    'Local',
+    'Programs',
+    'ai.opencode.desktop',
+    'opencode-desktop.exe'
+  );
+  const desktopDir = join('C:\\Users\\test', 'AppData', 'Local', 'Programs', 'ai.opencode.desktop');
+  const files = new Set<string>([desktopBinary]);
+  const options = {
+    platform: 'win32' as const,
+    isFile: (path: string) => files.has(path),
+    isDir: (path: string) => path === desktopDir,
+    readDir: (path: string) => (path === desktopDir ? ['opencode-desktop.exe'] : []),
+    queryOsPaths: () => [],
+  };
+  const env = {
+    USERPROFILE: 'C:\\Users\\test',
+    PATH: '',
+  } as NodeJS.ProcessEnv;
+  const versionRunner = async () => 'v24.22.0';
+  await assert.rejects(
+    () => resolveBinary(null, env, versionRunner, options),
+    /No supported OpenCode CLI found/
+  );
+});
+
+test('resolveBinary picks a supported candidate among invalid ones', async () => {
+  const good = '/opt/homebrew/bin/opencode';
+  const files = new Set<string>(['/usr/local/bin/opencode', good]);
+  const options = {
+    platform: 'darwin' as const,
+    isFile: (path: string) => files.has(path),
+    isDir: () => false,
+    readDir: () => [],
+    queryOsPaths: () => ['/usr/local/bin/opencode'],
+  };
+  const env = { HOME: '/home/test', PATH: '' } as NodeJS.ProcessEnv;
+  const runner = async (binary: string) => (binary === good ? '2.6.7' : 'v24.22.0');
+  assert.equal(await resolveBinary(null, env, runner, options), good);
 });

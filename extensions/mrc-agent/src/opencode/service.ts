@@ -136,7 +136,7 @@ function spawnServiceProcess(
     process.platform === 'win32' && ['.cmd', '.bat'].includes(extname(binary).toLowerCase());
   const command = isWindowsScript ? 'cmd' : binary;
   const args = isWindowsScript
-    ? ['/C', binary, 'serve', '--service']
+    ? ['/C', `"${binary}"`, 'serve', '--service']
     : ['serve', '--service'];
   const child = spawn(command, args, {
     env,

@@ -2,6 +2,12 @@
 
 All notable changes to mrc-agent will be documented in this file.
 
+## [1.2.6] - 2026-12-29
+
+### Fixed
+
+- reject unsupported OpenCode binaries and use absolute README image URLs
+
 ## [1.2.3] - 2026-12-29
 
 ### Fixed
