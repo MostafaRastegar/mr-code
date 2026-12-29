@@ -5,7 +5,7 @@ description: What the MRCode Agent extension is, how it talks to OpenCode, and w
 
 # MRCode Agent
 
-**MRCode Agent** brings the OpenCode agent experience into MRCode and Visual Studio Code. It adds an Activity Bar workspace with streaming chat, tool calls, permission reviews, diffs, forms, attachments, skills, model selection, and an **Agent Center** for managing the local OpenCode server.
+**MRCode Agent** brings a modern, local-first OpenCode **AI coding agent** experience into MRCode and Visual Studio Code. It adds an Activity Bar workspace with streaming chat, tool calls, permission reviews, diffs, forms, attachments, skills, model selection, an **Agent Center** for managing the local OpenCode server, and **full RTL support** (Persian/Farsi, Arabic, Hebrew, and other right-to-left languages) with automatic text-direction detection while code blocks stay LTR.
 
 The extension is maintained in this repository at `extensions/mrc-agent/` and is also installable in VS Code 1.90+.
 
@@ -16,6 +16,7 @@ The extension is maintained in this repository at `extensions/mrc-agent/` and is
 | Area | Description |
 |---|---|
 | **Agent sidebar** | A Chat tab with sessions, streaming responses, tool calls, queued messages, and a resizable composer |
+| **RTL support** | Automatic RTL/LTR text-direction detection for Persian, Arabic, Hebrew, and other RTL languages across messages, composer, and forms; code blocks stay LTR |
 | **Ask mode (`/btw`)** | A side-question composer that answers from the current context without changing the conversation |
 | **Changes tab** | Review files changed by the agent, open diffs, and commit/keep/revert flows |
 | **Context tab** | Inspect what the agent can use: context window usage, open tabs, attachments, skills, permissions |

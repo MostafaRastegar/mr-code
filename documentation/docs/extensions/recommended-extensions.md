@@ -13,7 +13,7 @@ The MRCode repository ships a set of first-party extensions under `extensions/`.
 
 | Extension | ID | What it provides |
 |---|---|---|
-| **MRCode Agent** | `MostafaRastegar.mrc-agent` | OpenCode agent sidebar and Agent Center — chat, ask mode, context commands, permissions, git commit messages |
+| **MRCode Agent** | `MostafaRastegar.mrc-agent` | OpenCode AI coding agent 2027 — chat, subagents, skills/MCP, ask mode, context commands, Auto Approve & git permissions, full RTL (Persian/Arabic/Hebrew) support, Agent Center |
 | **Python** | `mrcode.python` | BasedPyright language server, interpreter discovery, running, linting, formatting, testing, diagnostics |
 | **Python Debugger** | `mrcode.python-debugger` | DAP-based Python debugging with bundled open-source debugpy |
 | **C/C++** | `mrcode.cpp` | Bundled clangd IntelliSense, diagnostics, formatting, compiler discovery, building and running |
