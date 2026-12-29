@@ -148,6 +148,51 @@ export interface QuickGuideSection {
   items: QuickGuideItem[];
 }
 
+export interface MrcWorkflowCommand {
+  name: string;
+  description: string;
+  agent: 'build' | 'plan';
+}
+
+export const MRC_WORKFLOW_COMMANDS: MrcWorkflowCommand[] = [
+  {
+    name: 'mrc-debug',
+    description:
+      'Investigate a bug in the selected code or file, find the root cause, fix it, and verify the fix',
+    agent: 'build',
+  },
+  {
+    name: 'mrc-deep-plan',
+    description:
+      'Produce a detailed ordered implementation plan with risks and validation steps without editing files',
+    agent: 'plan',
+  },
+  {
+    name: 'mrc-explain',
+    description:
+      'Explain the selected code or file clearly — behavior, data flow, interfaces, and edge cases — without editing',
+    agent: 'plan',
+  },
+  {
+    name: 'mrc-fix',
+    description:
+      'Fix type, lint, or runtime errors in the selected code or file with the smallest correct change and verify it',
+    agent: 'build',
+  },
+  {
+    name: 'mrc-refactor',
+    description:
+      'Refactor the selected code or file while preserving behavior, then verify with checks or tests',
+    agent: 'build',
+  },
+  {
+    name: 'mrc-review',
+    description:
+      'Review the selected code or file for correctness, regressions, security, performance, and missing tests without modifying files',
+    agent: 'plan',
+  },
+];
+
 export const QUICK_GUIDE_SECTIONS: QuickGuideSection[] = [
   {
     title: 'Tabs',
@@ -178,11 +223,14 @@ export const QUICK_GUIDE_SECTIONS: QuickGuideSection[] = [
         label: `/${command.name}`,
         description: `${command.label} — ${command.description}`,
       })),
-      {
-        label: '/<command>',
-        description: 'Commands from OpenCode (workspace, user, and built-in) also work here.',
-      },
     ],
+  },
+  {
+    title: 'MRC workflow commands (mrc-*)',
+    items: MRC_WORKFLOW_COMMANDS.map((command) => ({
+      label: `/${command.name}`,
+      description: `${command.description} — ${command.agent} agent`,
+    })),
   },
   {
     title: 'Mentions & shortcuts',

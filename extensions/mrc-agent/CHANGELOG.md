@@ -2,6 +2,12 @@
 
 All notable changes to mrc-agent will be documented in this file.
 
+## [1.2.2] - 2026-12-29
+
+### Fixed
+
+- focus Help tab on MRC custom commands and document mrc-* workflows
+
 ## [1.2.1] - 2026-12-29
 
 ### Fixed

@@ -36,8 +36,8 @@ export function AgentHelpPanel({
             <IconHelp size={15} /> Help &amp; quick guide
           </h2>
           <p className="forge-panel-sub">
-            Quick reference for MRCode Agent tabs, slash commands, mentions, shortcuts, and
-            connecting OpenCode.
+            Quick reference for MRCode Agent tabs, MRC slash commands (including the bundled
+            mrc-* workflow commands), mentions, shortcuts, and connecting OpenCode.
           </p>
         </div>
       </div>
