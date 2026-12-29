@@ -166,19 +166,47 @@ export TAURI_SIGNING_PUBLIC_KEY="your-public-key"
 
 ## Version Bumping Workflow
 
-1. Update `version` in `package.json`
-2. Update `version` in `src-tauri/tauri.conf.json`
-3. Update `version` in `src-tauri/Cargo.toml`
-4. Update `CHANGELOG.md` with the new version's changes
-5. Commit: `git commit -m "chore: bump version to X.Y.Z"`
-6. Tag: `git tag vX.Y.Z`
+Versions are bumped automatically from conventional commits by `scripts/semantic-release.mjs` (no GitHub Actions required).
 
-All three version fields must match for a consistent release.
+### Automatic (git hook)
+
+Enable once per clone:
+
+```bash
+npm run hooks:install
+```
+
+Then commit normally with a conventional message:
+
+```bash
+git commit -m "feat(mrc-agent): add quick guide popover"
+```
+
+The `.githooks/post-commit` hook runs the release script after a commit and creates a follow-up `chore(release): <package>@<version>` commit with the version bumps, changelog updates, and local tags:
+
+- `feat` → minor, `fix`/`perf`/`refactor`/`revert` → patch, `!`/`BREAKING CHANGE:` → major, `docs`/`chore`/`build`/`test`/`ci` → no release.
+- `mrcode` updates `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `Cargo.toml` (workspace), `src-tauri/Cargo.toml`, path dependency pins, and `Cargo.lock`.
+- Each extension in `extensions/*` updates its `package.json` and `package-lock.json` and writes `extensions/<name>/CHANGELOG.md`.
+- `extension-host`, `monaco-wasm`, `packages/npm`, and `packages/pypi` are handled the same way.
+- A commit scope such as `mrc-agent` restricts the bump to that package; otherwise changed paths decide.
+- The release commit only includes the managed version/changelog files; unrelated staged changes are untouched.
+
+### Manual preview/apply
+
+```bash
+npm run release:semantic:dry
+node scripts/semantic-release.mjs --since v0.3.0 --dry-run
+node scripts/semantic-release.mjs --changes --bump minor --packages mrc-agent \
+  --message "feat(mrc-agent): describe the change"
+node scripts/semantic-release.mjs --since v0.3.0 --commit --tag
+```
+
+Tags are local (`v<version>` for the app, `<package>-v<version>` for independent packages). Pushing tags and publishing artifacts remain separate manual steps.
 
 ## Release Checklist
 
 - [ ] All CI checks pass on `main`
-- [ ] Version bumped in `package.json`, `tauri.conf.json`, and `Cargo.toml`
+- [ ] Version bumped automatically by the semantic release hook/script (or verified in `package.json`, `tauri.conf.json`, `Cargo.toml`)
 - [ ] `CHANGELOG.md` updated with release date and changes
 - [ ] `npm run check` passes (React type check)
 - [ ] `npx tsc --noEmit` passes (frontend TypeScript)

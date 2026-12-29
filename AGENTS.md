@@ -37,6 +37,14 @@ Before committing changes, always run:
 3. `cd extension-host && npx tsc --noEmit` (extension host TS)
 4. `npm run build` (Next.js production build)
 
+## Semantic Release
+
+- Versions bump automatically from conventional commits via `scripts/semantic-release.mjs` and `.githooks/post-commit` (no GitHub Actions required). The hook creates a follow-up `chore(release): ...` commit with the version/changelog updates and local tags.
+- Enable the hook once per clone with `npm run hooks:install` (`git config core.hooksPath .githooks`).
+- `feat` → minor, `fix`/`perf`/`refactor`/`revert` → patch, `!`/`BREAKING CHANGE:` → major, `docs`/`chore`/`build`/`test`/`ci` → no release.
+- Commit scopes matching a package (`feat(mrc-agent)`) restrict the bump; otherwise changed paths map to `mrcode`, `extensions/*`, `extension-host`, `monaco-wasm`, `packages/npm`, or `packages/pypi`.
+- Preview with `npm run release:semantic:dry`; see `RELEASING.md` for manual apply/commit/tag commands.
+
 ## Project Architecture
 
 - **Frontend**: Next.js 16 (App Router, static export) + React 19 + TypeScript + Monaco Editor + xterm.js

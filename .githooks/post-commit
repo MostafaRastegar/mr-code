@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Automatically bumps package versions and updates changelogs after conventional commits.
+# Installed via: npm run hooks:install
+set -euo pipefail
+
+if [ "${MRC_SEMANTIC_RELEASE_RUNNING:-}" = "1" ]; then
+  exit 0
+fi
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+find_node() {
+  if command -v node >/dev/null 2>&1; then
+    command -v node
+    return 0
+  fi
+  local candidates=()
+  local nvm_bin
+  for nvm_bin in "$HOME"/.nvm/versions/node/*/bin; do
+    [ -x "$nvm_bin/node" ] && candidates+=("$nvm_bin/node")
+  done
+  candidates+=(
+    "$HOME/.volta/bin/node"
+    "$HOME/.local/share/fnm/aliases/default/bin/node"
+    "$HOME/.asdf/shims/node"
+    "$HOME/.bun/bin/bun"
+    "/usr/local/bin/node"
+    "/opt/homebrew/bin/node"
+    "/usr/bin/node"
+  )
+  local candidate
+  for candidate in "${candidates[@]}"; do
+    if [ -x "$candidate" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+NODE_BIN="$(find_node || true)"
+if [ -z "$NODE_BIN" ]; then
+  echo "[semantic-release] node not found; skipping automatic version bump." >&2
+  exit 0
+fi
+
+if [ "${NODE_BIN##*/}" = "bun" ]; then
+  MRC_SEMANTIC_RELEASE_RUNNING=1 "$NODE_BIN" scripts/semantic-release.mjs --from-commit HEAD --commit --tag
+else
+  MRC_SEMANTIC_RELEASE_RUNNING=1 "$NODE_BIN" scripts/semantic-release.mjs --from-commit HEAD --commit --tag
+fi

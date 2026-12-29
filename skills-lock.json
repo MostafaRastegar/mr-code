@@ -1,10 +1,24 @@
 {
   "skills": {
+    "git-workflow-and-versioning": {
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "computedHash": "a00e8bdb4e12994975be3b36574a079d9ed5dafba96131cc9100526b79b874a5",
+      "skillPath": "skills/git-workflow-and-versioning/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
     "rust-best-practices": {
       "commit": "7bb6475737811c4e20d6cee177d582b091ad44e0",
       "computedHash": "7e12e68aa50152eb7ba9ea1f88ca5380c846ea0175f8ab6788bb79b7faf12ca0",
       "skillPath": "skills/rust-best-practices/SKILL.md",
       "source": "apollographql/skills",
+      "sourceType": "github"
+    },
+    "semantic-versioning": {
+      "commit": "0365f57a079b1332f95cf26e31dd2d5332a8399f",
+      "computedHash": "48f955178579f3b0414575cb4d2a24cf4eed0a7a4dcfbe7fdaa5f00bf30148ce",
+      "skillPath": "devops/release/semantic-versioning/SKILL.md",
+      "source": "BagelHole/DevOps-Security-Agent-Skills",
       "sourceType": "github"
     },
     "tauri-v2": {

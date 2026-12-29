@@ -5,6 +5,7 @@ This document describes how to create a new MRCode release, how the automated CI
 ## Table of Contents
 
 - [Overview](#overview)
+- [Automatic Semantic Versioning (Local)](#automatic-semantic-versioning-local)
 - [Making a Release](#making-a-release)
 - [Release Pipeline](#release-pipeline)
 - [OIDC & Trusted Publishing Setup](#oidc--trusted-publishing-setup)
@@ -26,6 +27,70 @@ MRCode uses a **tag-triggered release pipeline**:
 All publishing to crates.io, PyPI, and npm uses **OIDC-based trusted publishing** where possible, eliminating long-lived API tokens from repository secrets.
 
 > **Important:** Two new packages — `mrcode-app` on npm and `mrcode-app` on PyPI — are **binary wrappers** that download the platform-native MRCode application from GitHub Releases. These are distinct from the internal library packages (`mrcode-extension-host`, `@mrcode/monaco-wasm`, `mrcode-core`).
+
+## Automatic Semantic Versioning (Local)
+
+MRCode and every extension in `extensions/*` use a local, dependency-free semantic release script: `scripts/semantic-release.mjs`. It runs from git hooks and never requires GitHub Actions.
+
+### How it works
+
+1. Commit with a conventional commit message, for example `feat(mrc-agent): ...`, `fix(git): ...`, or `feat(app)!: ...` for a breaking change.
+2. The `.githooks/post-commit` hook runs `scripts/semantic-release.mjs --from-commit HEAD --commit --tag`. It maps the committed files (or the commit scope) to packages and computes the bump.
+3. A follow-up `chore(release): <package>@<version>` commit updates only the managed version files and per-package `CHANGELOG.md`, then creates local tags. Already bumped packages are skipped to avoid double bumps. Unrelated staged changes are left untouched.
+
+### Enable the hook (fresh clone)
+
+```bash
+npm run hooks:install
+# equivalent to: git config core.hooksPath .githooks
+```
+
+### Commit → bump rules
+
+| Commit type | Bump |
+|---|---|
+| `feat` | minor |
+| `fix`, `perf`, `refactor`, `revert` | patch |
+| `type!:` or `BREAKING CHANGE:` in the body | major |
+| `docs`, `chore`, `build`, `ci`, `style`, `test` | no release |
+
+A commit scope that matches a package (`feat(mrc-agent)`) restricts the bump to that package. Otherwise staged file paths decide which packages are affected.
+
+### Managed packages
+
+| Package | Manifest | Version files | Paths |
+|---|---|---|---|
+| `mrcode` | `package.json` | `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `Cargo.toml` (workspace), `src-tauri/Cargo.toml`, path-dep pins, `Cargo.lock` | `src/`, `src-tauri/`, `crates/`, `public/`, `resources/`, `scripts/`, root config |
+| extension | `extensions/<name>/package.json` | `package.json`, `package-lock.json`, `CHANGELOG.md` | `extensions/<name>/` |
+| `extension-host` | `extension-host/package.json` | `package.json`, `package-lock.json` | `extension-host/` |
+| `monaco-wasm` | `monaco-wasm/package.json` | `package.json`, `Cargo.toml` | `monaco-wasm/` |
+| `mrcode-app-npm` | `packages/npm/package.json` | `package.json` | `packages/npm/` |
+| `mrcode-app-pypi` | `packages/pypi/pyproject.toml` | both `pyproject.toml` files | `packages/pypi/`, `crates/mrcode-core/python/` |
+
+### Manual commands
+
+```bash
+# Preview everything since the last tag
+npm run release:semantic:dry
+
+# Preview commits since a specific ref
+node scripts/semantic-release.mjs --since v0.3.0 --dry-run
+
+# Preview uncommitted changes (choose bump/packages explicitly)
+node scripts/semantic-release.mjs --changes --bump minor --packages mrc-agent \
+  --message "feat(mrc-agent): describe the change" --dry-run
+
+# Apply the bump to working tree files
+node scripts/semantic-release.mjs --changes --bump minor --packages mrc-agent \
+  --message "feat(mrc-agent): describe the change"
+
+# Apply, commit the release files, and create local tags
+node scripts/semantic-release.mjs --since v0.3.0 --commit --tag
+```
+
+Tags are local only (`v<version>` for `mrcode`, `<package>-v<version>` for independent packages) and nothing is pushed by the script.
+
+---
 
 ## Making a Release
 
