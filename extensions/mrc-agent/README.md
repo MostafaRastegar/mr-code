@@ -1,6 +1,6 @@
 # MRCode Agent 2027 — OpenCode AI Coding Agent for VS Code & MRCode (with full RTL support)
 
-**MRCode Agent** brings a modern, local-first **AI coding agent** into the VS Code / MRCode sidebar using your own **OpenCode** server. It is built for 2027 workflows: streaming agent chat, subagents, skills, MCP tools, permission controls, git commit/push approvals, and **first-class RTL support** for Persian (Farsi), Arabic, Hebrew, and other right-to-left languages.
+**MRCode Agent** brings a modern, local-first **AI coding agent** into the VS Code / MRCode sidebar using your own **OpenCode** server. It is built for 2027 workflows: streaming agent chat, subagents, skills, MCP tools, permission controls, git commit/push approvals, and **first-class RTL support** for Persian (Farsi), Arabic, and other right-to-left languages.
 
 If you know OpenCode, Copilot, Cursor, or Claude Code, MRCode Agent gives you the same agentic coding experience with a dedicated **Agent Center**, smart **Auto Approve**, and a UI that works naturally in both LTR and RTL languages.
 
@@ -8,7 +8,7 @@ If you know OpenCode, Copilot, Cursor, or Claude Code, MRCode Agent gives you th
 
 - **OpenCode, auto-detected on every OS** — finds `opencode` on Linux, macOS, and Windows across `PATH`, nvm, npm/Bun/Homebrew/Volta/asdf/fnm, Chocolatey, Scoop, WinGet, and the OpenCode desktop app. No manual setup needed; one-click install commands and an inline binary path field are built into the setup screen.
 - **A complete AI agent sidebar** — sessions, streaming responses, tool calls, permission cards, diffs, forms, attachments, skills, models, and queued messages in one focused workspace.
-- **Full RTL / Persian / Arabic / Hebrew support** — messages, composer, forms, and menus detect text direction automatically, while code blocks stay LTR. Build in Persian, Arabic, Hebrew, or any RTL language without fighting the editor.
+- **Full RTL / Persian / Arabic support** — messages, composer, forms, and menus detect text direction automatically, while code blocks stay LTR. Build in Persian, Arabic, or any RTL language without fighting the editor.
 - **Agent Center** — manage models, agents, agent profiles, commands, skills, integrations, MCP servers, plugins, permissions, and configuration from one panel.
 - **Ask mode (`/btw`)** — ask quick side questions from the current session context without changing the conversation or the Chat agent, with an independent Ask agent per session.
 - **MRC workflow commands** — `/mrc-debug`, `/mrc-deep-plan`, `/mrc-explain`, `/mrc-fix`, `/mrc-refactor`, and `/mrc-review` combine your selection/file with bundled MRC skills for structured debugging, planning, explaining, fixing, refactoring, and code review.
