@@ -2,6 +2,12 @@
 
 All notable changes to mrc-agent will be documented in this file.
 
+## [1.2.3] - 2026-12-29
+
+### Fixed
+
+- simplify setup guide with inline binary path and copy-only install commands
+
 ## [1.2.2] - 2026-12-29
 
 ### Fixed

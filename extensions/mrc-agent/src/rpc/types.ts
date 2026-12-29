@@ -56,6 +56,7 @@ export interface HostDeps {
   syncSessionPermissions(sessionId: string): Promise<void>;
   readFile(path: string): Promise<string>;
   openTextDocument(path: string): Promise<void>;
+  setBinaryPath(path: string): Promise<void>;
   runInTerminal(command: string, title?: string): Promise<void>;
   openExternal(url: string): Promise<void>;
 }

@@ -65,7 +65,7 @@ Mentions appear as removable chips above the text area.
 
 Click the paperclip to attach files from disk. Attached files appear as removable chips and are included in the prompt context. Attachment and mention controls are disabled in Ask mode because side questions must not modify the conversation.
 
-The composer tools row also has a **Help** button (question mark) that opens the **Help** tab with the quick guide and the connection setup steps.
+The composer tools row also has a **Help** button (question mark) that opens the **Help** tab with the quick guide (tabs, MRC commands, mentions, and shortcuts).
 
 ---
 

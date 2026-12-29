@@ -19,7 +19,7 @@ interface AgentSetupProps {
   ensureAgent: () => void;
   startAgent: () => void;
   openOpenCodeCenter: (tab: string) => void;
-  openSettings: () => void;
+  binaryPath: string;
 }
 
 export function AgentSetup({
@@ -32,7 +32,7 @@ export function AgentSetup({
   ensureAgent,
   startAgent,
   openOpenCodeCenter,
-  openSettings,
+  binaryPath,
 }: AgentSetupProps) {
   const isStarting = starting || (status && status.state === 'starting');
 
@@ -73,10 +73,10 @@ export function AgentSetup({
                 status={status}
                 detection={detection}
                 starting={starting}
+                binaryPath={binaryPath}
                 ensureAgent={ensureAgent}
                 startAgent={startAgent}
                 openOpenCodeCenter={openOpenCodeCenter}
-                openSettings={openSettings}
               />
             </>
           )}

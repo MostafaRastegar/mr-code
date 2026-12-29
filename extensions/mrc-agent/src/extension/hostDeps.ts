@@ -6,6 +6,7 @@ import {
   currentWorkspaceRoot,
   updateAgentProfileSettings,
   updateAutoApproveSettings,
+  updateBinaryPathSetting,
 } from './workspace';
 
 function errorMessage(error: unknown): string {
@@ -20,6 +21,7 @@ export interface HostDepsController {
   closeAgentFullscreen(): Promise<void>;
   onAutoApproveSettingsUpdated(settings: AutoApproveSettings): Promise<void>;
   onAgentProfileSettingsUpdated(): Promise<void>;
+  onAgentConfigUpdated(): Promise<void>;
   syncSessionPermissions(sessionId: string): Promise<void>;
 }
 
@@ -127,6 +129,10 @@ export function createHostDeps(
       });
       terminal.show(true);
       terminal.sendText(trimmed, true);
+    },
+    setBinaryPath: async (path) => {
+      await updateBinaryPathSetting(path);
+      await controller.onAgentConfigUpdated();
     },
     openExternal: async (url) => {
       const value = String(url ?? '').trim();

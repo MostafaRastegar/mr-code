@@ -112,6 +112,11 @@ export const routes: Record<string, RpcRoute> = {
       return null;
   },
 
+  host_set_binary_path: async (args, deps) => {
+      await deps.setBinaryPath(String(args.path ?? ''));
+      return null;
+  },
+
   host_open_external: async (args, deps) => {
       await deps.openExternal(String(args.url ?? ''));
       return null;

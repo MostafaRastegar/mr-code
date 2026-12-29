@@ -7,7 +7,6 @@ import {
   IconExternalLink,
   IconPlayerPlay,
   IconRefresh,
-  IconTerminal,
 } from '@tabler/icons-react';
 import { request } from '../../vscode';
 import { toastStore } from '../../lib/error-handler';
@@ -26,26 +25,31 @@ interface AgentSetupGuideProps {
     error?: string | null;
   } | null;
   starting: boolean;
+  binaryPath: string;
   ensureAgent: () => void;
   startAgent: () => void;
   openOpenCodeCenter: (tab: string) => void;
-  openSettings: () => void;
 }
 
 export function AgentSetupGuide({
   status,
   detection,
   starting,
+  binaryPath,
   ensureAgent,
   startAgent,
   openOpenCodeCenter,
-  openSettings,
 }: AgentSetupGuideProps) {
   const [platform] = useState(() => detectInstallPlatform());
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [runningId, setRunningId] = useState<string | null>(null);
+  const [binaryInput, setBinaryInput] = useState(binaryPath);
+  const [savingBinary, setSavingBinary] = useState(false);
   const copyTimer = useRef<number | null>(null);
   const installOptions = installCommandsForPlatform(platform);
+
+  useEffect(() => {
+    setBinaryInput(binaryPath);
+  }, [binaryPath]);
 
   useEffect(() => {
     return () => {
@@ -64,24 +68,27 @@ export function AgentSetupGuide({
     }
   }
 
-  async function runCommand(id: string, command: string) {
-    setRunningId(id);
+  async function submitBinary(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (savingBinary) return;
+    setSavingBinary(true);
     try {
-      await request('host_run_in_terminal', { command, title: 'Install OpenCode' });
+      await request('host_set_binary_path', { path: binaryInput.trim() });
       toastStore.show({
-        type: 'info',
-        message: 'Installation started in the terminal. Click Retry detection when it finishes.',
-        duration: 4000,
+        type: 'success',
+        message: binaryInput.trim() ? 'Binary path saved' : 'Binary path reset to auto-detect',
+        duration: 2200,
       });
-    } catch (runError) {
-      setRunningId(null);
+    } catch (saveError) {
       toastStore.show({
         type: 'error',
-        message: `Could not open terminal: ${
-          runError instanceof Error ? runError.message : String(runError)
+        message: `Could not save binary path: ${
+          saveError instanceof Error ? saveError.message : String(saveError)
         }`,
         duration: 3500,
       });
+    } finally {
+      setSavingBinary(false);
     }
   }
 
@@ -111,8 +118,8 @@ export function AgentSetupGuide({
         </h5>
         <p>
           MRC Agent searches PATH, npm/Bun/Homebrew/nvm installs, and the desktop app
-          automatically. If nothing is found, run one of these commands in the terminal
-          or install from the website.
+          automatically. If nothing is found, copy one of these commands and run it in the
+          terminal, or install from the website.
         </p>
         <div className="agent-setup-install-list">
           {installOptions.map((option) => (
@@ -131,30 +138,39 @@ export function AgentSetupGuide({
                 >
                   {copiedId === option.id ? <IconCheck size={12} /> : <IconCopy size={12} />}
                 </button>
-                <button
-                  type="button"
-                  className="agent-mini-btn primary"
-                  title="Run in terminal"
-                  aria-label={`Run ${option.label} in terminal`}
-                  disabled={runningId === option.id}
-                  onClick={() => void runCommand(option.id, option.command)}
-                >
-                  <IconTerminal size={12} />
-                  Run
-                </button>
               </div>
             </div>
           ))}
         </div>
+        <form className="agent-setup-binary-form" onSubmit={(event) => void submitBinary(event)}>
+          <label htmlFor="agent-setup-binary-input">Binary path</label>
+          <div className="agent-setup-binary-row">
+            <input
+              id="agent-setup-binary-input"
+              type="text"
+              value={binaryInput}
+              onChange={(event) => setBinaryInput(event.target.value)}
+              placeholder="Auto-detect (leave empty) or /path/to/opencode"
+              spellCheck={false}
+            />
+            <button
+              type="submit"
+              className="agent-btn secondary"
+              disabled={savingBinary}
+            >
+              {savingBinary ? 'Saving…' : 'Apply'}
+            </button>
+          </div>
+          <span className="agent-setup-binary-hint">
+            Sets <code>mrc-agent.binaryPath</code> directly. Leave empty to restore auto-detection.
+          </span>
+        </form>
         <div className="agent-setup-actions start">
           <button type="button" className="agent-btn secondary" onClick={openHomePage}>
             <IconExternalLink size={14} /> opencode.ai
           </button>
           <button type="button" className="agent-btn primary" onClick={ensureAgent}>
             <IconRefresh size={14} /> Retry detection
-          </button>
-          <button type="button" className="agent-btn secondary" onClick={openSettings}>
-            Set binary path manually
           </button>
         </div>
       </div>

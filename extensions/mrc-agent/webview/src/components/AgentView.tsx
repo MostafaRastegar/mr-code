@@ -1648,7 +1648,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
         ensureAgent={ensureAgent}
         startAgent={startAgent}
         openOpenCodeCenter={openOpenCodeCenter}
-        openSettings={() => dispatchWindowEvent(WindowEventName.openSettings)}
+        binaryPath={binaryPath}
       />
       {isReady && (
         <>
@@ -1795,17 +1795,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             />
           )}
 
-          {activeTab === 'help' && (
-            <AgentHelpPanel
-              status={status}
-              detection={detection}
-              starting={starting}
-              ensureAgent={ensureAgent}
-              startAgent={startAgent}
-              openOpenCodeCenter={openOpenCodeCenter}
-              openSettings={() => dispatchWindowEvent(WindowEventName.openSettings)}
-            />
-          )}
+          {activeTab === 'help' && <AgentHelpPanel />}
 
           <AgentComposer
             composer={composer}
