@@ -2,6 +2,12 @@
 
 All notable changes to mrc-agent will be documented in this file.
 
+## [1.2.1] - 2026-12-29
+
+### Fixed
+
+- move help into a Help tab and expose setup guide from composer
+
 ## [1.2.0] - 2026-12-29
 
 ### Added

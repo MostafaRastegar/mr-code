@@ -13,7 +13,7 @@ The Agent sidebar is the main working surface of MRCode Agent. It lives in the *
 
 ```text
 ┌──────────────────────────────────────────┐
-│ ?  Tabs: Chat · Ask · Changes (n) · Ctx  │  ← header
+│ Tabs: Chat · Ask · Changes (n) · Ctx · Help │  ← header
 │ Actions: YOLO badge · New · History · ⋯  │
 ├──────────────────────────────────────────┤
 │ Session bar: agent status · session picker│
@@ -34,11 +34,11 @@ The Agent sidebar is the main working surface of MRCode Agent. It lives in the *
 
 | Control | What it does |
 |---|---|
-| **Guide** (question mark) | Opens the **Quick guide** popover: tab descriptions, MRC slash commands (`/new`, `/btw`, `/compact`, `/fork`, `/abort`, `/center`), OpenCode commands, mentions (`@agent`, `@skill`, `@file`), and shortcuts (++tab++, ++shift+tab++, ++up++, ++esc++) |
 | **Chat** | Conversation with the selected session |
 | **Ask** | Ask mode / `/btw` side questions; shows in the composer |
 | **Changes** | Change review for the current session, with a count badge when files changed |
 | **Context** | Context inspector: context window usage, open editor tabs, attachments, skills, permissions, automatic context |
+| **Help** | Quick guide (tabs, MRC/OpenCode slash commands, mentions, shortcuts) plus the OpenCode connection setup steps; also opened from the Help button in the composer tools row |
 | **YOLO** badge | Visible when global YOLO Mode is enabled; click to manage Auto Approve settings |
 | **New task** (plus) | Start a new session |
 | **Sessions** (history) | Open the session list |

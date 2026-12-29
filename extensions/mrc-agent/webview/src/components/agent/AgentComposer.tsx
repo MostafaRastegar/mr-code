@@ -8,6 +8,7 @@ import {
   IconChevronDown,
   IconCommand,
   IconFile,
+  IconHelp,
   IconPaperclip,
   IconPlayerStop,
   IconRobot,
@@ -395,6 +396,14 @@ export function AgentComposer({
               onClick={() => openOpenCodeCenter('commands')}
             >
               <IconSettings size={15} />
+            </button>
+            <button
+              className="forge-tool-btn"
+              title="Help & quick guide"
+              aria-label="Help & quick guide"
+              onClick={() => onSelectTab('help')}
+            >
+              <IconHelp size={15} />
             </button>
             <span className="forge-composer-hint">
               {btwActive

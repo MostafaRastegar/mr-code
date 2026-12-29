@@ -165,6 +165,10 @@ export const QUICK_GUIDE_SECTIONS: QuickGuideSection[] = [
         label: 'Context',
         description: 'Token usage, attached files, skills, and auto-context.',
       },
+      {
+        label: 'Help',
+        description: 'This guide plus the OpenCode connection setup steps.',
+      },
     ],
   },
   {

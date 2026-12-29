@@ -1,10 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
 import {
   IconAlertTriangle,
   IconDots,
-  IconHelp,
   IconHistory,
   IconMaximize,
   IconMinimize,
@@ -13,7 +11,6 @@ import {
   IconSettings,
   IconX,
 } from '@tabler/icons-react';
-import { QUICK_GUIDE_SECTIONS } from './helpers';
 import type { AgentTabId } from './projections';
 
 interface AgentHeaderProps {
@@ -75,20 +72,6 @@ export function AgentHeader({
   onReloadWindow,
   openOpenCodeCenter,
 }: AgentHeaderProps) {
-  const [guideOpen, setGuideOpen] = useState(false);
-  const guideRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!guideOpen) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (!guideRef.current?.contains(target)) setGuideOpen(false);
-    };
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
-  }, [guideOpen]);
-
   const tabs = [
     { id: 'chat' as AgentTabId, label: 'Chat' },
     { id: 'btw' as AgentTabId, label: 'Ask' },
@@ -99,48 +82,11 @@ export function AgentHeader({
       tone: changeCount > 0 ? 'warn' as const : undefined,
     },
     { id: 'context' as AgentTabId, label: 'Context' },
+    { id: 'help' as AgentTabId, label: 'Help' },
   ];
 
   return (
     <nav className="forge-tabs" aria-label="Agent workspace tabs">
-      <div className="forge-header-guide" ref={guideRef}>
-        <button
-          type="button"
-          className={`agent-icon-btn forge-guide-btn${guideOpen ? ' active' : ''}`}
-          title="Quick guide: tabs, commands, mentions and shortcuts"
-          aria-label="Quick guide"
-          aria-expanded={guideOpen}
-          onClick={() => {
-            setGuideOpen((open) => !open);
-            setSessionMenuOpen(false);
-            setModelMenuOpen(false);
-            setVariantMenuOpen(false);
-            setAgentMenuOpen(false);
-            setMoreMenuOpen(false);
-          }}
-        >
-          <IconHelp size={16} />
-        </button>
-        {guideOpen && (
-          <div
-            className="agent-popover forge-header-popover forge-guide-popover"
-            role="dialog"
-            aria-label="Quick guide"
-          >
-            {QUICK_GUIDE_SECTIONS.map((section) => (
-              <div className="forge-guide-section" key={section.title}>
-                <strong>{section.title}</strong>
-                {section.items.map((item) => (
-                  <div className="forge-guide-item" key={`${section.title}:${item.label}`}>
-                    <code>{item.label}</code>
-                    <span>{item.description}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
       <div className="forge-tabs-list">
         {tabs.map((tab) => (
           <button

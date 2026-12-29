@@ -78,6 +78,7 @@ import {
   AgentComposer,
   AgentContextPanel,
   AgentHeader,
+  AgentHelpPanel,
   AgentSetup,
   AgentSessionBar,
   FormModal,
@@ -1438,7 +1439,13 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ tab?: AgentTabId }>).detail;
       const tab = detail?.tab;
-      if (tab === 'chat' || tab === 'btw' || tab === 'changes' || tab === 'context') {
+      if (
+        tab === 'chat' ||
+        tab === 'btw' ||
+        tab === 'changes' ||
+        tab === 'context' ||
+        tab === 'help'
+      ) {
         setActiveTab(tab);
       }
     };
@@ -1785,6 +1792,18 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
               autoContext={autoContext}
               setAutoContext={setAutoContext}
               onSelectTab={handleSelectTab}
+            />
+          )}
+
+          {activeTab === 'help' && (
+            <AgentHelpPanel
+              status={status}
+              detection={detection}
+              starting={starting}
+              ensureAgent={ensureAgent}
+              startAgent={startAgent}
+              openOpenCodeCenter={openOpenCodeCenter}
+              openSettings={() => dispatchWindowEvent(WindowEventName.openSettings)}
             />
           )}
 
