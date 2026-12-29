@@ -68,7 +68,9 @@ export const routes: Record<string, RpcRoute> = {
           if (typeof value === 'boolean') updates[key] = value;
         }
       }
-      return deps.updateAutoApprove(updates);
+      const scope =
+        args.scope === 'workspace' || args.scope === 'global' ? args.scope : undefined;
+      return deps.updateAutoApprove(updates, scope);
   },
 
   host_update_agent_profiles: async (args, deps) => {
@@ -99,6 +101,19 @@ export const routes: Record<string, RpcRoute> = {
 
   host_open_text_document: async (args, deps) => {
       await deps.openTextDocument(args.path);
+      return null;
+  },
+
+  host_run_in_terminal: async (args, deps) => {
+      await deps.runInTerminal(
+        String(args.command ?? ''),
+        typeof args.title === 'string' ? args.title : undefined
+      );
+      return null;
+  },
+
+  host_open_external: async (args, deps) => {
+      await deps.openExternal(String(args.url ?? ''));
       return null;
   },
 

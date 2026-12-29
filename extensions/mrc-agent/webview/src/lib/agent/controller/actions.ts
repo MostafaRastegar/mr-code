@@ -238,9 +238,15 @@ export const SIDE_QUESTION_PREFIX = [
   'Do not call any tools and do not take any actions.',
 ].join(' ');
 
+function isSessionBusySnapshot(session: { time?: { busy?: number; idle?: number } } | undefined): boolean {
+  if (!session) return false;
+  return (session.time?.busy ?? 0) > (session.time?.idle ?? 0);
+}
+
 export async function generateSideQuestion(
   question: string,
-  sessionId?: string
+  sessionId?: string,
+  agentOverride?: string | null
 ): Promise<{ text: string; tokens?: unknown; cost?: unknown }> {
   const trimmed = question.trim();
   if (!trimmed) throw new Error('Question is empty');
@@ -253,15 +259,33 @@ export async function generateSideQuestion(
     target = created?.id ?? get(agentStore).activeSessionId;
   }
   if (!target) throw new Error('No active session');
+  const resolvedTarget = target;
+  const overrideAgent = agentOverride?.trim() ?? '';
+  const sessionSnapshot = get(agentStore).sessions.find((item) => item.id === resolvedTarget);
+  const originalAgent = sessionSnapshot?.agent ?? get(agentStore).selectedAgent ?? '';
+  const canOverride =
+    Boolean(overrideAgent) &&
+    Boolean(originalAgent) &&
+    overrideAgent !== originalAgent &&
+    !isSessionBusySnapshot(sessionSnapshot);
+  let switched = false;
   try {
+    if (canOverride) {
+      try {
+        await agentApi.setMode(resolvedTarget, overrideAgent);
+        switched = true;
+      } catch {
+        switched = false;
+      }
+    }
     const response = await agentApi.generateFromSession(
-      target,
+      resolvedTarget,
       `${SIDE_QUESTION_PREFIX}\n\n${trimmed}`
     );
     const data = response?.data ?? {};
     const text = typeof data.text === 'string' ? data.text : '';
     if (!text.trim()) throw new Error('OpenCode returned an empty answer');
-    void refreshContextUsage(target);
+    void refreshContextUsage(resolvedTarget);
     return { text, tokens: data.tokens, cost: data.cost };
   } catch (error) {
     const message = errorMessage(error);
@@ -269,6 +293,18 @@ export async function generateSideQuestion(
       state.error = message;
     });
     throw new Error(message);
+  } finally {
+    if (switched && originalAgent) {
+      const currentSession = get(agentStore).sessions.find((item) => item.id === resolvedTarget);
+      const currentAgent = currentSession?.agent ?? originalAgent;
+      if (currentAgent === originalAgent) {
+        try {
+          await agentApi.setMode(resolvedTarget, originalAgent);
+        } catch {
+          // Best effort restore; the server keeps the last configured agent.
+        }
+      }
+    }
   }
 }
 

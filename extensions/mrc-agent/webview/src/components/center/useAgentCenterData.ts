@@ -486,7 +486,11 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
     }
   }
 
-  async function updateAutoApprove(key: keyof AutoApproveSettings, value: boolean) {
+  async function updateAutoApprove(
+    key: keyof AutoApproveSettings,
+    value: boolean,
+    scope?: 'workspace' | 'global'
+  ) {
     if (autoApprovePending) return;
     setAutoApprovePending(key);
     setError(null);
@@ -494,6 +498,7 @@ export function useAgentCenterData(options: { visible: boolean; initialTab?: str
       const response = await request<Partial<AutoApproveSettings>>('host_update_auto_approve', {
         key,
         value,
+        ...(scope ? { scope } : {}),
       });
       if (response && typeof response === 'object') {
         applyHostSettings({ autoApprove: response });

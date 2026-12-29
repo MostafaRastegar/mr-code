@@ -2,7 +2,7 @@
   "name": "mrc-agent",
   "displayName": "MRCode Agent",
   "description": "OpenCode agent sidebar and Agent Center for MRCode and VS Code.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "publisher": "MostafaRastegar",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -265,10 +265,10 @@
           ],
           "enumDescriptions": [
             "Ask before reading files unless auto-approval allows them.",
-            "Legacy allow mode: behave like Auto Approve \u2192 Read project files."
+            "Legacy allow mode: behave like Auto Approve → Read project files."
           ],
           "default": "ask",
-          "description": "Legacy file-read permission policy. When set to allow, it behaves like Auto Approve \u2192 Read project files."
+          "description": "Legacy file-read permission policy. When set to allow, it behaves like Auto Approve → Read project files."
         },
         "mrc-agent.prewarm": {
           "type": "boolean",
@@ -309,6 +309,16 @@
           "type": "boolean",
           "default": false,
           "description": "Workspace setting. Extend command auto-approval to commands requiring approval. Requires Execute safe commands."
+        },
+        "mrc-agent.autoApprove.gitCommit": {
+          "type": "boolean",
+          "default": false,
+          "description": "Auto-approve git commit commands. Can also be set globally; workspace settings override the global default."
+        },
+        "mrc-agent.autoApprove.gitPush": {
+          "type": "boolean",
+          "default": false,
+          "description": "Auto-approve git push commands. Force pushes, mirrors, and remote deletes still require approval. Can also be set globally; workspace settings override the global default."
         },
         "mrc-agent.autoApprove.browser": {
           "type": "boolean",

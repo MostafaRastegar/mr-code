@@ -48,11 +48,16 @@ export interface HostDeps {
     options: { placeholder?: string; value?: string }
   ): Promise<string | null>;
   notify(type: string, message: string): Promise<void>;
-  updateAutoApprove(updates: Partial<Record<AutoApproveSettingKey, boolean>>): Promise<AutoApproveSettings>;
+  updateAutoApprove(
+    updates: Partial<Record<AutoApproveSettingKey, boolean>>,
+    scope?: 'workspace' | 'global'
+  ): Promise<AutoApproveSettings>;
   updateAgentProfiles(updates: AgentProfileSettingsUpdate): Promise<HostConfig>;
   syncSessionPermissions(sessionId: string): Promise<void>;
   readFile(path: string): Promise<string>;
   openTextDocument(path: string): Promise<void>;
+  runInTerminal(command: string, title?: string): Promise<void>;
+  openExternal(url: string): Promise<void>;
 }
 
 export type RpcRoute = (

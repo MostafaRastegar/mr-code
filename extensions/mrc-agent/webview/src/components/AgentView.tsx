@@ -338,7 +338,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     activeTab,
     autoContext.gitChanges
   );
-  const { btwEntries, btwAsking, askBtw, clearBtwChat } = useAgentBtw(
+  const { btwEntries, btwAsking, askBtw, clearBtwChat, askAgent, setAskAgent } = useAgentBtw(
     activeSessionId,
     setActiveTab
   );
@@ -661,7 +661,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   async function handleSend() {
     const text = composer;
     const draftKeyAtStart = draftKeyRef.current;
-    if (!text.trim() || sending) return;
+    if (!text.trim() || sending || btwAsking) return;
     if (activeTab === 'btw') {
       if (btwAsking) return;
       const trimmed = text.trim();
@@ -1259,12 +1259,13 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
         lastAssistantMessage && messageCopyText(lastAssistantMessage).trim()
       ),
     });
-  const activeAgent = agents.find((agent) => agent.id === activeProfile.agent);
-  const modeLabel = activeAgent?.name ?? activeProfile.agent;
+  const effectiveAgentId = btwActive ? askAgent ?? activeProfile.agent : activeProfile.agent;
+  const activeAgent = agents.find((agent) => agent.id === effectiveAgentId);
+  const modeLabel = activeAgent?.name ?? effectiveAgentId;
   const agentThemeMode = detectWebviewThemeMode();
   const activeAgentColor = useMemo(
-    () => resolveAgentAccent(activeProfile.agent, agents, agentThemeMode),
-    [activeProfile.agent, agents, agentThemeMode]
+    () => resolveAgentAccent(effectiveAgentId, agents, agentThemeMode),
+    [effectiveAgentId, agents, agentThemeMode]
   );
 
   useEffect(() => {
@@ -1273,7 +1274,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
       if (event.key !== 'Tab') return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.defaultPrevented || event.isComposing) return;
-      if (btwActive || activeForm) return;
+      if (activeForm) return;
       if (composerTrigger && composerSuggestions.length > 0) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       const isComposer = target === composerInputRef.current;
@@ -1283,8 +1284,9 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
       ) {
         return;
       }
-      const nextAgent = cycleAgentId(agents, activeProfile.agent, event.shiftKey ? -1 : 1);
-      if (!nextAgent || nextAgent === activeProfile.agent) return;
+      const currentAgentId = btwActive ? askAgent ?? activeProfile.agent : activeProfile.agent;
+      const nextAgent = cycleAgentId(agents, currentAgentId, event.shiftKey ? -1 : 1);
+      if (!nextAgent || nextAgent === currentAgentId) return;
       event.preventDefault();
       event.stopPropagation();
       setSessionMenuOpen(false);
@@ -1293,13 +1295,16 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
       setAgentMenuOpen(false);
       setMoreMenuOpen(false);
       setComposerTrigger(null);
-      void updateActiveProfile({ agent: nextAgent });
+      if (btwActive) setAskAgent(nextAgent);
+      else void updateActiveProfile({ agent: nextAgent });
     };
     window.addEventListener('keydown', handleCycleKey, true);
     return () => window.removeEventListener('keydown', handleCycleKey, true);
   }, [
     isReady,
     btwActive,
+    askAgent,
+    setAskAgent,
     activeForm,
     composerTrigger,
     composerSuggestions.length,
@@ -1819,7 +1824,9 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             modelVariants={modelVariants}
             activeVariant={activeVariant}
             agents={agents}
-            activeProfile={activeProfile}
+            activeProfile={
+              btwActive && askAgent ? { ...activeProfile, agent: askAgent } : activeProfile
+            }
             btwActive={btwActive}
             activeTab={activeTab}
             defaultModel={defaultModel}
@@ -1853,7 +1860,13 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             selectComposerSuggestion={selectComposerSuggestion}
             onSelectModel={handleSelectModel}
             onSelectVariant={handleSelectVariant}
-            onAgentChange={(agentId) => void updateActiveProfile({ agent: agentId })}
+            onAgentChange={(agentId) => {
+              if (btwActive) {
+                setAskAgent(agentId);
+                return;
+              }
+              void updateActiveProfile({ agent: agentId });
+            }}
             updateActiveProfile={updateActiveProfile}
             openOpenCodeCenter={openOpenCodeCenter}
             abortCurrentSession={stopCurrentSession}

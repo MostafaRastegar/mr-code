@@ -548,11 +548,10 @@ export function AgentComposer({
             <button
               className="forge-mode-btn"
               onClick={() => setAgentMenuOpen((open) => !open)}
-              disabled={btwActive}
               aria-expanded={agentMenuOpen}
               title={
                 btwActive
-                  ? 'Agent mode changes are disabled in Ask mode'
+                  ? 'Ask agent for this session (Tab / Shift+Tab)'
                   : 'Agent mode for this session (Tab / Shift+Tab)'
               }
             >

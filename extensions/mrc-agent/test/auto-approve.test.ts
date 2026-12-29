@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildWorkspacePermissionRules,
+  classifyGitTransfer,
   DEFAULT_AUTO_APPROVE_SETTINGS,
   evaluateAutoApproval,
   managedActionsDeniedByRules,
@@ -231,6 +232,8 @@ test('auto approve keys are partitioned into workspace and global scopes', () =>
     'editAll',
     'executeSafe',
     'executeAll',
+    'gitCommit',
+    'gitPush',
   ]);
   assert.deepEqual([...GLOBAL_AUTO_APPROVE_KEYS], ['browser', 'mcp', 'notifications', 'yolo']);
   for (const key of WORKSPACE_AUTO_APPROVE_KEYS) {
@@ -303,4 +306,44 @@ test('managed permission rules never override agent deny rules', () => {
     { action: '*', resource: '*', effect: 'deny' },
   ]);
   assert.equal(buildWorkspacePermissionRules(wildcardDenied).length, 0);
+});
+
+test('git commit and push are workspace permissions with their own toggles', () => {
+  for (const key of ['gitCommit', 'gitPush'] as const) {
+    assert.equal(isWorkspaceAutoApproveKey(key), true, key);
+    assert.equal(isGlobalAutoApproveKey(key), false, key);
+    assert.equal(WORKSPACE_AUTO_APPROVE_KEYS.includes(key), true, key);
+  }
+  assert.equal(approve('shell', ['git commit -m "fix"'], {}).approved, false);
+  const commit = approve('shell', ['git commit -m "fix"'], { gitCommit: true });
+  assert.equal(commit.approved, true);
+  assert.equal(commit.category, 'git-commit');
+  assert.equal(approve('shell', ['git commit --amend --no-edit'], { gitCommit: true }).approved, true);
+
+  assert.equal(approve('shell', ['git push origin main'], {}).approved, false);
+  const push = approve('shell', ['git push origin main'], { gitPush: true });
+  assert.equal(push.approved, true);
+  assert.equal(push.category, 'git-push');
+  assert.equal(approve('shell', ['git -C repo push'], { gitPush: true }).approved, true);
+
+  const force = approve('shell', ['git push --force origin main'], { gitPush: true });
+  assert.equal(force.approved, false);
+  assert.equal(
+    approve('shell', ['git push -f origin main'], { gitPush: true, executeAll: true }).approved,
+    true
+  );
+  assert.equal(approve('shell', ['git push --delete origin old'], { gitPush: true }).approved, false);
+  assert.equal(approve('shell', ['git push origin +main'], { gitPush: true }).approved, false);
+  assert.equal(approve('shell', ['git push --mirror'], { gitPush: true }).approved, false);
+  assert.equal(approve('shell', ['git push origin main'], { gitPush: false }).approved, false);
+});
+
+test('git transfer classifier handles chained commands and flags', () => {
+  assert.equal(classifyGitTransfer('git commit -m "msg"'), 'commit');
+  assert.equal(classifyGitTransfer('git push origin main'), 'push');
+  assert.equal(classifyGitTransfer('git push --force-with-lease origin main'), 'push-force');
+  assert.equal(classifyGitTransfer('git commit -m "x" && rm -rf /'), null);
+  assert.equal(classifyGitTransfer('git status'), null);
+  assert.equal(classifyGitTransfer('ls -la'), null);
+  assert.equal(classifyGitTransfer('git push origin main; echo hi'), null);
 });

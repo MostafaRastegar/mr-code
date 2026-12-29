@@ -23,6 +23,8 @@ MRCode Agent contributes settings under the `mrc-agent.*` namespace and the **MR
 | `mrc-agent.autoApprove.editAll` | boolean | `false` | Workspace | Extend edit auto-approval outside the workspace (requires **Edit project files**) |
 | `mrc-agent.autoApprove.executeSafe` | boolean | `true` | Workspace | Auto-approve terminal commands classified as safe |
 | `mrc-agent.autoApprove.executeAll` | boolean | `false` | Workspace | Extend command auto-approval to commands requiring approval (requires **Execute safe commands**) |
+| `mrc-agent.autoApprove.gitCommit` | boolean | `false` | Workspace / Global default | Auto-approve `git commit` commands |
+| `mrc-agent.autoApprove.gitPush` | boolean | `false` | Workspace / Global default | Auto-approve plain `git push` commands; force pushes and remote deletes still require approval |
 | `mrc-agent.autoApprove.browser` | boolean | `false` | Global | Auto-approve browser web fetch and web search tools |
 | `mrc-agent.autoApprove.mcp` | boolean | `false` | Global | Auto-approve MCP server tools and resources |
 | `mrc-agent.autoApprove.notifications` | boolean | `false` | Global | Show host and OS notifications for required approvals and commands running longer than 30 seconds |
