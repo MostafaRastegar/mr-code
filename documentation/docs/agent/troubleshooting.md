@@ -102,7 +102,7 @@ If `mrc-agent.binaryPath` is set to a path that does not exist, the extension re
 1. Open Extensions (++ctrl+shift+x++) → **Installed** and confirm **MRCode Agent** is **Active**.
 2. Verify the host meets the minimum version: MRCode or VS Code 1.90+.
 3. Reload the window.
-4. Reinstall from `extensions/mrc-agent/mrc-agent-1.2.4.vsix` if the installed build is stale.
+4. Reinstall from `extensions/mrc-agent/mrc-agent-1.2.5.vsix` if the installed build is stale.
 
 ---
 

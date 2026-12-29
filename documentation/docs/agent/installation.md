@@ -16,12 +16,12 @@ MRCode Agent is an extension for MRCode and Visual Studio Code. It requires a lo
     The repository includes a packaged VSIX:
 
     ```bash
-    extensions/mrc-agent/mrc-agent-1.2.4.vsix
+    extensions/mrc-agent/mrc-agent-1.2.5.vsix
     ```
 
     1. Open the Extensions view (++ctrl+shift+x++).
     2. Switch to the **Installed** tab and click **Install from VSIX…**.
-    3. Select `mrc-agent-1.2.4.vsix` and reload the window when prompted.
+    3. Select `mrc-agent-1.2.5.vsix` and reload the window when prompted.
 
 === "Build and package"
 
@@ -32,7 +32,7 @@ MRCode Agent is an extension for MRCode and Visual Studio Code. It requires a lo
     npm test
     npm run build
     npm run package
-    # installs mrc-agent-1.2.4.vsix
+    # installs mrc-agent-1.2.5.vsix
     ```
 
 === "From the marketplace"
