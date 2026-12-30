@@ -3112,7 +3112,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -3164,7 +3164,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-agent"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "libc",
  "reqwest 0.11.27",
@@ -3177,7 +3177,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "directories",
  "pyo3",
@@ -3191,7 +3191,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-core-python"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "mrcode-core",
  "pyo3",
@@ -3199,7 +3199,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-dap"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3211,7 +3211,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-extension-host"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "aes-gcm",
  "governor",
@@ -3233,7 +3233,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-lsp"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "lsp-types",
  "serde",
@@ -3245,7 +3245,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-remote"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "git2",
  "globset",
@@ -3264,7 +3264,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-session"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "chrono",
  "globset",
@@ -3292,7 +3292,7 @@ dependencies = [
 
 [[package]]
 name = "mrcode-terminal"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "portable-pty",
  "serde",
