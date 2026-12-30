@@ -305,3 +305,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.result-item.active {
+  background: var(--color-selection-bg);
+}
+
+.result-match {
+  background: color-mix(in srgb, var(--color-warning) 35%, transparent);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}

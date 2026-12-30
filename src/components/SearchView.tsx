@@ -4,10 +4,11 @@ import { invoke } from '../lib/tauri';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { workspaceStore } from '../stores/workspace';
-import { editorStore } from '../stores/editor';
+import { editorPathToUri, editorStore } from '../stores/editor';
 import { get } from '../lib/store';
 import { resolveLanguageForFile } from '../lib/language-resolver';
 import { settingsStore } from '../lib/settings-store';
+import { getMonacoInstance } from '../lib/monaco-instance';
 import { showAlertPrompt, showConfirmPrompt } from '../stores/windowPrompt';
 import { IconFile, IconReplace, IconSearch, IconX } from '@tabler/icons-react';
 import { consumeSearchMode, searchModeRequest } from '../lib/activity-store';
@@ -31,15 +32,61 @@ function buildExcludePattern(manualPattern: string): string | null {
   return configured.length > 0 ? configured.join(',') : null;
 }
 
-function groupResultsByFile(results: SearchResult[]): Map<string, SearchResult[]> {
-  const map = new Map<string, SearchResult[]>();
-  for (const result of results) {
+interface IndexedSearchResult {
+  result: SearchResult;
+  index: number;
+}
+
+function groupResultsByFile(results: SearchResult[]): Map<string, IndexedSearchResult[]> {
+  const map = new Map<string, IndexedSearchResult[]>();
+  results.forEach((result, index) => {
     if (!map.has(result.path)) {
       map.set(result.path, []);
     }
-    map.get(result.path)!.push(result);
-  }
+    map.get(result.path)!.push({ result, index });
+  });
   return map;
+}
+
+function scalarOffsetToUtf16(text: string, scalarOffset: number): number {
+  let utf16Offset = 0;
+  let scalarCount = 0;
+  for (const char of text) {
+    if (scalarCount >= scalarOffset) break;
+    utf16Offset += char.length;
+    scalarCount += 1;
+  }
+  return utf16Offset;
+}
+
+function splitHighlightedLine(
+  text: string,
+  column: number,
+  match: string
+): { before: string; matched: string; after: string } {
+  const chars = Array.from(text);
+  const start = Math.max(0, Math.min(chars.length, column - 1));
+  const matchChars = Array.from(match);
+  const end = Math.min(chars.length, start + matchChars.length);
+  return {
+    before: chars.slice(0, start).join(''),
+    matched: chars.slice(start, end).join(''),
+    after: chars.slice(end).join(''),
+  };
+}
+
+async function waitForEditorModel(path: string, timeoutMs = 2000): Promise<boolean> {
+  const targetUri = editorPathToUri(path);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const editor = getMonacoInstance();
+    const model = editor?.getModel?.();
+    if (editor && model && model.uri?.toString?.() === targetUri) {
+      return true;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 16));
+  }
+  return false;
 }
 
 export default function SearchView() {
@@ -54,11 +101,16 @@ export default function SearchView() {
   const [includePattern, setIncludePattern] = useState('');
   const [excludePattern, setExcludePattern] = useState('');
   const [showReplace, setShowReplace] = useState(false);
+  const [activeResultIndex, setActiveResultIndex] = useState(-1);
   const [_selectedFiles, setSelectedFiles] = useState<Set<string>>(() => new Set());
 
   const searchTimeoutRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const searchResultsRef = useRef<SearchResult[]>([]);
+  const activeResultIndexRef = useRef(-1);
+  searchResultsRef.current = searchResults;
+  activeResultIndexRef.current = activeResultIndex;
   const searchModeRequested = useStoreValue(searchModeRequest);
 
   useEffect(() => {
@@ -102,6 +154,7 @@ export default function SearchView() {
     } = paramsRef.current;
     if (!rootPath || !query.trim()) {
       setSearchResults([]);
+      setActiveResultIndex(-1);
       return;
     }
 
@@ -126,9 +179,11 @@ export default function SearchView() {
       });
 
       setSearchResults(results);
+      setActiveResultIndex(-1);
     } catch (error) {
       console.error('[Search] Error:', error);
       setSearchResults([]);
+      setActiveResultIndex(-1);
     } finally {
       setSearching(false);
     }
@@ -142,6 +197,7 @@ export default function SearchView() {
 
     if (!query.trim()) {
       setSearchResults([]);
+      setActiveResultIndex(-1);
       return;
     }
 
@@ -157,26 +213,59 @@ export default function SearchView() {
     }
   }
 
-  async function openResult(result: SearchResult) {
+  async function openResult(result: SearchResult, index?: number) {
     try {
+      if (typeof index === 'number') {
+        setActiveResultIndex(index);
+        activeResultIndexRef.current = index;
+      }
       const fullPath = `${get(workspaceStore).rootPath}/${result.path}`;
       const content = await invoke<string>('read_file', { path: fullPath });
       const language = await invoke<string>('get_file_language', { path: fullPath });
 
       editorStore.openFile(fullPath, content, resolveLanguageForFile(fullPath, language));
 
-      setTimeout(() => {
-        editorStore.navigateToLine(result.line, result.column);
-      }, 100);
+      const ready = await waitForEditorModel(fullPath);
+      if (!ready) return;
+      const startOffset = scalarOffsetToUtf16(result.text, Math.max(0, result.column - 1));
+      const startColumn = startOffset + 1;
+      const endColumn = startColumn + result.match.length;
+      editorStore.navigateToLine(result.line, startColumn, endColumn);
     } catch (error) {
       console.error('[Search] Failed to open file:', error);
     }
   }
 
+  function navigateResult(result: SearchResult, index: number) {
+    void openResult(result, index);
+  }
+
+  useEffect(() => {
+    const handleFindNavigation = (event: KeyboardEvent) => {
+      if (event.key !== 'F4' || event.altKey || event.ctrlKey || event.metaKey) return;
+      const results = searchResultsRef.current;
+      if (results.length === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const current = activeResultIndexRef.current;
+      const delta = event.shiftKey ? -1 : 1;
+      const next =
+        current < 0
+          ? event.shiftKey
+            ? results.length - 1
+            : 0
+          : (current + delta + results.length) % results.length;
+      void openResult(results[next], next);
+    };
+    window.addEventListener('keydown', handleFindNavigation, true);
+    return () => window.removeEventListener('keydown', handleFindNavigation, true);
+  }, []);
+
   function clearSearch() {
     paramsRef.current = { ...paramsRef.current, searchQuery: '' };
     setSearchQuery('');
     setSearchResults([]);
+    setActiveResultIndex(-1);
     setSelectedFiles(new Set());
   }
 
@@ -389,18 +478,31 @@ export default function SearchView() {
                     <span className="result-count">{results.length}</span>
                   </div>
                   <div className="file-results">
-                    {results.map((result, index) => (
-                      <button
-                        key={`${result.line}:${result.column}:${index}`}
-                        className="result-item"
-                        onClick={() => openResult(result)}
-                      >
-                        <span className="line-number">
-                          {result.line}:{result.column}
-                        </span>
-                        <span className="result-text">{result.text}</span>
-                      </button>
-                    ))}
+                    {results.map(({ result, index }) => {
+                      const highlighted = splitHighlightedLine(
+                        result.text,
+                        result.column,
+                        result.match
+                      );
+                      return (
+                        <button
+                          key={`${result.line}:${result.column}:${index}`}
+                          className={`result-item${
+                            activeResultIndex === index ? ' active' : ''
+                          }`}
+                          onClick={() => navigateResult(result, index)}
+                        >
+                          <span className="line-number">
+                            {result.line}:{result.column}
+                          </span>
+                          <span className="result-text">
+                            {highlighted.before}
+                            <mark className="result-match">{highlighted.matched}</mark>
+                            {highlighted.after}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               ))}
