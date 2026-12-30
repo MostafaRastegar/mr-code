@@ -2,5 +2,6 @@
   "mrc-agent.autoApprove.editAll": false,
   "mrc-agent.autoApprove.editProject": true,
   "mrc-agent.autoApprove.executeSafe": true,
-  "mrc-agent.autoApprove.readProject": true
+  "mrc-agent.autoApprove.readProject": true,
+  "mrc-agent.binaryPath": "/home/mr/.opencode/bin/opencode"
 }
