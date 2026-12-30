@@ -1,6 +1,6 @@
 {
   "name": "mrcode",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "A fully hackable Visual Studio Code alternative. Built in Rust.",
   "keywords": [
     "vscode-alternative",
