@@ -293,3 +293,36 @@
   border-color: var(--color-error);
   color: var(--color-text-on-accent);
 }
+
+.upstream-btn {
+  padding: 4px;
+  background: transparent;
+  border: 1px solid var(--color-warning);
+  border-radius: 3px;
+  color: var(--color-warning);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.1s;
+}
+
+.upstream-btn:hover:not(:disabled) {
+  background: var(--color-warning);
+  color: var(--color-text-on-accent);
+}
+
+.upstream-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.upstream-spinner {
+  animation: upstream-spin 0.8s linear infinite;
+}
+
+@keyframes upstream-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

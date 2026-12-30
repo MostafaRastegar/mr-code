@@ -38,6 +38,17 @@
   color: var(--text-primary);
 }
 
+.git-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.refresh-btn.active {
+  background: var(--color-selection-bg);
+  color: var(--color-text);
+}
+
 .git-content {
   flex: 1;
   overflow-y: auto;
@@ -560,6 +571,48 @@
   background: color-mix(in srgb, var(--color-accent) 7%, transparent);
 }
 
+.change-folder {
+  display: flex;
+  align-items: center;
+  padding: 3px 12px;
+}
+
+.change-folder-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-family: var(--font-mono, 'Droid Sans Mono', monospace);
+  cursor: pointer;
+  text-align: left;
+}
+
+.change-folder-toggle:hover {
+  color: var(--text-primary);
+}
+
+.change-folder-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change-folder-count {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--bg-active);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-family: inherit;
+}
+
 .change-item:hover .file-actions {
   opacity: 1;
 }
@@ -623,4 +676,14 @@
 .discard-btn:hover {
   background: var(--color-error);
   border-color: var(--color-error);
+}
+
+.action-btn.upstream-action-btn {
+  color: var(--color-warning);
+  border-color: var(--color-warning);
+}
+
+.action-btn.upstream-action-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-warning) 18%, transparent);
+  color: var(--color-warning);
 }

@@ -10,7 +10,8 @@ import { get } from '../lib/store';
 import { showConfirmPrompt } from '../stores/windowPrompt';
 import { showDiff } from '../stores/diffViewer';
 import { WindowEventName } from '../lib/contracts/events';
-import { gitStatusStore, refreshGitStatus } from '../stores/git';
+import { gitStatusStore, refreshGitStatus, type GitChange } from '../stores/git';
+import { buildGitChangesTree, countTreeFiles, type GitTreeNode } from '../lib/git-changes-tree';
 import { extensionCommands } from '../lib/contracts/commands';
 
 export interface CommitSuggestion {
@@ -34,9 +35,14 @@ import {
   IconCheck,
   IconChevronDown,
   IconCircleFilled,
+  IconChevronRight,
+  IconCloudUpload,
   IconFileDiff,
+  IconFolder,
   IconGitBranch,
   IconGitCommit,
+  IconList,
+  IconListTree,
   IconLoader2,
   IconMinus,
   IconPlayerStop,
@@ -55,6 +61,8 @@ interface CommitSuggestionItem extends CommitSuggestion {
   error: string | null;
 }
 
+const GIT_TREE_VIEW_STORAGE_KEY = 'mrcode-git-changes-tree-view';
+
 const GENERATION_PHASE_LABELS: Record<CommitGenerationPhase, string> = {
   preparing: 'Preparing changes...',
   'starting-agent': 'Starting agent...',
@@ -72,8 +80,17 @@ export default function GitView() {
   const loadError = useStoreSelector(gitStatusStore, (s) => s.error);
   const [commitMessage, setCommitMessage] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
-  const [remoteAction, setRemoteAction] = useState<'pull' | 'push' | 'sync' | null>(null);
+  const [remoteAction, setRemoteAction] = useState<'pull' | 'push' | 'sync' | 'upstream' | null>(null);
   const [branchSwitcherVisible, setBranchSwitcherVisible] = useState(false);
+  const [changesTreeView, setChangesTreeView] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(GIT_TREE_VIEW_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [collapsedTreeDirs, setCollapsedTreeDirs] = useState<Set<string>>(() => new Set());
   const [commitSuggestions, setCommitSuggestions] = useState<CommitSuggestionItem[]>([]);
   const [generating, setGenerating] = useState(false);
   const [generationPhase, setGenerationPhase] = useState<CommitGenerationPhase | null>(
@@ -243,6 +260,27 @@ export default function GitView() {
     } catch (e) {
       console.error('[Git] Push failed:', e);
       setActionError(`Push failed: ${e}`);
+    } finally {
+      setRemoteAction(null);
+    }
+  }
+
+  async function handleSetUpstream() {
+    const repoPath = rootPathRef.current;
+    const currentStatus = get(gitStatusStore).status;
+    if (!repoPath || !currentStatus?.branch || remoteAction) return;
+
+    setRemoteAction('upstream');
+    try {
+      const result = await invoke<string>('git_set_upstream', {
+        repoPath,
+        branchName: currentStatus.branch,
+      });
+      console.log('[Git] Set upstream:', result);
+      await loadGitStatusRef.current();
+    } catch (e) {
+      console.error('[Git] Set upstream failed:', e);
+      setActionError(`Set upstream failed: ${e}`);
     } finally {
       setRemoteAction(null);
     }
@@ -562,18 +600,143 @@ export default function GitView() {
     }
   }
 
+  function toggleTreeView() {
+    setChangesTreeView((current) => {
+      const next = !current;
+      try {
+        window.localStorage.setItem(GIT_TREE_VIEW_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // storage unavailable
+      }
+      return next;
+    });
+  }
+
+  function toggleTreeDir(key: string) {
+    setCollapsedTreeDirs((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function renderChangeItem(change: GitChange, staged: boolean, depth = 0) {
+    const StatusIcon = getStatusIcon(change.status);
+    return (
+      <div
+        className="change-item"
+        key={change.path}
+        style={depth > 0 ? { paddingLeft: 12 + depth * 14 } : undefined}
+      >
+        <span className="status-icon" style={{ color: getStatusColor(change.status) }}>
+          <StatusIcon size={14} stroke={2} />
+        </span>
+        <button
+          className="change-path"
+          title={change.path}
+          type="button"
+          onClick={() => viewDiff(change.path, staged)}
+        >
+          {depth > 0 ? change.path.split(/[\\/]/).pop() || change.path : change.path}
+        </button>
+        <div className="file-actions">
+          <button
+            className="file-action-btn"
+            onClick={() => viewDiff(change.path, staged)}
+            title="View Diff"
+          >
+            <IconFileDiff size={13} />
+          </button>
+          {staged ? (
+            <button
+              className="file-action-btn"
+              onClick={() => unstageFile(change.path)}
+              title="Unstage"
+            >
+              <IconMinus size={13} />
+            </button>
+          ) : (
+            <>
+              <button
+                className="file-action-btn"
+                onClick={() => stageFile(change.path)}
+                title="Stage"
+              >
+                <IconPlus size={13} />
+              </button>
+              <button
+                className="file-action-btn discard-btn"
+                onClick={() => discardFile(change.path)}
+                title="Discard Changes"
+              >
+                <IconTrash size={13} />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  function renderTreeNodes(nodes: GitTreeNode[], staged: boolean, depth = 0): React.ReactNode {
+    return nodes.map((node) => {
+      if (node.type === 'file') {
+        return renderChangeItem(node.change, staged, depth + 1);
+      }
+      const key = `${staged ? 'staged' : 'unstaged'}:${node.path}`;
+      const collapsed = collapsedTreeDirs.has(key);
+      return (
+        <div className="change-tree-group" key={`folder:${staged ? 's' : 'u'}:${node.path}`}>
+          <div
+            className="change-folder"
+            style={{ paddingLeft: 12 + depth * 14 }}
+          >
+            <button
+              className="change-folder-toggle"
+              type="button"
+              onClick={() => toggleTreeDir(key)}
+              title={node.path}
+              aria-expanded={!collapsed}
+            >
+              {collapsed ? (
+                <IconChevronRight size={13} />
+              ) : (
+                <IconChevronDown size={13} />
+              )}
+              <IconFolder size={13} />
+              <span className="change-folder-name">{node.name}</span>
+              <span className="change-folder-count">{countTreeFiles(node.children)}</span>
+            </button>
+          </div>
+          {!collapsed && renderTreeNodes(node.children, staged, depth + 1)}
+        </div>
+      );
+    });
+  }
+
   return (
     <>
       <div className="git-view" role="navigation" aria-label="Git">
         <div className="git-header">
           <h3>SOURCE CONTROL</h3>
-          <button
-            className="refresh-btn"
-            onClick={() => loadGitStatusRef.current()}
-            title="Refresh"
-          >
-            <IconRefresh size={14} />
-          </button>
+          <div className="git-header-actions">
+            <button
+              className={`refresh-btn${changesTreeView ? ' active' : ''}`}
+              onClick={toggleTreeView}
+              title={changesTreeView ? 'Show changes as flat list' : 'Show changes as tree'}
+              aria-pressed={changesTreeView}
+            >
+              {changesTreeView ? <IconList size={14} /> : <IconListTree size={14} />}
+            </button>
+            <button
+              className="refresh-btn"
+              onClick={() => loadGitStatusRef.current()}
+              title="Refresh"
+            >
+              <IconRefresh size={14} />
+            </button>
+          </div>
         </div>
 
         <div className="git-content">
@@ -603,6 +766,26 @@ export default function GitView() {
                   <IconChevronDown size={12} />
                 </button>
                 <div className="branch-actions">
+                  {gitStatus.has_upstream === false && (
+                    <button
+                      className="action-btn upstream-action-btn"
+                      onClick={() => void handleSetUpstream()}
+                      title={
+                        remoteAction === 'upstream'
+                          ? 'Setting upstream...'
+                          : 'Set Upstream (push to origin)'
+                      }
+                      disabled={remoteAction !== null}
+                      aria-busy={remoteAction === 'upstream'}
+                      aria-label={`Set upstream for ${gitStatus.branch}`}
+                    >
+                      {remoteAction === 'upstream' ? (
+                        <IconLoader2 size={14} className="action-btn-spinner" />
+                      ) : (
+                        <IconCloudUpload size={14} />
+                      )}
+                    </button>
+                  )}
                   <button
                     className="action-btn"
                     onClick={() => void handleSync()}
@@ -855,43 +1038,9 @@ export default function GitView() {
                       </span>
                     </div>
                     <div className="changes-list">
-                      {stagedChanges.map((change) => (
-                        <div className="change-item" key={change.path}>
-                          <span
-                            className="status-icon"
-                            style={{ color: getStatusColor(change.status) }}
-                          >
-                            {(() => {
-                              const StatusIcon = getStatusIcon(change.status);
-                              return <StatusIcon size={14} stroke={2} />;
-                            })()}
-                          </span>
-                          <button
-                            className="change-path"
-                            title={change.path}
-                            type="button"
-                            onClick={() => viewDiff(change.path, true)}
-                          >
-                            {change.path}
-                          </button>
-                          <div className="file-actions">
-                            <button
-                              className="file-action-btn"
-                              onClick={() => viewDiff(change.path, true)}
-                              title="View Diff"
-                            >
-                              <IconFileDiff size={13} />
-                            </button>
-                            <button
-                              className="file-action-btn"
-                              onClick={() => unstageFile(change.path)}
-                              title="Unstage"
-                            >
-                              <IconMinus size={13} />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                      {changesTreeView
+                        ? renderTreeNodes(buildGitChangesTree(stagedChanges), true)
+                        : stagedChanges.map((change) => renderChangeItem(change, true))}
                     </div>
                   </div>
                 )}
@@ -916,50 +1065,9 @@ export default function GitView() {
                       </div>
                     </div>
                     <div className="changes-list">
-                      {unstagedChanges.map((change) => (
-                        <div className="change-item" key={change.path}>
-                          <span
-                            className="status-icon"
-                            style={{ color: getStatusColor(change.status) }}
-                          >
-                            {(() => {
-                              const StatusIcon = getStatusIcon(change.status);
-                              return <StatusIcon size={14} stroke={2} />;
-                            })()}
-                          </span>
-                          <button
-                            className="change-path"
-                            title={change.path}
-                            type="button"
-                            onClick={() => viewDiff(change.path, false)}
-                          >
-                            {change.path}
-                          </button>
-                          <div className="file-actions">
-                            <button
-                              className="file-action-btn"
-                              onClick={() => viewDiff(change.path, false)}
-                              title="View Diff"
-                            >
-                              <IconFileDiff size={13} />
-                            </button>
-                            <button
-                              className="file-action-btn"
-                              onClick={() => stageFile(change.path)}
-                              title="Stage"
-                            >
-                              <IconPlus size={13} />
-                            </button>
-                            <button
-                              className="file-action-btn discard-btn"
-                              onClick={() => discardFile(change.path)}
-                              title="Discard Changes"
-                            >
-                              <IconTrash size={13} />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                      {changesTreeView
+                        ? renderTreeNodes(buildGitChangesTree(unstagedChanges), false)
+                        : unstagedChanges.map((change) => renderChangeItem(change, false))}
                     </div>
                   </div>
                 )}

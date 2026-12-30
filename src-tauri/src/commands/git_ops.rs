@@ -195,6 +195,7 @@ pub struct GitStatus {
     pub changes: Vec<GitChange>,
     pub ahead: usize,
     pub behind: usize,
+    pub has_upstream: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -236,8 +237,9 @@ pub async fn git_status(repo_path: String) -> Result<GitStatus, String> {
 
         // Get ahead/behind count
         let (ahead, behind) = get_ahead_behind(&repo, &branch);
+        let has_upstream = branch_has_upstream(&repo, &branch);
 
-        Ok(GitStatus { branch, changes, ahead, behind })
+        Ok(GitStatus { branch, changes, ahead, behind, has_upstream })
     })
     .await
     .map_err(|e| GitError::TaskFailed(e.to_string()))?
@@ -265,6 +267,13 @@ fn is_staged(status: Status) -> bool {
         || status.contains(Status::INDEX_DELETED)
         || status.contains(Status::INDEX_RENAMED)
         || status.contains(Status::INDEX_TYPECHANGE)
+}
+
+fn branch_has_upstream(repo: &Repository, branch_name: &str) -> bool {
+    repo.find_branch(branch_name, BranchType::Local)
+        .ok()
+        .and_then(|branch| branch.upstream().ok())
+        .is_some()
 }
 
 fn get_ahead_behind(repo: &Repository, branch_name: &str) -> (usize, usize) {
@@ -498,6 +507,75 @@ pub async fn git_push(repo_path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+pub async fn git_set_upstream(
+    repo_path: String, branch_name: Option<String>,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        let path = Path::new(&repo_path);
+        let repo = Repository::discover(path).map_err(GitError::from)?;
+        let branch_name = match branch_name.filter(|name| !name.trim().is_empty()) {
+            Some(name) => name,
+            None => repo
+                .head()
+                .map_err(GitError::from)?
+                .shorthand()
+                .ok_or_else(|| {
+                    GitError::OperationFailed("Failed to get branch name".to_string())
+                })?
+                .to_string(),
+        };
+        validate_branch_name(&branch_name)?;
+        let target_oid = {
+            let local_branch =
+                repo.find_branch(&branch_name, BranchType::Local).map_err(GitError::from)?;
+            local_branch.get().target().ok_or_else(|| {
+                GitError::OperationFailed("Branch has no commits to push".to_string())
+            })?
+        };
+
+        let mut remote = repo.find_remote("origin").map_err(GitError::from)?;
+        let refspec = format!("refs/heads/{0}:refs/heads/{0}", branch_name);
+        let push_rejection = Rc::new(RefCell::new(None));
+        let rejection_for_callback = Rc::clone(&push_rejection);
+        let mut callbacks = remote_callbacks();
+        callbacks.push_update_reference(move |refname, status| {
+            if let Some(status) = status {
+                *rejection_for_callback.borrow_mut() = Some(format!(
+                    "Remote rejected {}: {}",
+                    refname, status
+                ));
+            }
+            Ok(())
+        });
+        let mut push_options = PushOptions::new();
+        push_options.remote_callbacks(callbacks);
+        remote.push(&[&refspec], Some(&mut push_options)).map_err(GitError::from)?;
+
+        if let Some(rejection) = push_rejection.borrow().as_ref() {
+            return Err(GitError::OperationFailed(rejection.clone()).into());
+        }
+
+        let remote_ref = format!("refs/remotes/origin/{}", branch_name);
+        repo.reference(
+            &remote_ref,
+            target_oid,
+            true,
+            "Update upstream tracking reference",
+        )
+        .map_err(GitError::from)?;
+        let mut local_branch =
+            repo.find_branch(&branch_name, BranchType::Local).map_err(GitError::from)?;
+        local_branch
+            .set_upstream(Some(&format!("origin/{}", branch_name)))
+            .map_err(GitError::from)?;
+
+        Ok(format!("Upstream set to origin/{}", branch_name))
+    })
+    .await
+    .map_err(|e| GitError::TaskFailed(e.to_string()))?
+}
+
+#[tauri::command]
 pub async fn git_pull(repo_path: String) -> Result<String, String> {
     tokio::task::spawn_blocking(move || {
         let path = Path::new(&repo_path);
@@ -640,6 +718,7 @@ pub struct GitBranch {
     pub name: String,
     pub is_head: bool,
     pub is_remote: bool,
+    pub has_upstream: bool,
 }
 
 #[tauri::command]
@@ -658,10 +737,12 @@ pub async fn git_list_branches(repo_path: String) -> Result<Vec<GitBranch>, Stri
                 .map_err(GitError::from)?
                 .ok_or_else(|| GitError::OperationFailed("Branch name is not UTF-8".to_string()))?;
 
+            let is_remote = branch_type == BranchType::Remote;
             branches.push(GitBranch {
                 name: name.to_string(),
                 is_head: current_branch.as_ref().map(|c| c == name).unwrap_or(false),
-                is_remote: branch_type == BranchType::Remote,
+                is_remote,
+                has_upstream: !is_remote && branch.upstream().is_ok(),
             });
         }
 
@@ -999,4 +1080,54 @@ mod tests {
         assert!(validate_branch_name("branch name").is_err());
         assert!(validate_branch_name("branch~name").is_err());
     }
+    #[test]
+    fn test_git_set_upstream_pushes_and_configures_tracking() {
+        let origin_dir = tempfile::tempdir().unwrap();
+        let repo_dir = tempfile::tempdir().unwrap();
+        let bare_path = origin_dir.path().join("origin.git");
+        Repository::init_bare(&bare_path).unwrap();
+
+        let repo = Repository::init(repo_dir.path()).unwrap();
+        {
+            let mut config = repo.config().unwrap();
+            config.set_str("user.name", "Tester").unwrap();
+            config.set_str("user.email", "tester@example.com").unwrap();
+        }
+        repo.remote("origin", bare_path.to_str().unwrap()).unwrap();
+
+        std::fs::write(repo_dir.path().join("README.md"), "hello\n").unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(Path::new("README.md")).unwrap();
+        index.write().unwrap();
+        let tree_oid = index.write_tree().unwrap();
+        let tree = repo.find_tree(tree_oid).unwrap();
+        let sig = repo.signature().unwrap();
+        let commit_oid = repo
+            .commit(Some("HEAD"), &sig, &sig, "Initial commit", &tree, &[])
+            .unwrap();
+        let commit = repo.find_commit(commit_oid).unwrap();
+        repo.branch("feature/test", &commit, false).unwrap();
+        drop(tree);
+        drop(commit);
+        drop(repo);
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let result = runtime.block_on(git_set_upstream(
+            repo_dir.path().to_string_lossy().to_string(),
+            Some("feature/test".to_string()),
+        ));
+        assert!(result.is_ok(), "git_set_upstream failed: {:?}", result);
+        assert!(result.unwrap().contains("origin/feature/test"));
+
+        let origin = Repository::open(&bare_path).unwrap();
+        assert!(origin.find_reference("refs/heads/feature/test").is_ok());
+        let repo = Repository::open(repo_dir.path()).unwrap();
+        let branch = repo.find_branch("feature/test", BranchType::Local).unwrap();
+        assert!(branch.upstream().is_ok());
+        assert!(branch_has_upstream(&repo, "feature/test"));
+    }
+
 }

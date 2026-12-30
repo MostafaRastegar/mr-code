@@ -60,7 +60,7 @@ Events: `terminal-data:<id>`, `terminal-closed:<id>`
 
 ### Git
 
-`git_status`, `git_get_diff`, `git_get_file_at_head`, `git_stage_file`, `git_stage_all`, `git_unstage_file`, `git_commit`, `git_push`, `git_pull`, `git_fetch`, `git_discard_file`, `git_discard_all`, `git_log`, `git_list_branches`, `git_checkout_branch`, `git_create_branch`, `git_delete_branch`, `git_stash_save`, `git_stash_list`, `git_stash_pop`, `git_stash_drop`
+`git_status`, `git_get_diff`, `git_get_file_at_head`, `git_stage_file`, `git_stage_all`, `git_unstage_file`, `git_commit`, `git_push`, `git_set_upstream`, `git_pull`, `git_fetch`, `git_discard_file`, `git_discard_all`, `git_log`, `git_list_branches`, `git_checkout_branch`, `git_create_branch`, `git_delete_branch`, `git_stash_save`, `git_stash_list`, `git_stash_pop`, `git_stash_drop`
 
 ### Agent
 
