@@ -45,6 +45,8 @@ The Agent sidebar is the main working surface of MRCode Agent. It lives in the *
 | **Fullscreen** | Expand or collapse the sidebar to a full-width panel |
 | **More (⋯)** | Refresh sessions, Reload window, Fullscreen, Auto Approve settings, OpenCode Center, Stop server / Retry server |
 
+When the sidebar is narrow, the header tab list collapses into a dropdown that shows the active tab and lists **Chat**, **Ask**, **Changes**, **Context**, and **Help**, so no tab is pushed off-screen. The composer tools row collapses into a **More tools** dropdown at narrow widths too.
+
 ---
 
 ## Session bar

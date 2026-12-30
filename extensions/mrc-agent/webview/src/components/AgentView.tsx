@@ -1151,6 +1151,34 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     });
   }
 
+  function insertWorkflowCommand(command: string) {
+    setActiveTab('chat');
+    setShellMode(false);
+    setComposerTrigger(null);
+    setSuggestionIndex(0);
+    const matched = skillsRef.current.find(
+      (skill) =>
+        (skill.id ?? skill.name) === command ||
+        skill.name === command ||
+        (typeof skill.path === 'string' &&
+          skill.path.replace(/\\/g, '/').includes(`/${command}/`))
+    );
+    if (matched) {
+      setAttachSkills((current) =>
+        current.some((skill) => (skill.id ?? skill.name) === (matched.id ?? matched.name))
+          ? current
+          : [...current, matched]
+      );
+    }
+    window.requestAnimationFrame(() => {
+      const node = composerInputRef.current;
+      if (!node) return;
+      node.focus();
+      const position = node.value.length;
+      node.setSelectionRange(position, position);
+    });
+  }
+
   function replaceComposerRange(start: number, end: number, replacement: string) {
     const next = composer.slice(0, start) + replacement + composer.slice(end);
     setComposer(next);
@@ -1864,6 +1892,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             onResizeDoubleClick={resetComposerHeight}
             onResizeKeyDown={handleComposerResizeKeyDown}
             insertComposerTrigger={insertComposerTrigger}
+            onWorkflowCommand={insertWorkflowCommand}
             attachFromDialog={attachFromDialog}
             focusComposer={focusComposer}
             selectComposerSuggestion={selectComposerSuggestion}

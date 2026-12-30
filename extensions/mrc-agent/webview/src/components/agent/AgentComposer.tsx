@@ -1,14 +1,18 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import {
   IconAdjustmentsHorizontal,
   IconArrowUp,
   IconAt,
   IconBolt,
+  IconBug,
   IconChevronDown,
   IconCommand,
+  IconDots,
   IconFile,
   IconHelp,
+  IconListCheck,
   IconPaperclip,
   IconPlayerStop,
   IconRobot,
@@ -89,6 +93,7 @@ interface AgentComposerProps {
   onResizeDoubleClick: () => void;
   onResizeKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void;
   insertComposerTrigger: (symbol: '/' | '@') => void;
+  onWorkflowCommand: (command: string) => void;
   attachFromDialog: () => void;
   focusComposer: () => void;
   selectComposerSuggestion: (item: ComposerSuggestion) => void;
@@ -171,6 +176,7 @@ export function AgentComposer({
   onResizeDoubleClick,
   onResizeKeyDown,
   insertComposerTrigger,
+  onWorkflowCommand,
   attachFromDialog,
   focusComposer,
   selectComposerSuggestion,
@@ -188,6 +194,117 @@ export function AgentComposer({
   const modelLabel =
     currentModel?.name ??
     (activeModel ? activeModel.id : defaultModel?.name ?? 'Model');
+
+  const toolsRef = useRef<HTMLDivElement | null>(null);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+  const [compactTools, setCompactTools] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+
+  const toolActions: Array<{
+    id: string;
+    label: string;
+    title: string;
+    icon: React.ReactNode;
+    onClick: () => void;
+    disabled?: boolean;
+    active?: boolean;
+  }> = [
+    {
+      id: 'commands',
+      label: 'Commands',
+      title: 'Commands (/)',
+      icon: <IconCommand size={15} />,
+      onClick: () => insertComposerTrigger('/'),
+      disabled: shellMode && !btwActive,
+    },
+    {
+      id: 'attach',
+      label: 'Attach files',
+      title: btwActive ? 'Attachments are disabled in Ask mode' : 'Attach files from disk',
+      icon: <IconPaperclip size={15} />,
+      onClick: () => void attachFromDialog(),
+      disabled: shellMode || btwActive,
+    },
+    {
+      id: 'mention',
+      label: 'Mention',
+      title: btwActive ? 'Mentions are disabled in Ask mode' : 'Mention file, skill or agent (@)',
+      icon: <IconAt size={15} />,
+      onClick: () => insertComposerTrigger('@'),
+      disabled: shellMode || btwActive,
+    },
+    {
+      id: 'shell',
+      label: 'Shell mode',
+      title: btwActive ? 'Shell mode is disabled in Ask mode' : 'Shell mode',
+      icon: <IconTerminal size={15} />,
+      onClick: () => setShellMode((active) => !active),
+      disabled: btwActive,
+      active: shellMode && !btwActive,
+    },
+    {
+      id: 'center',
+      label: 'OpenCode Center',
+      title: 'OpenCode Center',
+      icon: <IconSettings size={15} />,
+      onClick: () => openOpenCodeCenter('commands'),
+    },
+    {
+      id: 'help',
+      label: 'Help & quick guide',
+      title: 'Help & quick guide',
+      icon: <IconHelp size={15} />,
+      onClick: () => onSelectTab('help'),
+    },
+    {
+      id: 'mrc-debug',
+      label: 'Debug with Agent',
+      title: 'Debug with Agent (/mrc-debug)',
+      icon: <IconBug size={15} />,
+      onClick: () => onWorkflowCommand('mrc-debug'),
+    },
+    {
+      id: 'mrc-deep-plan',
+      label: 'Deep Plan',
+      title: 'Deep Plan (/mrc-deep-plan)',
+      icon: <IconListCheck size={15} />,
+      onClick: () => onWorkflowCommand('mrc-deep-plan'),
+    },
+  ];
+
+  const requiredToolsWidth = 26 + toolActions.length * 28;
+
+  useEffect(() => {
+    const node = toolsRef.current;
+    if (!node) return;
+    const update = () => setCompactTools(node.clientWidth < requiredToolsWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [requiredToolsWidth]);
+
+  useEffect(() => {
+    if (!compactTools) setToolsMenuOpen(false);
+  }, [compactTools]);
+
+  useEffect(() => {
+    if (!toolsMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (!toolsMenuRef.current?.contains(target)) setToolsMenuOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setToolsMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [toolsMenuOpen]);
 
   return (
     <div
@@ -356,55 +473,58 @@ export function AgentComposer({
           lang={shellMode && !btwActive ? 'en' : textLang(composer)}
         />
         <div className="forge-composer-row">
-          <div className="forge-composer-tools">
+          <div ref={toolsRef} className="forge-composer-tools">
             <WorkspacePermissionsMenu />
-            <button
-              className="forge-tool-btn"
-              title="Commands (/)"
-              onClick={() => insertComposerTrigger('/')}
-              disabled={shellMode && !btwActive}
-            >
-              <IconCommand size={15} />
-            </button>
-            <button
-              className="forge-tool-btn"
-              title={btwActive ? 'Attachments are disabled in Ask mode' : 'Attach files from disk'}
-              onClick={() => void attachFromDialog()}
-              disabled={shellMode || btwActive}
-            >
-              <IconPaperclip size={15} />
-            </button>
-            <button
-              className="forge-tool-btn"
-              title={btwActive ? 'Mentions are disabled in Ask mode' : 'Mention file, skill or agent (@)'}
-              onClick={() => insertComposerTrigger('@')}
-              disabled={shellMode || btwActive}
-            >
-              <IconAt size={15} />
-            </button>
-            <button
-              className={`forge-tool-btn${shellMode && !btwActive ? ' active' : ''}`}
-              title={btwActive ? 'Shell mode is disabled in Ask mode' : 'Shell mode'}
-              onClick={() => setShellMode((active) => !active)}
-              disabled={btwActive}
-            >
-              <IconTerminal size={15} />
-            </button>
-            <button
-              className="forge-tool-btn"
-              title="OpenCode Center"
-              onClick={() => openOpenCodeCenter('commands')}
-            >
-              <IconSettings size={15} />
-            </button>
-            <button
-              className="forge-tool-btn"
-              title="Help & quick guide"
-              aria-label="Help & quick guide"
-              onClick={() => onSelectTab('help')}
-            >
-              <IconHelp size={15} />
-            </button>
+            {compactTools ? (
+              <div ref={toolsMenuRef} className="forge-tool-overflow">
+                <button
+                  type="button"
+                  className={`forge-tool-btn${toolsMenuOpen ? ' active' : ''}`}
+                  title="More tools"
+                  aria-label="More tools"
+                  aria-haspopup="menu"
+                  aria-expanded={toolsMenuOpen}
+                  onClick={() => setToolsMenuOpen((open) => !open)}
+                >
+                  <IconDots size={15} />
+                </button>
+                {toolsMenuOpen && (
+                  <div className="agent-popover forge-tool-popover" role="menu">
+                    {toolActions.map((action) => (
+                      <button
+                        key={action.id}
+                        type="button"
+                        role="menuitem"
+                        className={`agent-menu-item forge-menu-row${action.active ? ' active' : ''}`}
+                        title={action.title}
+                        disabled={action.disabled}
+                        onClick={() => {
+                          setToolsMenuOpen(false);
+                          action.onClick();
+                        }}
+                      >
+                        {action.icon}
+                        <span>{action.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              toolActions.map((action) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  className={`forge-tool-btn${action.active ? ' active' : ''}`}
+                  title={action.title}
+                  aria-label={action.title}
+                  disabled={action.disabled}
+                  onClick={action.onClick}
+                >
+                  {action.icon}
+                </button>
+              ))
+            )}
             <span className="forge-composer-hint">
               {btwActive
                 ? 'Enter to ask · Isolated Ask chat'

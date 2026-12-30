@@ -16,13 +16,17 @@ The composer sits at the bottom of the Agent sidebar and is used by both **Chat*
 | Control | What it does |
 |---|---|
 | **Send / Stop** | Sends the prompt, or stops the current agent run while busy |
+| **Workspace permissions** | Open workspace Auto Approve permission toggles |
 | **Commands (`/`)** | Opens the slash-command picker |
 | **Attach files** (paperclip) | Attach files from disk; disabled in Ask mode |
 | **Mention (`@`)** | Mention a file, skill, or agent; disabled in Ask mode |
 | **Shell mode** | Run a shell command instead of a prompt; disabled in Ask mode |
 | **OpenCode Center** | Open the Agent Center panel |
+| **Help** (question mark) | Open the Help tab with the quick guide |
+| **Debug with Agent** (bug) | Attach the `mrc-debug` skill to the prompt |
+| **Deep Plan** (checklist) | Attach the `mrc-deep-plan` skill to the prompt |
 | **Compact session** | Summarize/compact the current session context; disabled in Ask mode |
-| **Context usage** | Shows token usage and a breakdown tooltip |
+| **Context usage** | Shows token usage, the estimated session cost, and a breakdown tooltip |
 | **Model** | Pick a model or provider for this session; disabled in Ask mode |
 | **Reasoning effort** | Choose the effort variant for the model; disabled in Ask mode |
 
@@ -65,7 +69,9 @@ Mentions appear as removable chips above the text area.
 
 Click the paperclip to attach files from disk. Attached files appear as removable chips and are included in the prompt context. Attachment and mention controls are disabled in Ask mode because side questions must not modify the conversation.
 
-The composer tools row also has a **Help** button (question mark) that opens the **Help** tab with the quick guide (tabs, MRC commands, mentions, and shortcuts).
+The composer tools row also has a **Help** button (question mark) that opens the **Help** tab with the quick guide (tabs, MRC commands, mentions, and shortcuts). The bug and checklist buttons attach the `mrc-debug` and `mrc-deep-plan` skills to the prompt for quick access; they do not insert a slash command into the composer.
+
+When the sidebar is narrow, the composer tools row collapses its buttons into a **More tools** (⋯) dropdown so every control stays reachable. The header tabs use the same behavior: when the tab bar no longer fits, it collapses into a dropdown showing the active tab and all other tabs (Chat, Ask, Changes, Context, Help).
 
 ---
 
