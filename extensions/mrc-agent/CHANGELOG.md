@@ -2,6 +2,12 @@
 
 All notable changes to mrc-agent will be documented in this file.
 
+## [1.3.0] - 2026-12-30
+
+### Added
+
+- add workflow quick actions and responsive toolbars
+
 ## [1.2.6] - 2026-12-29
 
 ### Fixed
