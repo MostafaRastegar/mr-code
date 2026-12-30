@@ -9,6 +9,8 @@ import type { FitAddon } from '@xterm/addon-fit';
 import { settingsStore } from '../lib/settings-store';
 import { get } from '../lib/store';
 import { WindowEventName } from '../lib/contracts/events';
+import { readClipboardText, writeClipboardText } from '../lib/command-dispatcher';
+import { terminalClipboardAction } from '../lib/terminal-clipboard';
 import '@xterm/xterm/css/xterm.css';
 import './Terminal.css';
 
@@ -143,6 +145,29 @@ export default function Terminal({
         terminal.options.fontSize = settings.terminal.fontSize;
         terminal.options.fontFamily = settings.terminal.fontFamily;
         terminal.options.scrollSensitivity = settings.terminal.scrollSensitivity;
+      });
+
+      terminal.attachCustomKeyEventHandler((event) => {
+        const action = terminalClipboardAction(event);
+        if (!action) return true;
+        event.preventDefault();
+        event.stopPropagation();
+        if (action === 'copy') {
+          if (terminal?.hasSelection()) {
+            void writeClipboardText(terminal.getSelection()).catch((err) => {
+              console.error('Failed to copy terminal selection:', err);
+            });
+          }
+          return false;
+        }
+        void readClipboardText()
+          .then((text) => {
+            if (text) terminal?.paste(text);
+          })
+          .catch((err) => {
+            console.error('Failed to paste into terminal:', err);
+          });
+        return false;
       });
 
       // Add addons
