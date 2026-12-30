@@ -2,6 +2,12 @@
 
 All notable changes to mrc-agent will be documented in this file.
 
+## [1.4.0] - 2026-12-30
+
+### Added
+
+- show estimated session and message costs
+
 ## [1.3.0] - 2026-12-30
 
 ### Added

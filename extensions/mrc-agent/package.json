@@ -2,7 +2,7 @@
   "name": "mrc-agent",
   "displayName": "MRCode Agent 2027 — OpenCode AI Agent · RTL",
   "description": "OpenCode AI coding agent for VS Code & MRCode (2027 edition): chat, subagents, skills/MCP, Auto Approve & git permissions, and full RTL (Persian/Arabic) support. Auto-detects OpenCode on Linux, macOS & Windows.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "publisher": "MostafaRastegar",
   "license": "MIT",
   "icon": "media/icon.png",
