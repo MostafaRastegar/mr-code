@@ -11,7 +11,7 @@ MRCode includes a fully featured integrated terminal so you can run shell comman
 The integrated terminal stack consists of two layers:
 
 - **Frontend** -- `Terminal.tsx` wraps an xterm.js instance with fit and web-links add-ons. User keystrokes are sent through `invoke("write_to_terminal", ...)` and output arrives via `listen("terminal-data:<id>")`; the same code works in desktop mode (Tauri IPC) and browser mode (`mrcode-server` SSE).
-- **Backend** -- `mrcode-terminal` (`TerminalManager`) creates and manages PTY processes using `portable-pty`. In desktop mode it runs inside Tauri; in browser mode it runs inside `mrcode-server`. Each terminal runs a real shell with full TTY semantics, including signal handling and job control.
+- **Backend** -- `mrcode-terminal` (`TerminalManager`) creates and manages PTY processes using `portable-pty`. In desktop mode it runs inside Tauri; in browser mode it runs inside `mrcode-server`. Each terminal runs a real shell with full TTY semantics, including signal handling and job control. PTY output is decoded incrementally as UTF-8 so multi-byte characters split across read chunks are not corrupted.
 
 ---
 
@@ -238,7 +238,7 @@ When creating a terminal programmatically (or via the `create_terminal` Tauri co
 
 ## Terminal Resize
 
-The terminal automatically resizes to fit the panel dimensions. When you resize the panel or the window, the backend is notified via the `resize_terminal` command:
+The terminal automatically resizes to fit the panel dimensions. The initial fitted size is sent to the PTY before the shell reader starts, and every later panel or window resize notifies the backend via the `resize_terminal` command:
 
 ```rust
 pub fn resize_terminal(

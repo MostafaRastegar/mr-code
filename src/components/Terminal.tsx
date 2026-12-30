@@ -206,9 +206,24 @@ export default function Terminal({
             rows: terminal?.rows ?? 24,
           }).catch(() => {});
         } else {
-          invoke('terminal_ready', { terminalId }).catch((err) => {
-            console.error('Failed to signal terminal ready:', err);
-          });
+          void (async () => {
+            if (lastCols > 0 && lastRows > 0) {
+              try {
+                await invoke('resize_terminal', {
+                  terminalId,
+                  cols: lastCols,
+                  rows: lastRows,
+                });
+              } catch (err) {
+                console.error('Failed to resize terminal:', err);
+              }
+            }
+            try {
+              await invoke('terminal_ready', { terminalId });
+            } catch (err) {
+              console.error('Failed to signal terminal ready:', err);
+            }
+          })();
         }
       }, 10);
 
