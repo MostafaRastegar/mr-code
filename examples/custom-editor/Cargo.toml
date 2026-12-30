@@ -1,12 +1,12 @@
 [package]
 name = "custom-editor"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 publish = false
 
 [dependencies]
-mrcode-core = { path = "../../crates/mrcode-core", version = "1.0.2" }
-mrcode-lsp = { path = "../../crates/mrcode-lsp", version = "1.0.2" }
+mrcode-core = { path = "../../crates/mrcode-core", version = "1.0.3" }
+mrcode-lsp = { path = "../../crates/mrcode-lsp", version = "1.0.3" }
 tokio = { version = "1", features = ["full"] }
 
 [[bin]]

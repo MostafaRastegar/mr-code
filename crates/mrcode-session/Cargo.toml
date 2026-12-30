@@ -11,11 +11,11 @@ keywords = ["mrcode", "ide", "session", "extension"]
 categories = ["development-tools"]
 
 [dependencies]
-mrcode-core = { path = "../mrcode-core", version = "1.0.2" }
-mrcode-extension-host = { path = "../mrcode-extension-host", version = "1.0.2" }
-mrcode-lsp = { path = "../mrcode-lsp", version = "1.0.2" }
-mrcode-dap = { path = "../mrcode-dap", version = "1.0.2" }
-mrcode-terminal = { path = "../mrcode-terminal", version = "1.0.2" }
+mrcode-core = { path = "../mrcode-core", version = "1.0.3" }
+mrcode-extension-host = { path = "../mrcode-extension-host", version = "1.0.3" }
+mrcode-lsp = { path = "../mrcode-lsp", version = "1.0.3" }
+mrcode-dap = { path = "../mrcode-dap", version = "1.0.3" }
+mrcode-terminal = { path = "../mrcode-terminal", version = "1.0.3" }
 
 serde = { workspace = true }
 serde_json = { workspace = true }
