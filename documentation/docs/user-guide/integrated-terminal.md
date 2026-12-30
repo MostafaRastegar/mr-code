@@ -33,6 +33,9 @@ You can also open a terminal from:
 !!! note
     The ++ctrl+grave++ shortcut uses the backtick key, also known as the grave accent key, located below ++escape++ on most keyboards.
 
+!!! tip
+    If the terminal panel is already open but focus is elsewhere (for example in the editor), pressing ++ctrl+grave++ focuses the terminal first. Pressing it again closes the panel.
+
 ---
 
 ## Multiple Terminals
