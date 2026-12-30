@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "MRCode",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "com.mrcode.devtool",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -12,7 +12,14 @@
   "bundle": {
     "active": true,
     "category": "DeveloperTool",
-    "targets": ["app", "deb", "msi", "dmg", "appimage", "nsis"],
+    "targets": [
+      "app",
+      "deb",
+      "msi",
+      "dmg",
+      "appimage",
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -25,7 +32,9 @@
       "../extension-host/dist": "extension-host/dist",
       "../extension-host/package.json": "extension-host/package.json"
     },
-    "externalBin": ["../bin/mrcode-node"],
+    "externalBin": [
+      "../bin/mrcode-node"
+    ],
     "macOS": {
       "minimumSystemVersion": "11.0"
     },
@@ -51,12 +60,18 @@
     ],
     "security": {
       "csp": "default-src 'self' mrcode-ext: http://mrcode-ext.localhost; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' mrcode-ext: http://mrcode-ext.localhost; style-src 'self' 'unsafe-inline' mrcode-ext: http://mrcode-ext.localhost; img-src 'self' asset: data: https://asset.localhost https://raw.githubusercontent.com mrcode-ext: http://mrcode-ext.localhost; font-src 'self' data: mrcode-ext: http://mrcode-ext.localhost; connect-src 'self' ipc: https://ipc.localhost ws://localhost:1420 mrcode-ext: http://mrcode-ext.localhost; frame-src 'self' data: blob: http://127.0.0.1:* mrcode-ext: http://mrcode-ext.localhost; worker-src 'self' blob:",
-      "dangerousDisableAssetCspModification": ["script-src", "style-src"],
+      "dangerousDisableAssetCspModification": [
+        "script-src",
+        "style-src"
+      ],
       "capabilities": [
         {
           "identifier": "main-capability",
           "description": "Main app capabilities",
-          "windows": ["main", "window-*"],
+          "windows": [
+            "main",
+            "window-*"
+          ],
           "permissions": [
             "dialog:allow-open",
             "dialog:allow-save",
