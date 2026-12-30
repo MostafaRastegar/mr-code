@@ -67,6 +67,7 @@ Sessions are stored by OpenCode, so they persist across window reloads and can b
 The Chat tab shows the conversation for the active session:
 
 - **User and assistant messages** with markdown rendering, code blocks with syntax highlighting, and copy support.
+- **Message usage** — assistant messages show token usage with the estimated cost beside it (calculated from the model catalog pricing when the server does not provide a positive cost).
 - **Tool calls** grouped into activity groups; expand to see inputs and outputs.
 - **Permission cards** for approvals, with details and always-allow actions.
 - **Forms** rendered as modals for structured questions from the agent.
@@ -99,7 +100,7 @@ The **Changes** tab is a **Change review** for the current session:
 
 The **Context** tab explains what the agent can use for the current task:
 
-- **Context window** usage with a progress bar and health tone.
+- **Context window** usage with a progress bar, health tone, and the estimated session cost beside the token count.
 - **Included sources** — active session, open editor tabs, attached files, skills, and permissions/forms.
 - **Automatic context** — what the agent includes on its own.
 

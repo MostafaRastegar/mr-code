@@ -22,7 +22,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import type { AgentModelRef, OpenCodeModel, OpenCodeSkill } from '../../lib/agent/api';
-import { formatTokenCount, type AgentTabId } from './projections';
+import { formatCost, formatTokenCount, type AgentTabId } from './projections';
 import type { AgentProfile } from './helpers';
 import type { ComposerSuggestion, ComposerTrigger } from './helpers';
 import { getTextDirection, textLang } from '../../lib/agent/text-direction';
@@ -69,6 +69,7 @@ interface AgentComposerProps {
   activeTab: AgentTabId;
   defaultModel: OpenCodeModel | null | undefined;
   usedTokens: number;
+  sessionCost: number | null;
   contextLimit: number | null;
   contextPercent: number | null;
   contextBreakdown: string;
@@ -152,6 +153,7 @@ export function AgentComposer({
   activeTab,
   defaultModel,
   usedTokens,
+  sessionCost,
   contextLimit,
   contextPercent,
   contextBreakdown,
@@ -385,6 +387,9 @@ export function AgentComposer({
             <span>
               {formatTokenCount(usedTokens)} /{' '}
               {contextLimit ? formatTokenCount(contextLimit) : '—'}
+              {sessionCost !== null && (
+                <span className="forge-context-cost"> · {formatCost(sessionCost)}</span>
+              )}
             </span>
           </button>
         </div>

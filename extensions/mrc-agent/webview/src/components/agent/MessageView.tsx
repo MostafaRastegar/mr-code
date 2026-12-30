@@ -17,6 +17,14 @@ import {
 } from '@tabler/icons-react';
 import AgentMarkdown from '../AgentMarkdown';
 import type { AgentMessage, AgentMessagePart } from '../../stores/agent';
+import { agentStore } from '../../stores/agent';
+import { useStoreSelector } from '../../lib/hooks';
+import {
+  formatCost,
+  formatTokenCount,
+  getMessageCost,
+  getMessageTokenUsage,
+} from './projections';
 import { MessagePartView } from './MessagePartView';
 import { getTextDirection, textLang } from '../../lib/agent/text-direction';
 import {
@@ -52,6 +60,7 @@ export function MessageView({
   const type = message.type ?? message.role ?? 'assistant';
   const role = messageRole(message);
   const content = message.content;
+  const models = useStoreSelector(agentStore, (state) => state.models);
 
   if (type === 'user' || role === 'user') {
     const text = extractText(content) || extractText(message.text);
@@ -249,11 +258,12 @@ export function MessageView({
   const modelLabel = message.model
     ? `${message.model.providerID ?? ''}/${message.model.id ?? ''}`.replace(/^\/|\/$/g, '')
     : '';
-  const tokenTotal =
-    (typeof message.tokens === 'object' && message.tokens
-      ? Number((message.tokens as { input?: number }).input ?? 0) +
-        Number((message.tokens as { output?: number }).output ?? 0)
-      : 0) || 0;
+  const tokenUsage = getMessageTokenUsage(message);
+  const tokenTotal = tokenUsage?.total ?? 0;
+  const messageCost = getMessageCost(message, models);
+  const costTitle = tokenUsage
+    ? `Input ${tokenUsage.input} · Output ${tokenUsage.output} · Reasoning ${tokenUsage.reasoning} · Cache read ${tokenUsage.cacheRead} · Cache write ${tokenUsage.cacheWrite} · Cost ${formatCost(messageCost)}`
+    : undefined;
   const backgroundSummary = summarizeActivityParts(backgroundParts);
   const backgroundRunning = backgroundSummary.running;
   const backgroundLabel = backgroundRunning ? 'Agent is working…' : backgroundSummary.label;
@@ -314,11 +324,11 @@ export function MessageView({
             />
           ))}
         </div>
-        {(typeof message.cost === 'number' && message.cost > 0) || tokenTotal > 0 ? (
-          <div className="agent-message-usage">
-            {tokenTotal > 0 ? `${tokenTotal} tokens` : ''}
-            {typeof message.cost === 'number' && message.cost > 0
-              ? ` · $${message.cost.toFixed(4)}`
+        {tokenTotal > 0 || messageCost !== null ? (
+          <div className="agent-message-usage" title={costTitle}>
+            {tokenTotal > 0 ? `${formatTokenCount(tokenTotal)} tokens` : ''}
+            {messageCost !== null
+              ? `${tokenTotal > 0 ? ' · ' : ''}${formatCost(messageCost)}`
               : ''}
           </div>
         ) : null}

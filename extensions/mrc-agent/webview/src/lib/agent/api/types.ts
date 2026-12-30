@@ -17,6 +17,16 @@ export interface AgentModelRef {
   variant?: string;
 }
 
+export interface OpenCodeModelCost {
+  input?: number;
+  output?: number;
+  cache?: { read?: number; write?: number };
+  cache_read?: number;
+  cache_write?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+}
+
 export interface OpenCodeModel {
   id: string;
   modelID?: string;
@@ -26,6 +36,7 @@ export interface OpenCodeModel {
   status?: string;
   variants?: Array<{ id?: string; name?: string }>;
   limit?: { context?: number; output?: number };
+  cost?: OpenCodeModelCost | OpenCodeModelCost[];
   [key: string]: unknown;
 }
 

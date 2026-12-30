@@ -86,6 +86,7 @@ Toggle **Shell mode** to run a command in the integrated terminal context instea
 - **Model** — opens a searchable list of models grouped by provider (`Search models or providers…`). Selection applies to the current session.
 - **Reasoning effort** — choose among the effort variants supported by the selected model.
 - With `mrc-agent.isolateAgentProfiles` enabled, the model and effort are stored per agent; manage these in **Agent Center → Agent Profiles**.
+- The composer's context counter shows used/limit tokens together with the estimated session cost. Costs are estimated from the active model's per-million-token pricing when OpenCode reports zero cost.
 
 ![Agent composer → model picker open](../assets/screenshots/agent/composer-model-picker.png)
 

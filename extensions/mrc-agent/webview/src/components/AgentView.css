@@ -5160,3 +5160,8 @@ summary.agent-message-role::-webkit-details-marker,
   background: color-mix(in srgb, var(--forge-rose, #fb7185) 28%, transparent);
   color: #ffffff;
 }
+
+.forge-agent .forge-context-cost {
+  color: var(--forge-amber, var(--color-warning));
+  font-variant-numeric: tabular-nums;
+}

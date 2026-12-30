@@ -115,7 +115,9 @@ import {
 import {
   deriveChanges,
   deriveContextUsage,
+  deriveSessionCost,
   deriveTodos,
+  formatCost,
   formatTokenCount,
   type AgentTabId,
   type ChangeItem,
@@ -1407,11 +1409,16 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
         : contextPercent >= 75
           ? { label: 'High', tone: 'warn' }
           : { label: 'Healthy', tone: 'ok' };
-  const contextBreakdown = activeContextUsage
+  const sessionCost = useMemo(
+    () => deriveSessionCost(displayMessages, models, activeSession),
+    [displayMessages, models, activeSession]
+  );
+  const contextBreakdownBase = activeContextUsage
     ? `Estimated ${activeContextUsage.estimatedTotal} · Measured ${activeContextUsage.measured} · Compacted ${activeContextUsage.compacted ? 'yes' : 'no'} (${activeContextUsage.compactionCount})`
     : fallbackContextUsage
       ? `Input ${fallbackContextUsage.input} · Output ${fallbackContextUsage.output} · Reasoning ${fallbackContextUsage.reasoning} · Cache read ${fallbackContextUsage.cacheRead} · Cache write ${fallbackContextUsage.cacheWrite}`
       : 'No context usage recorded yet.';
+  const contextBreakdown = `${contextBreakdownBase} · Estimated cost ${formatCost(sessionCost)}`;
   const visibleChangeItems = changeItems.slice(0, 30);
   const contextFileNames = attachFiles.map((file) => file.name);
   const contextSkillNames = attachSkills.map((skill) => skill.name);
@@ -1801,6 +1808,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
           {activeTab === 'context' && (
             <AgentContextPanel
               usedTokens={usedTokens}
+              sessionCost={sessionCost}
               contextLimit={contextLimit}
               contextPercent={contextPercent}
               contextBreakdown={contextBreakdown}
@@ -1868,6 +1876,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             activeTab={activeTab}
             defaultModel={defaultModel}
             usedTokens={usedTokens}
+            sessionCost={sessionCost}
             contextLimit={contextLimit}
             contextPercent={contextPercent}
             contextBreakdown={contextBreakdown}

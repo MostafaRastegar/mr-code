@@ -1,4 +1,10 @@
-import type { AgentMessage, AgentMessagePart, AgentPermission } from '../../stores/agent';
+import type {
+  AgentMessage,
+  AgentMessagePart,
+  AgentPermission,
+  AgentSession,
+} from '../../stores/agent';
+import type { OpenCodeModel } from '../../lib/agent/api';
 import {
   getFilesFromMetadata,
   getPermissionFiles,
@@ -28,6 +34,13 @@ export interface TokenUsage {
   cacheRead: number;
   cacheWrite: number;
   total: number;
+}
+
+export interface ModelPricing {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -400,19 +413,156 @@ export function deriveTodos(messages: AgentMessage[]): TodoItem[] {
   return latest ?? [];
 }
 
-export function getMessageTokenUsage(message: AgentMessage): TokenUsage | null {
-  const rawTokens =
-    asRecord(message.tokens) ?? asRecord(asRecord(message.info)?.tokens);
-  if (!rawTokens) return null;
-  const cache = asRecord(rawTokens.cache) ?? {};
-  const input = numberValue(rawTokens.input);
-  const output = numberValue(rawTokens.output);
-  const reasoning = numberValue(rawTokens.reasoning);
+function parseTokenUsage(rawTokens: unknown): TokenUsage | null {
+  const tokens = asRecord(rawTokens);
+  if (!tokens) return null;
+  const cache = asRecord(tokens.cache) ?? {};
+  const input = numberValue(tokens.input);
+  const output = numberValue(tokens.output);
+  const reasoning = numberValue(tokens.reasoning);
   const cacheRead = numberValue(cache.read);
   const cacheWrite = numberValue(cache.write);
   const total = input + output + reasoning + cacheRead + cacheWrite;
   if (total <= 0) return null;
   return { input, output, reasoning, cacheRead, cacheWrite, total };
+}
+
+export function getMessageTokenUsage(message: AgentMessage): TokenUsage | null {
+  return parseTokenUsage(message.tokens) ?? parseTokenUsage(asRecord(message.info)?.tokens);
+}
+
+function nonNegativeNumber(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+function parsePricingEntry(entry: unknown): ModelPricing | null {
+  const record = asRecord(entry);
+  if (!record) return null;
+  const cache = asRecord(record.cache) ?? {};
+  return {
+    input: nonNegativeNumber(record.input),
+    output: nonNegativeNumber(record.output),
+    cacheRead: nonNegativeNumber(
+      record.cacheRead ?? record.cache_read ?? record.cacheReadPerToken ?? cache.read
+    ),
+    cacheWrite: nonNegativeNumber(
+      record.cacheWrite ?? record.cache_write ?? record.cacheWritePerToken ?? cache.write
+    ),
+  };
+}
+
+export function getModelPricing(model: OpenCodeModel | null | undefined): ModelPricing | null {
+  if (!model) return null;
+  const cost = (model as { cost?: unknown }).cost;
+  if (cost === undefined || cost === null) return null;
+  const entries = Array.isArray(cost) ? cost : [cost];
+  for (const entry of entries) {
+    const pricing = parsePricingEntry(entry);
+    if (pricing) return pricing;
+  }
+  return null;
+}
+
+export function findModelPricing(
+  models: OpenCodeModel[] | null | undefined,
+  ref: { id?: string; providerID?: string } | null | undefined
+): ModelPricing | null {
+  if (!ref?.id || !models || models.length === 0) return null;
+  const sameModel = (model: OpenCodeModel) =>
+    (model.modelID ?? model.id) === ref.id || model.id === ref.id;
+  const providerMatch = models.find(
+    (model) => sameModel(model) && (!ref.providerID || model.providerID === ref.providerID)
+  );
+  const fallback = providerMatch ?? models.find(sameModel);
+  return getModelPricing(fallback);
+}
+
+function messageExplicitCost(message: AgentMessage): number | null {
+  const info = asRecord(message.info) ?? {};
+  for (const value of [message.cost, info.cost]) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+  }
+  return null;
+}
+
+function messageModelRef(message: AgentMessage): { id?: string; providerID?: string } | null {
+  const info = asRecord(message.info) ?? {};
+  const model = asRecord(message.model) ?? asRecord(info.model) ?? {};
+  const id =
+    (typeof model.id === 'string' ? model.id : undefined) ??
+    (typeof model.modelID === 'string' ? model.modelID : undefined) ??
+    (typeof message.modelID === 'string' ? message.modelID : undefined) ??
+    (typeof info.modelID === 'string' ? info.modelID : undefined);
+  const providerID =
+    (typeof model.providerID === 'string' ? model.providerID : undefined) ??
+    (typeof message.providerID === 'string' ? message.providerID : undefined) ??
+    (typeof info.providerID === 'string' ? info.providerID : undefined);
+  if (!id && !providerID) return null;
+  return { id, providerID };
+}
+
+export function computeTokenCost(usage: TokenUsage, pricing: ModelPricing): number {
+  const cost =
+    (usage.input * pricing.input +
+      usage.output * pricing.output +
+      usage.reasoning * pricing.output +
+      usage.cacheRead * pricing.cacheRead +
+      usage.cacheWrite * (pricing.cacheWrite || pricing.input)) /
+    1_000_000;
+  return Number.isFinite(cost) && cost > 0 ? cost : 0;
+}
+
+export function getMessageCost(
+  message: AgentMessage,
+  models?: OpenCodeModel[] | null
+): number | null {
+  const explicit = messageExplicitCost(message);
+  const usage = getMessageTokenUsage(message);
+  const pricing = findModelPricing(models, messageModelRef(message));
+  const computed = usage && pricing ? computeTokenCost(usage, pricing) : null;
+  if (explicit !== null && explicit > 0) return explicit;
+  if (computed !== null) return computed;
+  return explicit;
+}
+
+export function deriveSessionCost(
+  messages: AgentMessage[],
+  models?: OpenCodeModel[] | null,
+  session?: AgentSession | null
+): number | null {
+  let total = 0;
+  let found = false;
+  for (const message of messages) {
+    const role = String(message.type ?? message.role ?? '').toLowerCase();
+    if (role && role !== 'assistant' && role !== 'model') continue;
+    const cost = getMessageCost(message, models);
+    if (cost !== null) {
+      total += cost;
+      found = true;
+    }
+  }
+  if (found) return total;
+  if (!session) return null;
+  if (typeof session.cost === 'number' && Number.isFinite(session.cost) && session.cost > 0) {
+    return session.cost;
+  }
+  const usage = parseTokenUsage(session.tokens);
+  const ref = session.model
+    ? { id: session.model.id, providerID: session.model.providerID }
+    : null;
+  const pricing = findModelPricing(models, ref);
+  if (usage && pricing) return computeTokenCost(usage, pricing);
+  return typeof session.cost === 'number' && Number.isFinite(session.cost)
+    ? session.cost
+    : null;
+}
+
+export function formatCost(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  if (value <= 0) return '$0.0000';
+  if (value < 0.0001) return '<$0.0001';
+  if (value < 1) return `$${value.toFixed(4)}`;
+  return `$${value.toFixed(2)}`;
 }
 
 export function deriveContextUsage(messages: AgentMessage[]): TokenUsage | null {
