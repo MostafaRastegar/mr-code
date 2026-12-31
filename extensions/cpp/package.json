@@ -2,7 +2,7 @@
   "name": "mrcode-cpp",
   "displayName": "MRCode C/C++ — clangd IntelliSense & Build Tools",
   "description": "Native C/C++ language support for MRCode and VS Code: bundled clangd IntelliSense, diagnostics, formatting, compiler discovery for GCC/Clang/MSVC, build and run tasks, and language-server management.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "MostafaRastegar",
   "license": "MIT",
   "icon": "media/icon.png",

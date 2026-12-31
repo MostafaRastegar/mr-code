@@ -2,7 +2,7 @@
   "name": "container-tools",
   "displayName": "MRCode Container Tools — Docker, Compose & Podman",
   "description": "Build, manage, compose, debug, and deploy containerized applications directly from MRCode and VS Code: Docker and Podman containers, images, volumes, networks, Compose stacks, registries, logs, exec, pruning, and Dockerfile/Compose scaffolding.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "MostafaRastegar",
   "license": "MIT",
   "icon": "media/icon.png",

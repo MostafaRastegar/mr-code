@@ -2,6 +2,12 @@
 
 All notable changes to mrc-agent will be documented in this file.
 
+## [1.6.0] - 2026-12-31
+
+### Added
+
+- rebrand mrcode extensions and improve container tools
+
 ## [1.5.0] - 2026-12-31
 
 ### Added

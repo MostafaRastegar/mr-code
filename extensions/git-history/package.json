@@ -2,7 +2,7 @@
   "name": "mrcode-git-history",
   "displayName": "MRCode Git History — Git Log, Blame & Branch Compare",
   "description": "Full-featured Git history for MRCode and VS Code: commit graph, file and line history, inline blame, compare branches/commits/files, and common Git operations (cherry-pick, revert, reset, branch/tag creation, merge, rebase).",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "MostafaRastegar",
   "license": "MIT",
   "icon": "media/icon.png",

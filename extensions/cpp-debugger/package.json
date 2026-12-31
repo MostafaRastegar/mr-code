@@ -2,7 +2,7 @@
   "name": "mrcode-cpp-debugger",
   "displayName": "MRCode C/C++ Debugger — GDB & DAP",
   "description": "Native C/C++ debugging for MRCode and VS Code using the Debug Adapter Protocol and GDB's built-in DAP support: breakpoints, stepping, variables, watch, call stack, and integrated terminal debugging.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "MostafaRastegar",
   "license": "MIT",
   "icon": "media/icon.png",

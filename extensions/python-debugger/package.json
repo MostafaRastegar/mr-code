@@ -2,7 +2,7 @@
   "name": "python-debugger",
   "displayName": "MRCode Python Debugger — Debugpy & DAP",
   "description": "Native Python debugging for MRCode and VS Code with the Debug Adapter Protocol and bundled open-source debugpy: breakpoints, stepping, variables, watch, call stack, just-my-code, stop-on-entry, and integrated debug console support.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "MostafaRastegar",
   "license": "MIT",
   "icon": "media/icon.png",
