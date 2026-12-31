@@ -2,6 +2,12 @@
 
 All notable changes to mrc-agent will be documented in this file.
 
+## [1.5.0] - 2026-12-31
+
+### Added
+
+- add scm commit button and todos tab
+
 ## [1.4.0] - 2026-12-30
 
 ### Added
