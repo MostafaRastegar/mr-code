@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - responsive mobile layout for narrow viewports: bottom Activity Bar, slide-over sidebars, bottom panel sheet, touch-friendly controls, full-screen dialogs, and stacked split columns
 
+### Fixed
+
+- mrc-agent composer bug and deep-plan quick actions now insert their slash command and react even when the skill list is not loaded
+
 ## [1.2.0] - 2026-12-30
 
 ### Added

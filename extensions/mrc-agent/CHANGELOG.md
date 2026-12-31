@@ -8,6 +8,10 @@ All notable changes to mrc-agent will be documented in this file.
 
 - rebrand mrcode extensions and improve container tools
 
+### Fixed
+
+- composer bug and deep-plan quick actions now insert their slash command and work even when the skill list is not loaded
+
 ## [1.5.0] - 2026-12-31
 
 ### Added

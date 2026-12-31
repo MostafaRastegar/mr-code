@@ -691,6 +691,38 @@ export function formatDiagnosticLine(diagnostic: AgentActionDiagnostic): string 
   return `- ${line}:${column} ${severity}${source}${code}: ${message}`;
 }
 
+export function findWorkflowSkill<T extends { id?: string; name?: string; path?: string }>(
+  skills: T[],
+  command: string
+): T | undefined {
+  return skills.find(
+    (skill) =>
+      (skill.id ?? skill.name) === command ||
+      skill.name === command ||
+      (typeof skill.path === 'string' &&
+        skill.path.replace(/\\/g, '/').includes(`/${command}/`))
+  );
+}
+
+export function insertWorkflowCommandText(
+  composer: string,
+  command: string,
+  start?: number | null,
+  end?: number | null
+): { text: string; cursor: number } {
+  const safeStart = Math.max(0, Math.min(start ?? composer.length, composer.length));
+  const safeEnd = Math.max(safeStart, Math.min(end ?? safeStart, composer.length));
+  const before = composer.slice(0, safeStart);
+  const after = composer.slice(safeEnd);
+  const prefix = before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+  const suffix = after.length > 0 && /^\s/.test(after) ? '' : ' ';
+  const insertion = `${prefix}/${command}${suffix}`;
+  return {
+    text: before + insertion + after,
+    cursor: safeStart + insertion.length,
+  };
+}
+
 export function formatAgentActionComposerPrompt(payload: AgentActionPayload): string {
   const action = typeof payload.action === 'string' ? payload.action : 'fix';
   const command =

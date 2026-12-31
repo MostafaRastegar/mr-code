@@ -99,8 +99,10 @@ import {
   DRAFT_SESSION_KEY,
   extractSearchPath,
   fileNameFromPath,
+  findWorkflowSkill,
   formatAgentActionComposerPrompt,
   formatSelectionForComposer,
+  insertWorkflowCommandText,
   isSessionBusy,
   messageCopyText,
   messageHasRunningBackground,
@@ -1159,13 +1161,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     setShellMode(false);
     setComposerTrigger(null);
     setSuggestionIndex(0);
-    const matched = skillsRef.current.find(
-      (skill) =>
-        (skill.id ?? skill.name) === command ||
-        skill.name === command ||
-        (typeof skill.path === 'string' &&
-          skill.path.replace(/\\/g, '/').includes(`/${command}/`))
-    );
+    const matched = findWorkflowSkill(skillsRef.current, command);
     if (matched) {
       setAttachSkills((current) =>
         current.some((skill) => (skill.id ?? skill.name) === (matched.id ?? matched.name))
@@ -1173,12 +1169,19 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
           : [...current, matched]
       );
     }
+    const input = composerInputRef.current;
+    const inserted = insertWorkflowCommandText(
+      composer,
+      command,
+      input?.selectionStart,
+      input?.selectionEnd
+    );
+    setComposer(inserted.text);
     window.requestAnimationFrame(() => {
       const node = composerInputRef.current;
       if (!node) return;
       node.focus();
-      const position = node.value.length;
-      node.setSelectionRange(position, position);
+      node.setSelectionRange(inserted.cursor, inserted.cursor);
     });
   }
 
