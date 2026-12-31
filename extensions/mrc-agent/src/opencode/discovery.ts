@@ -35,7 +35,7 @@ export function validateVersion(raw: string): string | null {
   }
   const [major, minor, patch] = parsed;
   if (major !== SUPPORTED_MAJOR_VERSION) {
-    return `OpenCode ${raw} uses an unsupported protocol (requires major version ${SUPPORTED_MAJOR_VERSION})`;
+    return `The selected binary reported version '${raw}', which is not an OpenCode 2.x CLI (MRCode requires OpenCode >= ${MIN_OPENCODE_VERSION.join('.')}). Make sure it points to the OpenCode CLI, not the desktop app or Node.js.`;
   }
   const [minMajor, minMinor, minPatch] = MIN_OPENCODE_VERSION;
   if (
@@ -294,7 +294,7 @@ export function runVersionCommand(binary: string, timeoutMs = 5000): Promise<str
     const isWindowsScript =
       process.platform === 'win32' && ['.cmd', '.bat'].includes(extname(binary).toLowerCase());
     const command = isWindowsScript ? 'cmd' : binary;
-    const args = isWindowsScript ? ['/C', binary, '--version'] : ['--version'];
+    const args = isWindowsScript ? ['/C', `"${binary}"`, '--version'] : ['--version'];
     let settled = false;
     let stdout = '';
     let stderr = '';
@@ -360,13 +360,16 @@ export async function resolveBinary(
   if (candidates.length === 0) return null;
 
   let best: { path: string; version: VersionTuple } | null = null;
+  const attempts: Array<{ path: string; version?: string; error?: string }> = [];
   for (const candidate of candidates) {
     let versionText: string;
     try {
       versionText = await versionRunner(candidate);
-    } catch {
+    } catch (error) {
+      attempts.push({ path: candidate, error: error instanceof Error ? error.message : String(error) });
       continue;
     }
+    attempts.push({ path: candidate, version: versionText });
     if (validateVersion(versionText) !== null) continue;
     const parsed = parseVersion(versionText);
     if (!parsed) continue;
@@ -376,5 +379,19 @@ export async function resolveBinary(
   }
 
   if (best) return best.path;
-  return candidates[0];
+
+  const details = attempts
+    .map((attempt) =>
+      attempt.version
+        ? `${attempt.path} (reported ${attempt.version.trim()})`
+        : attempt.error
+          ? `${attempt.path} (${attempt.error})`
+          : attempt.path
+    )
+    .join('; ');
+  throw new Error(
+    `No supported OpenCode CLI found. MRCode requires OpenCode >= ${MIN_OPENCODE_VERSION.join('.')} (2.x). ` +
+      `Install the OpenCode CLI from https://opencode.ai/ and make sure 'opencode --version' reports 2.6.0 or newer.` +
+      (details ? ` Checked: ${details}` : '')
+  );
 }

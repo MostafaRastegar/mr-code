@@ -17,6 +17,46 @@ Work in progress for the next release. See the [Roadmap](roadmap.md) for planned
 
 ---
 
+## [1.2.0] - 2026-12-30
+
+### Added
+
+- highlight active results and navigate with F4
+
+---
+
+## [1.1.0] - 2026-12-30
+
+### Added
+
+- add upstream publishing and change tree view
+
+---
+
+## [1.0.3] - 2026-12-30
+
+### Fixed
+
+- preserve split UTF-8 output and send initial resize
+
+---
+
+## [1.0.2] - 2026-12-30
+
+### Fixed
+
+- focus terminal before hiding on toggle shortcut
+
+---
+
+## [1.0.1] - 2026-12-30
+
+### Fixed
+
+- support Ctrl+Shift+C/V copy and paste
+
+---
+
 ## [1.0.0] - 2026-12-29
 
 ### Added
@@ -213,7 +253,12 @@ MRCode is built by a growing community of contributors. Thank you to everyone wh
 ---
 
 <!-- Link definitions -->
-[Unreleased]: https://github.com/dmware-net/mrcode/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/dmware-net/mrcode/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/dmware-net/mrcode/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/dmware-net/mrcode/compare/v1.0.3...v1.1.0
+[1.0.3]: https://github.com/dmware-net/mrcode/compare/v1.0.2...v1.0.3
+[1.0.2]: https://github.com/dmware-net/mrcode/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/dmware-net/mrcode/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/dmware-net/mrcode/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/dmware-net/mrcode/compare/v0.1.0-alpha...v0.3.0
 [0.1.0-alpha]: https://github.com/dmware-net/mrcode/releases/tag/v0.1.0-alpha

@@ -26,6 +26,7 @@ export interface CommitGenerationInput {
 export interface CommitGenerationOptions {
   workspaceRoot?: string | null;
   binaryPath?: string | null;
+  singleCommit?: boolean;
 }
 
 export type CommitGenerationPhase =
@@ -137,7 +138,10 @@ export async function detectGitChanges(repoPath: string): Promise<{
   return { repoPath, branch, changes };
 }
 
-async function buildCommitPrompt(input: CommitGenerationInput): Promise<string> {
+async function buildCommitPrompt(
+  input: CommitGenerationInput,
+  singleCommit = false
+): Promise<string> {
   const uniqueChanges = new Map<string, GitChangeInput>();
   for (const change of input.changes) {
     const key = normalizeGitPath(change.path);
@@ -215,7 +219,19 @@ async function buildCommitPrompt(input: CommitGenerationInput): Promise<string> 
       ? `\n(Diffs for ${skippedDiffs} additional files were omitted due to size; rely on their paths and statuses.)\n`
       : '';
 
-  return `You are preparing a git commit plan for the repository on branch "${input.branch}".
+  const instruction = singleCommit
+    ? `You are writing a git commit message for the repository on branch "${input.branch}".
+
+Analyze ALL changes below and produce exactly ONE Conventional Commit message that summarizes them, following Conventional Commits (feat, fix, refactor, perf, docs, style, test, build, ci, chore).
+
+IMPORTANT RULES:
+- Do NOT call any tools. Do NOT read, modify, stage, or commit any files. Only produce the commit message as text.
+- Every changed file listed below must appear in the single commit group.
+- Use only the exact relative file paths from the list below.
+- The message must be a concise Conventional Commit, lowercase subject, imperative mood, no trailing period, subject line <= 72 characters. Add a body after a blank line only when it helps explain the change.
+- Respond with ONLY valid JSON (no markdown code fences, no commentary) in exactly this shape:
+{"commits":[{"message":"feat(scope): summary","files":["path/one","path/two"]}]}`
+    : `You are preparing a git commit plan for the repository on branch "${input.branch}".
 
 Analyze ALL working-tree changes below and split them into logical semantic commits following Conventional Commits (feat, fix, refactor, perf, docs, style, test, build, ci, chore). Group related files that belong to the same logical change into one commit, and separate unrelated changes into distinct commits.
 
@@ -227,7 +243,9 @@ IMPORTANT RULES:
 - Order commits from foundational to dependent changes.
 - If there is only one logical change, return one commit.
 - Respond with ONLY valid JSON (no markdown code fences, no commentary) in exactly this shape:
-{"commits":[{"message":"feat(scope): summary","files":["path/one","path/two"]}]}
+{"commits":[{"message":"feat(scope): summary","files":["path/one","path/two"]}]}`;
+
+  return `${instruction}
 
 Changed files (${changes.length}):
 ${filesList}
@@ -398,7 +416,7 @@ export async function generateCommitSuggestions(
   const binaryPath = options.binaryPath ?? null;
 
   onProgress?.('preparing');
-  const prompt = await buildCommitPrompt(input);
+  const prompt = await buildCommitPrompt(input, Boolean(options.singleCommit));
 
   onProgress?.('starting-agent');
   await ensureAgentReady(manager, workspaceRoot, binaryPath);

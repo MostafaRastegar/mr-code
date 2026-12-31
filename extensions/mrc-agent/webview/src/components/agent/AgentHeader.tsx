@@ -1,7 +1,9 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import {
   IconAlertTriangle,
+  IconChevronDown,
   IconDots,
   IconHistory,
   IconMaximize,
@@ -17,6 +19,8 @@ interface AgentHeaderProps {
   activeTab: AgentTabId;
   onSelectTab: (tab: AgentTabId) => void;
   changeCount: number;
+  todoCount: number;
+  todoActiveCount: number;
   sessionMenuOpen: boolean;
   setSessionMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   modelMenuOpen: boolean;
@@ -47,6 +51,8 @@ export function AgentHeader({
   activeTab,
   onSelectTab,
   changeCount,
+  todoCount,
+  todoActiveCount,
   sessionMenuOpen,
   setSessionMenuOpen,
   modelMenuOpen,
@@ -72,6 +78,13 @@ export function AgentHeader({
   onReloadWindow,
   openOpenCodeCenter,
 }: AgentHeaderProps) {
+  const navRef = useRef<HTMLElement | null>(null);
+  const tabsListRef = useRef<HTMLDivElement | null>(null);
+  const tabsMenuRef = useRef<HTMLDivElement | null>(null);
+  const requiredWidthRef = useRef(0);
+  const [compactTabs, setCompactTabs] = useState(false);
+  const [tabsMenuOpen, setTabsMenuOpen] = useState(false);
+
   const tabs = [
     { id: 'chat' as AgentTabId, label: 'Chat' },
     { id: 'btw' as AgentTabId, label: 'Ask' },
@@ -82,30 +95,123 @@ export function AgentHeader({
       tone: changeCount > 0 ? 'warn' as const : undefined,
     },
     { id: 'context' as AgentTabId, label: 'Context' },
+    {
+      id: 'todos' as AgentTabId,
+      label: 'Todos',
+      count: todoCount,
+      tone: todoActiveCount > 0 ? 'warn' as const : undefined,
+    },
     { id: 'help' as AgentTabId, label: 'Help' },
   ];
 
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const update = () => {
+      if (!compactTabs) {
+        const list = tabsListRef.current;
+        if (!list) return;
+        const actions = nav.querySelector('.forge-header-actions');
+        const actionsWidth = actions instanceof HTMLElement ? actions.offsetWidth : 0;
+        const style = window.getComputedStyle(nav);
+        const padding =
+          (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+        const gap = parseFloat(style.columnGap) || 12;
+        const needed = list.scrollWidth + actionsWidth + gap + padding;
+        requiredWidthRef.current = needed;
+        setCompactTabs(nav.clientWidth < needed - 1);
+        return;
+      }
+      if (requiredWidthRef.current > 0 && nav.clientWidth >= requiredWidthRef.current - 1) {
+        setCompactTabs(false);
+      }
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+    if (tabsListRef.current) observer.observe(tabsListRef.current);
+    return () => observer.disconnect();
+  }, [compactTabs]);
+
+  useEffect(() => {
+    if (!tabsMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (!tabsMenuRef.current?.contains(target)) setTabsMenuOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTabsMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [tabsMenuOpen]);
+
+  const activeTabMeta = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
+
+  function renderTabCount(tab: (typeof tabs)[number]) {
+    if (!('count' in tab) || (tab.count ?? 0) <= 0) return null;
+    return (
+      <span className={`forge-tab-count${tab.tone === 'warn' ? ' warn' : ''}`}>
+        {tab.count}
+      </span>
+    );
+  }
+
   return (
-    <nav className="forge-tabs" aria-label="Agent workspace tabs">
-      <div className="forge-tabs-list">
-        {tabs.map((tab) => (
+    <nav ref={navRef} className="forge-tabs" aria-label="Agent workspace tabs">
+      {compactTabs ? (
+        <div ref={tabsMenuRef} className="forge-tabs-menu">
           <button
-            key={tab.id}
             type="button"
-            className={`forge-tab${activeTab === tab.id ? ' active' : ''}`}
-            onClick={() => onSelectTab(tab.id)}
+            className="forge-tabs-trigger"
+            aria-haspopup="menu"
+            aria-expanded={tabsMenuOpen}
+            onClick={() => setTabsMenuOpen((open) => !open)}
           >
-            <span>{tab.label}</span>
-            {'count' in tab && (tab.count ?? 0) > 0 && (
-              <span
-                className={`forge-tab-count${tab.tone === 'warn' ? ' warn' : ''}`}
-              >
-                {tab.count}
-              </span>
-            )}
+            <span>{activeTabMeta.label}</span>
+            {renderTabCount(activeTabMeta)}
+            <IconChevronDown size={13} />
           </button>
-        ))}
-      </div>
+          {tabsMenuOpen && (
+            <div className="agent-popover forge-tabs-popover" role="menu">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="menuitem"
+                  className={`agent-menu-item forge-menu-row${activeTab === tab.id ? ' active' : ''}`}
+                  onClick={() => {
+                    onSelectTab(tab.id);
+                    setTabsMenuOpen(false);
+                  }}
+                >
+                  <span>{tab.label}</span>
+                  {renderTabCount(tab)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div ref={tabsListRef} className="forge-tabs-list">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`forge-tab${activeTab === tab.id ? ' active' : ''}`}
+              onClick={() => onSelectTab(tab.id)}
+            >
+              <span>{tab.label}</span>
+              {renderTabCount(tab)}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="forge-header-actions">
         {yoloEnabled && (
           <button

@@ -1,10 +1,20 @@
 {
-  "name": "git-history",
-  "displayName": "Git History",
-  "description": "View and search git log with graph, file history, line history, compare commits and branches, and run common git operations.",
-  "version": "1.0.0",
-  "publisher": "mrcode",
+  "name": "mrcode-git-history",
+  "displayName": "MRCode Git History — Git Log, Blame & Branch Compare",
+  "description": "Full-featured Git history for MRCode and VS Code: commit graph, file and line history, inline blame, compare branches/commits/files, and common Git operations (cherry-pick, revert, reset, branch/tag creation, merge, rebase).",
+  "version": "1.1.0",
+  "publisher": "MostafaRastegar",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0b1220",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MostafaRastegar/mr-code.git",
+    "directory": "extensions/git-history"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -13,12 +23,19 @@
     "Other"
   ],
   "keywords": [
+    "mrcode",
     "git",
     "history",
     "log",
     "blame",
     "diff",
-    "compare"
+    "compare",
+    "git graph",
+    "file history",
+    "line history",
+    "inline blame",
+    "cherry-pick",
+    "rebase"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [

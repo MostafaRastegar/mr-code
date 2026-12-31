@@ -181,8 +181,9 @@ pub struct SearchResult {
 
 ### Navigating Results
 
-- Click a result to open the file at the matching line.
-- Use ++f4++ to go to the next result and ++shift+f4++ for the previous result.
+- Click a result to open the file, reveal the matching line, and select/highlight the exact matched text.
+- Use ++f4++ to go to the next result and ++shift+f4++ for the previous result. The active result is highlighted in the results list.
+- The matched text is highlighted inside each result line.
 - Collapse or expand file groups by clicking the file header.
 
 ### Actions on Results

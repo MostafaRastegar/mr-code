@@ -132,6 +132,7 @@ fn main() {
             git_get_diff,
             git_get_file_at_head,
             git_push,
+            git_set_upstream,
             git_pull,
             git_fetch,
             git_list_branches,

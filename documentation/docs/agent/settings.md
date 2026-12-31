@@ -51,6 +51,7 @@ All commands appear in the Command Palette under the **MRCode Agent** category:
 | `mrc-agent.refresh` | Refresh Sessions | Reload the session list |
 | `mrc-agent.reloadWindow` | Reload Window | Reload the application window |
 | `mrc-agent.generateCommitMessages` | Generate Commit Messages | See [Git Commit Messages](git-commit-messages.md) |
+| `mrc-agent.generateCommitMessage` | Generate Commit Message with MRCode Agent | VS Code Source Control title button; writes the generated message to the commit input |
 | `mrc-agent.stopCommitGeneration` | Stop Commit Message Generation | Cancel active generations |
 | `mrc-agent.addSelectionToChat` | Add Selection to Chat | ++ctrl+alt+a++ |
 | `mrc-agent.addFileToChat` | Add File to Chat | ++ctrl+alt+f++ |

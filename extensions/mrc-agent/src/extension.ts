@@ -25,6 +25,7 @@ import {
   detectGitChanges,
   generateCommitSuggestions,
   stopActiveCommitGenerations,
+  type CommitGenerationPhase,
   type CommitSuggestion,
 } from './git-commit';
 
@@ -152,6 +153,7 @@ class ExtensionController implements vscode.Disposable, HostDepsController {
       ['mrc-agent.stopServer', async () => this.stopServerFromCommand()],
       ['mrc-agent.reloadWindow', async () => this.reloadWindowFromCommand()],
       ['mrc-agent.generateCommitMessages', (arg?: unknown) => this.generateCommitMessages(arg)],
+      ['mrc-agent.generateCommitMessage', (arg?: unknown) => this.generateCommitMessage(arg)],
       ['mrc-agent.stopCommitGeneration', () => stopActiveCommitGenerations()],
       ['mrc-agent.addSelectionToChat', (arg?: unknown) => this.addSelectionToChat(arg)],
       ['mrc-agent.addFileToChat', (arg?: unknown) => this.addFileToChat(arg)],
@@ -941,6 +943,107 @@ class ExtensionController implements vscode.Disposable, HostDepsController {
         );
       }
       throw error;
+    }
+  }
+
+  private async resolveCommitTarget(arg?: unknown): Promise<{
+    repoPath: string;
+    inputBox: vscode.SourceControlInputBox;
+  } | null> {
+    const candidate = arg && typeof arg === 'object' ? (arg as Partial<vscode.SourceControl>) : null;
+    if (candidate?.rootUri && candidate.inputBox) {
+      return { repoPath: candidate.rootUri.fsPath, inputBox: candidate.inputBox };
+    }
+    const extension = vscode.extensions.getExtension('vscode.git');
+    if (!extension) return null;
+    if (!extension.isActive) await extension.activate();
+    const api = extension.exports?.getAPI?.(1) as
+      | {
+          repositories?: Array<{
+            rootUri?: vscode.Uri;
+            inputBox?: vscode.SourceControlInputBox;
+            ui?: { selected?: boolean };
+          }>;
+        }
+      | undefined;
+    const repositories = (api?.repositories ?? []).filter(
+      (repo) => repo.rootUri && repo.inputBox
+    );
+    if (repositories.length === 0) return null;
+    let repository = repositories.find((repo) => repo.ui?.selected);
+    if (!repository && repositories.length > 1) {
+      const picked = await vscode.window.showQuickPick(
+        repositories.map((repo) => ({
+          label: repo.rootUri?.fsPath ?? 'Git repository',
+          repository,
+        })),
+        { placeHolder: 'Select a Git repository' }
+      );
+      if (picked) repository = picked.repository;
+    }
+    repository = repository ?? repositories[0];
+    if (!repository?.rootUri || !repository.inputBox) return null;
+    return { repoPath: repository.rootUri.fsPath, inputBox: repository.inputBox };
+  }
+
+  private async generateCommitMessage(arg?: unknown): Promise<void> {
+    const target = await this.resolveCommitTarget(arg);
+    if (!target) {
+      void vscode.window.showErrorMessage(
+        'MRCode Agent: open a Git repository before generating a commit message.'
+      );
+      return;
+    }
+    const phaseLabels: Record<CommitGenerationPhase, string> = {
+      preparing: 'Reading changes…',
+      'starting-agent': 'Starting agent…',
+      thinking: 'Thinking…',
+      finishing: 'Writing message…',
+    };
+    await vscode.commands.executeCommand('setContext', 'mrcAgent.isGeneratingCommit', true);
+    try {
+      const message = await vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: 'Generating commit message with MRCode Agent…',
+          cancellable: true,
+        },
+        async (progress, token) => {
+          const cancellation = token.onCancellationRequested(() => stopActiveCommitGenerations());
+          try {
+            const detected = await detectGitChanges(target.repoPath);
+            const stagedChanges = detected.changes.filter((change) => change.staged);
+            const changes = stagedChanges.length > 0 ? stagedChanges : detected.changes;
+            if (changes.length === 0) {
+              throw new Error('No git changes found. Stage or modify files first.');
+            }
+            const suggestions = await generateCommitSuggestions(
+              { repoPath: target.repoPath, branch: detected.branch, changes },
+              this.manager,
+              {
+                workspaceRoot: currentWorkspaceRoot() ?? target.repoPath,
+                binaryPath: this.getHostConfig().binaryPath || null,
+                singleCommit: true,
+              },
+              (phase) => progress.report({ message: phaseLabels[phase] ?? phase })
+            );
+            return suggestions[0]?.message ?? '';
+          } finally {
+            cancellation.dispose();
+          }
+        }
+      );
+      if (!message) throw new Error('Agent did not return a commit message');
+      target.inputBox.value = message;
+    } catch (error) {
+      const message = errorMessage(error);
+      if (!/stopped/i.test(message)) {
+        void vscode.window.showErrorMessage(
+          `MRCode Agent: failed to generate commit message: ${message}`
+        );
+      }
+    } finally {
+      await vscode.commands.executeCommand('setContext', 'mrcAgent.isGeneratingCommit', false);
     }
   }
 

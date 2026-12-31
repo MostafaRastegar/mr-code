@@ -7,7 +7,8 @@ import { workspaceStore } from '../stores/workspace';
 import { get } from '../lib/store';
 import { showConfirmPrompt } from '../stores/windowPrompt';
 import { pushEscapeLayer } from '../lib/escape-stack';
-import { IconCloud, IconGitBranch, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
+import { refreshGitStatus } from '../stores/git';
+import { IconCloud, IconCloudUpload, IconGitBranch, IconLoader2, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
 import './BranchSwitcher.css';
 
 export interface BranchSwitcherProps {
@@ -20,12 +21,14 @@ interface GitBranch {
   name: string;
   is_head: boolean;
   is_remote: boolean;
+  has_upstream: boolean;
 }
 
 export default function BranchSwitcher({ visible, onClose, onVisibleChange }: BranchSwitcherProps) {
   const [branches, setBranches] = useState<GitBranch[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [upstreamingBranch, setUpstreamingBranch] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [newBranchName, setNewBranchName] = useState('');
   const [createFromBranch, setCreateFromBranch] = useState('');
@@ -160,6 +163,26 @@ export default function BranchSwitcher({ visible, onClose, onVisibleChange }: Br
     }
   }
 
+  async function setUpstream(branchName: string) {
+    const rootPath = get(workspaceStore).rootPath;
+    if (!rootPath || upstreamingBranch) return;
+
+    try {
+      setUpstreamingBranch(branchName);
+      setError(null);
+      await invoke('git_set_upstream', {
+        repoPath: rootPath,
+        branchName,
+      });
+      await loadBranches();
+      void refreshGitStatus(rootPath);
+    } catch (e) {
+      setError(`Failed to set upstream: ${e}`);
+    } finally {
+      setUpstreamingBranch(null);
+    }
+  }
+
   function close() {
     onVisibleChange?.(false);
     onClose?.();
@@ -284,6 +307,24 @@ export default function BranchSwitcher({ visible, onClose, onVisibleChange }: Br
                               <span className="branch-name">{branch.name}</span>
                               {branch.is_head && <span className="current-badge">Current</span>}
                             </button>
+                            {!branch.has_upstream && (
+                              <button
+                                className="upstream-btn"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void setUpstream(branch.name);
+                                }}
+                                disabled={upstreamingBranch !== null}
+                                title="Set upstream (push to origin)"
+                                aria-label={`Set upstream for ${branch.name}`}
+                              >
+                                {upstreamingBranch === branch.name ? (
+                                  <IconLoader2 size={13} className="upstream-spinner" />
+                                ) : (
+                                  <IconCloudUpload size={13} />
+                                )}
+                              </button>
+                            )}
                             {!branch.is_head && (
                               <button
                                 className="delete-btn"

@@ -23,14 +23,17 @@ Run this workflow before finishing **any** new feature or change to an existing 
    - Changed setting/command/keybinding → update the reference table **and** the feature page.
    - Changed UI flow → update the user guide/Agent page and add a screenshot placeholder when the visual layout changed.
    - New extension/feature → update the landing page highlights/links if it is user-facing.
-   - Update `documentation/docs/changelog.md` only when the change is notable to users.
-5. **Add screenshot placeholders for any UI / feature location that needs a picture.** Use the exact feature address (e.g. `Activity Bar → MRCode Agent → Chat tab → permission card`). See `references/screenshots.md`.
-6. **Verify.** Run:
+5. **Sync release notes / changelogs — never let them fall behind.**
+   - Every user-visible change (`feat`, `fix`, `perf`, or a release/version bump) MUST get an entry in **both** `CHANGELOG.md` at repo root and `documentation/docs/changelog.md` under the matching version (or `Unreleased`), using `Added / Changed / Fixed` sections.
+   - Before finishing, compare versions in `package.json` and each `extensions/*/package.json` against the entries in `CHANGELOG.md`, `documentation/docs/changelog.md`, and each `extensions/*/CHANGELOG.md`. Add any missing release/version entry and update `Unreleased` compare links in `documentation/docs/changelog.md` so the newest tag is the base.
+   - Release notes must be accurate against the actual code and versions — never leave a shipped/version-bumped change undocumented or copy stale version numbers.
+6. **Add screenshot placeholders for any UI / feature location that needs a picture.** Use the exact feature address (e.g. `Activity Bar → MRCode Agent → Chat tab → permission card`). See `references/screenshots.md`.
+7. **Verify.** Run:
    ```bash
    .opencode/skills/mrcode-docs/scripts/verify-docs.sh
    ```
    This runs `mkdocs build --strict` (installing MkDocs into a temp venv if needed) and audits screenshot placeholders. Fix every warning; strict mode fails on broken links, missing nav files, and unknown anchors.
-7. **Commit docs together with the code change** (unless the user asks for a separate commit). Use a conventional message such as `docs(agent): document /btw composer` or `feat(...): ... and docs`.
+8. **Commit docs together with the code change** (unless the user asks for a separate commit). Use a conventional message such as `docs(agent): document /btw composer` or `feat(...): ... and docs`.
 
 ## Quick decision table
 
@@ -55,6 +58,7 @@ Run this workflow before finishing **any** new feature or change to an existing 
 - Do not break existing anchors; if a heading is renamed, update every page that links to it.
 - Keep the landing page (`documentation/docs/index.md`) in sync with major new sections.
 - Do not remove screenshots or placeholders unless the feature is removed.
+- Release notes are mandatory and must stay in sync: every feature/fix/release updates both `CHANGELOG.md` and `documentation/docs/changelog.md` (plus `extensions/*/CHANGELOG.md` for extension changes) with accurate versions and compare links. Never defer changelog entries to release time.
 - For screenshot work specifically, load `.opencode/skills/mrcode-docs-screenshots/SKILL.md` for the full capture-and-replace workflow.
 
 ## Key files

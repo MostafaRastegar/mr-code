@@ -2,10 +2,11 @@
 
 import { IconAt, IconFile, IconHistory, IconTool } from '@tabler/icons-react';
 import type { OpenCodeSkill } from '../../lib/agent/api';
-import type { AgentTabId } from './projections';
+import { formatCost, type AgentTabId } from './projections';
 
 interface AgentContextPanelProps {
   usedTokens: number;
+  sessionCost: number | null;
   contextLimit: number | null;
   contextPercent: number | null;
   contextBreakdown: string;
@@ -29,6 +30,7 @@ interface AgentContextPanelProps {
 
 export function AgentContextPanel({
   usedTokens,
+  sessionCost,
   contextLimit,
   contextPercent,
   contextBreakdown,
@@ -63,6 +65,9 @@ export function AgentContextPanel({
           <span>Context window</span>
           <span>
             {contextPercent === null ? 'Limit unavailable' : `${contextPercent.toFixed(1)}% used`}
+            {sessionCost !== null && (
+              <span className="forge-context-cost"> · {formatCost(sessionCost)}</span>
+            )}
           </span>
         </div>
         <div className="forge-context-big">
@@ -73,6 +78,9 @@ export function AgentContextPanel({
               {contextLimit
                 ? `${formatTokenCount(contextLimit)} tokens`
                 : 'limit unavailable'}
+              {sessionCost !== null && (
+                <span className="forge-context-cost"> · {formatCost(sessionCost)}</span>
+              )}
             </small>
           </span>
           <em className={contextHealth.tone} title={contextBreakdown}>

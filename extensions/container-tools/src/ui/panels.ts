@@ -75,6 +75,8 @@ function nonceValue(): string {
 export class StreamPanel implements vscode.Disposable {
   private process: ChildProcess | null = null;
   private buffer = '';
+  private statusText = '';
+  private ready = false;
   private disposed = false;
 
   constructor(
@@ -83,7 +85,12 @@ export class StreamPanel implements vscode.Disposable {
   ) {
     panel.webview.onDidReceiveMessage((message) => {
       if (!message || typeof message !== 'object') return;
-      if (message.type === 'stop') {
+      if (message.type === 'ready') {
+        this.ready = true;
+        this.post({ type: 'clear' });
+        if (this.buffer) this.post({ type: 'append', text: this.buffer });
+        this.post({ type: 'status', text: this.statusText });
+      } else if (message.type === 'stop') {
         this.stopProcess();
       } else if (message.type === 'restart') {
         this.restart();
@@ -102,7 +109,7 @@ export class StreamPanel implements vscode.Disposable {
     this.stopProcess();
     this.buffer = '';
     this.post({ type: 'clear' });
-    this.post({ type: 'status', text: 'Running...' });
+    this.postStatus('Running...');
     try {
       const child = this.command();
       this.process = child;
@@ -110,15 +117,15 @@ export class StreamPanel implements vscode.Disposable {
       child.stderr?.on('data', (data: Buffer) => this.append(data.toString('utf8')));
       child.on('error', (error) => {
         this.append(`\n[error] ${error.message}\n`);
-        this.post({ type: 'status', text: 'Failed' });
+        this.postStatus('Failed');
       });
       child.on('close', (code) => {
         if (this.process === child) this.process = null;
-        this.post({ type: 'status', text: code === 0 ? 'Finished' : `Finished with exit code ${code}` });
+        this.postStatus(code === 0 ? 'Finished' : `Finished with exit code ${code}`);
       });
     } catch (error) {
       this.append(`[error] ${error instanceof Error ? error.message : String(error)}\n`);
-      this.post({ type: 'status', text: 'Failed' });
+      this.postStatus('Failed');
     }
   }
 
@@ -147,8 +154,17 @@ export class StreamPanel implements vscode.Disposable {
     this.post({ type: 'append', text: chunk });
   }
 
+  private postStatus(text: string): void {
+    this.statusText = text;
+    this.post({ type: 'status', text });
+  }
+
   private post(message: unknown): void {
     if (this.disposed) return;
+    if (message && typeof message === 'object' && (message as { type?: string }).type === 'status') {
+      this.statusText = String((message as { text?: string }).text ?? '');
+    }
+    if (!this.ready) return;
     void Promise.resolve(this.panel.webview.postMessage(message)).catch(() => {});
   }
 
@@ -243,9 +259,10 @@ export class ContainerPanels implements vscode.Disposable {
           status.textContent = message.text || '';
         }
       });
+      vscode.postMessage({ type: 'ready' });
     `;
-    panel.webview.html = shellHtml(title, body, script, nonce);
     const stream = new StreamPanel(panel, commandFactory);
+    panel.webview.html = shellHtml(title, body, script, nonce);
     this.panels.set(key, stream);
     panel.onDidDispose(() => {
       if (this.panels.get(key) === stream) this.panels.delete(key);
@@ -262,10 +279,10 @@ export class ContainerPanels implements vscode.Disposable {
     );
   }
 
-  logsForCompose(configFiles: string[], project: string): StreamPanel {
-    const args = ['compose', '-p', project];
+  logsForCompose(configFiles: string[], project: string, services: string[] = []): StreamPanel {
+    const args = ['-p', project];
     for (const file of configFiles) args.push('-f', file);
-    args.push('logs', '-f', '--tail', '300');
+    args.push('logs', '-f', '--tail', '300', ...services);
     return this.showStream(`logs:compose:${project}`, `Compose Logs: ${project}`, () =>
       spawnCompose(args, { onData: () => {} })
     );

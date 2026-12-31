@@ -845,26 +845,27 @@ function createEditorStore() {
       unsubscribe();
     },
 
-    navigateToLine: (line: number, column: number = 1) => {
+    navigateToLine: (line: number, column: number = 1, endColumn?: number) => {
       const monacoInstance = getMonacoInstance();
-      if (monacoInstance) {
-        // Reveal the line in the center
-        monacoInstance.revealLineInCenter(line);
+      if (!monacoInstance) return false;
+      const model = monacoInstance.getModel();
+      if (!model || line < 1 || line > model.getLineCount()) return false;
+      const lineMaxColumn = model.getLineMaxColumn(line);
+      const startColumn = Math.min(Math.max(1, column), lineMaxColumn);
+      const selectionEnd = Math.min(
+        Math.max(startColumn, endColumn ?? startColumn),
+        lineMaxColumn
+      );
 
-        // Set cursor position
-        monacoInstance.setPosition({ lineNumber: line, column });
-
-        // Focus the editor
-        monacoInstance.focus();
-
-        // Optionally, select the whole line for highlighting
-        monacoInstance.setSelection({
-          startLineNumber: line,
-          startColumn: 1,
-          endLineNumber: line,
-          endColumn: monacoInstance.getModel()?.getLineMaxColumn(line) || 1,
-        });
-      }
+      monacoInstance.revealLineInCenter(line);
+      monacoInstance.setSelection({
+        startLineNumber: line,
+        startColumn,
+        endLineNumber: line,
+        endColumn: selectionEnd,
+      });
+      monacoInstance.focus();
+      return true;
     },
   };
 }

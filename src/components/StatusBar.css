@@ -183,3 +183,23 @@
   line-height: 1;
   flex-shrink: 0;
 }
+
+.status-item.branch-upstream-btn {
+  color: var(--color-warning);
+  padding: 0 5px;
+}
+
+.status-item.branch-upstream-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-warning) 18%, transparent);
+  color: var(--color-warning);
+}
+
+.branch-upstream-spinner {
+  animation: status-upstream-spin 0.8s linear infinite;
+}
+
+@keyframes status-upstream-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

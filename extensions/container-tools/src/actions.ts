@@ -1,10 +1,12 @@
 import { homedir } from 'node:os';
+import { isAbsolute, resolve } from 'node:path';
 import * as vscode from 'vscode';
 import {
   execCompose,
   execContainer,
   getContainerCommand,
   getOrchestratorCommand,
+  spawnCommand,
 } from './docker/client';
 import {
   acrDelete,
@@ -149,28 +151,46 @@ export class ContainerController implements vscode.Disposable {
   }
 
   async pull(ref: string): Promise<void> {
-    const opened = await openExternalTerminal(`Pull: ${ref}`, [...getContainerCommand(), 'pull', ref]);
-    if (opened) {
-      setTimeout(() => this.changed(), 2000);
-    }
+    this.panels.showStream(
+      `pull:${ref}`,
+      `Pull: ${ref}`,
+      () => spawnCommand(getContainerCommand(), ['pull', ref], { onData: () => {} })
+    );
+    setTimeout(() => this.changed(), 2000);
   }
 
   async push(ref: string): Promise<void> {
-    await openExternalTerminal(`Push: ${ref}`, [...getContainerCommand(), 'push', ref]);
+    this.panels.showStream(
+      `push:${ref}`,
+      `Push: ${ref}`,
+      () => spawnCommand(getContainerCommand(), ['push', ref], { onData: () => {} })
+    );
   }
 
   async build(options: { tag: string; dockerfile?: string; context?: string }): Promise<void> {
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const baseDir = workspace || process.cwd();
+    const contextInput = (options.context || '.').trim() || '.';
+    const contextPath = isAbsolute(contextInput) ? contextInput : resolve(baseDir, contextInput);
+    const dockerfileInput = options.dockerfile?.trim();
+    const dockerfilePath = dockerfileInput
+      ? isAbsolute(dockerfileInput)
+        ? dockerfileInput
+        : resolve(baseDir, dockerfileInput)
+      : undefined;
     const args = ['build', '-t', options.tag];
-    if (options.dockerfile) args.push('-f', options.dockerfile);
-    args.push(options.context || '.');
-    const opened = await openExternalTerminal(
+    if (dockerfilePath) args.push('-f', dockerfilePath);
+    args.push(contextPath);
+    this.panels.showStream(
+      `build:${options.tag}`,
       `Build: ${options.tag}`,
-      [...getContainerCommand(), ...args],
-      options.context || undefined
+      () =>
+        spawnCommand(getContainerCommand(), args, {
+          cwd: baseDir,
+          onData: () => {},
+        })
     );
-    if (opened) {
-      setTimeout(() => this.changed(), 2000);
-    }
+    setTimeout(() => this.changed(), 2000);
   }
 
   async removeImage(ref: string, force = false): Promise<void> {
@@ -254,8 +274,7 @@ export class ContainerController implements vscode.Disposable {
     for (const file of configFiles) base.push('-f', file);
     try {
       if (action === 'logs') {
-        const args = [...base, 'logs', '-f', '--tail', '300', ...services];
-        await this.openLogsForCompose(project, configFiles);
+        this.openLogsForCompose(project, configFiles, services);
         return;
       }
       if (action === 'up') {
@@ -316,28 +335,14 @@ export class ContainerController implements vscode.Disposable {
   }
 
   async openLogsForContainer(id: string, name: string): Promise<void> {
-    await openExternalTerminal(`Logs: ${name}`, [
-      ...getContainerCommand(),
-      'logs',
-      '-f',
-      '--tail',
-      '300',
-      id,
-    ]);
+    this.panels.logsForContainer(id, name);
   }
 
-  async openLogsForCompose(project: string, configFiles: string[]): Promise<void> {
-    const args = [...getOrchestratorCommand(), '-p', project];
-    for (const file of configFiles) args.push('-f', file);
-    args.push('logs', '-f', '--tail', '300');
-    await openExternalTerminal(`Compose Logs: ${project}`, args);
+  openLogsForCompose(project: string, configFiles: string[], services: string[] = []): void {
+    this.panels.logsForCompose(configFiles, project, services);
   }
 
   openPort(port: number, mode: 'external' | 'integrated'): void {
-    if (mode === 'integrated' && vscode.env.appName === 'MRCode') {
-      this.panels.openBrowser(port, true);
-      return;
-    }
     this.panels.openBrowser(port, mode === 'external');
   }
 

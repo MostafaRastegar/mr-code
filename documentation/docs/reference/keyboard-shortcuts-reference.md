@@ -143,6 +143,8 @@ This page lists all default keyboard shortcuts in MRCode. Shortcuts follow the s
 | Replace in Files | ++cmd+shift+h++ | ++ctrl+shift+h++ |
 | Find Next | ++cmd+g++ | ++f3++ |
 | Find Previous | ++cmd+shift+g++ | ++shift+f3++ |
+| Next Search Result | ++f4++ | ++f4++ |
+| Previous Search Result | ++shift+f4++ | ++shift+f4++ |
 | Toggle Match Case | ++option+c++ (in find widget) | ++alt+c++ (in find widget) |
 | Toggle Match Whole Word | ++option+w++ (in find widget) | ++alt+w++ (in find widget) |
 | Toggle Use Regular Expression | ++option+r++ (in find widget) | ++alt+r++ (in find widget) |

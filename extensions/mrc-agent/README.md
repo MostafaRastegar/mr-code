@@ -4,7 +4,7 @@
 
 If you know OpenCode, Copilot, Cursor, or Claude Code, MRCode Agent gives you the same agentic coding experience with a dedicated **Agent Center**, smart **Auto Approve**, and a UI that works naturally in both LTR and RTL languages.
 
-![MRCode Agent sidebar overview](media/screenshots/sidebar-overview.png)
+![MRCode Agent sidebar overview](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/mrc-agent/media/screenshots/sidebar-overview.png)
 
 ## Why install MRCode Agent?
 
@@ -42,31 +42,31 @@ If you know OpenCode, Copilot, Cursor, or Claude Code, MRCode Agent gives you th
 
 Ask naturally, watch tool calls and queue messages while the agent works.
 
-![MRCode Agent Chat tab with a streaming response](media/screenshots/quick-start-streaming.png)
+![MRCode Agent Chat tab with a streaming response](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/mrc-agent/media/screenshots/quick-start-streaming.png)
 
 ### Ask mode (`/btw`)
 
 Ask isolated side questions from the current session context without touching the main chat.
 
-![MRCode Agent Ask mode](media/screenshots/ask-mode-btw.png)
+![MRCode Agent Ask mode](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/mrc-agent/media/screenshots/ask-mode-btw.png)
 
 ### Permissions and Auto Approve
 
 Review permission cards, set per-workspace rules, and configure Auto Approve or YOLO Mode.
 
-![MRCode Agent workspace permissions menu](media/screenshots/workspace-permissions-menu.png)
+![MRCode Agent workspace permissions menu](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/mrc-agent/media/screenshots/workspace-permissions-menu.png)
 
 ### Agent Center
 
 Manage models, agents, skills, commands, integrations, MCP servers, plugins, and permissions in one panel.
 
-![MRCode Agent Center overview](media/screenshots/agent-center-overview.png)
+![MRCode Agent Center overview](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/mrc-agent/media/screenshots/agent-center-overview.png)
 
 ### Setup and OpenCode auto-detection
 
 Three-step setup with copyable install commands and an inline binary path field — shown when OpenCode is not connected yet.
 
-![MRCode Agent setup panel](media/screenshots/setup-not-connected.png)
+![MRCode Agent setup panel](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/mrc-agent/media/screenshots/setup-not-connected.png)
 
 ## Requirements
 
@@ -76,7 +76,7 @@ Three-step setup with copyable install commands and an inline binary path field 
 
 ## Installation
 
-1. Install from the VS Code Marketplace: search for **MRCode Agent 2027 — OpenCode AI Agent · RTL** (`MostafaRastegar.mrc-agent`), or install `mrc-agent-1.2.5.vsix` from the repository.
+1. Install from the VS Code Marketplace: search for **MRCode Agent 2027 — OpenCode AI Agent · RTL** (`MostafaRastegar.mrc-agent`), or install `mrc-agent-1.2.6.vsix` from the repository.
 2. Open the **MRCode Agent** icon in the Activity Bar.
 3. Follow the three-step setup if OpenCode is not connected yet: install or let MRCode Agent detect OpenCode, sign in to a provider, and start the server.
 4. Start a session and type your prompt, or use `/mrc-debug`, `/mrc-explain`, `/mrc-fix`, and other MRC commands.

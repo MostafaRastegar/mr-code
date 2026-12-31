@@ -48,6 +48,21 @@ export async function openExternalTerminal(
   command: string[],
   cwd?: string
 ): Promise<boolean> {
+  if (command.length > 0 && typeof vscode.window.createTerminal === 'function') {
+    try {
+      const [shellPath, ...shellArgs] = command;
+      const terminal = vscode.window.createTerminal({
+        name: title,
+        cwd,
+        shellPath,
+        shellArgs,
+      });
+      terminal.show();
+      return true;
+    } catch {
+      // Fall back to an external terminal emulator.
+    }
+  }
   const envTerminal = process.env.TERMINAL;
   const script = `${shellJoin(command[0], command.slice(1))}${cwd ? `; cd ${JSON.stringify(cwd)}` : ''}`;
 

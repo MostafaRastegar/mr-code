@@ -1,10 +1,20 @@
 {
-  "name": "db-explorer",
-  "displayName": "Database Explorer",
-  "description": "Browse, query, and edit PostgreSQL, SQLite, Redis, and ClickHouse databases directly in MRCode or VS Code.",
-  "version": "1.0.0",
-  "publisher": "mrcode",
+  "name": "mrcode-db-explorer",
+  "displayName": "MRCode Database Explorer — PostgreSQL, SQLite, Redis & ClickHouse",
+  "description": "Browse, query, and edit PostgreSQL, SQLite, Redis, and ClickHouse databases directly in MRCode and VS Code: saved connections, schema browser, SQL editor, editable result grid, and database workbench.",
+  "version": "1.1.0",
+  "publisher": "MostafaRastegar",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0b1220",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MostafaRastegar/mr-code.git",
+    "directory": "extensions/db-explorer"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -13,6 +23,7 @@
     "Data Science"
   ],
   "keywords": [
+    "mrcode",
     "database",
     "sql",
     "postgres",
@@ -21,7 +32,11 @@
     "redis",
     "clickhouse",
     "sql editor",
-    "grid"
+    "grid",
+    "database extension",
+    "database client",
+    "schema browser",
+    "result grid"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [

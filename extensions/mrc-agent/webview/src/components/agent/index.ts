@@ -11,6 +11,7 @@ export { AgentSubagentView } from './AgentSubagentView';
 export { AgentSetup } from './AgentSetup';
 export { AgentSessionBar } from './AgentSessionBar';
 export { AgentTodoPanel } from './AgentTodoPanel';
+export { AgentTodosPanel } from './AgentTodosPanel';
 export { FormModal } from './FormModal';
 export { MessageView } from './MessageView';
 export { MessagePartView } from './MessagePartView';

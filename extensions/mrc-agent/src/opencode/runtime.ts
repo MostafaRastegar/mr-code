@@ -36,7 +36,7 @@ function errorStatus(workspace: string | null, binary: string | null, version: s
 function commandFor(binary: string): { command: string; args: string[] } {
   if (process.platform === 'win32') {
     const ext = extname(binary).toLowerCase();
-    if (ext === '.cmd' || ext === '.bat') return { command: 'cmd', args: ['/C', binary] };
+    if (ext === '.cmd' || ext === '.bat') return { command: 'cmd', args: ['/C', `"${binary}"`] };
   }
   return { command: binary, args: [] };
 }

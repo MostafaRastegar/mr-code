@@ -21,7 +21,9 @@ import {
   IconAlertCircle,
   IconAlertTriangle,
   IconCheck,
+  IconCloudUpload,
   IconGitBranch,
+  IconLoader2,
   IconMessage,
   IconMinus,
   IconPlus,
@@ -30,9 +32,11 @@ import {
 } from '@tabler/icons-react';
 import { zoomStore, zoomIn, zoomOut, resetZoom } from '../lib/zoom';
 import { toggleTerminalPanel } from '../lib/panel-actions';
+import { invoke } from '../lib/tauri';
 import { isTauriRuntime } from '../lib/tauri';
 import { remoteStore } from '../lib/browser/remote';
 import { showRemoteDialog } from '../stores/remoteDialog';
+import { refreshGitStatus } from '../stores/git';
 import CodiconText, { stripCodiconSyntax } from './CodiconText';
 import './StatusBar.css';
 
@@ -60,6 +64,8 @@ export default function StatusBar() {
   }, []);
 
   const [branch, setBranch] = useState('main');
+  const [branchHasUpstream, setBranchHasUpstream] = useState(true);
+  const [settingUpstream, setSettingUpstream] = useState(false);
   const [branchSwitcherVisible, setBranchSwitcherVisible] = useState(false);
   const [line, setLine] = useState(1);
   const [column, setColumn] = useState(1);
@@ -119,11 +125,30 @@ export default function StatusBar() {
       const status = await systemCommands.getGitStatus<any>(currentRootPath);
       if (status && status.branch) {
         setBranch(status.branch);
+        setBranchHasUpstream(status.has_upstream !== false);
       }
     } catch {
       setBranch('');
     }
   }, []);
+
+  async function handleSetUpstream() {
+    const currentRootPath = rootPathRef.current;
+    if (!currentRootPath || !branch || settingUpstream) return;
+    setSettingUpstream(true);
+    try {
+      await invoke('git_set_upstream', {
+        repoPath: currentRootPath,
+        branchName: branch,
+      });
+      await loadGitBranch();
+      void refreshGitStatus(currentRootPath);
+    } catch (error) {
+      console.error('[StatusBar] Failed to set upstream:', error);
+    } finally {
+      setSettingUpstream(false);
+    }
+  }
 
   async function handleStatusBarCommand(item: StatusBarItemState) {
     if (!item.command?.id) {
@@ -262,14 +287,31 @@ export default function StatusBar() {
         ))}
 
         {branch && (
-          <button
-            className="status-item branch-item"
-            title="Switch Branch"
-            onClick={() => setBranchSwitcherVisible(true)}
-          >
-            <IconGitBranch size={13} stroke={1.75} />
-            {branch}
-          </button>
+          <>
+            <button
+              className="status-item branch-item"
+              title="Switch Branch"
+              onClick={() => setBranchSwitcherVisible(true)}
+            >
+              <IconGitBranch size={13} stroke={1.75} />
+              {branch}
+            </button>
+            {!branchHasUpstream && (
+              <button
+                className="status-item branch-upstream-btn"
+                title="Set Upstream (push to origin)"
+                aria-label={`Set upstream for ${branch}`}
+                disabled={settingUpstream}
+                onClick={() => void handleSetUpstream()}
+              >
+                {settingUpstream ? (
+                  <IconLoader2 size={13} stroke={1.75} className="branch-upstream-spinner" />
+                ) : (
+                  <IconCloudUpload size={13} stroke={1.75} />
+                )}
+              </button>
+            )}
+          </>
         )}
 
         <button className="status-item" title="Toggle Problems Panel" onClick={togglePanel}>

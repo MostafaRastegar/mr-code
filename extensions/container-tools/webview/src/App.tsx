@@ -526,6 +526,14 @@ export default function App() {
                             icon={<IconPlayerStop size={13} />}
                             onClick={() => containerAction(container, 'stop')}
                           />
+                        ) : paused ? (
+                          <ActionButton
+                            label="Unpause"
+                            loading={containerBusy === 'unpause'}
+                            disabled={Boolean(containerBusy) && containerBusy !== 'unpause'}
+                            icon={<IconPlayerPlay size={13} />}
+                            onClick={() => containerAction(container, 'unpause')}
+                          />
                         ) : (
                           <ActionButton
                             label="Start"
@@ -549,15 +557,6 @@ export default function App() {
                             disabled={Boolean(containerBusy) && containerBusy !== 'pause'}
                             icon={<IconPlayerPause size={13} />}
                             onClick={() => containerAction(container, 'pause')}
-                          />
-                        )}
-                        {paused && (
-                          <ActionButton
-                            label="Unpause"
-                            loading={containerBusy === 'unpause'}
-                            disabled={Boolean(containerBusy) && containerBusy !== 'unpause'}
-                            icon={<IconPlayerPlay size={13} />}
-                            onClick={() => containerAction(container, 'unpause')}
                           />
                         )}
                         <ActionButton
@@ -719,10 +718,12 @@ export default function App() {
                                 title="Service logs"
                                 disabled={Boolean(serviceBusy)}
                                 onClick={() =>
-                                  void run('containerLogs', {
-                                    id: service.containerId ?? service.name,
-                                    name: `${group.name}/${service.name}`,
-                                  })
+                                  serviceContainer
+                                    ? void run('containerLogs', {
+                                        id: service.containerId ?? service.name,
+                                        name: `${group.name}/${service.name}`,
+                                      })
+                                    : composeAction(group, 'logs', [service.name])
                                 }
                               >
                                 <IconFileText size={13} />
@@ -1446,23 +1447,33 @@ function ComposeSelectModal(props: {
   onClose: () => void;
   onSubmit: (services: string[]) => void;
 }) {
+  const configKey = props.group.configFiles.join('\0');
   const [services, setServices] = useState<string[]>(props.group.services.map((service) => service.name));
   const [selected, setSelected] = useState<Set<string>>(new Set(services));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (props.group.services.length > 0) return;
     let cancelled = false;
+    const fallback = props.group.services.map((service) => service.name);
+    if (props.group.configFiles.length === 0) {
+      setServices(fallback);
+      setSelected(new Set(fallback));
+      return;
+    }
     setLoading(true);
     request<string[]>('composeServices', { configFiles: props.group.configFiles })
       .then((list) => {
         if (cancelled) return;
-        setServices(list);
-        setSelected(new Set(list));
+        const resolved = list && list.length > 0 ? list : fallback;
+        setServices(resolved);
+        setSelected(new Set(resolved));
       })
       .catch((err) => {
-        if (!cancelled) setError(errorText(err));
+        if (cancelled) return;
+        setServices(fallback);
+        setSelected(new Set(fallback));
+        if (fallback.length === 0) setError(errorText(err));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -1470,7 +1481,7 @@ function ComposeSelectModal(props: {
     return () => {
       cancelled = true;
     };
-  }, [props.group]);
+  }, [props.group.name, configKey]);
 
   const toggle = (service: string) => {
     setSelected((current) => {

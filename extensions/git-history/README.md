@@ -1,4 +1,4 @@
-# Git History
+# MRCode Git History
 
 View and search git log with a graph, inspect file and line history, compare branches/commits/files, and run common git operations from MRCode or VS Code.
 
@@ -63,7 +63,7 @@ npm run build
 npm run package
 ```
 
-Install the resulting `git-history-1.0.0.vsix` from **Extensions → Installed → Install from VSIX...** in MRCode, or unzip its `extension/` folder into `~/.mrcode/extensions/mrcode.git-history/`, then enable the extension.
+Install the resulting `mrcode-git-history-1.0.0.vsix` from **Extensions → Installed → Install from VSIX...** in MRCode, or unzip its `extension/` folder into `~/.mrcode/extensions/MostafaRastegar.mrcode-git-history/`, then enable the extension.
 
 The sidebar is a standard VS Code webview view (`git-history.explorer`) and works in both MRCode and VS Code. Every history/compare view opens in its own editor tab, so several views can stay open, be closed individually, or be dragged to another editor group. Inline blame uses standard text editor decorations.
 

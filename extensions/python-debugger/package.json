@@ -1,10 +1,20 @@
 {
   "name": "python-debugger",
-  "displayName": "Python Debugger",
-  "description": "Native Python debugging for MRCode and VS Code using the Debug Adapter Protocol and bundled open-source debugpy.",
-  "version": "1.0.0",
-  "publisher": "mrcode",
+  "displayName": "MRCode Python Debugger — Debugpy & DAP",
+  "description": "Native Python debugging for MRCode and VS Code with the Debug Adapter Protocol and bundled open-source debugpy: breakpoints, stepping, variables, watch, call stack, just-my-code, stop-on-entry, and integrated debug console support.",
+  "version": "1.1.0",
+  "publisher": "MostafaRastegar",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0b1220",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MostafaRastegar/mr-code.git",
+    "directory": "extensions/python-debugger"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -13,15 +23,21 @@
     "Programming Languages"
   ],
   "keywords": [
+    "mrcode",
     "python",
     "debug",
     "debugger",
     "debugpy",
-    "dap"
+    "dap",
+    "python extension",
+    "breakpoints",
+    "stepping",
+    "variables",
+    "debug console"
   ],
   "main": "./dist/extension.js",
   "extensionDependencies": [
-    "mrcode.python"
+    "MostafaRastegar.mrcode-python"
   ],
   "activationEvents": [
     "onDebug",

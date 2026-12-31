@@ -256,17 +256,32 @@ export async function dockerHubDelete(
   }
 }
 
+function isDockerHubRegistry(registry: string): boolean {
+  const normalized = splitLoginServer(registry).toLowerCase();
+  return (
+    !normalized ||
+    normalized === 'dockerhub' ||
+    normalized === 'docker.io' ||
+    normalized === 'index.docker.io' ||
+    normalized === 'registry-1.docker.io' ||
+    normalized === 'registry.hub.docker.com'
+  );
+}
+
 export async function registryLogin(
   registry: string,
   username: string,
   password: string
 ): Promise<string> {
-  const args = ['login', registry, '--username', username, '--password-stdin'];
+  const args = isDockerHubRegistry(registry)
+    ? ['login', '--username', username, '--password-stdin']
+    : ['login', registry, '--username', username, '--password-stdin'];
   return execCommand(getContainerCommand(), args, { input: password, timeout: 60000 });
 }
 
 export async function registryLogout(registry: string): Promise<string> {
-  return execCommand(getContainerCommand(), ['logout', registry], { timeout: 30000 });
+  const args = isDockerHubRegistry(registry) ? ['logout'] : ['logout', registry];
+  return execCommand(getContainerCommand(), args, { timeout: 30000 });
 }
 
 export async function acrLogin(loginServer: string): Promise<string> {

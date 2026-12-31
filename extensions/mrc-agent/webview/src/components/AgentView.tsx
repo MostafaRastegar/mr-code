@@ -81,6 +81,7 @@ import {
   AgentHelpPanel,
   AgentSetup,
   AgentSessionBar,
+  AgentTodosPanel,
   FormModal,
 } from './agent';
 import {
@@ -115,7 +116,9 @@ import {
 import {
   deriveChanges,
   deriveContextUsage,
+  deriveSessionCost,
   deriveTodos,
+  formatCost,
   formatTokenCount,
   type AgentTabId,
   type ChangeItem,
@@ -1151,6 +1154,34 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     });
   }
 
+  function insertWorkflowCommand(command: string) {
+    setActiveTab('chat');
+    setShellMode(false);
+    setComposerTrigger(null);
+    setSuggestionIndex(0);
+    const matched = skillsRef.current.find(
+      (skill) =>
+        (skill.id ?? skill.name) === command ||
+        skill.name === command ||
+        (typeof skill.path === 'string' &&
+          skill.path.replace(/\\/g, '/').includes(`/${command}/`))
+    );
+    if (matched) {
+      setAttachSkills((current) =>
+        current.some((skill) => (skill.id ?? skill.name) === (matched.id ?? matched.name))
+          ? current
+          : [...current, matched]
+      );
+    }
+    window.requestAnimationFrame(() => {
+      const node = composerInputRef.current;
+      if (!node) return;
+      node.focus();
+      const position = node.value.length;
+      node.setSelectionRange(position, position);
+    });
+  }
+
   function replaceComposerRange(start: number, end: number, replacement: string) {
     const next = composer.slice(0, start) + replacement + composer.slice(end);
     setComposer(next);
@@ -1379,11 +1410,16 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
         : contextPercent >= 75
           ? { label: 'High', tone: 'warn' }
           : { label: 'Healthy', tone: 'ok' };
-  const contextBreakdown = activeContextUsage
+  const sessionCost = useMemo(
+    () => deriveSessionCost(displayMessages, models, activeSession),
+    [displayMessages, models, activeSession]
+  );
+  const contextBreakdownBase = activeContextUsage
     ? `Estimated ${activeContextUsage.estimatedTotal} · Measured ${activeContextUsage.measured} · Compacted ${activeContextUsage.compacted ? 'yes' : 'no'} (${activeContextUsage.compactionCount})`
     : fallbackContextUsage
       ? `Input ${fallbackContextUsage.input} · Output ${fallbackContextUsage.output} · Reasoning ${fallbackContextUsage.reasoning} · Cache read ${fallbackContextUsage.cacheRead} · Cache write ${fallbackContextUsage.cacheWrite}`
       : 'No context usage recorded yet.';
+  const contextBreakdown = `${contextBreakdownBase} · Estimated cost ${formatCost(sessionCost)}`;
   const visibleChangeItems = changeItems.slice(0, 30);
   const contextFileNames = attachFiles.map((file) => file.name);
   const contextSkillNames = attachSkills.map((skill) => skill.name);
@@ -1444,6 +1480,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
         tab === 'btw' ||
         tab === 'changes' ||
         tab === 'context' ||
+        tab === 'todos' ||
         tab === 'help'
       ) {
         setActiveTab(tab);
@@ -1656,6 +1693,8 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             activeTab={activeTab}
             onSelectTab={handleSelectTab}
             changeCount={changeItems.length}
+            todoCount={todos.length}
+            todoActiveCount={todos.filter((item) => item.status === 'in_progress' || item.status === 'pending').length}
             sessionMenuOpen={sessionMenuOpen}
             setSessionMenuOpen={setSessionMenuOpen}
             modelMenuOpen={modelMenuOpen}
@@ -1744,6 +1783,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
               handleReviewDiff={handleReviewDiff}
               onPermissionResolved={markPermissionChangesResolved}
               todos={todos}
+              onOpenTodos={() => handleSelectTab('todos')}
               showRetryAction={showRetryAction}
               onRetry={() => void handleRetryActiveSession()}
               showPlanContinue={showPlanContinue}
@@ -1773,6 +1813,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
           {activeTab === 'context' && (
             <AgentContextPanel
               usedTokens={usedTokens}
+              sessionCost={sessionCost}
               contextLimit={contextLimit}
               contextPercent={contextPercent}
               contextBreakdown={contextBreakdown}
@@ -1794,6 +1835,8 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
               onSelectTab={handleSelectTab}
             />
           )}
+
+          {activeTab === 'todos' && <AgentTodosPanel todos={todos} />}
 
           {activeTab === 'help' && <AgentHelpPanel />}
 
@@ -1840,6 +1883,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             activeTab={activeTab}
             defaultModel={defaultModel}
             usedTokens={usedTokens}
+            sessionCost={sessionCost}
             contextLimit={contextLimit}
             contextPercent={contextPercent}
             contextBreakdown={contextBreakdown}
@@ -1864,6 +1908,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             onResizeDoubleClick={resetComposerHeight}
             onResizeKeyDown={handleComposerResizeKeyDown}
             insertComposerTrigger={insertComposerTrigger}
+            onWorkflowCommand={insertWorkflowCommand}
             attachFromDialog={attachFromDialog}
             focusComposer={focusComposer}
             selectComposerSuggestion={selectComposerSuggestion}

@@ -14,13 +14,13 @@ The MRCode repository ships a set of first-party extensions under `extensions/`.
 | Extension | ID | What it provides |
 |---|---|---|
 | **MRCode Agent** | `MostafaRastegar.mrc-agent` | OpenCode AI coding agent 2027 — chat, subagents, skills/MCP, ask mode, context commands, Auto Approve & git permissions, full RTL (Persian/Arabic) support, Agent Center |
-| **Python** | `mrcode.python` | BasedPyright language server, interpreter discovery, running, linting, formatting, testing, diagnostics |
-| **Python Debugger** | `mrcode.python-debugger` | DAP-based Python debugging with bundled open-source debugpy |
-| **C/C++** | `mrcode.cpp` | Bundled clangd IntelliSense, diagnostics, formatting, compiler discovery, building and running |
-| **C/C++ Debugger** | `mrcode.cpp-debugger` | DAP-based C/C++ debugging using GDB's built-in DAP support |
-| **Git History** | `mrcode.git-history` | Git log graph, file and line history, compare commits and branches, common git operations |
-| **Container Tools** | `mrcode.container-tools` | Build, manage, compose, debug, and deploy containerized applications |
-| **Database Explorer** | `mrcode.db-explorer` | Browse, query, and edit PostgreSQL, SQLite, Redis, and ClickHouse databases |
+| **MRCode Python** | `MostafaRastegar.mrcode-python` | BasedPyright language server, interpreter discovery, running, linting, formatting, testing, diagnostics |
+| **MRCode Python Debugger** | `MostafaRastegar.python-debugger` | DAP-based Python debugging with bundled open-source debugpy |
+| **MRCode C/C++** | `MostafaRastegar.mrcode-cpp` | Bundled clangd IntelliSense, diagnostics, formatting, compiler discovery, building and running |
+| **MRCode C/C++ Debugger** | `MostafaRastegar.mrcode-cpp-debugger` | DAP-based C/C++ debugging using GDB's built-in DAP support |
+| **MRCode Git History** | `MostafaRastegar.mrcode-git-history` | Git log graph, file and line history, compare commits and branches, common git operations |
+| **MRCode Container Tools** | `MostafaRastegar.container-tools` | Build, manage, compose, debug, and deploy containerized applications |
+| **MRCode Database Explorer** | `MostafaRastegar.mrcode-db-explorer` | Browse, query, and edit PostgreSQL, SQLite, Redis, and ClickHouse databases |
 
 ---
 
@@ -37,7 +37,7 @@ The agent extension is documented in its own section of this site:
 
 ## Language extensions
 
-### Python
+### MRCode Python
 
 Provides native Python language support with the BasedPyright language server:
 
@@ -50,7 +50,7 @@ Pair it with **Python Debugger** for breakpoints, stepping, variables, and call 
 
 ![Editor with a Python file, Problems panel showing BasedPyright diagnostics, and status bar language mode set to Python](../assets/screenshots/extensions/recommended-python.png)
 
-### C/C++
+### MRCode C/C++
 
 Provides native C/C++ language support with bundled clangd:
 
@@ -64,7 +64,7 @@ Pair it with **C/C++ Debugger** to debug native programs using GDB's DAP support
 
 ## Productivity extensions
 
-### Git History
+### MRCode Git History
 
 Browse and inspect repository history beyond the built-in Source Control view:
 
@@ -73,11 +73,11 @@ Browse and inspect repository history beyond the built-in Source Control view:
 - Compare commits and branches
 - Common git operations from the history view
 
-### Container Tools
+### MRCode Container Tools
 
 Build, run, and manage containers and Compose applications directly from MRCode.
 
-### Database Explorer
+### MRCode Database Explorer
 
 Explore and query PostgreSQL, SQLite, Redis, and ClickHouse databases without leaving the editor.
 

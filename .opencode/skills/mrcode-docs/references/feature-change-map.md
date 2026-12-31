@@ -14,7 +14,8 @@ Before coding, ask:
 - Does it change **browser/remote** behavior? → browser/remote getting-started + remote guide + architecture/remote-development.
 - Does it change **APIs, IPC, crates, or extension host**? → architecture pages + reference pages + `docs/` notes.
 - Does it fix a **user-visible error**? → troubleshooting page (general and/or Agent).
-- Does it change **branding, version, or release**? → `documentation/overrides/main.html`, landing version note, `changelog.md`.
+- Does it change **branding, version, or release**? → `documentation/overrides/main.html`, landing version note, `CHANGELOG.md`, `documentation/docs/changelog.md`, `extensions/*/CHANGELOG.md`, and compare links at the bottom of `documentation/docs/changelog.md`.
+- Is it a user-visible **feature or fix** (`feat`/`fix`/`perf`)? → it always needs a release-note entry in both `CHANGELOG.md` and `documentation/docs/changelog.md`; release notes must never lag behind shipped versions.
 
 ## Area → docs pages
 

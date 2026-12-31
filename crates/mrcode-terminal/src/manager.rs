@@ -102,6 +102,38 @@ pub enum TerminalState {
 
 // ── Internal helpers ───────────────────────────────────────────────────────
 
+/// Incrementally decodes PTY output as UTF-8 without corrupting multi-byte
+/// characters that are split across read chunks.
+fn decode_utf8_streaming(pending: &mut Vec<u8>, incoming: &[u8]) -> String {
+    pending.extend_from_slice(incoming);
+    let mut out = String::new();
+    loop {
+        let (valid_up_to, error_len) = match std::str::from_utf8(pending) {
+            Ok(valid) => {
+                out.push_str(valid);
+                pending.clear();
+                break;
+            }
+            Err(err) => (err.valid_up_to(), err.error_len()),
+        };
+        if valid_up_to > 0 {
+            if let Ok(valid) = std::str::from_utf8(&pending[..valid_up_to]) {
+                out.push_str(valid);
+            }
+            pending.drain(..valid_up_to);
+        }
+        match error_len {
+            Some(len) => {
+                let len = len.min(pending.len()).max(1);
+                out.push('\u{FFFD}');
+                pending.drain(..len);
+            }
+            None => break,
+        }
+    }
+    out
+}
+
 /// Shutdown signal for terminal reader thread.
 struct ShutdownSignal {
     flag: Arc<AtomicBool>,
@@ -357,6 +389,7 @@ impl TerminalManager {
             }
 
             let mut buf = [0u8; 8192];
+            let mut pending = Vec::new();
             loop {
                 // Check shutdown signal
                 if shutdown_flag.load(Ordering::SeqCst) {
@@ -366,6 +399,13 @@ impl TerminalManager {
 
                 match reader.read(&mut buf) {
                     Ok(0) => {
+                        if !pending.is_empty() {
+                            let data = String::from_utf8_lossy(&pending).to_string();
+                            pending.clear();
+                            if !data.is_empty() {
+                                sender.send_output(&terminal_id, &data);
+                            }
+                        }
                         if !shutdown_flag.load(Ordering::SeqCst) {
                             info!("Terminal {} closed (EOF)", terminal_id);
                             sender.send_close(&terminal_id);
@@ -373,9 +413,10 @@ impl TerminalManager {
                         break;
                     }
                     Ok(n) => {
-                        // Send data to consumer
-                        let data = String::from_utf8_lossy(&buf[0..n]).to_string();
-                        sender.send_output(&terminal_id, &data);
+                        let data = decode_utf8_streaming(&mut pending, &buf[..n]);
+                        if !data.is_empty() {
+                            sender.send_output(&terminal_id, &data);
+                        }
                     }
                     Err(e) => {
                         // Check if this is a normal shutdown
@@ -963,4 +1004,24 @@ mod tests {
         sender.send_output("t1", "data");
         sender.send_close("t1");
     }
+    #[test]
+    fn test_decode_utf8_streaming_preserves_split_multibyte_character() {
+        let text = "سلام دنیا 🚀";
+        let bytes = text.as_bytes();
+        let split = 5;
+        let mut pending = Vec::new();
+        let first = decode_utf8_streaming(&mut pending, &bytes[..split]);
+        let second = decode_utf8_streaming(&mut pending, &bytes[split..]);
+        assert_eq!(format!("{}{}", first, second), text);
+        assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn test_decode_utf8_streaming_replaces_invalid_bytes() {
+        let mut pending = Vec::new();
+        let decoded = decode_utf8_streaming(&mut pending, &[b'a', 0xff, b'b']);
+        assert_eq!(decoded, "a\u{FFFD}b");
+        assert!(pending.is_empty());
+    }
+
 }

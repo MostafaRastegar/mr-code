@@ -23,6 +23,8 @@ The SCM view displays:
 
 Each file entry shows a status icon and the file path. Click a file to open a diff view.
 
+Use the tree/list toggle button in the Source Control header to switch the Changed and Staged Changes lists between a flat list and a folder tree. The choice is remembered across reloads, and folders in tree view can be expanded or collapsed.
+
 ---
 
 ## Initializing a Repository
@@ -141,6 +143,10 @@ Or via the Command Palette: ++ctrl+shift+p++ then type `Git: Create Branch`.
 1. Click the branch name in the Status Bar.
 2. Select the target branch from the list.
 3. MRCode calls `git_checkout_branch` in the backend.
+
+### Publishing a Branch (Set Upstream)
+
+Local branches that do not yet have an upstream tracking branch are marked with a cloud-upload icon in the Branch Switcher, the Status Bar, and the Source Control branch header. Click the icon to run the `git_set_upstream` operation, which pushes the branch to `origin` and configures it to track `origin/<branch>`.
 
 ### Deleting a Branch
 

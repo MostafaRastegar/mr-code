@@ -132,7 +132,18 @@ fn git_status(args: &Value) -> Result<Value, String> {
         }));
     }
     let (ahead, behind) = ahead_behind(&repo, &branch);
-    Ok(json!({ "branch": branch, "changes": changes, "ahead": ahead, "behind": behind }))
+    let has_upstream = repo
+        .find_branch(&branch, BranchType::Local)
+        .ok()
+        .and_then(|local| local.upstream().ok())
+        .is_some();
+    Ok(json!({
+        "branch": branch,
+        "changes": changes,
+        "ahead": ahead,
+        "behind": behind,
+        "has_upstream": has_upstream,
+    }))
 }
 
 fn git_commit(args: &Value) -> Result<Value, String> {
@@ -251,6 +262,39 @@ fn git_push(args: &Value) -> Result<Value, String> {
     Ok(Value::String(format!("Pushed to origin/{}", branch_name)))
 }
 
+fn git_set_upstream(args: &Value) -> Result<Value, String> {
+    let repo_path = arg_str(args, "repoPath")?;
+    let repo = Repository::discover(Path::new(&repo_path)).map_err(|e| e.to_string())?;
+    let branch_name = match opt_str(args, "branchName") {
+        Some(name) => name,
+        None => repo
+            .head()
+            .map_err(|e| e.to_string())?
+            .shorthand()
+            .ok_or_else(|| "Failed to get branch name".to_string())?
+            .to_string(),
+    };
+    validate_branch_name(&branch_name)?;
+    let target_oid = {
+        let local = repo.find_branch(&branch_name, BranchType::Local).map_err(|e| e.to_string())?;
+        local
+            .get()
+            .target()
+            .ok_or_else(|| "Branch has no commits to push".to_string())?
+    };
+    let mut remote = repo.find_remote("origin").map_err(|e| e.to_string())?;
+    let refspec = format!("refs/heads/{0}:refs/heads/{0}", branch_name);
+    remote.push(&[&refspec], None).map_err(|e| e.to_string())?;
+    let remote_ref = format!("refs/remotes/origin/{}", branch_name);
+    repo.reference(&remote_ref, target_oid, true, "Update upstream tracking reference")
+        .map_err(|e| e.to_string())?;
+    let mut local = repo.find_branch(&branch_name, BranchType::Local).map_err(|e| e.to_string())?;
+    local
+        .set_upstream(Some(&format!("origin/{}", branch_name)))
+        .map_err(|e| e.to_string())?;
+    Ok(Value::String(format!("Upstream set to origin/{}", branch_name)))
+}
+
 fn git_pull(args: &Value) -> Result<Value, String> {
     let repo_path = arg_str(args, "repoPath")?;
     let repo = Repository::discover(Path::new(&repo_path)).map_err(|e| e.to_string())?;
@@ -296,10 +340,12 @@ fn git_list_branches(args: &Value) -> Result<Value, String> {
             .name()
             .map_err(|e| e.to_string())?
             .ok_or_else(|| "Branch name is not UTF-8".to_string())?;
+        let is_remote = branch_type == BranchType::Remote;
         branches.push(json!({
             "name": name,
             "is_head": current_branch.as_ref().map(|c| c == name).unwrap_or(false),
-            "is_remote": branch_type == BranchType::Remote,
+            "is_remote": is_remote,
+            "has_upstream": !is_remote && branch.upstream().is_ok(),
         }));
     }
     Ok(Value::Array(branches))
@@ -463,6 +509,7 @@ pub fn dispatch(command: &str, args: &Value) -> Result<Value, String> {
         "git_get_diff" => git_get_diff(args),
         "git_get_file_at_head" => git_get_file_at_head(args),
         "git_push" => git_push(args),
+        "git_set_upstream" => git_set_upstream(args),
         "git_pull" => git_pull(args),
         "git_fetch" => git_fetch(args),
         "git_list_branches" => git_list_branches(args),

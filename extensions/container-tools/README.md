@@ -1,4 +1,4 @@
-# Container Tools
+# MRCode Container Tools
 
 Build, manage, compose, debug, and deploy containerized applications directly from MRCode and Visual Studio Code.
 
@@ -27,7 +27,7 @@ Build, manage, compose, debug, and deploy containerized applications directly fr
 ## Requirements
 
 - Docker (or Podman) and Docker Compose installed and on the `PATH`.
-- A terminal emulator on Linux/macOS/Windows for interactive commands such as container shells and Azure CLI.
+- The integrated terminal for interactive commands such as container shells, Compose operations, and Azure CLI (an external terminal emulator is used only as a fallback when no integrated terminal is available).
 - Optional: [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) for Azure Container Registry and App Service features.
 
 ## Commands

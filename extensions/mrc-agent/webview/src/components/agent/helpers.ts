@@ -211,6 +211,10 @@ export const QUICK_GUIDE_SECTIONS: QuickGuideSection[] = [
         description: 'Token usage, attached files, skills, and auto-context.',
       },
       {
+        label: 'Todos',
+        description: 'Latest todo list with progress, statuses, priorities, and details.',
+      },
+      {
         label: 'Help',
         description: 'This guide plus the OpenCode connection setup steps.',
       },

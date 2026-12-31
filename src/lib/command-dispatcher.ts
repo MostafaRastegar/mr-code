@@ -261,7 +261,7 @@ function moveActiveTabToGroupVertical(delta: number) {
   }
 }
 
-async function writeClipboardText(text: string): Promise<void> {
+export async function writeClipboardText(text: string): Promise<void> {
   try {
     await invoke('write_clipboard_text', { text });
     return;
@@ -289,7 +289,7 @@ async function writeClipboardText(text: string): Promise<void> {
   }
 }
 
-async function readClipboardText(): Promise<string> {
+export async function readClipboardText(): Promise<string> {
   try {
     const text = await invoke<string>('read_clipboard_text');
     if (typeof text === 'string' && text.length > 0) return text;
@@ -1301,7 +1301,7 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'workbench.action.previousEditor': () => editorStore.cycleTab(-1),
   'workbench.action.navigateBack': () => navigateHistory(-1),
   'workbench.action.navigateForward': () => navigateHistory(1),
-  'workbench.action.terminal.toggleTerminal': () => toggleTerminalPanel(),
+  'workbench.action.terminal.toggleTerminal': () => toggleTerminalPanel({ focusFirst: true }),
   'mrcode.toggleResourceMetrics': () => dispatchWindowEvent(WindowEventName.toggleResourceMetrics),
   'workbench.action.zoomIn': () => zoomIn(),
   'workbench.action.zoomOut': () => zoomOut(),

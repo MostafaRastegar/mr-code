@@ -1,10 +1,20 @@
 {
-  "name": "cpp-debugger",
-  "displayName": "C/C++ Debugger",
-  "description": "Native C/C++ debugging for MRCode and VS Code using the Debug Adapter Protocol and GDB's built-in DAP support.",
-  "version": "1.0.0",
-  "publisher": "mrcode",
+  "name": "mrcode-cpp-debugger",
+  "displayName": "MRCode C/C++ Debugger — GDB & DAP",
+  "description": "Native C/C++ debugging for MRCode and VS Code using the Debug Adapter Protocol and GDB's built-in DAP support: breakpoints, stepping, variables, watch, call stack, and integrated terminal debugging.",
+  "version": "1.1.0",
+  "publisher": "MostafaRastegar",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0b1220",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MostafaRastegar/mr-code.git",
+    "directory": "extensions/cpp-debugger"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -13,17 +23,23 @@
     "Programming Languages"
   ],
   "keywords": [
+    "mrcode",
     "c",
     "cpp",
     "c++",
     "debug",
     "debugger",
     "gdb",
-    "dap"
+    "dap",
+    "cpp extension",
+    "breakpoints",
+    "stepping",
+    "variables",
+    "debug console"
   ],
   "main": "./dist/extension.js",
   "extensionDependencies": [
-    "mrcode.cpp"
+    "MostafaRastegar.mrcode-cpp"
   ],
   "activationEvents": [
     "onDebug",

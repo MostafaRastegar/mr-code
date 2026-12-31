@@ -2,6 +2,36 @@
 
 All notable changes to mrc-agent will be documented in this file.
 
+## [1.6.0] - 2026-12-31
+
+### Added
+
+- rebrand mrcode extensions and improve container tools
+
+## [1.5.0] - 2026-12-31
+
+### Added
+
+- add scm commit button and todos tab
+
+## [1.4.0] - 2026-12-30
+
+### Added
+
+- show estimated session and message costs
+
+## [1.3.0] - 2026-12-30
+
+### Added
+
+- add workflow quick actions and responsive toolbars
+
+## [1.2.6] - 2026-12-29
+
+### Fixed
+
+- reject unsupported OpenCode binaries and use absolute README image URLs
+
 ## [1.2.3] - 2026-12-29
 
 ### Fixed

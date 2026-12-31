@@ -12,6 +12,7 @@ export interface GitStatus {
   changes: GitChange[];
   ahead: number;
   behind: number;
+  has_upstream: boolean;
 }
 
 interface GitStatusState {

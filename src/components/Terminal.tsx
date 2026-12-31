@@ -9,6 +9,8 @@ import type { FitAddon } from '@xterm/addon-fit';
 import { settingsStore } from '../lib/settings-store';
 import { get } from '../lib/store';
 import { WindowEventName } from '../lib/contracts/events';
+import { readClipboardText, writeClipboardText } from '../lib/command-dispatcher';
+import { terminalClipboardAction } from '../lib/terminal-clipboard';
 import '@xterm/xterm/css/xterm.css';
 import './Terminal.css';
 
@@ -145,6 +147,29 @@ export default function Terminal({
         terminal.options.scrollSensitivity = settings.terminal.scrollSensitivity;
       });
 
+      terminal.attachCustomKeyEventHandler((event) => {
+        const action = terminalClipboardAction(event);
+        if (!action) return true;
+        event.preventDefault();
+        event.stopPropagation();
+        if (action === 'copy') {
+          if (terminal?.hasSelection()) {
+            void writeClipboardText(terminal.getSelection()).catch((err) => {
+              console.error('Failed to copy terminal selection:', err);
+            });
+          }
+          return false;
+        }
+        void readClipboardText()
+          .then((text) => {
+            if (text) terminal?.paste(text);
+          })
+          .catch((err) => {
+            console.error('Failed to paste into terminal:', err);
+          });
+        return false;
+      });
+
       // Add addons
       fitAddon = new FitAddonCtor();
       fitAddonRef.current = fitAddon;
@@ -181,9 +206,24 @@ export default function Terminal({
             rows: terminal?.rows ?? 24,
           }).catch(() => {});
         } else {
-          invoke('terminal_ready', { terminalId }).catch((err) => {
-            console.error('Failed to signal terminal ready:', err);
-          });
+          void (async () => {
+            if (lastCols > 0 && lastRows > 0) {
+              try {
+                await invoke('resize_terminal', {
+                  terminalId,
+                  cols: lastCols,
+                  rows: lastRows,
+                });
+              } catch (err) {
+                console.error('Failed to resize terminal:', err);
+              }
+            }
+            try {
+              await invoke('terminal_ready', { terminalId });
+            } catch (err) {
+              console.error('Failed to signal terminal ready:', err);
+            }
+          })();
         }
       }, 10);
 

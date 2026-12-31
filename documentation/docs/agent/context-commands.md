@@ -62,6 +62,8 @@ These actions share the same flow:
    - the selected snippet when a selection was used
 4. Review the prompt in the composer and send it (or edit it first).
 
+The composer tools row also provides quick-access buttons for **Debug with Agent** and **Deep Plan**, which attach the matching skills without inserting a slash command into the composer.
+
 !!! note "Folders"
     Explorer actions require a file target. If you run an action on a folder, the extension shows **MRCode Agent: choose a file, not a folder**.
 
