@@ -29,6 +29,7 @@ export const WindowEventName = {
   editorDecorations: 'editor-decorations',
   openDiff: 'openDiff',
   themeApplied: 'themeApplied',
+  closeMobileOverlays: 'closeMobileOverlays',
 } as const;
 
 export function dispatchWindowEvent(name: (typeof WindowEventName)[keyof typeof WindowEventName]) {

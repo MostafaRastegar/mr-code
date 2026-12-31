@@ -9,6 +9,7 @@ import { settingsStore } from '../lib/settings-store';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
 import { resolveLanguageForFile } from '../lib/language-resolver';
+import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { getFileTone } from '../lib/file-tone';
 import { focusTrap } from '../lib/focus-trap';
 import {

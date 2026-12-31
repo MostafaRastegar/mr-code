@@ -50,7 +50,7 @@ The custom `screenshot` admonition is styled in `documentation/stylesheets/extra
 
 ## Pending screenshots
 
-There are currently no pending screenshot placeholders. Run the audit command below after editing pages to confirm.
+Pending captures are listed by the audit script below. The responsive mobile layout placeholder lives in `user-guide/ui-tour.md` (`screenshots/ui/mobile-layout.png`).
 
 ---
 

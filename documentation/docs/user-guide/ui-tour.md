@@ -132,6 +132,25 @@ The status bar along the bottom contains, from left to right:
 
 ---
 
+## Narrow widths and mobile layout
+
+At viewport widths of **820px and below**, MRCode automatically switches to a compact, touch-friendly layout:
+
+- The **Activity Bar** moves to the bottom of the window as a horizontally scrollable navigation bar with larger touch targets.
+- The **Primary Side Bar** and **Secondary Side Bar** open as slide-over drawers above the editor with a backdrop. Opening a file closes the drawer automatically, and tapping the backdrop or the active Activity Bar item closes it too.
+- The **Panel** (Problems, Output, Debug Console, Terminal, Git History) docks under the editor as a bounded bottom sheet; maximize and close controls remain in the panel tab bar.
+- The **Title Bar** keeps the project name, **Customize Layout**, and window controls; layout preset buttons and the new-file/new-window shortcuts collapse to leave room.
+- Editor tabs and the editor toolbar scroll horizontally with larger close targets. The minimap is hidden, the breadcrumb row is compact, and split columns stack vertically so multi-column layouts remain usable.
+- The **Status Bar** scrolls horizontally and drops the zoom controls on the narrowest screens.
+- Dialogs adapt to the viewport: **Settings**, **Extensions**, **Diff Viewer**, **Resource Metrics**, and command/quick-open palettes become full-screen or near-full-screen sheets, Settings tabs become a horizontal strip, and inputs use touch-friendly heights. The diff viewer switches to inline view and disables the minimap on narrow widths.
+- Safe-area insets are respected for bottom navigation, status bars, and full-screen sheets on notched/handheld devices.
+
+<!-- SCREENSHOT: screenshots/ui/mobile-layout.png -->
+!!! screenshot "Narrow viewport (≤820px) → Mobile layout with bottom Activity Bar and Explorer drawer open"
+    Capture the editor with the bottom Activity Bar, the slide-over Explorer drawer and backdrop, and a narrow-width Settings or Extension Gallery sheet. Use a phone-sized viewport.
+
+---
+
 ## Command Palette and Quick Open
 
 - **Command Palette** (++ctrl+shift+p++) — run any registered command, including built-in commands and extension commands. Type to filter, ++enter++ to run.

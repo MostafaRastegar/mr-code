@@ -63,6 +63,12 @@ Settings are persisted in the workbench layout store and restored on reload.
 
 ---
 
+## Narrow widths and mobile layout
+
+For narrow windows, phones, and tablets (**820px wide and below**), MRCode switches to an automatic responsive layout instead of the desktop grid: the Activity Bar becomes a bottom navigation bar, sidebars open as slide-over drawers over the editor, the panel becomes a bottom sheet, split editor columns stack vertically, and dialogs use full-screen sheets with touch-friendly targets. See [Interface Tour → Narrow widths and mobile layout](ui-tour.md#narrow-widths-and-mobile-layout) for the full behavior and screenshot placeholder.
+
+---
+
 ## Persistence
 
 Layout state (columns, sizes, visibility, positions, activity bar order) is stored per workspace/user in the workbench stores and restored when you reopen MRCode. Some workbench settings also live in `settings.json` under `workbench.*` and `window.*` — see [Configuration Options](../reference/configuration-options.md).

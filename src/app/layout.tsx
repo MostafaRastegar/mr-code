@@ -2,6 +2,7 @@ import './fonts.css';
 import './globals.css';
 import './codicons.css';
 import '../app.css';
+import './mobile.css';
 
 export const metadata = {
   title: 'MRCode',
@@ -13,6 +14,7 @@ export const metadata = {
 export const viewport = {
   width: 'device-width',
   initialScale: 1.0,
+  viewportFit: 'cover',
 };
 
 const THEME_SCRIPT = `(function() {

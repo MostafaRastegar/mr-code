@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Work in progress for the next release. See the [Roadmap](roadmap.md) for planned features.
 
+### Added
+
+- responsive mobile layout for narrow viewports: bottom Activity Bar, slide-over sidebars, bottom panel sheet, touch-friendly controls, full-screen dialogs, and stacked split columns
+
 ---
 
 ## [1.2.0] - 2026-12-30

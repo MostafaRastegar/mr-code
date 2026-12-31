@@ -1,0 +1,278 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* app background */
+  --app-from: #ffe3f0;
+  --app-to: #fff1f7;
+
+  /* surfaces */
+  --surface: #ffffff;
+  --surface-soft: #fff7fb;
+  --tint: #fff0f6;
+  --card: #ffffff;
+  --glass: rgba(255, 255, 255, 0.6);
+  --glass-strong: rgba(255, 255, 255, 0.85);
+
+  /* text */
+  --ink: #3d1b2e;
+  --ink-soft: #8c5a72;
+  --ink-mute: #a0677f;
+  --ink-subtitle: #9a647c;
+  --placeholder: #c9a6b6;
+
+  /* lines */
+  --line: #f7e3ec;
+  --line-input: #fbe3ee;
+  --line-strong: #f0c8db;
+
+  /* chips & tracks */
+  --chip-bg: #f7eef3;
+  --chip-ink: #6b3a50;
+  --track: #eadbe4;
+  --track-soft: #f3e3ec;
+
+  /* accents */
+  --pink: #ff3d8b;
+  --pink-deep: #e0246f;
+  --pink-ink: #b0185c;
+  --pink-chip-bg: #ffe3ea;
+  --pink-chip-ink: #b0185c;
+  --danger: #e0426b;
+
+  /* notes & tips */
+  --tip-bg: #fff4d6;
+  --tip-title: #9a6a00;
+  --tip-text: #6b4a12;
+  --note-bg: #fff0f6;
+  --note-title: #b0185c;
+  --note-text: #7a3b55;
+
+  /* shadows */
+  --shadow-card: 0 6px 14px rgba(194, 24, 91, 0.14);
+  --shadow-card-hover: 0 10px 20px rgba(194, 24, 91, 0.2);
+  --shadow-soft: 0 4px 10px rgba(194, 24, 91, 0.1);
+  --shadow-pop: 0 14px 30px rgba(61, 27, 46, 0.18);
+  --shadow-modal: 0 34px 70px rgba(61, 27, 46, 0.35);
+  --overdue-ring: #ffa3b5;
+
+  /* list palette */
+  --list-0-bg: #ffd9e8;
+  --list-0-dot: #ff3d8b;
+  --list-0-accent: #b0185c;
+  --list-1-bg: #ffebbc;
+  --list-1-dot: #f59e0b;
+  --list-1-accent: #8f5e00;
+  --list-2-bg: #cff5e4;
+  --list-2-dot: #12b981;
+  --list-2-accent: #0a7a55;
+  --list-3-bg: #eadfff;
+  --list-3-dot: #8b5cf6;
+  --list-3-accent: #5b21b6;
+  --list-4-bg: #d6f0ff;
+  --list-4-dot: #3b9fe0;
+  --list-4-accent: #0c5c8a;
+  --list-5-bg: #ffe3d4;
+  --list-5-dot: #f97316;
+  --list-5-accent: #9a3d0b;
+  --list-count-bg: rgba(255, 255, 255, 0.7);
+  --list-count-ink: #6b3a50;
+  --list-menu-bg: rgba(255, 255, 255, 0.6);
+  --list-add-bg: rgba(255, 255, 255, 0.35);
+  --list-add-bg-hover: rgba(255, 255, 255, 0.6);
+
+  /* label palette */
+  --label-pink-bg: #ffd1e3;
+  --label-pink-ink: #b0185c;
+  --label-purple-bg: #eadfff;
+  --label-purple-ink: #5b21b6;
+  --label-yellow-bg: #ffe0b3;
+  --label-yellow-ink: #8f5e00;
+  --label-mint-bg: #cff5e4;
+  --label-mint-ink: #0a7a55;
+  --label-sky-bg: #d6f0ff;
+  --label-sky-ink: #0c5c8a;
+  --label-peach-bg: #ffe3d4;
+  --label-peach-ink: #9a3d0b;
+
+  /* priority palette */
+  --prio-high-bg: #ffdde3;
+  --prio-high-ink: #d21c44;
+  --prio-high-ring: #ff8fa3;
+  --prio-medium-bg: #ffe9c2;
+  --prio-medium-ink: #8f5e00;
+  --prio-low-bg: #d9f3e6;
+  --prio-low-ink: #0a7a55;
+
+  /* due palette */
+  --due-overdue-bg: #ffdde3;
+  --due-overdue-ink: #d21c44;
+  --due-today-bg: #fff1c2;
+  --due-today-ink: #8f5e00;
+  --due-upcoming-bg: #f7eef3;
+  --due-upcoming-ink: #7a5168;
+
+  /* fonts */
+  --font-body-stack: "Nunito Variable", "Vazirmatn Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display-stack: "Fredoka Variable", "Vazirmatn Variable", "Nunito Variable", ui-rounded, system-ui, sans-serif;
+}
+
+.dark {
+  --app-from: #1c1320;
+  --app-to: #261a2b;
+
+  --surface: #231928;
+  --surface-soft: #2f2234;
+  --tint: #3a2333;
+  --card: #2e2133;
+  --glass: rgba(255, 255, 255, 0.08);
+  --glass-strong: rgba(255, 255, 255, 0.14);
+
+  --ink: #f8eef4;
+  --ink-soft: #c9aebf;
+  --ink-mute: #9c7f90;
+  --ink-subtitle: #b99baa;
+  --placeholder: #8a7080;
+
+  --line: #38283d;
+  --line-input: #3d2c42;
+  --line-strong: #4b3a50;
+
+  --chip-bg: #3a2b3d;
+  --chip-ink: #e9d3e0;
+  --track: #4b3a50;
+  --track-soft: #3a2b3d;
+
+  --pink-deep: #ff86bc;
+  --pink-ink: #ff9fc8;
+  --pink-chip-bg: #5b2942;
+  --pink-chip-ink: #ffbfd7;
+  --danger: #ff8fa3;
+
+  --tip-bg: #3b301b;
+  --tip-title: #f1c66b;
+  --tip-text: #e6c98f;
+  --note-bg: #3a2333;
+  --note-title: #ff9fc8;
+  --note-text: #e3bccd;
+
+  --shadow-card: 0 6px 14px rgba(0, 0, 0, 0.35);
+  --shadow-card-hover: 0 10px 20px rgba(0, 0, 0, 0.45);
+  --shadow-soft: 0 4px 10px rgba(0, 0, 0, 0.3);
+  --shadow-pop: 0 18px 40px rgba(0, 0, 0, 0.5);
+  --shadow-modal: 0 34px 70px rgba(0, 0, 0, 0.6);
+  --overdue-ring: #ff7a93;
+
+  --list-0-bg: #48243a;
+  --list-0-dot: #ff5d9e;
+  --list-0-accent: #ffb8d4;
+  --list-1-bg: #48381f;
+  --list-1-dot: #f59e0b;
+  --list-1-accent: #ffd58a;
+  --list-2-bg: #1f4238;
+  --list-2-dot: #12b981;
+  --list-2-accent: #9febcb;
+  --list-3-bg: #33254f;
+  --list-3-dot: #a78bfa;
+  --list-3-accent: #d8c7ff;
+  --list-4-bg: #1d3648;
+  --list-4-dot: #4fb3f0;
+  --list-4-accent: #9fd6ff;
+  --list-5-bg: #4a2a1f;
+  --list-5-dot: #fb923c;
+  --list-5-accent: #ffc49f;
+  --list-count-bg: rgba(255, 255, 255, 0.14);
+  --list-count-ink: #f3e3ec;
+  --list-menu-bg: rgba(255, 255, 255, 0.12);
+  --list-add-bg: rgba(255, 255, 255, 0.08);
+  --list-add-bg-hover: rgba(255, 255, 255, 0.14);
+
+  --label-pink-bg: #5b2942;
+  --label-pink-ink: #ffbfd7;
+  --label-purple-bg: #3d2c61;
+  --label-purple-ink: #dcc9ff;
+  --label-yellow-bg: #58411f;
+  --label-yellow-ink: #ffd591;
+  --label-mint-bg: #1f4a3a;
+  --label-mint-ink: #a6f2d1;
+  --label-sky-bg: #1f3f55;
+  --label-sky-ink: #a8dcff;
+  --label-peach-bg: #4f2f20;
+  --label-peach-ink: #ffc6a6;
+
+  --prio-high-bg: #5b2431;
+  --prio-high-ink: #ffa6b4;
+  --prio-high-ring: #ff8a9d;
+  --prio-medium-bg: #55411d;
+  --prio-medium-ink: #ffd58a;
+  --prio-low-bg: #1f4638;
+  --prio-low-ink: #a6f2d1;
+
+  --due-overdue-bg: #5b2433;
+  --due-overdue-ink: #ffa3b3;
+  --due-today-bg: #54431d;
+  --due-today-ink: #ffd48a;
+  --due-upcoming-bg: #3a2b3d;
+  --due-upcoming-ink: #d9beca;
+}
+
+html[lang="fa"] {
+  --font-body-stack: "Vazirmatn Variable", "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display-stack: "Vazirmatn Variable", "Fredoka Variable", ui-rounded, system-ui, sans-serif;
+}
+
+@theme inline {
+  --font-sans: var(--font-body-stack);
+  --font-display: var(--font-display-stack);
+
+  --color-plum: var(--ink);
+  --color-plum-soft: var(--ink-soft);
+  --color-plum-mute: var(--ink-mute);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-mute: var(--ink-mute);
+  --color-ink-subtitle: var(--ink-subtitle);
+  --color-placeholder: var(--placeholder);
+  --color-surface: var(--surface);
+  --color-soft: var(--surface-soft);
+  --color-tint: var(--tint);
+  --color-card: var(--card);
+  --color-blush: var(--tint);
+  --color-line: var(--line);
+  --color-line-input: var(--line-input);
+  --color-line-strong: var(--line-strong);
+  --color-chip: var(--chip-bg);
+  --color-chip-ink: var(--chip-ink);
+  --color-track: var(--track);
+  --color-track-soft: var(--track-soft);
+  --color-bubble: var(--pink);
+  --color-bubble-deep: var(--pink-deep);
+  --color-pink-ink: var(--pink-ink);
+  --color-pink-chip: var(--pink-chip-bg);
+  --color-pink-chip-ink: var(--pink-chip-ink);
+  --color-danger: var(--danger);
+  --color-tip: var(--tip-bg);
+  --color-tip-title: var(--tip-title);
+  --color-tip-ink: var(--tip-text);
+  --color-note: var(--note-bg);
+  --color-note-title: var(--note-title);
+  --color-note-ink: var(--note-text);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--app-from);
+  color: var(--ink);
+  font-family: var(--font-body-stack);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  cursor: pointer;
+}
