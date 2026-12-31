@@ -5,7 +5,7 @@ description: Tour the MRCode Agent sidebar — header actions, session bar, Chat
 
 # Agent Sidebar
 
-The Agent sidebar is the main working surface of MRCode Agent. It lives in the **MRCode Agent** Activity Bar container and contains four tabs.
+The Agent sidebar is the main working surface of MRCode Agent. It lives in the **MRCode Agent** Activity Bar container and contains Chat, Ask, Changes, Context, Todos, and Help tabs.
 
 ---
 
@@ -13,7 +13,7 @@ The Agent sidebar is the main working surface of MRCode Agent. It lives in the *
 
 ```text
 ┌──────────────────────────────────────────┐
-│ Tabs: Chat · Ask · Changes (n) · Ctx · Help │  ← header
+│ Tabs: Chat · Ask · Changes (n) · Ctx · Todos · Help │  ← header
 │ Actions: YOLO badge · New · History · ⋯  │
 ├──────────────────────────────────────────┤
 │ Session bar: agent status · session picker│
@@ -38,6 +38,7 @@ The Agent sidebar is the main working surface of MRCode Agent. It lives in the *
 | **Ask** | Ask mode / `/btw` side questions; shows in the composer |
 | **Changes** | Change review for the current session, with a count badge when files changed |
 | **Context** | Context inspector: context window usage, open editor tabs, attachments, skills, permissions, automatic context |
+| **Todos** | Full todo list with progress summary, status counts, current task, priorities, and every task item |
 | **Help** | Quick guide: tabs, MRC built-in slash commands, `mrc-*` workflow commands (`/mrc-debug`, `/mrc-deep-plan`, `/mrc-explain`, `/mrc-fix`, `/mrc-refactor`, `/mrc-review`), mentions, and shortcuts; also opened from the Help button in the composer tools row |
 | **YOLO** badge | Visible when global YOLO Mode is enabled; click to manage Auto Approve settings |
 | **New task** (plus) | Start a new session |
@@ -71,7 +72,7 @@ The Chat tab shows the conversation for the active session:
 - **Tool calls** grouped into activity groups; expand to see inputs and outputs.
 - **Permission cards** for approvals, with details and always-allow actions.
 - **Forms** rendered as modals for structured questions from the agent.
-- **Todo list** and **operations panel** for shell commands and background work, including stopping running shells or subagents.
+- **Todo list** and **operations panel** for shell commands and background work, including stopping running shells or subagents. The sticky todo bar at the top of the Chat tab can be collapsed/expanded from its header, and its **Open** button (or the **Todos** button beside **Review diff**) opens the full **Todos** tab with all task details.
 - **Queued messages** — messages sent while a run is active are queued; cancel one from its queued row.
 - **Retry / continue actions** — retry a failed message or continue a stopped run; plan sessions also offer a **Switch to Build mode and continue the plan** action.
 - **Subagent view** — open a subagent's conversation without losing the main chat.
@@ -95,6 +96,14 @@ The **Changes** tab is a **Change review** for the current session:
 ![Agent sidebar → Changes tab with several changed files](../assets/screenshots/agent/changes-tab.png)
 
 ---
+
+## Todos tab
+
+The **Todos** tab shows the latest todo list recorded by the current session in full detail:
+
+- Completion progress and counts for in-progress, pending, completed, and cancelled tasks.
+- The current in-progress task highlighted separately.
+- Every task in order with its status badge, optional priority badge, and full text.
 
 ## Context tab
 

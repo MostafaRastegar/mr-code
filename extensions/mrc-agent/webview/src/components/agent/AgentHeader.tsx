@@ -19,6 +19,8 @@ interface AgentHeaderProps {
   activeTab: AgentTabId;
   onSelectTab: (tab: AgentTabId) => void;
   changeCount: number;
+  todoCount: number;
+  todoActiveCount: number;
   sessionMenuOpen: boolean;
   setSessionMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   modelMenuOpen: boolean;
@@ -49,6 +51,8 @@ export function AgentHeader({
   activeTab,
   onSelectTab,
   changeCount,
+  todoCount,
+  todoActiveCount,
   sessionMenuOpen,
   setSessionMenuOpen,
   modelMenuOpen,
@@ -91,6 +95,12 @@ export function AgentHeader({
       tone: changeCount > 0 ? 'warn' as const : undefined,
     },
     { id: 'context' as AgentTabId, label: 'Context' },
+    {
+      id: 'todos' as AgentTabId,
+      label: 'Todos',
+      count: todoCount,
+      tone: todoActiveCount > 0 ? 'warn' as const : undefined,
+    },
     { id: 'help' as AgentTabId, label: 'Help' },
   ];
 

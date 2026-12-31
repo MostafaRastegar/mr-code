@@ -29,6 +29,10 @@ docs: update remote server setup guide
 
 ---
 
+## VS Code Source Control button
+
+When the extension runs inside VS Code, the MRCode Agent logo button appears in the **Source Control** view title (above the commit message box). Click it to generate a commit message for the staged changes and place it directly in the commit message input. If nothing is staged, the extension uses the working-tree changes instead. While generation is running, the button changes to a stop button so you can cancel it.
+
 ## Split commits
 
 If the working tree contains unrelated changes, the generator returns a **commit plan** — several suggestions covering different groups of files. Review the file lists in each suggestion, commit those files separately, and use the corresponding message for each commit.

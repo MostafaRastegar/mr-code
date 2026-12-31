@@ -68,6 +68,7 @@
     "onCommand:mrc-agent.refresh",
     "onCommand:mrc-agent.reloadWindow",
     "onCommand:mrc-agent.generateCommitMessages",
+    "onCommand:mrc-agent.generateCommitMessage",
     "onCommand:mrc-agent.stopCommitGeneration",
     "onCommand:mrc-agent.addSelectionToChat",
     "onCommand:mrc-agent.addFileToChat",
@@ -145,9 +146,19 @@
         "category": "MRCode Agent"
       },
       {
+        "command": "mrc-agent.generateCommitMessage",
+        "title": "Generate Commit Message with MRCode Agent",
+        "category": "MRCode Agent",
+        "icon": {
+          "light": "media/agent-commit-light.svg",
+          "dark": "media/agent-commit-dark.svg"
+        }
+      },
+      {
         "command": "mrc-agent.stopCommitGeneration",
         "title": "Stop Commit Message Generation",
-        "category": "MRCode Agent"
+        "category": "MRCode Agent",
+        "icon": "$(debug-stop)"
       },
       {
         "command": "mrc-agent.addSelectionToChat",
@@ -264,6 +275,18 @@
           "command": "mrc-agent.deepPlanWithAgent",
           "title": "Deep Plan with Agent",
           "group": "6_agent"
+        }
+      ],
+      "scm/title": [
+        {
+          "command": "mrc-agent.generateCommitMessage",
+          "group": "navigation",
+          "when": "config.git.enabled && scmProvider == git && !mrcAgent.isGeneratingCommit"
+        },
+        {
+          "command": "mrc-agent.stopCommitGeneration",
+          "group": "navigation",
+          "when": "config.git.enabled && scmProvider == git && mrcAgent.isGeneratingCommit"
         }
       ]
     },

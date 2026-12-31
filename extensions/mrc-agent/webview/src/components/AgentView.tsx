@@ -81,6 +81,7 @@ import {
   AgentHelpPanel,
   AgentSetup,
   AgentSessionBar,
+  AgentTodosPanel,
   FormModal,
 } from './agent';
 import {
@@ -1479,6 +1480,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
         tab === 'btw' ||
         tab === 'changes' ||
         tab === 'context' ||
+        tab === 'todos' ||
         tab === 'help'
       ) {
         setActiveTab(tab);
@@ -1691,6 +1693,8 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             activeTab={activeTab}
             onSelectTab={handleSelectTab}
             changeCount={changeItems.length}
+            todoCount={todos.length}
+            todoActiveCount={todos.filter((item) => item.status === 'in_progress' || item.status === 'pending').length}
             sessionMenuOpen={sessionMenuOpen}
             setSessionMenuOpen={setSessionMenuOpen}
             modelMenuOpen={modelMenuOpen}
@@ -1779,6 +1783,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
               handleReviewDiff={handleReviewDiff}
               onPermissionResolved={markPermissionChangesResolved}
               todos={todos}
+              onOpenTodos={() => handleSelectTab('todos')}
               showRetryAction={showRetryAction}
               onRetry={() => void handleRetryActiveSession()}
               showPlanContinue={showPlanContinue}
@@ -1830,6 +1835,8 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
               onSelectTab={handleSelectTab}
             />
           )}
+
+          {activeTab === 'todos' && <AgentTodosPanel todos={todos} />}
 
           {activeTab === 'help' && <AgentHelpPanel />}
 

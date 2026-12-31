@@ -12,7 +12,7 @@ import {
   permissionSessionId,
 } from '../../lib/agent/permissions';
 
-export type AgentTabId = 'chat' | 'btw' | 'changes' | 'context' | 'help';
+export type AgentTabId = 'chat' | 'btw' | 'changes' | 'context' | 'todos' | 'help';
 
 export interface ChangeItem {
   id: string;

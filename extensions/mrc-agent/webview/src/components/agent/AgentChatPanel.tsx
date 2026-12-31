@@ -3,6 +3,7 @@
 import {
   IconAlertTriangle,
   IconCopy,
+  IconListCheck,
   IconRefresh,
   IconRobot,
   IconTerminal,
@@ -63,6 +64,7 @@ interface AgentChatPanelProps {
   handleReviewDiff: () => void;
   onPermissionResolved: (permissionId: string) => void;
   todos: TodoItem[];
+  onOpenTodos: () => void;
   showRetryAction: boolean;
   onRetry: () => void;
   showPlanContinue: boolean;
@@ -95,6 +97,7 @@ export function AgentChatPanel({
   handleReviewDiff,
   onPermissionResolved,
   todos,
+  onOpenTodos,
   showRetryAction,
   onRetry,
   showPlanContinue,
@@ -167,7 +170,7 @@ export function AgentChatPanel({
 
       <AgentOperationsPanel />
 
-      <AgentTodoPanel todos={todos} />
+      <AgentTodoPanel todos={todos} onOpenFullView={onOpenTodos} />
 
       {viewingSessionId ? (
         <AgentSubagentView />
@@ -352,6 +355,17 @@ export function AgentChatPanel({
         </button>
         <button className="forge-action-btn" onClick={handleReviewDiff}>
           Review diff
+        </button>
+        <button
+          className="forge-action-btn"
+          onClick={onOpenTodos}
+          title="Open full todo list"
+          disabled={todos.length === 0}
+        >
+          <IconListCheck size={12} /> Todos
+          {todos.length > 0
+            ? ` ${todos.filter((item) => item.status === 'completed').length}/${todos.length}`
+            : ''}
         </button>
       </div>
     </div>
