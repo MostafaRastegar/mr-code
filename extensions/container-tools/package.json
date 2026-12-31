@@ -1,10 +1,20 @@
 {
   "name": "container-tools",
-  "displayName": "Container Tools",
-  "description": "Build, manage, compose, debug, and deploy containerized applications directly from MRCode and VS Code.",
+  "displayName": "MRCode Container Tools — Docker, Compose & Podman",
+  "description": "Build, manage, compose, debug, and deploy containerized applications directly from MRCode and VS Code: Docker and Podman containers, images, volumes, networks, Compose stacks, registries, logs, exec, pruning, and Dockerfile/Compose scaffolding.",
   "version": "1.0.0",
-  "publisher": "mrcode",
+  "publisher": "MostafaRastegar",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0b1220",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MostafaRastegar/mr-code.git",
+    "directory": "extensions/container-tools"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -14,12 +24,18 @@
     "Programming Languages"
   ],
   "keywords": [
+    "mrcode",
     "docker",
     "containers",
     "compose",
     "podman",
     "dockerfile",
-    "registry"
+    "registry",
+    "docker extension",
+    "docker compose",
+    "container explorer",
+    "registries",
+    "dev containers"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [

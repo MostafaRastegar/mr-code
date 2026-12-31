@@ -1,10 +1,20 @@
 {
-  "name": "cpp",
-  "displayName": "C/C++",
-  "description": "Native C/C++ language support for MRCode and VS Code: bundled clangd IntelliSense, diagnostics, formatting, compiler discovery, building and running.",
+  "name": "mrcode-cpp",
+  "displayName": "MRCode C/C++ — clangd IntelliSense & Build Tools",
+  "description": "Native C/C++ language support for MRCode and VS Code: bundled clangd IntelliSense, diagnostics, formatting, compiler discovery for GCC/Clang/MSVC, build and run tasks, and language-server management.",
   "version": "1.0.0",
-  "publisher": "mrcode",
+  "publisher": "MostafaRastegar",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0b1220",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MostafaRastegar/mr-code.git",
+    "directory": "extensions/cpp"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -14,12 +24,20 @@
     "Linters"
   ],
   "keywords": [
+    "mrcode",
     "c",
     "cpp",
     "c++",
     "clangd",
     "intellisense",
-    "compiler"
+    "compiler",
+    "cpp extension",
+    "gcc",
+    "clang",
+    "msvc",
+    "build",
+    "run",
+    "language server"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [

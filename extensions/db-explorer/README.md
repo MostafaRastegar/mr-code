@@ -1,4 +1,4 @@
-# Database Explorer
+# MRCode Database Explorer
 
 Browse, query and edit **PostgreSQL**, **SQLite**, **Redis** and **ClickHouse** databases from a visual workbench inside MRCode or Visual Studio Code.
 

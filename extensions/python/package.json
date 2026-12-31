@@ -1,10 +1,20 @@
 {
-  "name": "python",
-  "displayName": "Python",
-  "description": "Native Python language support for MRCode and VS Code: BasedPyright language server, interpreter discovery, running, linting, formatting, testing and diagnostics.",
+  "name": "mrcode-python",
+  "displayName": "MRCode Python — BasedPyright, Ruff & Testing",
+  "description": "Native Python language support for MRCode and VS Code: BasedPyright IntelliSense and diagnostics, interpreter discovery and environment creation, package installation, running files and selections, integrated REPL, Ruff linting/formatting, and pytest/unittest testing.",
   "version": "1.0.0",
-  "publisher": "mrcode",
+  "publisher": "MostafaRastegar",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0b1220",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MostafaRastegar/mr-code.git",
+    "directory": "extensions/python"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -15,12 +25,17 @@
     "Testing"
   ],
   "keywords": [
+    "mrcode",
     "python",
     "basedpyright",
     "ruff",
     "interpreter",
     "pytest",
-    "unittest"
+    "unittest",
+    "python extension",
+    "type checking",
+    "venv",
+    "conda"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [

@@ -46,7 +46,7 @@ function isCppLanguage(languageId: string): boolean {
 }
 
 async function cppApi(): Promise<CppExtensionApi | undefined> {
-  const extension = vscode.extensions.getExtension<CppExtensionApi>('mrcode.cpp');
+  const extension = (vscode.extensions.getExtension<CppExtensionApi>('MostafaRastegar.mrcode-cpp') ?? vscode.extensions.getExtension<CppExtensionApi>('MostafaRastegar.cpp') ?? vscode.extensions.getExtension<CppExtensionApi>('mrcode.cpp'));
   if (!extension) return undefined;
   try {
     return extension.isActive ? extension.exports : await extension.activate();
@@ -255,7 +255,7 @@ function createProvider(): vscode.DebugConfigurationProvider {
       if (config.buildBeforeLaunch !== false && sourceFile) {
         const api = await cppApi();
         if (!api) {
-          return failConfiguration('the C/C++ extension (mrcode.cpp) is not active.');
+          return failConfiguration('the C/C++ extension (MostafaRastegar.mrcode-cpp) is not active.');
         }
         try {
           const result = await api.buildFile(sourceFile, { debug: true });

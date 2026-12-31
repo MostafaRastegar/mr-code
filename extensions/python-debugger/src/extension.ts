@@ -16,7 +16,7 @@ function configValue<T>(key: string, fallback: T): T {
 
 async function resolveInterpreter(): Promise<string> {
   try {
-    const extension = vscode.extensions.getExtension<PythonExtensionApi>('mrcode.python');
+    const extension = (vscode.extensions.getExtension<PythonExtensionApi>('MostafaRastegar.mrcode-python') ?? vscode.extensions.getExtension<PythonExtensionApi>('MostafaRastegar.python') ?? vscode.extensions.getExtension<PythonExtensionApi>('mrcode.python'));
     if (extension) {
       const api = extension.isActive ? extension.exports : await extension.activate();
       const fromApi = api?.getInterpreterPath?.() ?? api?.getInterpreter?.()?.path;
