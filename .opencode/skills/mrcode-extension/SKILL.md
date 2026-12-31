@@ -56,6 +56,7 @@ MRCode (the `dscode` app) runs VS Code-compatible extensions in a Node.js extens
   picked object. Always handle `undefined` (user cancelled).
 - No comments in app source code per project conventions; extension sources follow the same
   minimal style where practical.
+- Release notes must stay in sync: when changing an extension or bumping its version, update `extensions/<name>/CHANGELOG.md`, root `CHANGELOG.md`, and `documentation/docs/changelog.md` (accurate versions, never lagging behind).
 - Every setting shown to users must be declared in `contributes.configuration` with a description
   and default; hidden `getConfiguration` keys are not acceptable because Settings is generated from
   the manifest. Do not add per-extension settings branches to core UI. See `references/settings.md`.

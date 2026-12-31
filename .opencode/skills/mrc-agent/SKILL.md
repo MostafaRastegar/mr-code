@@ -19,6 +19,7 @@ description: Develop and maintain the mrc-agent extension (OpenCode sidebar + Ag
 - Preserve RPC names/payloads and public controller exports unless implementing a coordinated change.
 - Keep session updates immutable (`state.sessions = state.sessions.map(...)`) so zustand re-renders.
 - Add tests for controller event handling and text direction behavior (`test/`), and run all gates before packaging.
+- Update release notes for every user-visible change and version bump: `extensions/mrc-agent/CHANGELOG.md`, root `CHANGELOG.md`, and `documentation/docs/changelog.md` must stay in sync so release notes never lag behind.
 - Update `.opencode/plans/extension-compat-plan.md` only when working on the broader MRCode extension compatibility plan.
 
 ## References
