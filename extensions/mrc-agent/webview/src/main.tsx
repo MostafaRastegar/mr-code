@@ -5,6 +5,7 @@ import './styles/webview.css';
 import AgentView from './components/AgentView';
 import AgentCenter from './components/AgentCenter';
 import DiffViewerOverlay from './components/DiffViewerOverlay';
+import ToastOverlay from './components/ToastOverlay';
 import { bootstrapConfig, listenHost, postReady, request } from './vscode';
 import { applyHostSettings } from './lib/settings-store';
 import { workspaceStore } from './stores/workspace';
@@ -136,6 +137,7 @@ function App() {
           }}
         />
         <DiffViewerOverlay />
+        <ToastOverlay />
       </>
     );
   }
@@ -143,6 +145,7 @@ function App() {
     <>
       <AgentView initialFullscreen={Boolean(bootstrapConfig.fullscreen)} />
       <DiffViewerOverlay />
+      <ToastOverlay />
     </>
   );
 }

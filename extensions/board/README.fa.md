@@ -8,7 +8,7 @@
 <پروژه>/opencode.json (یا .opencode/opencode.json) ← mcp.servers["mrc-board"]
 ```
 
-برد را می‌توانی **در VS Code** (سایدبار + تب ادیتور) یا **در مرورگر** (`http://127.0.0.1:47123`) ببینی؛
+برد را می‌توانی **در VS Code / MRCode** (تب ادیتور قابل جابجایی) یا **در مرورگر** (`http://127.0.0.1:47123`) ببینی؛
 و **ایجنت‌های هوش مصنوعی** (mrc-agent / OpenCode و هر کلاینت MCP) از طریق سرور MCP همراه
 (`mrc-board`) می‌توانند برد را بخوانند، تسک و باگ بسازند، کامنت بگذارند، چک‌لیست تیک بزنند و کارت‌ها را
 بین ستون‌ها جابه‌جا کنند. بدون اکانت، بدون ابر، و بدون نیاز به نصب Node روی سیستم (الکترون خود VS Code
@@ -35,7 +35,7 @@ code --install-extension extensions/mrc-board/mrc-board-0.1.0.vsix
    اضافه‌ای لازم نیست؛
 3. **اسکیل** `.opencode/skills/mrc-board/SKILL.md` را می‌نویسد تا ایجنت بداند «تسک و باگ» = همین برد؛
 4. برد را در این جاها نشان می‌دهد:
-   - **Activity bar → mrc-board** (سایدبار)،
+   - **Activity bar → mrc-board** در هر دو VS Code و MRCode برد را در یک تب ویرایشگر باز می‌کند (کلیک دوباره همان تب را فوکوس می‌دهد)،
    - دستور **«mrc-board: Open Board in Editor Tab»** (تب تمام‌عرض)،
    - دستور **«mrc-board: Open Board in Browser»** یا کلیک روی `mrc-board :47123` در نوار وضعیت،
    - یا خودت `http://127.0.0.1:47123` را باز کن (تا وقتی پورت آزاد است، قابل بوکمارک است).
@@ -91,13 +91,16 @@ npm run dev          # http://localhost:3000
 - `MRC_BOARD_DB_PATH=/path/to/board.db` مسیر دیتابیس را عوض می‌کند.
 - `npm run build && npm start` برای production (خروجی standalone در `.next/standalone/server.js`
   با `node server.js` و envهای `PORT`، `HOSTNAME`، `MRC_BOARD_DB_PATH` اجرا می‌شود).
-- ساخت مجدد اکستنشن:
+- ساخت مجدد و پکیج اکستنشن:
 
 ```bash
+npm run package:extension                  # .next/standalone، باندل dist/ + server/ + mcp/ و ساخت VSIX
+# یا مرحله‌به‌مرحله:
 npm run build                              # .next/standalone تازه
 cd extensions/mrc-board
-node build.mjs                             # tsc → dist/ + باندل server/ و mcp/
-vsce package --no-dependencies --allow-missing-repository   # → mrc-board-0.1.0.vsix
+npm install
+npm run typecheck
+npm run package                            # → mrc-board-0.1.0.vsix
 ```
 
 ## امکانات برد
@@ -105,11 +108,13 @@ vsce package --no-dependencies --allow-missing-repository   # → mrc-board-0.1.
 - **برد → لیست → کارت**: چند برد با سوییچ سریع در سایدبار؛ برد جدید با `Todo / Doing / Done` و
   برچسب‌های پیش‌فرض `Design، Brand، Marketing، Ops`.
 - **Drag & Drop** کارت بین لیست‌ها و مرتب‌سازی داخل لیست.
-- **کارت**: عنوان، توضیح، **برچسب رنگی** (ساخت برچسب دلخواه)، **تاریخ سررسید** (امروز/فردا/+۱ هفته،
+- **کارت**: عنوان، توضیح، **شناسه‌ی کوتاه ثابت** (`C-1`، `C-2`، …) که روی هر کارت و در پنجره‌ی
+  جزئیاتش با **دکمه‌ی کپی** نمایش داده می‌شود (یک کلیک `C-12` را در کلیپ‌بورد کپی می‌کند)،
+  **برچسب رنگی** (ساخت برچسب دلخواه)، **تاریخ سررسید** (امروز/فردا/+۱ هفته،
   «امروز»، «عقب‌افتاده · …»، حلقه‌ی قرمز برای عقب‌افتاده)، **چک‌لیست** (با نوار پیشرفت `✓ 2/4`)،
   **اولویت** (کم/متوسط/زیاد)، **کامنت**، **قالب** (ذخیره کارت به‌عنوان Template و استفاده از
   `☆ Templates` در فوتر هر لیست)، **آرشیو** (با Restore و Delete forever).
-- **جستجو** (زنده روی عنوان+توضیح، `/` برای فوکوس)، **فیلتر** (برچسب‌ها + وضعیت تاریخ، چیپ‌های فعال،
+- **جستجو** (زنده روی عنوان+توضیح+شناسه‌ی کوتاه/UUID، `/` برای فوکوس)، **فیلتر** (برچسب‌ها + وضعیت تاریخ، چیپ‌های فعال،
   «نمایش X از Y کارت»)؛ هنگام فیلتر درگ غیرفعال است.
 - **Undo**: حذف کارت → توست ~۶ ثانیه‌ای با Undo؛ کارت با برچسب‌ها، چک‌لیست، کامنت‌ها، اولویت و جایگاهش برمی‌گردد.
 - **Export / Import JSON** از منوی ⋯ برد (بکاپ کامل / جایگزینی کل دیتابیس با تأیید و اعتبارسنجی).
@@ -120,9 +125,11 @@ vsce package --no-dependencies --allow-missing-repository   # → mrc-board-0.1.
 ## برای ایجنت‌های هوش مصنوعی
 
 - **سرور MCP** `mcp/mrc-board-mcp.mjs` (stdio، بدون dependency، مستقل از اپ؛ مستقیم با SQLite کار می‌کند).
-  ۱۶ ابزار: `list_boards`, `create_board`, `get_board`, `search_cards`, `create_card`, `update_card`,
-  `move_card`, `create_list`, `rename_list`, `add_checklist_item`, `set_checklist_done`,
-  `add_comment`, `create_label`, `archive_card`, `trash_card`, `use_template`.
+  ۱۸ ابزار: `list_boards`, `create_board`, `get_board`, `list_cards`, `get_card`, `search_cards`,
+  `create_card`, `update_card`, `move_card`, `create_list`, `rename_list`, `add_checklist_item`,
+  `set_checklist_done`, `add_comment`, `create_label`, `archive_card`, `trash_card`, `use_template`.
+  هر کارت یک شناسه‌ی کوتاه ثابت دارد (`C-12` که به‌صورت `shortId` برگردانده می‌شود)؛ `cardId` در همه‌ی
+  ابزارها هم شناسه‌ی کوتاه و هم UUID کامل را می‌پذیرد و جستجو هر دو را پیدا می‌کند.
 - **اسکیل** `SKILL.md` (همراه اکستنشن؛ در `.opencode/skills/mrc-board/` نوشته می‌شود) به ایجنت می‌گوید
   کی و چطور از برد استفاده کند: باگ جدید → `Todo`، شروع کار → `Doing`، تمام → `Done`، شکستن کار → چک‌لیست و…
 - **HTTP API** (وقتی سرور/اپ بالاست؛ `http://127.0.0.1:47123`، بدون auth، فقط loopback) — همان

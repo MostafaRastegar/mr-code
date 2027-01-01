@@ -26,6 +26,7 @@ export type Comment = {
 
 export type Card = {
   id: string;
+  shortId: string;
   columnId: string;
   title: string;
   description: string;
@@ -63,6 +64,7 @@ export type Column = {
   createdAt: number;
   updatedAt: number;
   cards: Card[];
+  total?: number;
 };
 
 export type Board = {
@@ -70,9 +72,24 @@ export type Board = {
   title: string;
   createdAt: number;
   updatedAt: number;
+  autoArchiveDays: number | null;
+  totalCards?: number;
   labels: Label[];
   templates: CardTemplate[];
   columns: Column[];
+};
+
+export type BoardMeta = {
+  id: string;
+  updatedAt: number;
+  totalCards: number;
+  archivedCount: number;
+  columns: { id: string; total: number }[];
+};
+
+export type CardSearchResult = {
+  cards: Card[];
+  total: number;
 };
 
 export type BoardSummary = {

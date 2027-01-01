@@ -62,6 +62,7 @@ The vertical strip on the left switches the sidebar view. Built-in items, top to
 | **Run and Debug** | Run configurations, variables, call stack, breakpoints | — |
 | **Extensions** | Marketplace and installed extensions | ++ctrl+shift+x++ |
 | **MRCode Agent** | Agent sidebar (extension, when installed) | — |
+| **mrc-board** | Task & bug board in a movable editor tab (extension, when installed) | — |
 
 Activity Bar items can be reordered by dragging, and the location/size is configurable from **Customize Layout**. Extensions can contribute additional Activity Bar containers (the MRCode Agent icon is one).
 
@@ -73,7 +74,7 @@ Activity Bar items can be reordered by dragging, and the location/size is config
 
 The sidebar shows the view for the active Activity Bar item:
 
-- **Explorer** — workspace folders, file tree, file actions (new file/folder, rename, delete, copy/paste, duplicate, refresh, collapse all), **Open Folder**, and the **Remote Server** plug icon in the toolbar.
+- **Explorer** — workspace folders, file tree, file actions (new file/folder, rename, delete, copy/paste, duplicate, refresh, collapse all, reveal in OS file manager), **Open Folder**, and the **Remote Server** plug icon in the toolbar.
 - **Search** — search box, include/exclude patterns, replace, match toggles, and grouped results.
 - **Source Control** — changes list, commit message box, branch switcher, and git actions.
 - **Run and Debug** — run configurations, variables, watch, call stack, breakpoints.

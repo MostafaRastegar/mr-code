@@ -7,6 +7,7 @@ import type { Card, ChecklistItem, Label, Priority } from "@/lib/types";
 import { LABEL_COLORS, PRIORITIES, labelColor, priorityStyle } from "@/lib/theme";
 import { addDaysISO, timeAgo } from "@/lib/dates";
 import { COLOR_NAMES, useI18n } from "@/lib/i18n";
+import { CardIdBadge } from "./CardIdBadge";
 import { LabelChip } from "./LabelChip";
 
 type Props = {
@@ -216,13 +217,16 @@ export default function CardModal({
       >
         {/* Top row */}
         <div className="flex items-center justify-between gap-3">
-          <span
-            className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[13px] font-extrabold"
-            style={{ background: "var(--due-today-bg)", color: "var(--due-today-ink)" }}
-          >
-            <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
-            <bdi>{columnTitle}</bdi>
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[13px] font-extrabold"
+              style={{ background: "var(--due-today-bg)", color: "var(--due-today-ink)" }}
+            >
+              <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
+              <bdi>{columnTitle}</bdi>
+            </span>
+            <CardIdBadge shortId={card.shortId} size="md" />
+          </div>
           <button
             type="button"
             onClick={onClose}

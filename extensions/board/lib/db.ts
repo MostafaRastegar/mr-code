@@ -5,8 +5,10 @@ import path from "node:path";
 import type {
   ArchivedCard,
   Board,
+  BoardMeta,
   BoardSummary,
   Card,
+  CardSearchResult,
   CardTemplate,
   ChecklistItem,
   Column,
@@ -39,6 +41,7 @@ function openDb(): DatabaseSync {
   fs.mkdirSync(path.dirname(file), { recursive: true });
 
   const db = new DatabaseSync(file);
+  db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec(`
     CREATE TABLE IF NOT EXISTS boards (
@@ -59,6 +62,7 @@ function openDb(): DatabaseSync {
 
     CREATE TABLE IF NOT EXISTS cards (
       id TEXT PRIMARY KEY,
+      short_id TEXT,
       column_id TEXT NOT NULL REFERENCES "columns"(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
@@ -130,8 +134,93 @@ function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
 
 function addColumnIfMissing(db: DatabaseSync, table: string, column: string, ddl: string) {
   if (!hasColumn(db, table, column)) {
-    db.exec(`ALTER TABLE "${table}" ADD COLUMN ${ddl}`);
+    try {
+      db.exec(`ALTER TABLE "${table}" ADD COLUMN ${ddl}`);
+    } catch (err) {
+      if (!hasColumn(db, table, column)) throw err;
+    }
   }
+}
+
+function parseShortId(value: string): number | null {
+  const match = /^C-(\d+)$/i.exec(value.trim());
+  if (!match) return null;
+  const n = Number(match[1]);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+export function formatShortId(n: number): string {
+  return `C-${n}`;
+}
+
+function normalizeShortId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const n = parseShortId(value);
+  return n === null ? null : formatShortId(n);
+}
+
+function allocateShortId(db: DatabaseSync): string {
+  const row = db
+    .prepare(
+      `INSERT INTO meta (key, value) VALUES ('card_short_id_seq', '1')
+       ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1
+       RETURNING value`
+    )
+    .get() as Row;
+  return formatShortId(Number(row.value));
+}
+
+function migrateShortIds(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cards_short_id ON cards(short_id);
+  `);
+
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const rows = db.prepare("SELECT id, short_id FROM cards").all() as Row[];
+    let max = 0;
+    for (const r of rows) {
+      const n = r.short_id ? parseShortId(String(r.short_id)) : null;
+      if (n !== null && n > max) max = n;
+    }
+    const seqRow = db.prepare("SELECT value FROM meta WHERE key = 'card_short_id_seq'").get() as
+      | Row
+      | undefined;
+    let seq = Math.max(max, seqRow ? Number(seqRow.value) || 0 : 0);
+
+    const missing = db
+      .prepare(
+        "SELECT id FROM cards WHERE short_id IS NULL OR short_id = '' ORDER BY created_at ASC, rowid ASC"
+      )
+      .all() as Row[];
+    const update = db.prepare("UPDATE cards SET short_id = ? WHERE id = ?");
+    for (const r of missing) {
+      seq += 1;
+      update.run(formatShortId(seq), String(r.id));
+    }
+    db.prepare(
+      "INSERT INTO meta (key, value) VALUES ('card_short_id_seq', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+    ).run(String(seq));
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+export function resolveCardId(db: DatabaseSync, ref: string): string | null {
+  const direct = db.prepare("SELECT id FROM cards WHERE id = ?").get(ref) as Row | undefined;
+  if (direct) return String(direct.id);
+  const normalized = normalizeShortId(ref);
+  if (!normalized) return null;
+  const byShort = db
+    .prepare("SELECT id FROM cards WHERE UPPER(short_id) = ?")
+    .get(normalized) as Row | undefined;
+  return byShort ? String(byShort.id) : null;
 }
 
 function migrate(db: DatabaseSync) {
@@ -141,6 +230,9 @@ function migrate(db: DatabaseSync) {
   addColumnIfMissing(db, "cards", "archived_at", "archived_at INTEGER");
   addColumnIfMissing(db, "cards", "priority", "priority TEXT");
   addColumnIfMissing(db, "cards", "deleted_at", "deleted_at INTEGER");
+  addColumnIfMissing(db, "cards", "short_id", "short_id TEXT");
+  addColumnIfMissing(db, "boards", "auto_archive_days", "auto_archive_days INTEGER");
+  migrateShortIds(db);
 
   // Give boards that existed before labels a starter set, once.
   const flag = db.prepare("SELECT value FROM meta WHERE key = 'starter_labels_v1'").get() as
@@ -176,6 +268,7 @@ function toPriority(value: unknown): Priority | null {
 function mapCard(r: Row): Card {
   return {
     id: String(r.id),
+    shortId: r.short_id ? String(r.short_id) : "",
     columnId: String(r.column_id),
     title: String(r.title),
     description: String(r.description ?? ""),
@@ -327,44 +420,290 @@ function getBoardTemplates(db: DatabaseSync, boardId: string): CardTemplate[] {
   ).map(mapTemplate);
 }
 
-export function getBoard(id: string): Board | null {
+const AUTO_ARCHIVE_DAY_MS = 24 * 60 * 60 * 1000;
+
+// Lazily moves cards that have sat in a list titled "Done" for longer than the
+// board's auto_archive_days setting into the archive. Returns how many moved.
+export function runAutoArchive(db: DatabaseSync, boardId: string): number {
+  const board = db.prepare("SELECT auto_archive_days FROM boards WHERE id = ?").get(boardId) as
+    | Row
+    | undefined;
+  const days = Number(board?.auto_archive_days ?? 0);
+  if (!board || !Number.isFinite(days) || days <= 0) return 0;
+
+  const now = Date.now();
+  const cutoff = now - days * AUTO_ARCHIVE_DAY_MS;
+  const res = db
+    .prepare(
+      `UPDATE cards SET archived = 1, archived_at = ?, updated_at = ?
+       WHERE archived = 0 AND deleted_at IS NULL AND updated_at < ?
+         AND column_id IN (
+           SELECT id FROM "columns" WHERE board_id = ? AND lower(trim(title)) = 'done'
+         )`
+    )
+    .run(now, now, cutoff, boardId);
+  const moved = Number(res.changes ?? 0);
+  if (moved > 0) touchBoard(db, boardId, now);
+  return moved;
+}
+
+function autoArchiveForBoard(db: DatabaseSync, boardId: string) {
+  try {
+    runAutoArchive(db, boardId);
+  } catch {
+    // never let housekeeping break reading the board
+  }
+}
+
+function fetchCardsByIds(db: DatabaseSync, ids: string[]): Map<string, Card> {
+  const map = new Map<string, Card>();
+  if (ids.length === 0) return map;
+  const cards: Card[] = [];
+  const chunk = 500;
+  for (let i = 0; i < ids.length; i += chunk) {
+    const part = ids.slice(i, i + chunk);
+    const marks = part.map(() => "?").join(",");
+    const rows = db.prepare(`SELECT * FROM cards WHERE id IN (${marks})`).all(...part) as Row[];
+    for (const r of rows) cards.push(mapCard(r));
+  }
+  attachCardDetails(db, cards);
+  for (const card of cards) map.set(card.id, card);
+  return map;
+}
+
+export type BoardOptions = {
+  // When set, each column only includes its newest `cardLimit` cards
+  // (plus the column's `total` count of all active cards).
+  cardLimit?: number | null;
+};
+
+export function getBoard(id: string, opts: BoardOptions = {}): Board | null {
   const db = getDb();
   const board = db.prepare("SELECT * FROM boards WHERE id = ?").get(id) as Row | undefined;
   if (!board) return null;
+  autoArchiveForBoard(db, id);
 
   const colRows = db
     .prepare(`SELECT * FROM "columns" WHERE board_id = ? ORDER BY position ASC, created_at ASC`)
     .all(id) as Row[];
   const cardRows = db
     .prepare(
-      `SELECT c.* FROM cards c
+      `SELECT c.id, c.column_id FROM cards c
        JOIN "columns" col ON col.id = c.column_id
        WHERE col.board_id = ? AND c.archived = 0 AND c.deleted_at IS NULL
        ORDER BY c.position ASC, c.created_at ASC`
     )
     .all(id) as Row[];
-  const cards = cardRows.map(mapCard);
-  attachCardDetails(db, cards);
 
-  const columns: Column[] = colRows.map((r) => ({
-    id: String(r.id),
-    boardId: String(r.board_id),
-    title: String(r.title),
-    position: Number(r.position),
-    createdAt: Number(r.created_at),
-    updatedAt: Number(r.updated_at),
-    cards: cards.filter((c) => c.columnId === String(r.id)),
-  }));
+  const idsByColumn = new Map<string, string[]>();
+  for (const r of cardRows) {
+    const columnId = String(r.column_id);
+    const list = idsByColumn.get(columnId) ?? [];
+    list.push(String(r.id));
+    idsByColumn.set(columnId, list);
+  }
+
+  const limit =
+    typeof opts.cardLimit === "number" && Number.isFinite(opts.cardLimit) && opts.cardLimit > 0
+      ? Math.floor(opts.cardLimit)
+      : null;
+
+  const selectedIds: string[] = [];
+  const totals = new Map<string, number>();
+  for (const r of colRows) {
+    const columnId = String(r.id);
+    const all = idsByColumn.get(columnId) ?? [];
+    totals.set(columnId, all.length);
+    const keep = limit && all.length > limit ? all.slice(all.length - limit) : all;
+    selectedIds.push(...keep);
+  }
+  const cardsById = fetchCardsByIds(db, selectedIds);
+
+  let totalCards = 0;
+  const columns: Column[] = colRows.map((r) => {
+    const columnId = String(r.id);
+    const all = idsByColumn.get(columnId) ?? [];
+    const total = totals.get(columnId) ?? 0;
+    totalCards += total;
+    const keep = limit && all.length > limit ? all.slice(all.length - limit) : all;
+    const cards = keep
+      .map((cardId) => cardsById.get(cardId))
+      .filter((card): card is Card => Boolean(card));
+    return {
+      id: columnId,
+      boardId: String(r.board_id),
+      title: String(r.title),
+      position: Number(r.position),
+      createdAt: Number(r.created_at),
+      updatedAt: Number(r.updated_at),
+      cards,
+      total,
+    };
+  });
 
   return {
     id: String(board.id),
     title: String(board.title),
     createdAt: Number(board.created_at),
     updatedAt: Number(board.updated_at),
+    autoArchiveDays:
+      board.auto_archive_days != null && Number(board.auto_archive_days) > 0
+        ? Number(board.auto_archive_days)
+        : null,
+    totalCards,
     labels: getBoardLabels(db, id),
     templates: getBoardTemplates(db, id),
     columns,
   };
+}
+
+export function getBoardMeta(id: string): BoardMeta | null {
+  const db = getDb();
+  const board = db.prepare("SELECT * FROM boards WHERE id = ?").get(id) as Row | undefined;
+  if (!board) return null;
+  autoArchiveForBoard(db, id);
+
+  const colRows = db
+    .prepare(`SELECT id FROM "columns" WHERE board_id = ? ORDER BY position ASC, created_at ASC`)
+    .all(id) as Row[];
+  const countRows = db
+    .prepare(
+      `SELECT c.column_id AS column_id, COUNT(*) AS n FROM cards c
+       JOIN "columns" col ON col.id = c.column_id
+       WHERE col.board_id = ? AND c.archived = 0 AND c.deleted_at IS NULL
+       GROUP BY c.column_id`
+    )
+    .all(id) as Row[];
+  const counts = new Map(countRows.map((r) => [String(r.column_id), Number(r.n)]));
+  const archivedRow = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM cards c JOIN "columns" col ON col.id = c.column_id
+       WHERE col.board_id = ? AND c.archived = 1 AND c.deleted_at IS NULL`
+    )
+    .get(id) as Row;
+
+  const columns = colRows.map((r) => ({ id: String(r.id), total: counts.get(String(r.id)) ?? 0 }));
+  const fresh = db.prepare("SELECT updated_at FROM boards WHERE id = ?").get(id) as Row;
+
+  return {
+    id,
+    updatedAt: Number(fresh.updated_at),
+    totalCards: columns.reduce((n, c) => n + c.total, 0),
+    archivedCount: Number(archivedRow.n),
+    columns,
+  };
+}
+
+export type ColumnCardsResult = { cards: Card[]; total: number };
+
+// Returns a contiguous slice of a column's active cards, ordered oldest -> newest.
+// offset counts from the oldest card (offset 0 = the oldest).
+export function getColumnCards(
+  columnId: string,
+  opts: { offset?: number; limit?: number } = {}
+): ColumnCardsResult | null {
+  const db = getDb();
+  const column = db.prepare(`SELECT id, board_id FROM "columns" WHERE id = ?`).get(columnId) as
+    | Row
+    | undefined;
+  if (!column) return null;
+  autoArchiveForBoard(db, String(column.board_id));
+
+  const ids = (
+    db
+      .prepare(
+        `SELECT id FROM cards WHERE column_id = ? AND archived = 0 AND deleted_at IS NULL
+         ORDER BY position ASC, created_at ASC`
+      )
+      .all(columnId) as Row[]
+  ).map((r) => String(r.id));
+
+  const total = ids.length;
+  const offset = Math.max(0, Math.floor(Number(opts.offset ?? 0)));
+  const limit =
+    typeof opts.limit === "number" && Number.isFinite(opts.limit) && opts.limit > 0
+      ? Math.floor(opts.limit)
+      : 50;
+  const slice = ids.slice(offset, offset + limit);
+  const cardsById = fetchCardsByIds(db, slice);
+  const cards = slice.map((id) => cardsById.get(id)).filter((card): card is Card => Boolean(card));
+  return { cards, total };
+}
+
+export type BoardSearchOptions = {
+  query?: string;
+  labelIds?: string[];
+  due?: "all" | "overdue" | "today" | "upcoming" | "none";
+  // The client's local YYYY-MM-DD date, so "today"/"overdue" match what the UI shows.
+  today?: string;
+  limit?: number;
+};
+
+export function searchBoardCards(boardId: string, opts: BoardSearchOptions = {}): CardSearchResult {
+  const db = getDb();
+  autoArchiveForBoard(db, boardId);
+
+  const where = [
+    `col.board_id = ?`,
+    `c.archived = 0`,
+    `c.deleted_at IS NULL`,
+  ];
+  const params: (string | number)[] = [boardId];
+
+  const query = (opts.query ?? "").trim().toLowerCase();
+  if (query) {
+    where.push(`(lower(c.title) LIKE ? OR lower(c.description) LIKE ? OR lower(c.short_id) LIKE ?)`);
+    const like = `%${query}%`;
+    params.push(like, like, like);
+  }
+
+  const labelIds = (opts.labelIds ?? []).filter((v) => typeof v === "string" && v);
+  if (labelIds.length > 0) {
+    const marks = labelIds.map(() => "?").join(",");
+    where.push(
+      `EXISTS (SELECT 1 FROM card_labels cl WHERE cl.card_id = c.id AND cl.label_id IN (${marks}))`
+    );
+    params.push(...labelIds);
+  }
+
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(opts.today ?? "") ? opts.today! : new Date().toISOString().slice(0, 10);
+  switch (opts.due) {
+    case "overdue":
+      where.push(`c.due_date IS NOT NULL AND c.due_date != '' AND c.due_date < ?`);
+      params.push(today);
+      break;
+    case "today":
+      where.push(`c.due_date = ?`);
+      params.push(today);
+      break;
+    case "upcoming":
+      where.push(`c.due_date IS NOT NULL AND c.due_date != '' AND c.due_date > ?`);
+      params.push(today);
+      break;
+    case "none":
+      where.push(`(c.due_date IS NULL OR c.due_date = '')`);
+      break;
+    default:
+      break;
+  }
+
+  const base = `FROM cards c JOIN "columns" col ON col.id = c.column_id WHERE ${where.join(" AND ")}`;
+  const countRow = db.prepare(`SELECT COUNT(*) AS n ${base}`).get(...params) as Row;
+  const total = Number(countRow.n);
+  const limit =
+    typeof opts.limit === "number" && Number.isFinite(opts.limit) && opts.limit > 0
+      ? Math.floor(opts.limit)
+      : 200;
+  const rows = db
+    .prepare(
+      `SELECT c.* ${base}
+       ORDER BY col.position ASC, col.created_at ASC, c.position ASC, c.created_at ASC
+       LIMIT ?`
+    )
+    .all(...params, limit) as Row[];
+  const cards = rows.map(mapCard);
+  attachCardDetails(db, cards);
+  return { cards, total };
 }
 
 export function getArchivedCards(boardId: string): ArchivedCard[] {
@@ -419,11 +758,38 @@ export function createBoard(title: string): Board {
   return getBoard(id)!;
 }
 
-export function updateBoard(id: string, title: string): Board | null {
-  const res = getDb()
-    .prepare("UPDATE boards SET title = ?, updated_at = ? WHERE id = ?")
-    .run(title, Date.now(), id);
-  return Number(res.changes) > 0 ? getBoard(id) : null;
+export type BoardPatch = {
+  title?: string;
+  // Days a card may stay in a "Done" list before being auto-archived; null = off.
+  autoArchiveDays?: number | null;
+};
+
+export function updateBoard(id: string, patch: BoardPatch): Board | null {
+  const db = getDb();
+  const existing = db.prepare("SELECT * FROM boards WHERE id = ?").get(id) as Row | undefined;
+  if (!existing) return null;
+  const now = Date.now();
+  const title = patch.title !== undefined ? patch.title : String(existing.title);
+  let autoArchiveDays: number | null =
+    existing.auto_archive_days != null && Number(existing.auto_archive_days) > 0
+      ? Number(existing.auto_archive_days)
+      : null;
+  if (patch.autoArchiveDays !== undefined) {
+    if (patch.autoArchiveDays === null) {
+      autoArchiveDays = null;
+    } else if (Number.isFinite(patch.autoArchiveDays) && patch.autoArchiveDays >= 0) {
+      autoArchiveDays = patch.autoArchiveDays > 0 ? Math.floor(patch.autoArchiveDays) : null;
+    } else {
+      throw new Error("autoArchiveDays must be a positive number or null");
+    }
+  }
+  db.prepare("UPDATE boards SET title = ?, auto_archive_days = ?, updated_at = ? WHERE id = ?").run(
+    title,
+    autoArchiveDays,
+    now,
+    id
+  );
+  return getBoard(id);
 }
 
 export function deleteBoard(id: string): boolean {
@@ -491,17 +857,21 @@ function insertCard(
   position: number,
   now: number,
   dueDate: string | null = null,
-  priority: Priority | null = null
+  priority: Priority | null = null,
+  shortId: string | null = null
 ) {
+  const sid = shortId ?? allocateShortId(db);
   db.prepare(
-    `INSERT INTO cards (id, column_id, title, description, position, created_at, updated_at, due_date, priority, archived, archived_at, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL)`
-  ).run(id, columnId, title, description, position, now, now, dueDate, priority);
+    `INSERT INTO cards (id, short_id, column_id, title, description, position, created_at, updated_at, due_date, priority, archived, archived_at, deleted_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL)`
+  ).run(id, sid, columnId, title, description, position, now, now, dueDate, priority);
 }
 
 export function getCard(id: string): Card | null {
   const db = getDb();
-  const row = db.prepare("SELECT * FROM cards WHERE id = ?").get(id) as Row | undefined;
+  const cardId = resolveCardId(db, id);
+  if (!cardId) return null;
+  const row = db.prepare("SELECT * FROM cards WHERE id = ?").get(cardId) as Row | undefined;
   if (!row) return null;
   const card = mapCard(row);
   attachCardDetails(db, [card]);
@@ -541,7 +911,9 @@ export type CardPatch = {
 
 export function updateCard(id: string, patch: CardPatch): Card | null {
   const db = getDb();
-  const existing = db.prepare("SELECT * FROM cards WHERE id = ?").get(id) as Row | undefined;
+  const cardId = resolveCardId(db, id);
+  if (!cardId) return null;
+  const existing = db.prepare("SELECT * FROM cards WHERE id = ?").get(cardId) as Row | undefined;
   if (!existing) return null;
 
   const now = Date.now();
@@ -555,7 +927,7 @@ export function updateCard(id: string, patch: CardPatch): Card | null {
 
   db.prepare(
     "UPDATE cards SET title = ?, description = ?, due_date = ?, priority = ?, updated_at = ? WHERE id = ?"
-  ).run(title, description, dueDate, priority, now, id);
+  ).run(title, description, dueDate, priority, now, cardId);
 
   if (patch.labelIds) {
     const boardId = boardIdOfColumn(db, String(existing.column_id));
@@ -570,9 +942,9 @@ export function updateCard(id: string, patch: CardPatch): Card | null {
 
     db.exec("BEGIN");
     try {
-      db.prepare("DELETE FROM card_labels WHERE card_id = ?").run(id);
+      db.prepare("DELETE FROM card_labels WHERE card_id = ?").run(cardId);
       const insert = db.prepare("INSERT OR IGNORE INTO card_labels (card_id, label_id) VALUES (?, ?)");
-      ids.forEach((lid) => insert.run(id, lid));
+      ids.forEach((lid) => insert.run(cardId, lid));
       db.exec("COMMIT");
     } catch (err) {
       db.exec("ROLLBACK");
@@ -583,12 +955,14 @@ export function updateCard(id: string, patch: CardPatch): Card | null {
   const boardId = boardIdOfColumn(db, String(existing.column_id));
   if (boardId) touchBoard(db, boardId, now);
 
-  return getCard(id);
+  return getCard(cardId);
 }
 
 export function setCardArchived(id: string, archived: boolean): Card | null {
   const db = getDb();
-  const existing = db.prepare("SELECT column_id FROM cards WHERE id = ?").get(id) as
+  const cardId = resolveCardId(db, id);
+  if (!cardId) return null;
+  const existing = db.prepare("SELECT column_id FROM cards WHERE id = ?").get(cardId) as
     | Row
     | undefined;
   if (!existing) return null;
@@ -598,17 +972,19 @@ export function setCardArchived(id: string, archived: boolean): Card | null {
     archived ? 1 : 0,
     archived ? now : null,
     now,
-    id
+    cardId
   );
   const boardId = boardIdOfColumn(db, String(existing.column_id));
   if (boardId) touchBoard(db, boardId, now);
-  return getCard(id);
+  return getCard(cardId);
 }
 
 // Soft delete: hidden everywhere, can be brought back with Undo.
 export function setCardTrashed(id: string, trashed: boolean): Card | null {
   const db = getDb();
-  const existing = db.prepare("SELECT column_id FROM cards WHERE id = ?").get(id) as
+  const cardId = resolveCardId(db, id);
+  if (!cardId) return null;
+  const existing = db.prepare("SELECT column_id FROM cards WHERE id = ?").get(cardId) as
     | Row
     | undefined;
   if (!existing) return null;
@@ -617,28 +993,46 @@ export function setCardTrashed(id: string, trashed: boolean): Card | null {
   db.prepare("UPDATE cards SET deleted_at = ?, updated_at = ? WHERE id = ?").run(
     trashed ? now : null,
     now,
-    id
+    cardId
   );
   const boardId = boardIdOfColumn(db, String(existing.column_id));
   if (boardId) touchBoard(db, boardId, now);
-  return getCard(id);
+  return getCard(cardId);
 }
 
 // Hard delete, used by "Delete forever" in the archive.
 export function deleteCard(id: string): boolean {
   const db = getDb();
-  const existing = db.prepare("SELECT column_id FROM cards WHERE id = ?").get(id) as Row | undefined;
+  const cardId = resolveCardId(db, id);
+  if (!cardId) return false;
+  const existing = db.prepare("SELECT column_id FROM cards WHERE id = ?").get(cardId) as Row | undefined;
   if (!existing) return false;
 
-  db.prepare("DELETE FROM cards WHERE id = ?").run(id);
+  db.prepare("DELETE FROM cards WHERE id = ?").run(cardId);
   const boardId = boardIdOfColumn(db, String(existing.column_id));
   if (boardId) touchBoard(db, boardId);
   return true;
 }
 
-export function moveCard(cardId: string, toColumnId: string, orderedCardIds: string[]) {
+export type MoveAnchor = {
+  // Neighbour cards in the target column's final order. Either/both may be null:
+  // belowCardId null = append at the end; aboveCardId null = insert immediately
+  // before belowCardId (after whatever was above it, including cards not loaded
+  // in the client's window).
+  aboveCardId?: string | null;
+  belowCardId?: string | null;
+};
+
+export function moveCard(
+  cardId: string,
+  toColumnId: string,
+  orderedCardIds: string[] = [],
+  anchor?: MoveAnchor
+) {
   const db = getDb();
-  const card = db.prepare("SELECT id FROM cards WHERE id = ?").get(cardId);
+  const resolvedId = resolveCardId(db, cardId);
+  if (!resolvedId) throw new Error("Card not found");
+  const card = db.prepare("SELECT id FROM cards WHERE id = ?").get(resolvedId);
   if (!card) throw new Error("Card not found");
 
   const boardId = boardIdOfColumn(db, toColumnId);
@@ -647,10 +1041,66 @@ export function moveCard(cardId: string, toColumnId: string, orderedCardIds: str
   const now = Date.now();
   db.exec("BEGIN");
   try {
+    if (anchor) {
+      const others = (
+        db
+          .prepare(
+            `SELECT id, position FROM cards
+             WHERE column_id = ? AND id != ? AND deleted_at IS NULL
+             ORDER BY position ASC, created_at ASC`
+          )
+          .all(toColumnId, resolvedId) as Row[]
+      ).map((r) => ({ id: String(r.id), position: Number(r.position) }));
+
+      let insertAt = others.length;
+      if (anchor.belowCardId) {
+        const idx = others.findIndex((c) => c.id === anchor.belowCardId);
+        if (idx >= 0) {
+          insertAt = idx;
+        } else if (anchor.aboveCardId) {
+          const aboveIdx = others.findIndex((c) => c.id === anchor.aboveCardId);
+          if (aboveIdx >= 0) insertAt = aboveIdx + 1;
+        }
+      } else if (anchor.aboveCardId) {
+        const aboveIdx = others.findIndex((c) => c.id === anchor.aboveCardId);
+        insertAt = aboveIdx >= 0 ? aboveIdx + 1 : others.length;
+      }
+
+      const prev = insertAt > 0 ? others[insertAt - 1] : undefined;
+      const next = insertAt < others.length ? others[insertAt] : undefined;
+      let position: number;
+      if (!prev && !next) position = 10;
+      else if (!prev) position = next!.position - 10;
+      else if (!next) position = prev.position + 10;
+      else {
+        const gap = next.position - prev.position;
+        if (gap > 0.000001) {
+          position = prev.position + gap / 2;
+        } else {
+          // Positions are too close to split: renumber the column and recompute.
+          const renumber = db.prepare("UPDATE cards SET position = ? WHERE id = ?");
+          others.forEach((c, i) => renumber.run((i + 1) * 10, c.id));
+          const prevPos = (insertAt > 0 ? insertAt : 0) * 10;
+          const nextPos = (insertAt + 1) * 10;
+          position = (prevPos + nextPos) / 2;
+        }
+      }
+
+      db.prepare("UPDATE cards SET column_id = ?, position = ?, updated_at = ? WHERE id = ?").run(
+        toColumnId,
+        position,
+        now,
+        resolvedId
+      );
+      touchBoard(db, boardId, now);
+      db.exec("COMMIT");
+      return;
+    }
+
     db.prepare("UPDATE cards SET column_id = ?, updated_at = ? WHERE id = ?").run(
       toColumnId,
       now,
-      cardId
+      resolvedId
     );
     const setPosition = db.prepare("UPDATE cards SET position = ? WHERE id = ? AND column_id = ?");
     orderedCardIds.forEach((id, i) => {
@@ -686,10 +1136,10 @@ export function createLabel(boardId: string, name: string, color: string): Label
 
 /* ------------------------------ checklist ------------------------------ */
 
-export function addChecklistItem(cardId: string, text: string): ChecklistItem {
+export function addChecklistItem(cardIdRef: string, text: string): ChecklistItem {
   const db = getDb();
-  const card = db.prepare("SELECT id FROM cards WHERE id = ?").get(cardId);
-  if (!card) throw new Error("Card not found");
+  const cardId = resolveCardId(db, cardIdRef);
+  if (!cardId) throw new Error("Card not found");
 
   const maxRow = db
     .prepare("SELECT COALESCE(MAX(position), 0) AS m FROM checklist_items WHERE card_id = ?")
@@ -723,10 +1173,10 @@ export function deleteChecklistItem(id: string): boolean {
 
 /* ------------------------------ comments ------------------------------- */
 
-export function addComment(cardId: string, text: string): Comment {
+export function addComment(cardIdRef: string, text: string): Comment {
   const db = getDb();
-  const card = db.prepare("SELECT id FROM cards WHERE id = ?").get(cardId);
-  if (!card) throw new Error("Card not found");
+  const cardId = resolveCardId(db, cardIdRef);
+  if (!cardId) throw new Error("Card not found");
 
   const id = randomUUID();
   const now = Date.now();
@@ -746,12 +1196,15 @@ export function deleteComment(id: string): boolean {
 
 /* ------------------------------ templates ------------------------------ */
 
-export function createTemplateFromCard(boardId: string, cardId: string): CardTemplate {
+export function createTemplateFromCard(boardId: string, cardIdRef: string): CardTemplate {
   const db = getDb();
   const board = db.prepare("SELECT id FROM boards WHERE id = ?").get(boardId);
   if (!board) throw new Error("Board not found");
 
-  const card = db.prepare("SELECT * FROM cards WHERE id = ?").get(cardId) as Row | undefined;
+  const cardId = resolveCardId(db, cardIdRef);
+  const card = cardId
+    ? (db.prepare("SELECT * FROM cards WHERE id = ?").get(cardId) as Row | undefined)
+    : undefined;
   if (!card) throw new Error("Card not found");
   const cardBoardId = boardIdOfColumn(db, String(card.column_id));
   if (cardBoardId !== boardId) throw new Error("Card is not on this board");
@@ -813,6 +1266,7 @@ export type Backup = {
     title: string;
     createdAt: number;
     updatedAt: number;
+    autoArchiveDays?: number | null;
     labels: { id: string; name: string; color: string; createdAt: number }[];
     templates: { id: string; title: string; description: string; checklist: string[]; createdAt: number }[];
     columns: {
@@ -823,6 +1277,7 @@ export type Backup = {
       updatedAt: number;
       cards: {
         id: string;
+        shortId?: string;
         title: string;
         description: string;
         position: number;
@@ -861,6 +1316,10 @@ export function exportData(): Backup {
       title: String(b.title),
       createdAt: Number(b.created_at),
       updatedAt: Number(b.updated_at),
+      autoArchiveDays:
+        b.auto_archive_days != null && Number(b.auto_archive_days) > 0
+          ? Number(b.auto_archive_days)
+          : null,
       labels: labelRows.map((l) => ({
         id: String(l.id),
         name: String(l.name),
@@ -908,6 +1367,7 @@ export function exportData(): Backup {
 
             return {
               id: cardId,
+              shortId: String(c.short_id ?? ""),
               title: String(c.title),
               description: String(c.description ?? ""),
               position: Number(c.position),
@@ -960,7 +1420,9 @@ export function importData(payload: unknown): { boards: number; cards: number } 
   let cardCount = 0;
   const now = Date.now();
 
-  const insertBoard = db.prepare("INSERT INTO boards (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)");
+  const insertBoard = db.prepare(
+    "INSERT INTO boards (id, title, created_at, updated_at, auto_archive_days) VALUES (?, ?, ?, ?, ?)"
+  );
   const insertLabel = db.prepare("INSERT INTO labels (id, board_id, name, color, created_at) VALUES (?, ?, ?, ?, ?)");
   const insertTemplate = db.prepare(
     "INSERT INTO card_templates (id, board_id, title, description, checklist_json, created_at) VALUES (?, ?, ?, ?, ?, ?)"
@@ -969,8 +1431,8 @@ export function importData(payload: unknown): { boards: number; cards: number } 
     `INSERT INTO "columns" (id, board_id, title, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`
   );
   const insertCardRow = db.prepare(
-    `INSERT INTO cards (id, column_id, title, description, position, created_at, updated_at, due_date, priority, archived, archived_at, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`
+    `INSERT INTO cards (id, short_id, column_id, title, description, position, created_at, updated_at, due_date, priority, archived, archived_at, deleted_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`
   );
   const insertCardLabel = db.prepare("INSERT OR IGNORE INTO card_labels (card_id, label_id) VALUES (?, ?)");
   const insertItem = db.prepare(
@@ -979,13 +1441,24 @@ export function importData(payload: unknown): { boards: number; cards: number } 
   const insertComment = db.prepare("INSERT INTO comments (id, card_id, text, created_at) VALUES (?, ?, ?, ?)");
 
   db.exec("BEGIN");
+  const usedShortIds = new Set<string>();
   try {
     db.exec("DELETE FROM boards");
 
     for (const rawBoard of payload.boards) {
       if (!isRecord(rawBoard) || typeof rawBoard.title !== "string") throw new InvalidBackupError();
       const boardId = idOrRandom(rawBoard.id);
-      insertBoard.run(boardId, rawBoard.title, num(rawBoard.createdAt, now), num(rawBoard.updatedAt, now));
+      const autoArchiveDays =
+        typeof rawBoard.autoArchiveDays === "number" && rawBoard.autoArchiveDays > 0
+          ? Math.floor(rawBoard.autoArchiveDays)
+          : null;
+      insertBoard.run(
+        boardId,
+        rawBoard.title,
+        num(rawBoard.createdAt, now),
+        num(rawBoard.updatedAt, now),
+        autoArchiveDays
+      );
 
       const labels = Array.isArray(rawBoard.labels) ? rawBoard.labels : [];
       const labelIds = new Set<string>();
@@ -1029,9 +1502,14 @@ export function importData(payload: unknown): { boards: number; cards: number } 
         for (const rawCard of cards) {
           if (!isRecord(rawCard) || typeof rawCard.title !== "string") continue;
           const cardId = idOrRandom(rawCard.id);
+          const normalizedShortId = normalizeShortId(rawCard.shortId);
+          const shortId =
+            normalizedShortId && !usedShortIds.has(normalizedShortId) ? normalizedShortId : null;
+          if (shortId) usedShortIds.add(shortId);
           cardCount++;
           insertCardRow.run(
             cardId,
+            shortId,
             columnId,
             rawCard.title,
             str(rawCard.description),
@@ -1082,6 +1560,7 @@ export function importData(payload: unknown): { boards: number; cards: number } 
     throw new InvalidBackupError();
   }
 
+  migrateShortIds(db);
   return { boards: payload.boards.length, cards: cardCount };
 }
 

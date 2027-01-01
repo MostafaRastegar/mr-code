@@ -28,10 +28,102 @@ function getDb() {
   db = new DatabaseSync(DB_PATH);
   db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA foreign_keys = ON;");
+  ensureShortIds(db);
   return db;
 }
 
 /* ------------------------------- helpers ------------------------------- */
+
+function parseShortId(value) {
+  const match = /^C-(\d+)$/i.exec(String(value ?? "").trim());
+  if (!match) return null;
+  const n = Number(match[1]);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+function formatShortId(n) {
+  return `C-${n}`;
+}
+
+function normalizeShortId(value) {
+  const n = parseShortId(value);
+  return n === null ? null : formatShortId(n);
+}
+
+function ensureShortIds(db) {
+  const cols = db.prepare('PRAGMA table_info("cards")').all();
+  if (!cols.some((c) => String(c.name) === "short_id")) {
+    try {
+      db.exec('ALTER TABLE "cards" ADD COLUMN short_id TEXT');
+    } catch (err) {
+      const again = db.prepare('PRAGMA table_info("cards")').all();
+      if (!again.some((c) => String(c.name) === "short_id")) throw err;
+    }
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cards_short_id ON cards(short_id);
+  `);
+
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const rows = db.prepare("SELECT id, short_id FROM cards").all();
+    let max = 0;
+    for (const r of rows) {
+      const n = r.short_id ? parseShortId(r.short_id) : null;
+      if (n !== null && n > max) max = n;
+    }
+    const seqRow = db.prepare("SELECT value FROM meta WHERE key = 'card_short_id_seq'").get();
+    let seq = Math.max(max, seqRow ? Number(seqRow.value) || 0 : 0);
+    const missing = db
+      .prepare(
+        "SELECT id FROM cards WHERE short_id IS NULL OR short_id = '' ORDER BY created_at ASC, rowid ASC"
+      )
+      .all();
+    const update = db.prepare("UPDATE cards SET short_id = ? WHERE id = ?");
+    for (const r of missing) {
+      seq += 1;
+      update.run(formatShortId(seq), String(r.id));
+    }
+    db.prepare(
+      "INSERT INTO meta (key, value) VALUES ('card_short_id_seq', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+    ).run(String(seq));
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+function allocateShortId(db) {
+  const row = db
+    .prepare(
+      `INSERT INTO meta (key, value) VALUES ('card_short_id_seq', '1')
+       ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1
+       RETURNING value`
+    )
+    .get();
+  return formatShortId(Number(row.value));
+}
+
+function resolveCardRef(db, ref) {
+  const direct = db.prepare("SELECT id FROM cards WHERE id = ?").get(ref);
+  if (direct) return String(direct.id);
+  const normalized = normalizeShortId(ref);
+  if (!normalized) return null;
+  const byShort = db.prepare("SELECT id FROM cards WHERE UPPER(short_id) = ?").get(normalized);
+  return byShort ? String(byShort.id) : null;
+}
+
+function requireCardRow(db, ref, label = "Card not found") {
+  const id = resolveCardRef(db, ref);
+  const row = id ? db.prepare("SELECT * FROM cards WHERE id = ?").get(id) : undefined;
+  if (!row) throw new Error(`${label}: ${ref}`);
+  return row;
+}
 
 function touchBoard(db, boardId) {
   if (boardId) db.prepare("UPDATE boards SET updated_at = ? WHERE id = ?").run(Date.now(), boardId);
@@ -81,6 +173,7 @@ function attach(db, cards) {
 function formatCard(card) {
   return {
     id: card.id,
+    shortId: card.short_id ? String(card.short_id) : "",
     title: card.title,
     description: card.description ?? "",
     dueDate: card.due_date ?? null,
@@ -91,9 +184,10 @@ function formatCard(card) {
   };
 }
 
-function getCardRow(db, cardId) {
-  const row = db.prepare("SELECT * FROM cards WHERE id = ?").get(cardId);
-  if (!row) throw new Error(`Card not found: ${cardId}`);
+function getCardRow(db, cardRef) {
+  const id = resolveCardRef(db, cardRef);
+  const row = id ? db.prepare("SELECT * FROM cards WHERE id = ?").get(id) : undefined;
+  if (!row) throw new Error(`Card not found: ${cardRef}`);
   const card = { ...row };
   attach(db, [card]);
   return card;
@@ -180,13 +274,51 @@ function createBoard(args) {
   return { id: boardId, title, lists };
 }
 
-function getBoard(args) {
-  const db = getDb();
-  const boardId = optionalString(args, "boardId");
+// Same lazy rule as the board app: cards that sat in a "Done" list longer than
+// the board's auto_archive_days are moved to the archive on read.
+function autoArchive(db, boardId) {
+  try {
+    const cols = db.prepare('PRAGMA table_info("boards")').all();
+    if (!cols.some((c) => c.name === "auto_archive_days")) return;
+    const b = db.prepare("SELECT auto_archive_days FROM boards WHERE id = ?").get(boardId);
+    const days = Number(b?.auto_archive_days ?? 0);
+    if (!Number.isFinite(days) || days <= 0) return;
+    const now = Date.now();
+    const cutoff = now - days * 24 * 60 * 60 * 1000;
+    const res = db
+      .prepare(
+        `UPDATE cards SET archived = 1, archived_at = ?, updated_at = ?
+         WHERE archived = 0 AND deleted_at IS NULL AND updated_at < ?
+           AND column_id IN (SELECT id FROM "columns" WHERE board_id = ? AND lower(trim(title)) = 'done')`
+      )
+      .run(now, now, cutoff, boardId);
+    if (Number(res.changes ?? 0) > 0) touchBoard(db, boardId);
+  } catch {
+    // housekeeping must never break reads
+  }
+}
+
+function resolveBoard(db, boardId) {
   const board = boardId
     ? db.prepare("SELECT * FROM boards WHERE id = ?").get(boardId)
     : db.prepare("SELECT * FROM boards ORDER BY updated_at DESC LIMIT 1").get();
   if (!board) throw new Error(boardId ? `Board not found: ${boardId}` : "No boards yet");
+  return board;
+}
+
+function getBoard(args) {
+  const db = getDb();
+  const boardId = optionalString(args, "boardId");
+  const board = resolveBoard(db, boardId);
+  autoArchive(db, board.id);
+
+  // Optional per-column limit: only the newest `limit` cards per list are
+  // returned (plus `total` counts). Omit for the full board (old behaviour).
+  const rawLimit = args?.limit;
+  const limit =
+    typeof rawLimit === "number" && Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.floor(rawLimit)
+      : null;
 
   const cols = db
     .prepare('SELECT * FROM "columns" WHERE board_id = ? ORDER BY position ASC, created_at ASC')
@@ -201,7 +333,7 @@ function getBoard(args) {
     .map((c) => ({ ...c }));
   attach(db, cards);
 
-  const archived = db
+  const archivedAll = db
     .prepare(
       `SELECT c.*, col.title AS column_title FROM cards c JOIN "columns" col ON col.id = c.column_id
        WHERE col.board_id = ? AND c.archived = 1 AND c.deleted_at IS NULL
@@ -209,6 +341,7 @@ function getBoard(args) {
     )
     .all(board.id)
     .map((c) => ({ ...c }));
+  const archived = limit ? archivedAll.slice(0, limit) : archivedAll;
   attach(db, archived);
 
   const labels = db
@@ -231,19 +364,92 @@ function getBoard(args) {
       })(),
     }));
 
+  const columns = cols.map((c) => {
+    const all = cards.filter((card) => card.column_id === c.id);
+    return {
+      id: c.id,
+      title: c.title,
+      total: all.length,
+      cards: (limit ? all.slice(-limit) : all).map(formatCard),
+    };
+  });
+  const boardTotal = columns.reduce((n, c) => n + c.total, 0);
+  const truncated = limit != null && columns.some((c) => c.total > c.cards.length);
+
   return {
     board: {
       id: board.id,
       title: board.title,
+      totalCards: boardTotal,
       labels,
       templates,
-      columns: cols.map((c) => ({
-        id: c.id,
-        title: c.title,
-        cards: cards.filter((card) => card.column_id === c.id).map(formatCard),
-      })),
+      columns,
     },
+    archivedCount: archivedAll.length,
     archived: archived.map((card) => ({ ...formatCard(card), columnTitle: card.column_title })),
+    ...(truncated
+      ? {
+          hint: `Some lists have more than ${limit} cards (see each column's "total"). Use list_cards({ boardId, columnId, offset, limit }) to page through older cards, or increase limit.`,
+        }
+      : {}),
+  };
+}
+
+function listCards(args) {
+  const db = getDb();
+  const boardId = optionalString(args, "boardId");
+  const board = resolveBoard(db, boardId);
+  autoArchive(db, board.id);
+
+  const columnId = optionalString(args, "columnId");
+  if (columnId && !db.prepare('SELECT id FROM "columns" WHERE id = ? AND board_id = ?').get(columnId, board.id)) {
+    throw new Error(`List not found in this board: ${columnId}`);
+  }
+
+  const offset = Math.max(0, Math.floor(Number(args?.offset ?? 0)) || 0);
+  const rawLimit = Number(args?.limit ?? 50);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 500) : 50;
+  const query = optionalString(args, "query")?.trim().toLowerCase();
+
+  const rows = db
+    .prepare(
+      `SELECT c.*, col.title AS column_title
+       FROM cards c JOIN "columns" col ON col.id = c.column_id
+       WHERE col.board_id = ? AND c.archived = 0 AND c.deleted_at IS NULL
+         ${columnId ? "AND c.column_id = ?" : ""}
+       ORDER BY col.position ASC, col.created_at ASC, c.position ASC, c.created_at ASC`
+    )
+    .all(...(columnId ? [board.id, columnId] : [board.id]))
+    .map((c) => ({ ...c }));
+
+  let filtered = rows;
+  if (query) {
+    attach(db, rows);
+    filtered = rows.filter(
+      (c) =>
+        String(c.title).toLowerCase().includes(query) ||
+        String(c.description ?? "").toLowerCase().includes(query) ||
+        String(c.short_id ?? "").toLowerCase().includes(query) ||
+        String(c.id).toLowerCase().includes(query) ||
+        (c._labels ?? []).some((l) => String(l.name).toLowerCase().includes(query))
+    );
+  } else {
+    attach(db, rows);
+  }
+
+  const page = filtered.slice(offset, offset + limit);
+  return {
+    boardId: board.id,
+    columnId: columnId ?? null,
+    total: filtered.length,
+    offset,
+    limit,
+    hasMore: offset + page.length < filtered.length,
+    cards: page.map((c) => ({
+      columnId: c.column_id,
+      columnTitle: c.column_title,
+      ...formatCard(c),
+    })),
   };
 }
 
@@ -268,6 +474,8 @@ function searchCards(args) {
       (c) =>
         c.title.toLowerCase().includes(query) ||
         String(c.description ?? "").toLowerCase().includes(query) ||
+        String(c.short_id ?? "").toLowerCase().includes(query) ||
+        String(c.id).toLowerCase().includes(query) ||
         (c._labels ?? []).some((l) => l.name.toLowerCase().includes(query))
     )
     .map((c) => ({
@@ -277,6 +485,35 @@ function searchCards(args) {
       columnTitle: c.column_title,
       ...formatCard(c),
     }));
+}
+
+function getCard(args) {
+  const db = getDb();
+  const cardRef = requireString(args, "cardId");
+  const id = resolveCardRef(db, cardRef);
+  const row = id
+    ? db
+        .prepare(
+          `SELECT c.*, col.title AS column_title, col.board_id AS board_id, b.title AS board_title
+           FROM cards c
+           JOIN "columns" col ON col.id = c.column_id
+           JOIN boards b ON b.id = col.board_id
+           WHERE c.id = ?`
+        )
+        .get(id)
+    : undefined;
+  if (!row) throw new Error(`Card not found: ${cardRef}`);
+  const card = { ...row };
+  attach(db, [card]);
+  return {
+    boardId: card.board_id,
+    boardTitle: card.board_title,
+    columnId: card.column_id,
+    columnTitle: card.column_title,
+    archived: Number(card.archived ?? 0) === 1,
+    trashed: card.deleted_at != null,
+    ...formatCard(card),
+  };
 }
 
 function createCard(args) {
@@ -295,19 +532,20 @@ function createCard(args) {
     .get(columnId);
   const id = randomUUID();
   const now = Date.now();
+  const shortId = allocateShortId(db);
   db.prepare(
-    `INSERT INTO cards (id, column_id, title, description, position, created_at, updated_at, due_date, priority, archived, archived_at, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL)`
-  ).run(id, columnId, title, description, Number(max.m) + 10, now, now, dueDate, priority);
+    `INSERT INTO cards (id, short_id, column_id, title, description, position, created_at, updated_at, due_date, priority, archived, archived_at, deleted_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL)`
+  ).run(id, shortId, columnId, title, description, Number(max.m) + 10, now, now, dueDate, priority);
   touchBoard(db, boardId);
   return formatCard(getCardRow(db, id));
 }
 
 function updateCard(args) {
   const db = getDb();
-  const cardId = requireString(args, "cardId");
-  const existing = db.prepare("SELECT * FROM cards WHERE id = ?").get(cardId);
-  if (!existing) throw new Error(`Card not found: ${cardId}`);
+  const cardRef = requireString(args, "cardId");
+  const existing = requireCardRow(db, cardRef);
+  const cardId = existing.id;
 
   const title = args?.title !== undefined ? requireString(args, "title") : existing.title;
   const description =
@@ -351,10 +589,10 @@ function updateCard(args) {
 
 function moveCard(args) {
   const db = getDb();
-  const cardId = requireString(args, "cardId");
+  const cardRef = requireString(args, "cardId");
   const toColumnId = requireString(args, "toColumnId");
-  const card = db.prepare("SELECT * FROM cards WHERE id = ?").get(cardId);
-  if (!card) throw new Error(`Card not found: ${cardId}`);
+  const card = requireCardRow(db, cardRef);
+  const cardId = card.id;
   if (!boardIdOfColumn(db, toColumnId)) throw new Error(`List not found: ${toColumnId}`);
 
   const target = db
@@ -423,11 +661,9 @@ function renameList(args) {
 
 function addChecklistItem(args) {
   const db = getDb();
-  const cardId = requireString(args, "cardId");
+  const cardRef = requireString(args, "cardId");
   const text = requireString(args, "text");
-  if (!db.prepare("SELECT id FROM cards WHERE id = ?").get(cardId)) {
-    throw new Error(`Card not found: ${cardId}`);
-  }
+  const cardId = requireCardRow(db, cardRef).id;
   const max = db
     .prepare("SELECT COALESCE(MAX(position), 0) AS m FROM checklist_items WHERE card_id = ?")
     .get(cardId);
@@ -451,11 +687,9 @@ function setChecklistDone(args) {
 
 function addComment(args) {
   const db = getDb();
-  const cardId = requireString(args, "cardId");
+  const cardRef = requireString(args, "cardId");
   const text = requireString(args, "text");
-  if (!db.prepare("SELECT id FROM cards WHERE id = ?").get(cardId)) {
-    throw new Error(`Card not found: ${cardId}`);
-  }
+  const cardId = requireCardRow(db, cardRef).id;
   const id = randomUUID();
   const now = Date.now();
   db.prepare("INSERT INTO comments (id, card_id, text, created_at) VALUES (?, ?, ?, ?)").run(
@@ -492,11 +726,11 @@ function createLabel(args) {
 
 function setArchived(args) {
   const db = getDb();
-  const cardId = requireString(args, "cardId");
+  const cardRef = requireString(args, "cardId");
   const archived = args?.archived;
   if (typeof archived !== "boolean") throw new Error('"archived" must be true or false');
-  const existing = db.prepare("SELECT column_id FROM cards WHERE id = ?").get(cardId);
-  if (!existing) throw new Error(`Card not found: ${cardId}`);
+  const existing = requireCardRow(db, cardRef);
+  const cardId = existing.id;
   const now = Date.now();
   db.prepare("UPDATE cards SET archived = ?, archived_at = ?, updated_at = ? WHERE id = ?").run(
     archived ? 1 : 0,
@@ -510,11 +744,11 @@ function setArchived(args) {
 
 function setTrashed(args) {
   const db = getDb();
-  const cardId = requireString(args, "cardId");
+  const cardRef = requireString(args, "cardId");
   const trashed = args?.trashed;
   if (typeof trashed !== "boolean") throw new Error('"trashed" must be true or false');
-  const existing = db.prepare("SELECT column_id FROM cards WHERE id = ?").get(cardId);
-  if (!existing) throw new Error(`Card not found: ${cardId}`);
+  const existing = requireCardRow(db, cardRef);
+  const cardId = existing.id;
   const now = Date.now();
   db.prepare("UPDATE cards SET deleted_at = ?, updated_at = ? WHERE id = ?").run(
     trashed ? now : null,
@@ -571,16 +805,52 @@ const TOOLS = [
   {
     name: "get_board",
     description:
-      "Read a board: lists (columns), cards (title, description, due date, priority, labels, checklist, comments), labels, templates and archived cards. Defaults to the most recently updated board.",
+      "Read a board: lists (columns), cards (title, description, due date, priority, labels, checklist, comments), labels, templates and archived cards. Defaults to the most recently updated board. On large boards pass limit (e.g. 50) to get only the newest N cards per list plus each list's total, then page older cards with list_cards.",
     inputSchema: {
       type: "object",
-      properties: { boardId: { type: "string", description: "Board id. Omit for the latest board." } },
+      properties: {
+        boardId: { type: "string", description: "Board id. Omit for the latest board." },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          description: "Optional: only the newest N cards per list (each list still reports its full total).",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_cards",
+    description:
+      "Page through active cards of a board or a single list without loading the whole board. Returns a slice in list order (oldest first) with total/hasMore; supports an optional text query.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        boardId: { type: "string", description: "Board id. Omit for the latest board." },
+        columnId: { type: "string", description: "Optional: restrict to one list." },
+        query: { type: "string", description: "Optional: match title, description or label name." },
+        offset: { type: "integer", minimum: 0, description: "Cards to skip (default 0)." },
+        limit: { type: "integer", minimum: 1, maximum: 500, description: "Page size (default 50)." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_card",
+    description:
+      'Read a single card by its short ID (e.g. "C-12") or full UUID, including its list/board and archived state.',
+    inputSchema: {
+      type: "object",
+      properties: {
+        cardId: { type: "string", description: 'Short card ID like "C-12" or the full UUID.' },
+      },
+      required: ["cardId"],
       additionalProperties: false,
     },
   },
   {
     name: "search_cards",
-    description: "Search active cards by title, description or label name (case-insensitive).",
+    description: "Search active cards by title, description, label name, short ID or UUID (case-insensitive).",
     inputSchema: {
       type: "object",
       properties: {
@@ -738,6 +1008,8 @@ const HANDLERS = {
   list_boards: () => listBoards(),
   create_board: (args) => createBoard(args),
   get_board: (args) => getBoard(args),
+  list_cards: (args) => listCards(args),
+  get_card: (args) => getCard(args),
   search_cards: (args) => searchCards(args),
   create_card: (args) => createCard(args),
   update_card: (args) => updateCard(args),
@@ -772,7 +1044,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: { name: "mrc-board", version: "1.0.0" },
         instructions:
-          "Local personal kanban (mrc-board) for this project (.opencode/mrc-board/board.db). Use get_board to discover list/card ids, then create_card / update_card / move_card to work the board. The database is read/written directly, so the web app does not need to be running.",
+          'Local personal kanban (mrc-board) for this project (.opencode/mrc-board/board.db). Use get_board to discover list/card ids, then create_card / update_card / move_card to work the board. Every card has a stable short ID like C-12 (returned as shortId) — use get_card({ cardId: "C-12" }) to look one up, or pass the short ID anywhere a cardId is accepted. On boards with many cards pass get_board({ limit: 50 }) and page older cards with list_cards({ columnId, offset, limit }) instead of loading everything. The database is read/written directly, so the web app does not need to be running.',
       },
     });
     return;

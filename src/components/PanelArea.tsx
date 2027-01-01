@@ -17,6 +17,10 @@ import { toastStore } from '../lib/error-handler';
 import { VIEW_DRAG_MIME } from './SecondarySidebar';
 import { panelViewKey } from '../lib/view-locations';
 import { secondaryActivity } from '../lib/activity-store';
+import {
+  setActiveTerminalId as setRegistryActiveTerminalId,
+  updateTerminalName,
+} from '../lib/terminal-registry';
 import './PanelArea.css';
 
 const ProblemsPanel = lazy(() => import('./ProblemsPanel'));
@@ -168,6 +172,16 @@ export default function PanelArea() {
   function closePanel() {
     dispatchWindowEvent(WindowEventName.togglePanel);
   }
+
+  useEffect(() => {
+    for (const terminal of terminals) {
+      updateTerminalName(terminal.id, terminal.name);
+    }
+  }, [terminals]);
+
+  useEffect(() => {
+    setRegistryActiveTerminalId(activeTerminalId);
+  }, [activeTerminalId]);
 
   useEffect(() => {
     if (!secondaryPanels.has(activePanel)) return;

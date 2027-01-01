@@ -23,6 +23,15 @@ directly, so nothing needs to be running.
   `create_label({ boardId, name, color })`, `archive_card({ cardId, archived })`,
   `trash_card({ cardId, trashed })` (Undo-able soft delete), `use_template({ templateId, columnId })`.
 
+- **Large boards (hundreds/thousands of cards):** prefer `get_board({ limit: 50 })` — it returns
+  only the newest N cards per list plus each list's `total` and the board's `totalCards`, and pages
+  archived cards too. Then page older cards of a big list (e.g. `Done`) with
+  `list_cards({ columnId, offset, limit })` (oldest first, returns `total`/`hasMore`) or use
+  `search_cards`. Avoid calling `get_board` without `limit` on a huge board.
+- **Auto-archive:** a board can be configured (`autoArchiveDays` on the board) to move cards that
+  sat in a list titled `Done` longer than N days into the archive automatically. They stay
+  restorable via `archive_card({ cardId, archived: false })` and are no longer on the board.
+
 ## Typical flows
 
 - "Add a bug: login page crashes" → `get_board`; put the card in the to-do/backlog list (usually
@@ -43,10 +52,13 @@ not connected:
 ```
 GET    /api/boards                      # [{id,title,cardCount}]
 POST   /api/boards                      # {title}
-GET    /api/boards/<id>                 # {board:{labels,templates,columns:[{cards}]}, boards, archived}
+GET    /api/boards/<id>?cardLimit=50    # windowed board: newest N cards per list + list totals
+GET    /api/boards/<id>/meta            # {updatedAt,totalCards,archivedCount,columns:[{id,total}]}
+GET    /api/boards/<id>/search?q=&labels=&due=&today=  # server-side search across ALL cards
+GET    /api/columns/<id>/cards?offset=&limit=          # page older cards of a list (oldest first)
 POST   /api/cards                       # {columnId,title,description?}
 PATCH  /api/cards/<id>                  # {title?,description?,dueDate?,priority?,labelIds?}
-POST   /api/cards/move                  # {cardId,toColumnId,orderedCardIds:[...all cards of target list in order]}
+POST   /api/cards/move                  # {cardId,toColumnId,aboveCardId?,belowCardId?} or {orderedCardIds}
 POST   /api/cards/<id>/comments         # {text}
 POST   /api/cards/<id>/checklist        # {text}
 PATCH  /api/checklist/<itemId>          # {done:true|false}

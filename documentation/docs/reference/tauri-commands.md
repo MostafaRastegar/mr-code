@@ -228,6 +228,7 @@ The following commands are defined in `src/lib/contracts/commands.ts` and are di
 | `delete_file` | `path: string` | `void` | Delete a file at the specified path |
 | `delete_folder` | `path: string` | `void` | Recursively delete a directory and its contents |
 | `rename_path` | `oldPath: string, newPath: string` | `void` | Rename or move a file or directory |
+| `reveal_in_file_manager` | `path: string` | `void` | Open the containing folder of a file (or the folder itself) in the OS file manager; the path is validated against allowed workspace roots |
 
 ### Extension Commands
 

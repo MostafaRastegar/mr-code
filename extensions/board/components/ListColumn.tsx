@@ -6,6 +6,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import type { Card, CardTemplate, Column } from "@/lib/types";
 import { listColor } from "@/lib/theme";
+import { CARD_PAGE_SIZE } from "@/lib/constants";
 import { useI18n } from "@/lib/i18n";
 import SortableCard from "./CardItem";
 
@@ -13,10 +14,12 @@ type Props = {
   column: Column;
   index: number;
   cards: Card[];
+  total: number;
   filtering: boolean;
   templates: CardTemplate[];
   autoAddSignal: number;
   onAddCard: (columnId: string, title: string) => Promise<void> | void;
+  onLoadOlder: (columnId: string) => Promise<void> | void;
   onRenameColumn: (columnId: string, title: string) => Promise<void> | void;
   onDeleteColumn: (column: Column) => void;
   onOpenCard: (card: Card) => void;
@@ -28,10 +31,12 @@ export default function ListColumn({
   column,
   index,
   cards,
+  total,
   filtering,
   templates,
   autoAddSignal,
   onAddCard,
+  onLoadOlder,
   onRenameColumn,
   onDeleteColumn,
   onOpenCard,
@@ -47,6 +52,20 @@ export default function ListColumn({
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+
+  async function loadOlder() {
+    if (loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      await onLoadOlder(column.id);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
+  const hiddenCount = !filtering && total > cards.length ? total - cards.length : 0;
+  const olderBatch = Math.min(CARD_PAGE_SIZE, hiddenCount);
 
   const { setNodeRef, isOver } = useDroppable({
     id: column.id,
@@ -132,7 +151,7 @@ export default function ListColumn({
             className="rounded-full px-2.5 py-0.5 text-xs font-extrabold"
             style={{ background: "var(--list-count-bg)", color: "var(--list-count-ink)" }}
           >
-            {cards.length}
+            {filtering ? cards.length : total}
           </span>
         </div>
 
@@ -180,6 +199,17 @@ export default function ListColumn({
             isOver && !filtering ? "bg-white/25" : ""
           }`}
         >
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void loadOlder()}
+              disabled={loadingOlder}
+              className="w-full rounded-xl border border-dashed border-line-strong bg-[var(--glass)] px-3 py-2 text-[12.5px] font-extrabold text-pink-ink transition hover:bg-[var(--glass-strong)] disabled:opacity-60"
+            >
+              {loadingOlder ? t("loadingOlder") : t("loadOlder", { n: olderBatch })}
+            </button>
+          )}
+
           {cards.map((card) => (
             <SortableCard key={card.id} card={card} onOpen={onOpenCard} disabled={filtering} />
           ))}

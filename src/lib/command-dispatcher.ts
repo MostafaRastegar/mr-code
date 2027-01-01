@@ -7,6 +7,7 @@ import { layoutStore, getLayout } from '../stores/layout';
 import { saveAllTabs, saveTabFile } from './editor-save';
 import { formatEditorDocument } from './formatters';
 import { toggleTerminalPanel } from './panel-actions';
+import { getTerminalContent, listTerminals } from './terminal-registry';
 import { activeActivity, secondaryActivity, requestExplorerFocus, requestSearchMode } from './activity-store';
 import { settingsStore } from './settings-store';
 import { workbenchLayoutStore, type PanelAlignment, type PanelPosition } from '../stores/workbench-layout';
@@ -33,7 +34,7 @@ import {
 import { openRecentProjectsMenu } from '../stores/recentProjectsMenu';
 import { reopenLastClosedEditor } from './recent-closed-editors';
 
-type CommandHandler = (args?: any[]) => void | Promise<void>;
+type CommandHandler = (args?: any[]) => any | Promise<any>;
 type ExplorerResourceType = 'file' | 'directory';
 
 const tabHistory: string[] = [];
@@ -786,6 +787,30 @@ async function copyRelativeFilePath(args: any[] = []) {
   await writeClipboardText(relativePath);
 }
 
+async function revealInFileManager(args: any[] = []) {
+  const { path: resourcePath } = getResourceTarget(args);
+  let path = resourcePath;
+  if (!path) {
+    const state = activeEditorState();
+    const activeGroup = state.groups.find((group) => group.id === state.activeGroupId);
+    const tab = state.tabs.find((item) => item.id === activeGroup?.activeTabId);
+    if (tab && !tab.path.startsWith('untitled:')) {
+      path = tab.path;
+    }
+  }
+  if (!path) {
+    const workspace = activeWorkspaceState();
+    path = workspace.selectedFile ?? workspace.rootPath ?? undefined;
+  }
+  if (!path) {
+    await showAlertPrompt('No file or folder is available to reveal in the file manager.', {
+      level: 'warning',
+    });
+    return;
+  }
+  await systemCommands.revealInFileManager(path);
+}
+
 async function copyExplorerItems(args: any[] = []) {
   const items = resourceItemsFromArgs(args);
   if (items.length === 0) return;
@@ -1200,6 +1225,7 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'file.closeAll': () => closeAllFiles(),
   copyFilePath: (args) => copyFilePath(args),
   copyRelativeFilePath: (args) => copyRelativeFilePath(args),
+  revealFileInOS: (args) => revealInFileManager(args),
   'view.toggleSidebar': () => dispatchWindowEvent(WindowEventName.toggleSidebar),
   'workbench.action.toggleSidebarVisibility': () =>
     dispatchWindowEvent(WindowEventName.toggleSidebar),
@@ -1302,6 +1328,15 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
   'workbench.action.navigateBack': () => navigateHistory(-1),
   'workbench.action.navigateForward': () => navigateHistory(1),
   'workbench.action.terminal.toggleTerminal': () => toggleTerminalPanel({ focusFirst: true }),
+  'mrcode.terminal.getContent': (args) => {
+    const first = args?.[0];
+    const request =
+      first && typeof first === 'object' && !Array.isArray(first)
+        ? (first as Record<string, unknown>)
+        : {};
+    return getTerminalContent(request);
+  },
+  'mrcode.terminal.list': () => listTerminals(),
   'mrcode.toggleResourceMetrics': () => dispatchWindowEvent(WindowEventName.toggleResourceMetrics),
   'workbench.action.zoomIn': () => zoomIn(),
   'workbench.action.zoomOut': () => zoomOut(),

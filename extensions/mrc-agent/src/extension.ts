@@ -8,6 +8,17 @@ import { handleRpcRequest, type HostConfig } from './rpc';
 import { errorMessage } from './rpc/types';
 import { showHostNotification } from './extension/notifications';
 import { installBuiltinOpenCodeAssets } from './extension/builtinOpenCode';
+import { TerminalBridge } from './extension/terminalBridge';
+import {
+  normalizeTerminalOptions,
+  normalizeTerminalSnapshot,
+  type TerminalContentSnapshot,
+  type TerminalReadOptions,
+} from './terminalContent';
+
+function isMRCodeHost(): boolean {
+  return vscode.env?.appName === 'MRCode';
+}
 import {
   buildWorkspacePermissionRules,
   describePermission,
@@ -123,6 +134,7 @@ class ExtensionController implements vscode.Disposable, HostDepsController {
   }> = [];
   private activeShellCommands = new Map<string, string>();
   private shellTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private terminalBridge: TerminalBridge | null = null;
   private disposed = false;
 
   constructor(readonly extensionUri: vscode.Uri) {
@@ -157,6 +169,7 @@ class ExtensionController implements vscode.Disposable, HostDepsController {
       ['mrc-agent.stopCommitGeneration', () => stopActiveCommitGenerations()],
       ['mrc-agent.addSelectionToChat', (arg?: unknown) => this.addSelectionToChat(arg)],
       ['mrc-agent.addFileToChat', (arg?: unknown) => this.addFileToChat(arg)],
+      ['mrc-agent.addTerminalToChat', () => this.addTerminalToChat()],
       ['mrc-agent.fixWithAgent', (arg?: unknown) => this.runAgentAction('fix', arg)],
       ['mrc-agent.explainWithAgent', (arg?: unknown) => this.runAgentAction('explain', arg)],
       ['mrc-agent.reviewWithAgent', (arg?: unknown) => this.runAgentAction('review', arg)],
@@ -188,9 +201,24 @@ class ExtensionController implements vscode.Disposable, HostDepsController {
 
     context.subscriptions.push(this);
     this.installBuiltins();
+    this.startTerminalBridge();
     this.scheduleEditorsSync();
     this.schedulePrewarm();
     void this.broadcastEvent('host/config', this.getHostConfig());
+  }
+
+  private startTerminalBridge(): void {
+    const bridge = new TerminalBridge(
+      (options) => this.readTerminalContent(options),
+      () => currentWorkspaceRoot(),
+      undefined,
+      isMRCodeHost() ? undefined : 'vscode'
+    );
+    this.terminalBridge = bridge;
+    void bridge.start().catch((error) => {
+      if (this.terminalBridge === bridge) this.terminalBridge = null;
+      console.warn('[mrc-agent] Failed to start terminal bridge:', errorMessage(error));
+    });
   }
 
   private installBuiltins(): void {
@@ -232,6 +260,8 @@ class ExtensionController implements vscode.Disposable, HostDepsController {
     if (this.prewarmTimer) clearTimeout(this.prewarmTimer);
     this.centerPanel?.dispose();
     this.fullscreenPanel?.dispose();
+    void this.terminalBridge?.dispose();
+    this.terminalBridge = null;
     this.statusBar.dispose();
     for (const disposable of this.disposables.splice(0)) {
       try {
@@ -1201,6 +1231,123 @@ class ExtensionController implements vscode.Disposable, HostDepsController {
     const detail: Record<string, unknown> = { path: context.path };
     if (context.languageId) detail.languageId = context.languageId;
     this.dispatchChatAction('add-file-to-chat', detail);
+  }
+
+  async readTerminalContent(
+    options: TerminalReadOptions = normalizeTerminalOptions({})
+  ): Promise<TerminalContentSnapshot> {
+    if (!isMRCodeHost()) {
+      return this.readVSCodeTerminalContent(options);
+    }
+    try {
+      const raw = await vscode.commands.executeCommand(
+        'mrcode.terminal.getContent',
+        options
+      );
+      return normalizeTerminalSnapshot(raw);
+    } catch (error) {
+      return normalizeTerminalSnapshot(
+        null,
+        `Live terminal content is not available in this host (${errorMessage(error)}). Open MRCode with an integrated terminal to read it.`
+      );
+    }
+  }
+
+  private async readVSCodeTerminalContent(
+    options: TerminalReadOptions
+  ): Promise<TerminalContentSnapshot> {
+    const terminals = vscode.window.terminals ?? [];
+    if (terminals.length === 0) {
+      return normalizeTerminalSnapshot(null, 'No terminal is open in Visual Studio Code.');
+    }
+    const active = vscode.window.activeTerminal ?? terminals[terminals.length - 1];
+    const readClipboard = async (): Promise<string> => {
+      try {
+        return await vscode.env.clipboard.readText();
+      } catch {
+        return '';
+      }
+    };
+    const writeClipboard = async (value: string): Promise<void> => {
+      try {
+        await vscode.env.clipboard.writeText(value);
+      } catch {
+        // clipboard unavailable
+      }
+    };
+    const savedClipboard = await readClipboard();
+    let selection = '';
+    let content = '';
+    try {
+      await vscode.commands.executeCommand('workbench.action.terminal.copySelection');
+      const selected = await readClipboard();
+      if (selected.trim() && selected !== savedClipboard) {
+        selection = selected.trim();
+      }
+      await writeClipboard(savedClipboard);
+      await vscode.commands.executeCommand('workbench.action.terminal.clearSelection');
+      await vscode.commands.executeCommand('workbench.action.terminal.selectAll');
+      await vscode.commands.executeCommand('workbench.action.terminal.copySelection');
+      await vscode.commands.executeCommand('workbench.action.terminal.clearSelection');
+      const copied = await readClipboard();
+      if (copied && copied !== savedClipboard) {
+        content = copied;
+      }
+    } catch (error) {
+      return normalizeTerminalSnapshot(
+        null,
+        `Could not read the VS Code terminal buffer (${errorMessage(error)}).`
+      );
+    } finally {
+      await writeClipboard(savedClipboard);
+    }
+
+    const lines = content.replace(/\r\n/g, '\n').split('\n');
+    while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+    const maxLines = options.maxLines;
+    const start = Math.max(0, lines.length - maxLines);
+    const terminalInfos = terminals.map((terminal, index) => ({
+      id: String(index),
+      name: terminal.name,
+      active: terminal === active,
+    }));
+    const activeIndex = Math.max(0, terminals.indexOf(active));
+    const visibleContent = lines.slice(start).join('\n');
+    const visibleSelection = options.includeSelection ? selection : '';
+    if (!visibleContent.trim() && !visibleSelection.trim()) {
+      return normalizeTerminalSnapshot({
+        available: false,
+        source: 'vscode',
+        id: String(activeIndex),
+        name: active.name,
+        terminals: terminalInfos,
+        error: 'No terminal output is available yet.',
+      });
+    }
+    return normalizeTerminalSnapshot({
+      available: true,
+      source: 'vscode',
+      id: String(activeIndex),
+      name: active.name,
+      active: true,
+      content: visibleContent,
+      selection: visibleSelection,
+      truncated: start > 0,
+      lineCount: lines.length - start,
+      totalLines: lines.length,
+      terminals: terminalInfos,
+    });
+  }
+
+  private async addTerminalToChat(): Promise<void> {
+    const snapshot = await this.readTerminalContent();
+    if (!snapshot.available || (!snapshot.content.trim() && !snapshot.selection.trim())) {
+      void vscode.window.showInformationMessage(
+        snapshot.error || 'MRCode Agent: no terminal output is available to add to chat'
+      );
+      return;
+    }
+    this.dispatchChatAction('add-terminal-to-chat', { terminal: snapshot });
   }
 
   private scheduleEditorsSync(): void {

@@ -11,6 +11,7 @@ import { get } from '../lib/store';
 import { WindowEventName } from '../lib/contracts/events';
 import { readClipboardText, writeClipboardText } from '../lib/command-dispatcher';
 import { terminalClipboardAction } from '../lib/terminal-clipboard';
+import { registerTerminal } from '../lib/terminal-registry';
 import '@xterm/xterm/css/xterm.css';
 import './Terminal.css';
 
@@ -78,6 +79,7 @@ export default function Terminal({
     let unlistenClosed: (() => void) | null = null;
     let resizeObserver: ResizeObserver | null = null;
     let settingsUnsubscribe: (() => void) | null = null;
+    let unregisterTerminal: (() => void) | null = null;
     let fitTimeout: ReturnType<typeof setTimeout> | null = null;
     let resizeRaf: number | null = null;
     let ready = false;
@@ -192,6 +194,29 @@ export default function Terminal({
       // Open terminal in container
       terminal.open(containerEl);
 
+      unregisterTerminal = registerTerminal({
+        id: terminalId,
+        getBufferLines: (maxLines) => {
+          const buffer = terminal?.buffer.active;
+          if (!buffer) {
+            return { lines: [], totalLines: 0, truncated: false };
+          }
+          const totalLines = buffer.length;
+          const start = Math.max(0, totalLines - maxLines);
+          const lines: string[] = [];
+          for (let index = start; index < totalLines; index += 1) {
+            const line = buffer.getLine(index);
+            lines.push(line ? line.translateToString(true) : '');
+          }
+          while (lines.length > 0 && lines[lines.length - 1] === '') {
+            lines.pop();
+          }
+          return { lines, totalLines, truncated: start > 0 };
+        },
+        getSelection: () => terminal?.getSelection() ?? '',
+        getSize: () => ({ cols: terminal?.cols ?? 0, rows: terminal?.rows ?? 0 }),
+      });
+
       // Fit terminal to container with a small delay to ensure layout is complete
       fitTimeout = setTimeout(() => {
         fitAndResize(false);
@@ -273,6 +298,9 @@ export default function Terminal({
       }
       if (settingsUnsubscribe) {
         settingsUnsubscribe();
+      }
+      if (unregisterTerminal) {
+        unregisterTerminal();
       }
       window.removeEventListener('resize', handleWindowResize);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);

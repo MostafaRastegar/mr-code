@@ -15,6 +15,7 @@ import { useStoreSelector } from '../../lib/hooks';
 import { agentApi } from '../../lib/agent/api';
 import { killShell, openChildSession, stopChildSession } from '../../lib/agent/controller';
 import { showConfirmPrompt } from '../../stores/windowPrompt';
+import { shellsForSession } from '../../lib/agent/operations';
 
 function firstCommandLine(command: string): string {
   const line = command.split(/\r?\n/).find((entry) => entry.trim().length > 0) ?? command;
@@ -45,10 +46,7 @@ export function AgentOperationsPanel() {
   const allRunningShells = useStoreSelector(agentStore, (state) => state.runningShells);
   const activeSessionId = useStoreSelector(agentStore, (state) => state.activeSessionId);
   const runningShells = useMemo(
-    () =>
-      allRunningShells.filter(
-        (shell) => !shell.sessionID || shell.sessionID === activeSessionId
-      ),
+    () => shellsForSession(allRunningShells, activeSessionId),
     [allRunningShells, activeSessionId]
   );
   const childSessions = useStoreSelector(agentStore, (state) => state.childSessions);

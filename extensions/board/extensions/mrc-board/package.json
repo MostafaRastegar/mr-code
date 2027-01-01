@@ -1,10 +1,20 @@
 {
   "name": "mrc-board",
-  "displayName": "mrc-board — Project Task & Bug Board",
+  "displayName": "MRCode Board — Project Task & Bug Board",
   "description": "Local kanban for this project: tasks, bugs and ideas in .opencode/mrc-board/board.db. View it in VS Code or the browser, and let AI agents (mrc-agent / OpenCode) read and change it through MCP.",
   "version": "0.1.0",
   "publisher": "MostafaRastegar",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#fff1f7",
+    "theme": "light"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MostafaRastegar/mr-code.git",
+    "directory": "extensions/board/extensions/mrc-board"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -108,6 +118,8 @@
         "mrc-board.port": {
           "type": "number",
           "default": 47123,
+          "minimum": 1,
+          "maximum": 65535,
           "description": "Preferred local port for the board server. If it is taken, the next free port is used."
         },
         "mrc-board.network": {
@@ -131,7 +143,17 @@
       }
     }
   },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "package": "npm run build && vsce package --no-dependencies"
+  },
   "devDependencies": {
-    "@types/vscode": "^1.90.0"
+    "@types/node": "^20.19.19",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3"
   }
 }

@@ -50,7 +50,7 @@ The custom `screenshot` admonition is styled in `documentation/stylesheets/extra
 
 ## Pending screenshots
 
-Pending captures are listed by the audit script below. The responsive mobile layout placeholder lives in `user-guide/ui-tour.md` (`screenshots/ui/mobile-layout.png`).
+Pending captures are listed by the audit script below. The responsive mobile layout placeholder lives in `user-guide/ui-tour.md` (`screenshots/ui/mobile-layout.png`), and the Explorer context menu placeholder lives in `user-guide/navigation.md` (`screenshots/ui/explorer-context-menu.png`).
 
 ---
 

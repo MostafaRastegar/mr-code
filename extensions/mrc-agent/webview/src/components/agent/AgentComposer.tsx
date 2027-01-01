@@ -19,6 +19,7 @@ import {
   IconSettings,
   IconStack2,
   IconTerminal,
+  IconTerminal2,
   IconX,
 } from '@tabler/icons-react';
 import type { AgentModelRef, OpenCodeModel, OpenCodeSkill } from '../../lib/agent/api';
@@ -95,6 +96,7 @@ interface AgentComposerProps {
   onResizeKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void;
   insertComposerTrigger: (symbol: '/' | '@') => void;
   onWorkflowCommand: (command: string) => void;
+  onAddTerminalOutput: () => void;
   attachFromDialog: () => void;
   focusComposer: () => void;
   selectComposerSuggestion: (item: ComposerSuggestion) => void;
@@ -179,6 +181,7 @@ export function AgentComposer({
   onResizeKeyDown,
   insertComposerTrigger,
   onWorkflowCommand,
+  onAddTerminalOutput,
   attachFromDialog,
   focusComposer,
   selectComposerSuggestion,
@@ -243,6 +246,16 @@ export function AgentComposer({
       onClick: () => setShellMode((active) => !active),
       disabled: btwActive,
       active: shellMode && !btwActive,
+    },
+    {
+      id: 'terminal-output',
+      label: 'Reference terminal',
+      title: btwActive
+        ? 'Terminal references are disabled in Ask mode'
+        : 'Attach a live terminal reference to the prompt (@terminal)',
+      icon: <IconTerminal2 size={15} />,
+      onClick: () => onAddTerminalOutput(),
+      disabled: shellMode || btwActive,
     },
     {
       id: 'center',

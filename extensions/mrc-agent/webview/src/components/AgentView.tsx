@@ -99,10 +99,13 @@ import {
   DRAFT_SESSION_KEY,
   extractSearchPath,
   fileNameFromPath,
-  findWorkflowSkill,
   formatAgentActionComposerPrompt,
   formatSelectionForComposer,
+  formatTerminalReference,
+  hasTerminalMention,
   insertWorkflowCommandText,
+  replaceTerminalMentions,
+  type TerminalComposerSnapshot,
   isSessionBusy,
   messageCopyText,
   messageHasRunningBackground,
@@ -492,6 +495,20 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
       return [...builtins, ...opencode];
     }
     if (btwActive) return [];
+    const mentionTerminal: ComposerSuggestion[] =
+      matches('terminal') || matches('live terminal output')
+        ? [
+            {
+              key: 'terminal',
+              group: 'Actions',
+              kind: 'terminal',
+              name: 'terminal',
+              label: '@terminal',
+              description:
+                'Include the latest output of the active terminal when the message is sent',
+            },
+          ]
+        : [];
     const mentionAgents = (
       agents.length > 0
         ? agents
@@ -530,7 +547,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
       description: path,
       path,
     }));
-    return [...mentionAgents, ...mentionSkills, ...mentionFileItems];
+    return [...mentionTerminal, ...mentionAgents, ...mentionSkills, ...mentionFileItems];
   }, [composerTrigger, shellMode, activeTab, commands, agents, skills, mentionFiles]);
 
   useEffect(() => {
@@ -666,6 +683,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
 
   async function handleSend() {
     const text = composer;
+    let outboundText = text;
     const draftKeyAtStart = draftKeyRef.current;
     if (!text.trim() || sending || btwAsking) return;
     if (activeTab === 'btw') {
@@ -743,11 +761,29 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
         const args = slash[2]?.trim() ?? '';
         const builtin = BUILTIN_COMMANDS.find((command) => command.name === name);
         if (builtin) {
-          clearComposer();
-          await executeBuiltin(builtin.name as (typeof BUILTIN_COMMANDS)[number]['name'], args);
-          return;
+          if (builtin.name === 'terminal') {
+            if (!args) {
+              const resolved = await resolveTerminalMentionsInText('@terminal');
+              if (resolved === null) return;
+              clearComposer();
+              placeComposerText(resolved);
+              return;
+            }
+            const rawTerminalPrompt = hasTerminalMention(args)
+              ? args
+              : `${args}\n\n@terminal`;
+            const resolved = await resolveTerminalMentionsInText(rawTerminalPrompt);
+            if (resolved === null) return;
+            outboundText = resolved;
+          } else {
+            clearComposer();
+            await executeBuiltin(builtin.name as (typeof BUILTIN_COMMANDS)[number]['name'], args);
+            return;
+          }
         }
-        if (commands.some((command) => command.name === name)) {
+        if (!builtin && commands.some((command) => command.name === name)) {
+          const resolvedArgs = await resolveTerminalMentionsInText(args);
+          if (resolvedArgs === null) return;
           let sessionId = activeSessionId;
           if (!sessionId) {
             const created = await createSessionForProfile(activeProfile);
@@ -755,15 +791,22 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             sessionId = created?.id ?? null;
           }
           if (!sessionId) return;
-          const ok = await runCommandOnSession(sessionId, name, args, hasExtra ? extra : undefined);
+          const ok = await runCommandOnSession(
+            sessionId,
+            name,
+            resolvedArgs,
+            hasExtra ? extra : undefined
+          );
           if (ok && !isCancelled()) {
             lastPromptRef.current = { sessionId, text };
             clearComposer();
           }
           return;
         }
-        const fallbackInstruction = AGENT_ACTION_FALLBACK_COMMANDS[name];
+        const fallbackInstruction = builtin ? undefined : AGENT_ACTION_FALLBACK_COMMANDS[name];
         if (fallbackInstruction) {
+          const resolvedArgs = await resolveTerminalMentionsInText(args);
+          if (resolvedArgs === null) return;
           let sessionId = activeSessionId;
           if (!sessionId) {
             const created = await createSessionForProfile(activeProfile);
@@ -774,7 +817,9 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             if (isCancelled()) return;
           }
           if (!sessionId) return;
-          const fallbackText = args ? `${fallbackInstruction}\n\n${args}` : fallbackInstruction;
+          const fallbackText = resolvedArgs
+            ? `${fallbackInstruction}\n\n${resolvedArgs}`
+            : fallbackInstruction;
           const ok = await sendPrompt(
             fallbackText,
             hasExtra ? extra : undefined,
@@ -787,6 +832,9 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
           return;
         }
       }
+      const resolvedOutboundText = await resolveTerminalMentionsInText(outboundText);
+      if (resolvedOutboundText === null) return;
+      outboundText = resolvedOutboundText;
       if (!agentStore.getState().activeSessionId) {
         const created = await createSessionForProfile(activeProfile);
         if (isCancelled() || !created) return;
@@ -795,11 +843,11 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
         if (isCancelled()) return;
       }
       if (isCancelled()) return;
-      const ok = await sendPrompt(text, hasExtra ? extra : undefined);
+      const ok = await sendPrompt(outboundText, hasExtra ? extra : undefined);
       if (ok && !isCancelled()) {
         lastPromptRef.current = {
           sessionId: agentStore.getState().activeSessionId,
-          text,
+          text: outboundText,
         };
         clearComposer();
       }
@@ -1092,6 +1140,79 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     }
   }
 
+  async function fetchTerminalSnapshot(maxLines = 200): Promise<TerminalComposerSnapshot> {
+    try {
+      const snapshot = await request<TerminalComposerSnapshot>('host_read_terminal', {
+        maxLines,
+        includeSelection: true,
+      });
+      return snapshot ?? {
+        available: false,
+        error: 'No terminal response was returned by the host.',
+      };
+    } catch (terminalError) {
+      return {
+        available: false,
+        error:
+          terminalError instanceof Error
+            ? terminalError.message
+            : String(terminalError),
+      };
+    }
+  }
+
+  async function resolveTerminalMentionsInText(value: string): Promise<string | null> {
+    if (!hasTerminalMention(value)) return value;
+    const snapshot = await fetchTerminalSnapshot();
+    const reference = formatTerminalReference(snapshot);
+    if (!reference) {
+      toastStore.show({
+        type: 'info',
+        message: snapshot.error || 'No terminal output is available yet.',
+        duration: 5000,
+      });
+      return null;
+    }
+    return replaceTerminalMentions(value, reference);
+  }
+
+  async function addTerminalOutputToComposer(
+    replaceRange?: { start: number; end: number }
+  ): Promise<boolean> {
+    const snapshot = await fetchTerminalSnapshot();
+    if (!snapshot.available) {
+      toastStore.show({
+        type: 'info',
+        message: snapshot.error || 'No terminal is open yet.',
+        duration: 5000,
+      });
+      return false;
+    }
+    setActiveTab('chat');
+    setShellMode(false);
+    setComposerTrigger(null);
+    setSuggestionIndex(0);
+    setComposer((current) => {
+      if (replaceRange) {
+        const start = Math.max(0, Math.min(replaceRange.start, current.length));
+        const end = Math.max(start, Math.min(replaceRange.end, current.length));
+        const before = current.slice(0, start).replace(/\s+$/, '');
+        const after = current.slice(end).replace(/^\s+/, '');
+        return [before, '@terminal', after].filter((part) => part.trim()).join(' ') + ' ';
+      }
+      const existing = current.replace(/\s+$/, '');
+      return existing ? `${existing} @terminal` : '@terminal';
+    });
+    window.requestAnimationFrame(() => {
+      const node = composerInputRef.current;
+      if (!node) return;
+      node.focus();
+      const position = node.value.length;
+      node.setSelectionRange(position, position);
+    });
+    return true;
+  }
+
   function addFileAttachment(path: string) {
     const absolute =
       path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)
@@ -1161,14 +1282,6 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     setShellMode(false);
     setComposerTrigger(null);
     setSuggestionIndex(0);
-    const matched = findWorkflowSkill(skillsRef.current, command);
-    if (matched) {
-      setAttachSkills((current) =>
-        current.some((skill) => (skill.id ?? skill.name) === (matched.id ?? matched.name))
-          ? current
-          : [...current, matched]
-      );
-    }
     const input = composerInputRef.current;
     const inserted = insertWorkflowCommandText(
       composer,
@@ -1203,12 +1316,22 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     const trigger = composerTrigger;
     if (!trigger) return;
     if (item.kind === 'builtin') {
+      if (item.name === 'terminal') {
+        setComposerTrigger(null);
+        setSuggestionIndex(0);
+        void addTerminalOutputToComposer({ start: trigger.start, end: trigger.end });
+        return;
+      }
       replaceComposerRange(trigger.start, trigger.end, '');
       void executeBuiltin(item.name as (typeof BUILTIN_COMMANDS)[number]['name']);
       return;
     }
     if (item.kind === 'command') {
       replaceComposerRange(trigger.start, trigger.end, `/${item.name} `);
+      return;
+    }
+    if (item.kind === 'terminal') {
+      replaceComposerRange(trigger.start, trigger.end, '@terminal ');
       return;
     }
     if (item.kind === 'agent') {
@@ -1246,6 +1369,11 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
         await askBtw(args.trim());
       }
       focusComposer();
+      return;
+    }
+    if (name === 'terminal') {
+      setComposerTrigger(null);
+      await addTerminalOutputToComposer();
       return;
     }
     if (name === 'compact') return compactSession();
@@ -1498,7 +1626,10 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   useEffect(() => {
     return listenHost<AgentActionPayload>('host/action', (payload) => {
       const action = payload?.action;
-      const isChatAdd = action === 'add-selection-to-chat' || action === 'add-file-to-chat';
+      const isChatAdd =
+        action === 'add-selection-to-chat' ||
+        action === 'add-file-to-chat' ||
+        action === 'add-terminal-to-chat';
       const isAgentAction =
         action === 'fix' ||
         action === 'explain' ||
@@ -1511,6 +1642,29 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
       setActiveTab('chat');
       setComposerTrigger(null);
       setSuggestionIndex(0);
+      if (action === 'add-terminal-to-chat') {
+        if (payload.terminal?.available) {
+          setShellMode(false);
+          setComposer((current) => {
+            const existing = current.replace(/\s+$/, '');
+            return existing ? `${existing} @terminal` : '@terminal';
+          });
+        } else if (payload.terminal?.error) {
+          toastStore.show({
+            type: 'info',
+            message: payload.terminal.error,
+            duration: 5000,
+          });
+        }
+        window.requestAnimationFrame(() => {
+          const node = composerInputRef.current;
+          if (!node) return;
+          node.focus();
+          const position = node.value.length;
+          node.setSelectionRange(position, position);
+        });
+        return;
+      }
       if (path) addFileAttachment(path);
       if (isAgentAction) {
         const prompt = formatAgentActionComposerPrompt(payload);
@@ -1912,6 +2066,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
             onResizeKeyDown={handleComposerResizeKeyDown}
             insertComposerTrigger={insertComposerTrigger}
             onWorkflowCommand={insertWorkflowCommand}
+            onAddTerminalOutput={() => void addTerminalOutputToComposer()}
             attachFromDialog={attachFromDialog}
             focusComposer={focusComposer}
             selectComposerSuggestion={selectComposerSuggestion}

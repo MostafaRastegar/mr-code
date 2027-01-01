@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { moveCard } from "@/lib/db";
+import type { MoveAnchor } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "cardId and toColumnId are required" }, { status: 400 });
     }
 
-    moveCard(cardId, toColumnId, orderedCardIds);
+    const hasAnchor = "aboveCardId" in body || "belowCardId" in body;
+    const anchor: MoveAnchor | undefined = hasAnchor
+      ? {
+          aboveCardId: typeof body?.aboveCardId === "string" ? body.aboveCardId : null,
+          belowCardId: typeof body?.belowCardId === "string" ? body.belowCardId : null,
+        }
+      : undefined;
+
+    moveCard(cardId, toColumnId, orderedCardIds, anchor);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return NextResponse.json(

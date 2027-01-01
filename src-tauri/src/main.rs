@@ -59,6 +59,7 @@ fn main() {
             move_path,
             trash_path,
             restore_trash,
+            reveal_in_file_manager,
             search_files,
             git_status,
             get_app_version,

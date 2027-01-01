@@ -36,7 +36,7 @@ export interface ComposerTrigger {
 export interface ComposerSuggestion {
   key: string;
   group: string;
-  kind: 'builtin' | 'command' | 'agent' | 'skill' | 'file';
+  kind: 'builtin' | 'command' | 'agent' | 'skill' | 'file' | 'terminal';
   name: string;
   label: string;
   description?: string;
@@ -67,6 +67,7 @@ export const DRAFT_SESSION_KEY = '__draft__';
 export const BUILTIN_COMMANDS = [
   { name: 'new', label: 'New session', description: 'Start a new agent session' },
   { name: 'btw', label: 'Ask (/btw)', description: 'Ask a quick side question without changing the conversation' },
+  { name: 'terminal', label: 'Add terminal output', description: 'Insert the live output of the active integrated terminal into the prompt' },
   { name: 'compact', label: 'Compact session', description: 'Compact the current session context' },
   { name: 'fork', label: 'Fork session', description: 'Create a copy of the current session' },
   { name: 'abort', label: 'Stop run', description: 'Stop the current agent run' },
@@ -240,8 +241,9 @@ export const QUICK_GUIDE_SECTIONS: QuickGuideSection[] = [
     title: 'Mentions & shortcuts',
     items: [
       {
-        label: '@agent / @skill / @file',
-        description: 'Attach an agent, skill, or workspace file to the prompt.',
+        label: '@agent / @skill / @file / @terminal',
+        description:
+          'Attach an agent, skill, workspace file, or the live output of the active terminal to the prompt.',
       },
       {
         label: 'Tab / Shift+Tab',
@@ -651,6 +653,22 @@ export interface AgentActionPayload {
   endLine?: number;
   scope?: 'selection' | 'file';
   diagnostics?: AgentActionDiagnostic[];
+  terminal?: TerminalComposerSnapshot;
+}
+
+export interface TerminalComposerSnapshot {
+  available?: boolean;
+  source?: string;
+  id?: string;
+  name?: string;
+  active?: boolean;
+  content?: string;
+  selection?: string;
+  truncated?: boolean;
+  lineCount?: number;
+  totalLines?: number;
+  terminals?: Array<{ id: string; name: string; active?: boolean }>;
+  error?: string;
 }
 
 const DIAGNOSTIC_SEVERITY_LABELS: Record<number, string> = {
@@ -689,19 +707,6 @@ export function formatDiagnosticLine(diagnostic: AgentActionDiagnostic): string 
       : '';
   const message = (diagnostic.message ?? '').replace(/\s+/g, ' ').trim();
   return `- ${line}:${column} ${severity}${source}${code}: ${message}`;
-}
-
-export function findWorkflowSkill<T extends { id?: string; name?: string; path?: string }>(
-  skills: T[],
-  command: string
-): T | undefined {
-  return skills.find(
-    (skill) =>
-      (skill.id ?? skill.name) === command ||
-      skill.name === command ||
-      (typeof skill.path === 'string' &&
-        skill.path.replace(/\\/g, '/').includes(`/${command}/`))
-  );
 }
 
 export function insertWorkflowCommandText(
@@ -762,20 +767,59 @@ export function formatAgentActionComposerPrompt(payload: AgentActionPayload): st
   return lines.join('\n');
 }
 
-export function formatSelectionForComposer(
-  path: string | undefined,
-  text: string,
-  languageId?: string
-): string {
+export function formatFencedBlock(text: string, language = 'text'): string {
   const normalized = text.replace(/\r\n/g, '\n').replace(/\n+$/, '');
   const longestBacktickRun = Math.max(
     0,
     ...(normalized.match(/`+/g) ?? []).map((run) => run.length)
   );
   const fence = '`'.repeat(Math.max(3, longestBacktickRun + 1));
+  return `${fence}${language}\n${normalized}\n${fence}`;
+}
+
+export function formatSelectionForComposer(
+  path: string | undefined,
+  text: string,
+  languageId?: string
+): string {
+  const normalized = text.replace(/\r\n/g, '\n').replace(/\n+$/, '');
   const language = (languageId ?? '').trim();
   const header = path ? `From \`${path}\`:\n` : '';
-  return `${header}${fence}${language}\n${normalized}\n${fence}`;
+  return `${header}${formatFencedBlock(normalized, language)}`;
+}
+
+export function formatTerminalReference(snapshot: TerminalComposerSnapshot): string {
+  if (!snapshot.available) return '';
+  const name = snapshot.name?.trim();
+  const label = name ? `Active terminal \`${name}\`` : 'The active terminal';
+  return `${label} is available live. Use the \`read_terminal\` tool to inspect its output (pass \`waitSeconds\` to wait for new output).`;
+}
+
+export function formatTerminalComposerBlock(snapshot: TerminalComposerSnapshot): string {
+  const content = (snapshot.content ?? '').replace(/\r\n/g, '\n').replace(/\n+$/, '');
+  const selection = (snapshot.selection ?? '').replace(/\r\n/g, '\n').replace(/\n+$/, '');
+  if (!content.trim() && !selection.trim()) return '';
+  const name = snapshot.name?.trim();
+  const label = name ? `Terminal \`${name}\`` : 'Terminal';
+  const active = snapshot.active ? ' · active' : '';
+  const truncated = snapshot.truncated ? ' (truncated)' : '';
+  const lines = [`Current terminal output from ${label}${active}${truncated}:`];
+  if (content.trim()) lines.push(formatFencedBlock(content, 'text'));
+  if (selection.trim()) {
+    lines.push('Selected terminal text:');
+    lines.push(formatFencedBlock(selection, 'text'));
+  }
+  return lines.join('\n');
+}
+
+const TERMINAL_MENTION_PATTERN = /(^|\s)@terminal(?=\s|$)/g;
+
+export function hasTerminalMention(text: string): boolean {
+  return /(^|\s)@terminal(?=\s|$)/.test(text);
+}
+
+export function replaceTerminalMentions(text: string, block: string): string {
+  return text.replace(TERMINAL_MENTION_PATTERN, (_match, prefix: string) => `${prefix}${block}`);
 }
 
 export function extractSearchPath(item: unknown): string {

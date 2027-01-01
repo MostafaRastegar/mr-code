@@ -17,9 +17,11 @@ import {
   type ActivityDropPosition,
 } from '../lib/activity-bar-order';
 import { registryCommands } from '../lib/contracts/commands';
+import { executeCommand } from '../lib/command-dispatcher';
 import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
 import { workspaceStore } from '../stores/workspace';
+import { editorStore } from '../stores/editor';
 import { gitStatusStore, refreshGitStatus } from '../stores/git';
 import { IconSettings } from '@tabler/icons-react';
 import { resolveAppIcon } from '../lib/app-icons';
@@ -35,6 +37,10 @@ export interface ActivityBarProps {
   orientation?: 'vertical' | 'horizontal';
   position?: 'left' | 'right' | 'top' | 'bottom';
 }
+
+const EDITOR_CONTAINER_COMMANDS: Record<string, string> = {
+  'mrc-board': 'mrc-board.openBoard',
+};
 
 interface ActivityBarItem {
   id: string;
@@ -56,6 +62,7 @@ export default function ActivityBar({
 }: ActivityBarProps) {
   const [activities, setActivities] = useState<ActivityBarItem[]>([]);
   const [extensionActivities, setExtensionActivities] = useState<ActivityBarItem[]>([]);
+  const extensionContainerIdsRef = useRef<Record<string, string>>({});
   const extensionUpdateCountRef = useRef(0);
   const activityOrder = useStoreValue(activityBarOrderStore);
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -112,6 +119,9 @@ export default function ActivityBar({
       try {
         const layout = await loadExtensionViewLayout();
         if (cancelled) return;
+        extensionContainerIdsRef.current = Object.fromEntries(
+          layout.containers.map((container) => [container.key, container.containerId])
+        );
         setExtensionActivities(
           layout.containers.map((container) => ({
             id: container.key,
@@ -278,6 +288,19 @@ export default function ActivityBar({
     // Extensions opens as modal/overlay
     if (id === 'extensions') {
       dispatchWindowEvent(WindowEventName.openExtensions);
+      return;
+    }
+
+    const containerId = extensionContainerIdsRef.current[id];
+    const editorCommand = containerId ? EDITOR_CONTAINER_COMMANDS[containerId] : undefined;
+    if (editorCommand) {
+      const existingTab = editorStore
+        .getState()
+        .tabs.find((tab) => tab.kind === 'webview' && tab.label === containerId);
+      if (existingTab) {
+        editorStore.switchTab(existingTab.id);
+      }
+      void executeCommand(editorCommand);
       return;
     }
 

@@ -1,7 +1,7 @@
 # mrc-board — Project Task & Bug Board
 
 A local kanban board that lives **inside your project** at `.opencode/mrc-board/board.db`.
-View it in VS Code (sidebar or editor tab) or in your browser, and let AI agents
+View it in VS Code / MRCode (movable editor tab) or in your browser, and let AI agents
 (`mrc-agent` / OpenCode) read and change it through MCP.
 
 ## What happens when you install it
@@ -15,9 +15,12 @@ View it in VS Code (sidebar or editor tab) or in your browser, and let AI agents
      on the machine, and the DB is passed via `MRC_BOARD_DB_PATH`);
    - `.opencode/skills/mrc-board/SKILL.md` (tells the agent to use the board for tasks/bugs).
    Reload the window if your agent / OpenCode is already running.
-3. The activity-bar **mrc-board** view, the command **“mrc-board: Open Board in Editor Tab”** and
-   **“Open Board in Browser”** all show the same board; the server URL is also clickable in the
-   status bar. Agent changes show up in an open board within a few seconds.
+3. The activity-bar **mrc-board** icon opens the board in a movable editor tab in both MRCode and
+   VS Code (instead of a sidebar split view); the command **“mrc-board: Open Board in Editor Tab”**
+   opens the same board in a tab, and **“Open Board in Browser”** opens it in your browser. The
+   server URL is also clickable in the status bar. Agent changes show up in an open board within a few seconds.
+4. Every card gets a stable short ID (`C-1`, `C-2`, …) shown on the card and in its detail modal
+   with a one-click copy button; search, HTTP API and MCP tools accept the short ID or the UUID.
 
 ## Commands
 
@@ -58,3 +61,19 @@ space-separated token) with environment `ELECTRON_RUN_AS_NODE=1` and
 `MRC_BOARD_DB_PATH=<project>/.opencode/mrc-board/board.db`.
 
 See the repository README for the full documentation (UI, HTTP API, MCP tools).
+
+## Development
+
+From `extensions/board`:
+
+```bash
+npm install
+npm run build            # builds the Next.js standalone board app
+cd extensions/mrc-board
+npm install
+npm run typecheck
+npm run build            # bundles dist/extension.js, server/ and mcp/
+npm run package          # -> mrc-board-<version>.vsix
+```
+
+Publishing uses the same VSIX with `vsce publish --no-dependencies` (requires a Marketplace PAT).

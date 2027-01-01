@@ -119,7 +119,7 @@ Open the Command Palette and check that the **MRCode Agent** commands are listed
 - `MRCode Agent: New Session`
 - `MRCode Agent: Start Server` / `MRCode Agent: Stop Server`
 - `MRCode Agent: Generate Commit Messages`
-- `MRCode Agent: Add Selection to Chat` / `Add File to Chat`
+- `MRCode Agent: Add Selection to Chat` / `Add File to Chat` / `Add Terminal Output to Chat`
 - `MRCode Agent: Fix with Agent` / `Explain` / `Review Code` / `Refactor` / `Debug` / `Deep Plan`
 
 If the commands are missing, check that the extension is **Active** in the Extensions view and that MRCode/VS Code meets the minimum version (1.90+).

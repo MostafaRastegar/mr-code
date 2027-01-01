@@ -8,7 +8,7 @@ A tiny, joyful kanban board that lives **inside your project**:
 <project>/opencode.json (or .opencode/opencode.json) ← mcp.servers["mrc-board"]
 ```
 
-You can open the board **in VS Code** (sidebar + editor tab) or **in your browser**
+You can open the board **in VS Code / MRCode** (movable editor tab) or **in your browser**
 (`http://127.0.0.1:47123`), and **AI agents** (mrc-agent / OpenCode and any MCP client) can
 read the board, add tasks & bugs, comment, tick checklists and move cards between lists
 through the bundled `mrc-board` MCP server. No accounts, no cloud, no Node.js install needed
@@ -38,7 +38,7 @@ Then open any folder. On activation the extension:
 3. writes the **agent skill** `.opencode/skills/mrc-board/SKILL.md` so the agent knows that
    “tasks & bugs” = this board;
 4. shows the board at:
-   - **Activity bar → mrc-board** (sidebar),
+   - **Activity bar → mrc-board** opens the board in an editor tab in both MRCode and VS Code (click again to focus the existing tab),
    - command **“mrc-board: Open Board in Editor Tab”** (full-width tab),
    - command **“mrc-board: Open Board in Browser”** / click the status-bar `mrc-board :47123`,
    - or open `http://127.0.0.1:47123` yourself (bookmarkable while the port is free).
@@ -97,13 +97,16 @@ npm run dev          # http://localhost:3000
 - `MRC_BOARD_DB_PATH=/path/to/board.db` overrides the database path.
 - `npm run build && npm start` for production (`output: "standalone"` → `.next/standalone/server.js`
   runs with plain `node server.js`, env `PORT`, `HOSTNAME`, `MRC_BOARD_DB_PATH`).
-- Rebuilding the VS Code extension:
+- Rebuilding and packaging the VS Code extension:
 
 ```bash
+npm run package:extension              # builds .next/standalone, bundles dist/ + server/ + mcp/, packages VSIX
+# or step by step:
 npm run build                          # fresh .next/standalone
 cd extensions/mrc-board
-node build.mjs                         # tsc → dist/, bundles server/ + mcp/
-vsce package --no-dependencies --allow-missing-repository   # → mrc-board-0.1.0.vsix
+npm install
+npm run typecheck
+npm run package                        # → mrc-board-0.1.0.vsix
 ```
 
 ## The board (UI)
@@ -111,13 +114,23 @@ vsce package --no-dependencies --allow-missing-repository   # → mrc-board-0.1.
 - **Boards → lists → cards**: multiple boards with a quick switcher in the sidebar; new boards
   start with `Todo / Doing / Done` and starter labels (`Design`, `Brand`, `Marketing`, `Ops`).
 - **Drag & drop** cards between lists and reorder inside a list.
-- **Cards**: title, description, **labels** (colours, create your own), **due date**
+- **Cards**: title, description, **stable short ID** (`C-1`, `C-2`, …) shown on every card and in
+  its detail modal with a **copy button** (one click copies `C-12` to the clipboard),
+  **labels** (colours, create your own), **due date**
   (Today / Tomorrow / +1 week, “Due today”, “Overdue · Dec 28”, red ring when overdue),
   **checklist** (items + progress pill `✓ 2/4`), **priority** (Low / Medium / High),
   **comments**, **templates** (save a card as a template, use it from any list's
   `☆ Templates` popover), **archive** (Archive drawer with Restore / Delete forever).
-- **Search** (live, title + description, `/` to focus), **filters** (labels + due state,
-  active chips, “Showing X of Y cards”), drag is paused while filtering.
+- **Search** (live, title + description + short ID/UUID, `/` to focus), **filters** (labels + due state,
+  active chips, “Showing X of Y cards”), drag is paused while filtering. Search/filters run on
+  the server, so they find cards anywhere in the board even when a list has thousands of cards.
+- **Big lists**: each list loads its newest 50 cards and shows a **“Show 50 older cards”**
+  button at the top to page older ones in; the list header count is always the real total.
+  The 4-second live refresh first checks a tiny `/meta` fingerprint and only re-fetches the board
+  when something changed, so large boards stay light.
+- **Auto-archive** (board menu ⋯): pick “Auto-archive Done after 7 / 14 / 30 / 60 days” (off by
+  default) and cards that sat in a list titled `Done` longer than that move to the archive
+  automatically. They can still be restored from the Archive drawer.
 - **Undo** toast (~6 s) when you delete a card; soft-deleted cards are hidden and restored
   with all their labels, checklist, comments, priority and position.
 - **Export / Import JSON** (board menu ⋯): download all boards as one JSON backup, or import
@@ -130,12 +143,20 @@ vsce package --no-dependencies --allow-missing-repository   # → mrc-board-0.1.
 ## For AI agents
 
 - **MCP server** `mcp/mrc-board-mcp.mjs` (stdio, zero dependencies, works even when the web
-  UI/server is not running; it talks directly to the SQLite file). 16 tools:
+  UI/server is not running; it talks directly to the SQLite file). 18 tools:
 
-  `list_boards`, `create_board`, `get_board`, `search_cards`, `create_card`, `update_card`,
-  `move_card`, `create_list`, `rename_list`, `add_checklist_item`, `set_checklist_done`,
-  `add_comment`, `create_label`, `archive_card`, `trash_card`, `use_template`.
+  `list_boards`, `create_board`, `get_board`, `list_cards`, `get_card`, `search_cards`, `create_card`,
+  `update_card`, `move_card`, `create_list`, `rename_list`, `add_checklist_item`,
+  `set_checklist_done`, `add_comment`, `create_label`, `archive_card`, `trash_card`,
+  `use_template`.
 
+  - Every card has a stable short ID (`C-12`, returned as `shortId`); `cardId` in every tool
+    accepts the short ID (case-insensitive) or the full UUID, and search matches both.
+  - `get_board({ boardId?, limit? })` — pass `limit` (e.g. `50`) on large boards: returns only the
+    newest N cards per list plus each list's `total` and the board's `totalCards`.
+  - `list_cards({ boardId?, columnId?, query?, offset?, limit? })` — page through cards of a board
+    or one list (oldest first, `total` / `hasMore` in the result).
+  - `get_card({ cardId })` — read a single card by short ID (`C-12`) or UUID, with list/board info.
   - `create_card({ columnId, title, description?, dueDate?, priority? })`
   - `update_card({ cardId, title?, description?, dueDate?, priority?, labelIds? })` — `null` clears
     `dueDate` / `priority`; `labelIds` replaces the card's labels.
@@ -151,9 +172,12 @@ vsce package --no-dependencies --allow-missing-repository   # → mrc-board-0.1.
 | Route | Methods |
 |---|---|
 | `/api/boards` | `GET`, `POST {title}` |
-| `/api/boards/[id]` | `GET` → `{board, boards, archived}`, `PATCH {title}`, `DELETE` |
+| `/api/boards/[id]` | `GET ?cardLimit=50` → `{board, boards, archived}` (per-list `total`), `PATCH {title?, autoArchiveDays?}`, `DELETE` |
+| `/api/boards/[id]/meta` | `GET` → `{updatedAt, totalCards, archivedCount, columns:[{id,total}]}` (cheap polling) |
+| `/api/boards/[id]/search` | `GET ?q=&labels=&due=&today=&limit=` → `{cards, total}` (searches all cards) |
 | `/api/columns` | `POST {boardId, title}` |
 | `/api/columns/[id]` | `PATCH {title}`, `DELETE` |
+| `/api/columns/[id]/cards` | `GET ?offset=&limit=` → `{cards, total}` (page older cards, oldest first) |
 | `/api/cards` | `POST {columnId, title, description?}` |
 | `/api/cards/[id]` | `GET`, `PATCH {title?, description?, dueDate?, priority?, labelIds?}`, `DELETE` (hard) |
 | `/api/cards/[id]/archive` | `POST {archived}` |
@@ -161,7 +185,7 @@ vsce package --no-dependencies --allow-missing-repository   # → mrc-board-0.1.
 | `/api/cards/[id]/checklist` | `POST {text}` |
 | `/api/cards/[id]/comments` | `POST {text}` |
 | `/api/checklist/[id]`, `/api/comments/[id]` | `PATCH` / `DELETE` |
-| `/api/cards/move` | `POST {cardId, toColumnId, orderedCardIds}` (full target order) |
+| `/api/cards/move` | `POST {cardId, toColumnId, aboveCardId?, belowCardId?}` (neighbour anchors, works with windowed lists) or `{orderedCardIds}` (full target order) |
 | `/api/labels` | `POST {boardId, name, color}` — `pink \| purple \| yellow \| mint \| sky \| peach` |
 | `/api/templates`, `/api/templates/[id]`, `/api/templates/[id]/use` | `POST {boardId, cardId}`, `DELETE`, `POST {columnId}` |
 | `/api/export`, `/api/import` | `GET` backup JSON · `POST` replace everything |

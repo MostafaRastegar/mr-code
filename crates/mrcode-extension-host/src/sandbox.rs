@@ -62,9 +62,11 @@ pub fn apply_sandbox(command: &mut Command, config: &SandboxConfig) -> Result<()
 }
 
 #[cfg(target_os = "linux")]
-fn bubblewrap_usable() -> bool {
-    use std::process::Stdio;
+fn bubblewrap_usable(program: &str) -> bool {
+    use std::net::TcpListener;
+    use std::process::{Command, Stdio};
     use std::sync::OnceLock;
+    use std::time::{Duration, Instant};
 
     static USABLE: OnceLock<bool> = OnceLock::new();
     *USABLE.get_or_init(|| {
@@ -97,16 +99,77 @@ fn bubblewrap_usable() -> bool {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
-        match status {
-            Ok(status) => status.success(),
-            Err(_) => false,
+        if !matches!(status, Ok(status) if status.success()) {
+            return false;
         }
+
+        let Ok(listener) = TcpListener::bind(("127.0.0.1", 0)) else {
+            return false;
+        };
+        let Ok(address) = listener.local_addr() else {
+            return false;
+        };
+        let script = format!(
+            "const net=require('net');const s=net.connect({},'127.0.0.1',()=>{{s.write('x',e=>process.exit(e?1:0))}});s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(2),1500);",
+            address.port()
+        );
+        let mut child = match Command::new("bwrap")
+            .args([
+                "--ro-bind",
+                "/",
+                "/",
+                "--proc",
+                "/proc",
+                "--dev",
+                "/dev",
+                "--bind",
+                "/tmp",
+                "/tmp",
+                "--unshare-pid",
+                "--unshare-uts",
+                "--die-with-parent",
+                "--",
+                program,
+                "-e",
+                &script,
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(_) => return false,
+        };
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let usable = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status.success(),
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break false;
+                }
+            }
+        };
+        drop(listener);
+        if !usable {
+            tracing::warn!(
+                "bubblewrap sandbox blocks extension-host socket writes in this environment; falling back to resource limits"
+            );
+        }
+        usable
     })
 }
 
 #[cfg(target_os = "linux")]
 fn apply_linux_sandbox(command: &mut Command, config: &SandboxConfig) -> Result<(), String> {
-    if bubblewrap_usable() {
+    let program = command.get_program().to_string_lossy().to_string();
+    if bubblewrap_usable(&program) {
         return apply_bubblewrap_sandbox(command, config);
     }
     if which::which("bwrap").is_ok() {

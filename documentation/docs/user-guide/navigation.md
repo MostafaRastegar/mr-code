@@ -16,7 +16,7 @@ The Activity Bar is the vertical icon strip on the far left of the window, imple
 | Bug | **Debug** | Configure and run debuggers |
 | Blocks | **Extensions** | Browse, install, and manage extensions |
 
-Click an icon to open its corresponding panel in the Sidebar. Click the same icon again to toggle the Sidebar closed.
+Click an icon to open its corresponding panel in the Sidebar. Click the same icon again to toggle the Sidebar closed. Extensions whose container opens in the editor area (such as **mrc-board**) open a movable editor tab on click instead.
 
 !!! tip
     Extensions can register additional Activity Bar items through the `activity_bar_registry` in the Rust backend. If you install an extension that adds a new view (e.g., a test runner or database browser), its icon will appear in the Activity Bar automatically.
@@ -38,6 +38,22 @@ The Sidebar (`Sidebar.tsx`) displays the content panel for whichever Activity Ba
 Drag the right edge of the Sidebar to resize it. The resize handle is provided by `ResizeHandle.tsx`. You can also toggle the Sidebar visibility:
 
 - **Toggle Sidebar**: ++ctrl+b++
+
+### File Manager and Path Actions
+
+From the Explorer and editor context menus you can open the OS file manager at a file or folder and copy paths:
+
+| Action | Where | Command Palette |
+|---|---|---|
+| **Reveal in File Manager** | Explorer file/folder context menu and editor context menu | `File: Reveal Active File in File Manager` |
+| **Open Workspace Folder in File Manager** | Explorer empty-area context menu | `File: Reveal Active File in File Manager` with no active file |
+| **Copy Path** / **Copy Relative Path** | Explorer and editor context menus | `File: Copy Path`, `File: Copy Relative Path` |
+
+**Reveal in File Manager** opens the containing folder of the selected file in the OS file manager (selecting the file on macOS and Windows where supported), or opens the folder itself when a folder is selected. When run from the Command Palette with no active file, it falls back to the selected Explorer item or the workspace folder. This integration is available in the desktop app; browser mode reports that file-manager access is unavailable.
+
+<!-- SCREENSHOT: screenshots/ui/explorer-context-menu.png -->
+!!! screenshot "Explorer → right-click a file → Reveal in File Manager"
+    Capture the Explorer context menu showing Reveal in File Manager alongside Copy Path and Copy Relative Path.
 
 ---
 

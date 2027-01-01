@@ -20,6 +20,7 @@ The extension is maintained in this repository at `extensions/mrc-agent/` and is
 | **Ask mode (`/btw`)** | A side-question composer that answers from the current context without changing the conversation |
 | **Changes tab** | Review files changed by the agent, open diffs, and commit/keep/revert flows |
 | **Context tab** | Inspect what the agent can use: context window usage, open tabs, attachments, skills, permissions |
+| **Live terminal output** | Let the agent read the active integrated terminal's buffer via the composer button, `/terminal`, `@terminal`, or the `read_terminal` tool (tool-driven, with wait for new output) |
 | **Editor context commands** | Fix, Explain, Review, Refactor, Debug, and Deep Plan with Agent from the editor and Explorer context menus |
 | **Agent Center** | Overview, Models, Agents, Agent Profiles, Commands, Skills, Integrations, MCP, Plugins, Permissions, and Config |
 | **Permissions** | Explicit permission cards, workspace rules, and scoped Auto Approve settings |

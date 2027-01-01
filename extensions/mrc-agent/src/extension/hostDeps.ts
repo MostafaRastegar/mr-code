@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import * as vscode from 'vscode';
 import type { AgentProfileSettingsUpdate, HostConfig, HostDeps } from '../rpc';
+import type { TerminalContentSnapshot, TerminalReadOptions } from '../terminalContent';
 import type { AutoApproveSettings } from '../autoApprove';
 import {
   currentWorkspaceRoot,
@@ -23,6 +24,7 @@ export interface HostDepsController {
   onAgentProfileSettingsUpdated(): Promise<void>;
   onAgentConfigUpdated(): Promise<void>;
   syncSessionPermissions(sessionId: string): Promise<void>;
+  readTerminalContent(options: TerminalReadOptions): Promise<TerminalContentSnapshot>;
 }
 
 export function createHostDeps(
@@ -121,6 +123,7 @@ export function createHostDeps(
         console.warn('[mrc-agent] Failed to open document:', errorMessage(error));
       }
     },
+    readTerminalContent: async (options) => controller.readTerminalContent(options),
     runInTerminal: async (command, title) => {
       const trimmed = String(command ?? '').trim();
       if (!trimmed) return;

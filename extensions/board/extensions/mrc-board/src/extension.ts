@@ -8,6 +8,10 @@ import * as http from "node:http";
 const NAME = "mrc-board";
 const DEFAULT_PORT = 47123;
 
+function isMRCodeHost(): boolean {
+  return vscode.env?.appName === "MRCode";
+}
+
 type Runtime = {
   workspace: string;
   dataDir: string;
@@ -344,34 +348,61 @@ async function applyWebviews(): Promise<void> {
 }
 
 class BoardViewProvider implements vscode.WebviewViewProvider {
+  private redirecting = false;
+
   resolveWebviewView(webviewView: vscode.WebviewView): void {
     view = webviewView;
-    // Scripts stay enabled: the board is a nested iframe and the sandbox flags
-    // of a webview without enableScripts are inherited by nested frames (which
-    // would make the board render but stay read-only).
     webviewView.webview.options = { enableScripts: true };
-    webviewView.webview.html = messageHtml("Starting mrc-board…");
+    webviewView.webview.html = messageHtml("Opening mrc-board in an editor tab…");
     webviewView.onDidDispose(() => {
       if (view === webviewView) view = undefined;
     });
-    void ensureServer().catch((error) => {
-      log(`webview error: ${String(error)}`);
-      void applyWebviews();
-    }).then(() => applyWebviews());
+
+    if (isMRCodeHost()) {
+      void ensureServer().catch((error) => {
+        log(`webview error: ${String(error)}`);
+        void applyWebviews();
+      }).then(() => applyWebviews());
+      return;
+    }
+
+    const openInEditorTab = () => {
+      if (this.redirecting) return;
+      this.redirecting = true;
+      void (async () => {
+        try {
+          const opened = await openBoardPanel();
+          if (opened) {
+            await vscode.commands.executeCommand("workbench.action.closeSidebar");
+          }
+        } catch (error) {
+          log(`redirect error: ${String(error)}`);
+        } finally {
+          setTimeout(() => {
+            this.redirecting = false;
+          }, 300);
+        }
+      })();
+    };
+
+    webviewView.onDidChangeVisibility(() => {
+      if (webviewView.visible) openInEditorTab();
+    });
+    openInEditorTab();
   }
 }
 
-async function openBoardPanel(): Promise<void> {
+async function openBoardPanel(): Promise<boolean> {
   try {
     const rt = await ensureServer();
     if (!rt) {
       void vscode.window.showWarningMessage("mrc-board: open a folder first — the board lives in <folder>/.opencode/mrc-board/board.db.");
-      return;
+      return false;
     }
     if (panel) {
       panel.reveal(panel.viewColumn ?? vscode.ViewColumn.One, false);
       await applyWebviews();
-      return;
+      return true;
     }
     panel = vscode.window.createWebviewPanel(`${NAME}.board`, "mrc-board", vscode.ViewColumn.One, {
       enableScripts: true,
@@ -385,8 +416,10 @@ async function openBoardPanel(): Promise<void> {
     lastHtml = "";
     panel.webview.html = boardHtml(rt.url);
     lastHtml = panel.webview.html;
+    return true;
   } catch (error) {
     void vscode.window.showErrorMessage(`mrc-board: ${String(error instanceof Error ? error.message : error)}`);
+    return false;
   }
 }
 

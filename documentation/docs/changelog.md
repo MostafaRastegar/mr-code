@@ -17,11 +17,23 @@ Work in progress for the next release. See the [Roadmap](roadmap.md) for planned
 
 ### Added
 
+- mrc-board extension package is much smaller: the standalone server bundle now prunes unused sharp/@img binaries, font metrics, `.nft.json` traces, source maps and type declarations
+- mrc-board cards now have stable short IDs (`C-1`, `C-2`, …) shown on every card and in the card modal with a one-click copy-to-clipboard button; search, HTTP API and MCP tools accept the short ID or full UUID, plus a new `get_card` MCP tool
+- mrc-board extension packaging follows the MRCode extension guidelines: esbuild CJS bundle, `npm run typecheck` / `npm run build` / `npm run package` scripts, Marketplace metadata (repository, icon, banner), and LICENSE/CHANGELOG included in the VSIX
 - responsive mobile layout for narrow viewports: bottom Activity Bar, slide-over sidebars, bottom panel sheet, touch-friendly controls, full-screen dialogs, and stacked split columns
+- VS Code-style **Reveal in File Manager** and **Open Workspace Folder in File Manager** context-menu actions, **Copy Path** / **Copy Relative Path** in the editor context menu, and the `File: Reveal Active File in File Manager` command palette entry
+- mrc-agent live terminal viewing: read the active MRCode terminal buffer through the composer **Add terminal output** action, `/terminal`, the **Add Terminal Output to Chat** command, and the OpenCode `read_terminal` tool
 
 ### Fixed
 
-- mrc-agent composer bug and deep-plan quick actions now insert their slash command and react even when the skill list is not loaded
+- clicking the **mrc-board** Activity Bar icon now opens the board in a movable editor tab (and focuses the existing tab) instead of opening a sidebar split view in both MRCode and VS Code
+- mrc-agent `@terminal` / `/terminal` now keep chat messages compact with a live terminal reference instead of pasting the full terminal buffer, and `read_terminal` accepts `waitSeconds` to wait for new log lines
+- mrc-agent live terminal reading works in both MRCode and Visual Studio Code
+- extension host falls back from bubblewrap when its child processes cannot write to sockets in the sandbox, fixing mrc-agent hanging at "Starting OpenCode server…" on systems with AppArmor `unpriv_bwrap`
+- installed extensions no longer lose all contributions when a command uses a string icon, so extension views such as MRCode Agent appear correctly
+- mrc-agent live terminal output now shows a clear, visible message when unavailable (including in Visual Studio Code) and keeps `/terminal` text instead of clearing it
+- mrc-agent composer bug and deep-plan quick actions now insert their slash command and react even when the skill list is not loaded, without attaching the matching skill file
+- mrc-agent Operations panel is now isolated per session so running shells and subagents from other sessions no longer appear
 
 ---
 

@@ -586,6 +586,75 @@ pub async fn rename_path(
     .map_err(|e| format!("Task failed: {}", e))?
 }
 
+fn reveal_path_in_file_manager(path: &Path) -> Result<(), String> {
+    let directory = if path.is_dir() {
+        path.to_path_buf()
+    } else {
+        path.parent()
+            .map(Path::to_path_buf)
+            .ok_or_else(|| "Unable to resolve containing folder".to_string())?
+    };
+
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        let mut command = std::process::Command::new("xdg-open");
+        command.arg(&directory);
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = std::process::Command::new("open");
+        if path.is_dir() {
+            command.arg(&directory);
+        } else {
+            command.arg("-R").arg(path);
+        }
+        command
+    };
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = std::process::Command::new("explorer");
+        if path.is_dir() {
+            command.arg(&directory);
+        } else {
+            command.arg(format!("/select,{}", path.to_string_lossy()));
+        }
+        command
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        let _ = directory;
+        return Err("Opening the file manager is not supported on this platform".to_string());
+    }
+
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Failed to open file manager: {}", e))
+}
+
+#[tauri::command]
+pub async fn reveal_in_file_manager(
+    path: String, path_validator: tauri::State<'_, Arc<RwLock<PathValidator>>>,
+) -> Result<(), String> {
+    let validator = path_validator.read().await;
+    let validated = validate_path_sync(&path, &validator).map_err(|e| e.to_string())?;
+    let path_str = validated.to_string_lossy().to_string();
+    drop(validator);
+    tokio::task::spawn_blocking(move || {
+        let target = Path::new(&path_str);
+        if !target.exists() {
+            return Err("Path does not exist".to_string());
+        }
+        reveal_path_in_file_manager(target)
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
+}
+
 #[tauri::command]
 pub async fn search_files(
     query: String, root_path: String, max_results: Option<usize>,

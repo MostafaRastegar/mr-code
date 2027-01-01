@@ -75,6 +75,12 @@ function shellFromRecord(record: Record<string, unknown>): AgentShellInfo | null
   return { ...(record as unknown as AgentShellInfo), id: record.id, command: record.command };
 }
 
+function sessionIdFromMetadata(metadata: unknown): string | undefined {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return undefined;
+  const value = (metadata as Record<string, unknown>).sessionID;
+  return typeof value === 'string' && value ? value : undefined;
+}
+
 function removeRunningShell(shellId: string): void {
   updateAgentStore((state) => {
     state.runningShells = state.runningShells.filter((shell) => shell.id !== shellId);
@@ -87,16 +93,23 @@ function upsertRunningShell(shell: AgentShellInfo, sessionId?: string): void {
     removeRunningShell(shell.id);
     return;
   }
+  const resolvedSessionId =
+    shell.sessionID ?? sessionId ?? sessionIdFromMetadata(shell.metadata);
   const next: AgentShellInfo = {
     ...shell,
     status,
-    sessionID: shell.sessionID ?? sessionId,
+    sessionID: resolvedSessionId,
   };
   updateAgentStore((state) => {
-    const exists = state.runningShells.some((item) => item.id === next.id);
-    state.runningShells = exists
-      ? state.runningShells.map((item) => (item.id === next.id ? { ...item, ...next } : item))
-      : [...state.runningShells, next];
+    const existing = state.runningShells.find((item) => item.id === next.id);
+    const merged: AgentShellInfo = {
+      ...existing,
+      ...next,
+      sessionID: next.sessionID ?? existing?.sessionID,
+    };
+    state.runningShells = existing
+      ? state.runningShells.map((item) => (item.id === next.id ? merged : item))
+      : [...state.runningShells, merged];
   });
 }
 
@@ -337,7 +350,7 @@ export function handleAgentEvent(payload: unknown): void {
         ? (data.info as Record<string, unknown>)
         : null;
     const shell = info ? shellFromRecord(info) : null;
-    if (shell) upsertRunningShell(shell);
+    if (shell) upsertRunningShell(shell, sessionIdFromMetadata(info?.metadata));
   }
   if (eventType === 'shell.exited' || eventType === 'shell.deleted') {
     const shellId = typeof data.id === 'string' ? data.id : '';

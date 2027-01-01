@@ -1,6 +1,6 @@
 //! Extension contribution types parsed from `package.json` `contributes` fields.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -47,9 +47,12 @@ pub struct ExtensionContributes {
     /// Breakpoint-type contributions per language.
     #[serde(default)]
     pub breakpoints: Vec<BreakpointContribution>,
-    /// View containers and their children, keyed by view location.
+    /// View declarations grouped by view container id.
     #[serde(default)]
     pub views: HashMap<String, Vec<ViewContribution>>,
+    /// View containers grouped by location (e.g. `activitybar`).
+    #[serde(default)]
+    pub views_containers: HashMap<String, Vec<ViewContainerContribution>>,
     /// Welcome content shown inside view panels.
     #[serde(default)]
     pub views_welcome: Vec<ViewsWelcomeContribution>,
@@ -288,6 +291,16 @@ pub struct BreakpointContribution {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ViewContainerContribution {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ViewContribution {
     pub id: String,
     pub name: String,
@@ -325,7 +338,7 @@ pub struct TerminalProfileContribution {
     pub when: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct IconDefinition {
     #[serde(default)]
@@ -334,12 +347,61 @@ pub struct IconDefinition {
     pub dark: Option<String>,
 }
 
+impl<'de> Deserialize<'de> for IconDefinition {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = Value::deserialize(deserializer)?;
+        match value {
+            Value::String(path) => Ok(Self {
+                light: Some(path.clone()),
+                dark: Some(path),
+            }),
+            Value::Object(map) => Ok(Self {
+                light: map.get("light").and_then(Value::as_str).map(ToString::to_string),
+                dark: map.get("dark").and_then(Value::as_str).map(ToString::to_string),
+            }),
+            _ => Ok(Self::default()),
+        }
+    }
+}
+
 impl ExtensionContributes {
     pub fn from_json(value: &Value) -> Self {
-        if value.is_null() {
+        let Some(object) = value.as_object() else {
             return Self::default();
+        };
+        let mut result = Self::default();
+
+        macro_rules! parse_field {
+            ($key:literal, $field:ident) => {
+                if let Some(field_value) = object.get($key) {
+                    if let Ok(parsed) = serde_json::from_value(field_value.clone()) {
+                        result.$field = parsed;
+                    }
+                }
+            };
         }
-        serde_json::from_value(value.clone()).unwrap_or_default()
+
+        parse_field!("commands", commands);
+        parse_field!("languages", languages);
+        parse_field!("grammars", grammars);
+        parse_field!("themes", themes);
+        parse_field!("iconThemes", icon_themes);
+        parse_field!("keybindings", keybindings);
+        parse_field!("menus", menus);
+        parse_field!("snippets", snippets);
+        parse_field!("configuration", configuration);
+        parse_field!("configurationDefaults", configuration_defaults);
+        parse_field!("debuggers", debuggers);
+        parse_field!("breakpoints", breakpoints);
+        parse_field!("views", views);
+        parse_field!("viewsContainers", views_containers);
+        parse_field!("viewsWelcome", views_welcome);
+        parse_field!("terminalProfiles", terminal_profiles);
+
+        result
     }
 
     pub fn all_command_ids(&self) -> Vec<String> {
@@ -414,6 +476,45 @@ mod tests {
     fn test_extension_contributes_from_json_null() {
         let ec = ExtensionContributes::from_json(&Value::Null);
         assert!(ec.commands.is_empty());
+    }
+
+    #[test]
+    fn test_extension_contributes_accepts_string_icons_and_keeps_other_fields() {
+        let ec = ExtensionContributes::from_json(&json!({
+            "viewsContainers": {
+                "activitybar": [{
+                    "id": "agent",
+                    "title": "Agent",
+                    "icon": "media/agent.svg"
+                }]
+            },
+            "views": {
+                "agent": [{ "id": "agent.view", "type": "webview", "name": "Agent" }]
+            },
+            "commands": [
+                { "command": "agent.open", "title": "Open", "icon": "$(play)" },
+                { "command": "agent.stop", "title": "Stop", "icon": { "light": "a.svg", "dark": "b.svg" } }
+            ],
+            "configuration": {
+                "title": "Example",
+                "properties": {
+                    "example.mode": { "type": "string", "default": "off" }
+                }
+            }
+        }));
+        assert_eq!(
+            ec.views_containers
+                .get("activitybar")
+                .and_then(|items| items.first())
+                .map(|item| item.id.as_str()),
+            Some("agent")
+        );
+        assert_eq!(ec.commands.len(), 2);
+        assert_eq!(
+            ec.commands[1].icon.as_ref().and_then(|icon| icon.light.as_deref()),
+            Some("a.svg")
+        );
+        assert!(ec.configuration.is_some());
     }
 
     #[test]

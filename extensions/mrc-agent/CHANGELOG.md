@@ -2,6 +2,22 @@
 
 All notable changes to mrc-agent will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- live terminal viewing: composer **Reference terminal** action, `/terminal` slash command, `@terminal` live reference resolved at send time, **Add Terminal Output to Chat** command, and bundled OpenCode `read_terminal` tool backed by the active terminal buffer in MRCode and Visual Studio Code; `read_terminal` supports `waitSeconds` to wait for new output
+
+### Fixed
+
+- terminal references stay compact in the chat instead of pasting large terminal buffers into user messages; the agent reads terminal content on demand through `read_terminal`
+
+### Fixed
+
+- extension contributions now parse leniently (string icons and per-field fallback) and the VSIX packages `builtin/opencode/plugins/mrc-terminal.ts`, fixing missing MRCode Agent view/tool after install
+- live terminal output now shows unavailable/empty state notifications in the webview instead of failing silently, keeps typed `/terminal` text intact when no snapshot is available, and disables the terminal bridge in VS Code so it cannot overwrite MRCode's bridge descriptor
+- Operations panel is now isolated per session: running shells keep their session ID from shell events and metadata, and shells from other sessions no longer appear in the active session
+
 ## [1.6.0] - 2026-12-31
 
 ### Added
@@ -10,7 +26,7 @@ All notable changes to mrc-agent will be documented in this file.
 
 ### Fixed
 
-- composer bug and deep-plan quick actions now insert their slash command and work even when the skill list is not loaded
+- composer bug and deep-plan quick actions now insert their slash command and work even when the skill list is not loaded; clicking them no longer attaches the matching skill file
 
 ## [1.5.0] - 2026-12-31
 

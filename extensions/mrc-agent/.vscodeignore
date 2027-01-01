@@ -1,3 +1,4 @@
+# .vscodeignore
 webview/**
 src/**
 scripts/**
@@ -8,6 +9,7 @@ package-lock.json
 .vscodeignore
 node_modules/**
 **/*.ts
+!builtin/opencode/plugins/*.ts
 **/*.tsx
 **/*.map
 *.vsix

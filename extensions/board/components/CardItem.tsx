@@ -7,6 +7,7 @@ import type { Card, Priority } from "@/lib/types";
 import { dueState, formatShortDate } from "@/lib/dates";
 import { priorityStyle } from "@/lib/theme";
 import { useI18n } from "@/lib/i18n";
+import { CardIdBadge } from "./CardIdBadge";
 import { LabelChip } from "./LabelChip";
 
 export function PriorityPill({ priority }: { priority: Priority }) {
@@ -88,11 +89,12 @@ function CommentsPill({ count }: { count: number }) {
 
 export function CardContent({ card }: { card: Card }) {
   const doneCount = card.checklist.filter((item) => item.done).length;
-  const hasTop = card.labels.length > 0 || card.priority !== null;
+  const hasTop = Boolean(card.shortId) || card.labels.length > 0 || card.priority !== null;
   return (
     <>
       {hasTop && (
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          <CardIdBadge shortId={card.shortId} />
           {card.labels.map((label) => (
             <LabelChip key={label.id} label={label} size="sm" />
           ))}

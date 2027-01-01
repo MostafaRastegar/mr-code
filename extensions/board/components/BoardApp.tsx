@@ -16,9 +16,11 @@ import { arrayMove } from "@dnd-kit/sortable";
 import type {
   ArchivedCard,
   Board,
+  BoardMeta,
   BoardPayload,
   BoardSummary,
   Card,
+  CardSearchResult,
   ChecklistItem,
   Column,
   Label,
@@ -26,7 +28,8 @@ import type {
   Priority,
 } from "@/lib/types";
 import { labelColor } from "@/lib/theme";
-import { dueState, todayISO } from "@/lib/dates";
+import { CARD_PAGE_SIZE } from "@/lib/constants";
+import { todayISO } from "@/lib/dates";
 import { I18nProvider, translate } from "@/lib/i18n";
 import type { Translate } from "@/lib/i18n";
 import Sidebar from "./Sidebar";
@@ -60,6 +63,34 @@ type ToastState = {
 type DueFilter = "all" | "overdue" | "today" | "upcoming" | "none";
 
 const DUE_FILTERS: DueFilter[] = ["all", "overdue", "today", "upcoming", "none"];
+
+const AUTO_ARCHIVE_OPTIONS = [7, 14, 30, 60];
+
+// A small fingerprint of what the board looks like from the outside, used to
+// decide whether the 4s poll needs to re-fetch the full board payload.
+function metaKey(m: {
+  updatedAt: number;
+  totalCards: number;
+  archivedCount: number;
+  columns: { id: string; total: number }[];
+}) {
+  return JSON.stringify([
+    m.updatedAt,
+    m.totalCards,
+    m.archivedCount,
+    m.columns.map((c) => [c.id, c.total]),
+  ]);
+}
+
+function boardMetaKey(board: Board, archivedCount: number) {
+  const columns = board.columns.map((c) => ({ id: c.id, total: c.total ?? c.cards.length }));
+  return metaKey({
+    updatedAt: board.updatedAt,
+    totalCards: board.totalCards ?? columns.reduce((n, c) => n + c.total, 0),
+    archivedCount,
+    columns,
+  });
+}
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -107,6 +138,8 @@ export default function BoardApp({ initialBoards, initialBoard, initialArchived 
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [newCardSignal, setNewCardSignal] = useState(0);
+
+  const [searchResult, setSearchResult] = useState<CardSearchResult | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -172,10 +205,14 @@ export default function BoardApp({ initialBoards, initialBoard, initialArchived 
     async function refresh() {
       if (cancelled || document.hidden) return;
       try {
-        const data = await api<BoardPayload>(`/api/boards/${currentBoardId}`);
-        const snapshot = JSON.stringify([data.board, data.boards, data.archived]);
-        if (cancelled || snapshot === lastSnapshot.current) return;
-        lastSnapshot.current = snapshot;
+        // Cheap check first: only re-fetch the whole board when it changed.
+        const meta = await api<BoardMeta>(`/api/boards/${currentBoardId}/meta`);
+        if (cancelled || metaKey(meta) === lastSnapshot.current) return;
+        const data = await api<BoardPayload>(
+          `/api/boards/${currentBoardId}?cardLimit=${CARD_PAGE_SIZE}`
+        );
+        if (cancelled) return;
+        lastSnapshot.current = boardMetaKey(data.board, data.archived.length);
         setBoard(data.board);
         setBoards(data.boards);
         setArchived(data.archived);
@@ -201,11 +238,57 @@ export default function BoardApp({ initialBoards, initialBoard, initialArchived 
   /* ----------------------------- data helpers ---------------------------- */
 
   async function loadBoard(id: string) {
-    const data = await api<BoardPayload>(`/api/boards/${id}`);
-    lastSnapshot.current = JSON.stringify([data.board, data.boards, data.archived]);
+    const data = await api<BoardPayload>(`/api/boards/${id}?cardLimit=${CARD_PAGE_SIZE}`);
+    lastSnapshot.current = boardMetaKey(data.board, data.archived.length);
     setBoard(data.board);
     setBoards(data.boards);
     setArchived(data.archived);
+  }
+
+  async function loadOlder(columnId: string) {
+    const current = board;
+    if (!current) return;
+    const column = current.columns.find((c) => c.id === columnId);
+    if (!column) return;
+    const total = column.total ?? column.cards.length;
+    const loaded = column.cards.length;
+    if (loaded >= total) return;
+
+    const batch = Math.min(CARD_PAGE_SIZE, total - loaded);
+    const offset = total - loaded - batch;
+    try {
+      setError(null);
+      const data = await api<{ cards: Card[]; total: number }>(
+        `/api/columns/${columnId}/cards?offset=${offset}&limit=${batch}`
+      );
+      setBoard((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          columns: prev.columns.map((col) => {
+            if (col.id !== columnId) return col;
+            const known = new Set(col.cards.map((card) => card.id));
+            const older = data.cards.filter((card) => !known.has(card.id));
+            return { ...col, cards: [...older, ...col.cards], total: data.total };
+          }),
+        };
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("errorGeneric"));
+    }
+  }
+
+  function setAutoArchive(days: number) {
+    const boardId = board?.id;
+    if (!boardId) return;
+    setMenuOpen(false);
+    void run(async () => {
+      await api(`/api/boards/${boardId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ autoArchiveDays: days > 0 ? days : null }),
+      });
+      await loadBoard(boardId);
+    });
   }
 
   async function run(task: () => Promise<void>) {
@@ -350,7 +433,7 @@ export default function BoardApp({ initialBoards, initialBoard, initialArchived 
   function askDeleteColumn(column: Column) {
     const boardId = board?.id;
     if (!boardId) return;
-    const n = column.cards.length;
+    const n = column.total ?? column.cards.length;
     const count = lang === "fa" ? `${n} کارت` : `${n} card${n === 1 ? "" : "s"}`;
     setConfirm({
       title: t("deleteListTitle"),
@@ -713,16 +796,21 @@ export default function BoardApp({ initialBoards, initialBoard, initialArchived 
       return col;
     });
 
-    // Optimistic update, then persist the new order of the target list.
+    // Optimistic update, then persist. Only the newest page of each column is
+    // loaded in the client, so we send neighbour anchors instead of the full
+    // order; the server places the card relative to them in the real list.
     setBoard({ ...current, columns });
     const targetColumnId = toCol.id;
-    const orderedCardIds = nextCards.map((card) => card.id);
+    const movedIndex = nextCards.findIndex((card) => card.id === activeId);
+    const aboveCardId = movedIndex > 0 ? nextCards[movedIndex - 1].id : null;
+    const belowCardId =
+      movedIndex >= 0 && movedIndex < nextCards.length - 1 ? nextCards[movedIndex + 1].id : null;
 
     void (async () => {
       try {
         await api("/api/cards/move", {
           method: "POST",
-          body: JSON.stringify({ cardId: activeId, toColumnId: targetColumnId, orderedCardIds }),
+          body: JSON.stringify({ cardId: activeId, toColumnId: targetColumnId, aboveCardId, belowCardId }),
         });
       } catch (e) {
         setError(e instanceof Error ? e.message : t("errorGeneric"));
@@ -737,40 +825,32 @@ export default function BoardApp({ initialBoards, initialBoard, initialArchived 
 
   /* ------------------------------- derived ------------------------------- */
 
-  const totalCards = board ? board.columns.reduce((n, col) => n + col.cards.length, 0) : 0;
+  const totalCards = board
+    ? (board.totalCards ??
+      board.columns.reduce((n, col) => n + (col.total ?? col.cards.length), 0))
+    : 0;
   const normalizedQuery = query.trim().toLowerCase();
   const activeFilterCount = labelFilter.length + (dueFilter !== "all" ? 1 : 0);
   const filtering = normalizedQuery.length > 0 || activeFilterCount > 0;
 
-  function matchesFilters(card: Card) {
-    if (normalizedQuery) {
-      if (
-        !card.title.toLowerCase().includes(normalizedQuery) &&
-        !card.description.toLowerCase().includes(normalizedQuery)
-      ) {
-        return false;
-      }
-    }
-    if (
-      labelFilter.length > 0 &&
-      !labelFilter.some((id) => card.labels.some((label) => label.id === id))
-    ) {
-      return false;
-    }
-    if (dueFilter !== "all" && dueState(card.dueDate) !== dueFilter) return false;
-    return true;
-  }
-
+  const matchedCards = searchResult?.cards ?? [];
   const visibleColumns = board
-    ? board.columns.map((column) => ({
-        column,
-        cards: filtering ? column.cards.filter(matchesFilters) : column.cards,
-      }))
+    ? board.columns.map((column) => {
+        const cards = filtering
+          ? matchedCards.filter((card) => card.columnId === column.id)
+          : column.cards;
+        return {
+          column,
+          cards,
+          total: filtering ? cards.length : (column.total ?? column.cards.length),
+        };
+      })
     : [];
-  const visibleTotal = visibleColumns.reduce((n, col) => n + col.cards.length, 0);
+  const visibleTotal = filtering ? (searchResult?.total ?? 0) : totalCards;
 
   const openCard = openCardId
-    ? board?.columns.flatMap((column) => column.cards).find((card) => card.id === openCardId)
+    ? (board?.columns.flatMap((column) => column.cards).find((card) => card.id === openCardId) ??
+      matchedCards.find((card) => card.id === openCardId))
     : undefined;
   const openCardColumn = openCard
     ? board?.columns.find((column) => column.id === openCard.columnId)
@@ -815,6 +895,36 @@ export default function BoardApp({ initialBoards, initialBoard, initialArchived 
       : listCountValue === 1
         ? t("listCountOne", { n: listCountValue })
         : t("listCountMany", { n: listCountValue });
+
+  // Search/filter runs on the server so it also finds cards beyond the loaded
+  // window (e.g. old Done cards that are not in the last page).
+  useEffect(() => {
+    if (!board || !filtering) {
+      setSearchResult(null);
+      return;
+    }
+    const boardId = board.id;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams();
+        if (normalizedQuery) params.set("q", normalizedQuery);
+        if (labelFilter.length > 0) params.set("labels", labelFilter.join(","));
+        if (dueFilter !== "all") params.set("due", dueFilter);
+        params.set("today", todayISO());
+        const data = await api<CardSearchResult>(
+          `/api/boards/${boardId}/search?${params.toString()}`
+        );
+        if (!cancelled) setSearchResult(data);
+      } catch {
+        if (!cancelled) setSearchResult({ cards: [], total: 0 });
+      }
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [board?.id, board?.updatedAt, filtering, normalizedQuery, labelFilter, dueFilter]);
 
   // Keyboard shortcuts: "/" search, "n" new card in the first list, Esc closes popovers.
   useEffect(() => {
@@ -1012,6 +1122,27 @@ export default function BoardApp({ initialBoards, initialBoard, initialArchived 
                           >
                             {t("importJson")}
                           </button>
+                          <div className="my-1 h-px bg-line" />
+                          <div className="px-3 py-2">
+                            <label className="block text-[11px] font-extrabold tracking-[0.12em] text-plum-mute">
+                              {t("autoArchive")}
+                            </label>
+                            <select
+                              value={board.autoArchiveDays ?? 0}
+                              onChange={(event) => setAutoArchive(Number(event.target.value))}
+                              className="mt-1.5 w-full rounded-xl border-[1.5px] border-line-strong bg-soft px-2.5 py-1.5 text-[13px] font-bold text-plum outline-none focus:border-bubble"
+                            >
+                              <option value={0}>{t("autoArchiveOff")}</option>
+                              {AUTO_ARCHIVE_OPTIONS.map((days) => (
+                                <option key={days} value={days}>
+                                  {t("autoArchiveDaysOption", { n: days })}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="mt-1.5 text-[11px] font-semibold leading-relaxed text-plum-mute">
+                              {t("autoArchiveHint")}
+                            </p>
+                          </div>
                           <div className="my-1 h-px bg-line" />
                           <button
                             type="button"
@@ -1214,6 +1345,11 @@ export default function BoardApp({ initialBoards, initialBoard, initialArchived 
                         {t("showingCount", { visible: visibleTotal, total: totalCards })}
                       </span>
                     )}
+                    {filtering && searchResult && searchResult.total > searchResult.cards.length && (
+                      <span className="text-[12px] font-semibold text-ink-mute">
+                        {t("searchLimitHint", { n: searchResult.cards.length })}
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => setArchiveOpen(true)}
@@ -1240,16 +1376,18 @@ export default function BoardApp({ initialBoards, initialBoard, initialArchived 
                 ) : (
                   <>
                     <div className="-mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:gap-[22px] sm:px-0 lg:snap-none">
-                      {visibleColumns.map(({ column, cards }, index) => (
+                      {visibleColumns.map(({ column, cards, total }, index) => (
                         <ListColumn
                           key={column.id}
                           column={column}
                           index={index}
                           cards={cards}
+                          total={total}
                           filtering={filtering}
                           templates={board.templates}
                           autoAddSignal={index === 0 ? newCardSignal : 0}
                           onAddCard={addCard}
+                          onLoadOlder={loadOlder}
                           onRenameColumn={renameColumn}
                           onDeleteColumn={askDeleteColumn}
                           onOpenCard={(card) => setOpenCardId(card.id)}

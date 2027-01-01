@@ -55,6 +55,7 @@ All commands appear in the Command Palette under the **MRCode Agent** category:
 | `mrc-agent.stopCommitGeneration` | Stop Commit Message Generation | Cancel active generations |
 | `mrc-agent.addSelectionToChat` | Add Selection to Chat | ++ctrl+alt+a++ |
 | `mrc-agent.addFileToChat` | Add File to Chat | ++ctrl+alt+f++ |
+| `mrc-agent.addTerminalToChat` | Add Terminal Output to Chat | Reads the active MRCode terminal buffer into the composer |
 | `mrc-agent.fixWithAgent` | Fix with Agent | See [Context commands](context-commands.md) |
 | `mrc-agent.explainWithAgent` | Explain with Agent | See [Context commands](context-commands.md) |
 | `mrc-agent.reviewWithAgent` | Review Code with Agent | See [Context commands](context-commands.md) |
