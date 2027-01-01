@@ -2,6 +2,34 @@
 
 Browse, query and edit **PostgreSQL**, **SQLite**, **Redis** and **ClickHouse** databases from a visual workbench inside MRCode or Visual Studio Code.
 
+![MRCode Database Explorer workbench with the database browser and table data](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/db-explorer/media/screenshots/database-browser-table.png)
+
+## Screenshots
+
+### Connections and schema tree
+
+![db-explorer Connections sidebar with databases, schemas, tables and columns](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/db-explorer/media/screenshots/connections-sidebar.png)
+
+### Workbench database browser and table data
+
+![db-explorer workbench Explorer pane showing databases, schemas and tables next to the editable table data grid](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/db-explorer/media/screenshots/database-browser-table.png)
+
+### SQL editor and results
+
+![db-explorer SQL editor with syntax highlighting, schema selectors, and the query results grid](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/db-explorer/media/screenshots/sql-query.png)
+
+### ER diagram
+
+![db-explorer interactive entity relationship diagram with tables, columns and foreign-key relations](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/db-explorer/media/screenshots/er-diagram.png)
+
+### Dashboard
+
+![db-explorer dashboard with bar, doughnut and line chart widgets backed by SQL queries](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/db-explorer/media/screenshots/dashboard.png)
+
+### Redis browser
+
+![db-explorer Redis key browser with SCAN search, TTL controls and a hash value editor](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/db-explorer/media/screenshots/redis-browser.png)
+
 ## Features
 
 ### Connections
@@ -15,13 +43,18 @@ Browse, query and edit **PostgreSQL**, **SQLite**, **Redis** and **ClickHouse** 
 - Lazy tree per engine:
   - PostgreSQL: databases → schemas → tables/views → columns (type, `PK`, nullable)
   - ClickHouse: databases → tables → columns
-  - SQLite: tables/views → columns
+  - SQLite: `main` database → tables/views → columns
   - Redis: key browser entry point
 - Connect/disconnect, edit, delete, filter and refresh connections
 - Clicking a table opens or focuses its data tab; clicking a profile opens the workbench
 
 ### Workbench
 - One workbench panel per connection with internal tabs: table data, SQL queries, Redis browser/console, ER diagram, dashboard
+- **Database browser pane**
+  - Toggleable **Explorer** pane in the workbench for SQL connections showing databases → schemas (PostgreSQL) → tables/views, or the `main` database → tables/views for SQLite
+  - Lazy-loaded tree with a filter box and refresh button
+  - Click a table or view to open its data tab; click the code icon on a table row to open a prefilled `SELECT * FROM … LIMIT 100` query tab
+  - The currently open table is highlighted in the tree
 - **Table data**
   - Server-side pagination, sorting and multi-condition filters (`contains`, `=`, `≠`, `>`, `≥`, `<`, `≤`, starts/ends with, `IS NULL`, `IS NOT NULL`)
   - Virtualized grid with row estimates and table size
@@ -52,7 +85,7 @@ Browse, query and edit **PostgreSQL**, **SQLite**, **Redis** and **ClickHouse** 
 2. Click **+** to add a connection. Paste a connection string and press **Parse**, or fill in the fields manually.
 3. Press **Test Connection**, then **Save**.
 4. Expand the connection in the sidebar, or click its name to open the workbench.
-5. Open tables from the tree, or use **New Query** in the workbench.
+5. Open tables from the sidebar tree or the workbench **Explorer** pane, or use **New Query** to run your own SQL.
 
 ## Connection Strings
 
@@ -91,7 +124,7 @@ npm install
 npm run typecheck
 npm run build
 npm run package
-# produces db-explorer-1.0.0.vsix
+# produces mrcode-db-explorer-1.2.0.vsix
 ```
 
 Install the VSIX in MRCode via **Extensions → Installed → Install from VSIX...**, or in VS Code via **Extensions: Install from VSIX...**.

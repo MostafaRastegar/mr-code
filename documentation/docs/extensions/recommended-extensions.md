@@ -81,6 +81,23 @@ Build, run, and manage containers and Compose applications directly from MRCode.
 
 Explore and query PostgreSQL, SQLite, Redis, and ClickHouse databases without leaving the editor.
 
+- Connection profiles with SSH tunnels, SSL modes, connection-string parsing, and read-only protection
+- Schema browser in the sidebar and a toggleable **Explorer** pane inside the workbench that lists databases, schemas (PostgreSQL), and tables/views without writing SQL
+- Click a table to preview its rows, or use the query action to jump to a prefilled `SELECT` statement
+- Table data grid with filters, sorting, pagination, inline edits, imports/exports, SQL editor with completion and history, ER diagram, and dashboard widgets
+
+![Database Explorer Connections sidebar with databases, schemas, tables and columns](../assets/screenshots/extensions/db-explorer-connections.png)
+
+![Database Explorer workbench with the database browser and table data](../assets/screenshots/extensions/db-explorer-workbench.png)
+
+![Database Explorer SQL editor and query results grid](../assets/screenshots/extensions/db-explorer-sql.png)
+
+![Database Explorer ER diagram](../assets/screenshots/extensions/db-explorer-er.png)
+
+![Database Explorer dashboard with chart widgets](../assets/screenshots/extensions/db-explorer-dashboard.png)
+
+![Database Explorer Redis key browser](../assets/screenshots/extensions/db-explorer-redis.png)
+
 ---
 
 ## Installing a repository extension
