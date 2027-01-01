@@ -4,7 +4,7 @@ This directory contains vendored Node.js runtime binaries that are embedded into
 
 ## Why Vendored?
 
-MRCode's extension host requires a Node.js runtime to execute VS Code-compatible extensions. Rather than depending on a system-installed Node.js (which may not exist or may be an incompatible version), MRCode bundles a known-good Node.js v20.19.0 binary for each supported platform.
+MRCode's extension host requires a Node.js runtime to execute VS Code-compatible extensions. Rather than depending on a system-installed Node.js (which may not exist or may be an incompatible version), MRCode bundles a known-good Node.js v22.24.0 binary for each supported platform. Node.js 22.13+ is required by the current Next.js toolchain and provides the built-in `node:sqlite` module used by extensions such as mrc-board.
 
 ## Directory Layout
 
@@ -31,11 +31,11 @@ Use the provided script to download or update Node.js binaries:
 ./scripts/download-node.sh --all
 ```
 
-The script downloads Node.js v20.19.0 from the official Node.js distribution server and extracts it into the appropriate `bin/node-<platform>-<arch>/` directory.
+The script downloads Node.js v22.24.0 from the official Node.js distribution server and extracts it into the appropriate `bin/node-<platform>-<arch>/` directory.
 
 ## Version Policy
 
-- The Node.js version is pinned to **v20.19.0** (LTS)
+- The Node.js version is pinned to **v22.24.0** (LTS)
 - This version is chosen for stability and compatibility with the VS Code Extension API
 - Updates to the Node.js version must be coordinated with the extension host TypeScript compilation target
 

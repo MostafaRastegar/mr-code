@@ -129,7 +129,7 @@ npm install
 
 ### Optional: vendor Node.js binaries
 
-The extension host can use bundled Node.js binaries:
+The extension host can use bundled Node.js binaries (currently Node.js v22.24.0):
 
 ```bash
 npm run download-node       # current host platform
