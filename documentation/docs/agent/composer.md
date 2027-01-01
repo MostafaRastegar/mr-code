@@ -19,7 +19,7 @@ The composer sits at the bottom of the Agent sidebar and is used by both **Chat*
 | **Workspace permissions** | Open workspace Auto Approve permission toggles |
 | **Commands (`/`)** | Opens the slash-command picker |
 | **Attach files** (paperclip) | Attach files from disk; disabled in Ask mode |
-| **Mention (`@`)** | Mention a file, skill, or agent; disabled in Ask mode |
+| **Mention (`@`)** | Mention a file, folder, skill, or agent; disabled in Ask mode |
 | **Shell mode** | Run a shell command instead of a prompt; disabled in Ask mode |
 | **Reference terminal** | Insert an `@terminal` reference so the agent can read the active integrated terminal's live buffer on demand; disabled in Shell mode and Ask mode |
 | **OpenCode Center** | Open the Agent Center panel |
@@ -58,10 +58,11 @@ The picker also lists commands exposed by the OpenCode server (for example comma
 Type `@` to mention:
 
 - **Files** — search workspace files and insert a mention; the file is provided as context
+- **Folders** — search workspace folders and insert a mention; the folder path itself is attached (`file://` directory URI) instead of its contents
 - **Skills** — skills discovered from OpenCode, attached to the prompt as `skills: [{ id, name }]`
 - **Agents** — switch the agent for the prompt or session
 
-Mentions appear as removable chips above the text area.
+Mentions appear as removable chips above the text area. Folder mentions use a folder chip and keep the trailing slash in the inserted `@path/` reference.
 
 ![Agent composer → type `@` to open the mention picker](../assets/screenshots/agent/composer-mentions.png)
 

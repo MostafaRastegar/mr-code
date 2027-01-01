@@ -20,6 +20,8 @@ export { WorkspacePermissionsMenu } from './WorkspacePermissionsMenu';
 export type {
   AgentProfile,
   BtwEntry,
+  ComposerAttachment,
+  ComposerMentionEntry,
   ComposerSuggestion,
   ComposerTrigger,
   ChatItem,

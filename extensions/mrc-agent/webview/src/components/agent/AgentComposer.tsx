@@ -11,6 +11,7 @@ import {
   IconCommand,
   IconDots,
   IconFile,
+  IconFolder,
   IconHelp,
   IconListCheck,
   IconPaperclip,
@@ -25,7 +26,12 @@ import {
 import type { AgentModelRef, OpenCodeModel, OpenCodeSkill } from '../../lib/agent/api';
 import { formatCost, formatTokenCount, type AgentTabId } from './projections';
 import type { AgentProfile } from './helpers';
-import type { ComposerSuggestion, ComposerTrigger } from './helpers';
+import type {
+  ComposerAttachment,
+  ComposerMentionEntry,
+  ComposerSuggestion,
+  ComposerTrigger,
+} from './helpers';
 import { getTextDirection, textLang } from '../../lib/agent/text-direction';
 import { WorkspacePermissionsMenu } from './WorkspacePermissionsMenu';
 
@@ -39,8 +45,8 @@ interface AgentComposerProps {
   btwAsking: boolean;
   shellMode: boolean;
   setShellMode: React.Dispatch<React.SetStateAction<boolean>>;
-  attachFiles: Array<{ uri: string; name: string }>;
-  setAttachFiles: React.Dispatch<React.SetStateAction<Array<{ uri: string; name: string }>>>;
+  attachFiles: ComposerAttachment[];
+  setAttachFiles: React.Dispatch<React.SetStateAction<ComposerAttachment[]>>;
   attachAgents: string[];
   setAttachAgents: React.Dispatch<React.SetStateAction<string[]>>;
   attachSkills: OpenCodeSkill[];
@@ -50,7 +56,7 @@ interface AgentComposerProps {
   suggestionIndex: number;
   setSuggestionIndex: React.Dispatch<React.SetStateAction<number>>;
   composerSuggestions: ComposerSuggestion[];
-  mentionFiles: string[];
+  mentionFiles: ComposerMentionEntry[];
   modelMenuOpen: boolean;
   setModelMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   variantMenuOpen: boolean;
@@ -233,7 +239,7 @@ export function AgentComposer({
     {
       id: 'mention',
       label: 'Mention',
-      title: btwActive ? 'Mentions are disabled in Ask mode' : 'Mention file, skill or agent (@)',
+      title: btwActive ? 'Mentions are disabled in Ask mode' : 'Mention file, folder, skill or agent (@)',
       icon: <IconAt size={15} />,
       onClick: () => insertComposerTrigger('@'),
       disabled: shellMode || btwActive,
@@ -354,7 +360,7 @@ export function AgentComposer({
               <div className="agent-popover-empty">
                 {composerTrigger.kind === 'command'
                   ? 'No commands found'
-                  : 'No matches yet. Keep typing to search files, skills and agents.'}
+                  : 'No matches yet. Keep typing to search files, folders, skills and agents.'}
               </div>
             )}
             {composerSuggestions.map((item, index) => (
@@ -413,7 +419,7 @@ export function AgentComposer({
           <div className="agent-attachment-list composer">
             {attachFiles.map((file) => (
               <span className="agent-attachment-chip" key={file.uri}>
-                <IconFile size={12} /> {file.name}
+                {file.directory ? <IconFolder size={12} /> : <IconFile size={12} />} {file.name}
                 <button
                   type="button"
                   title="Remove attachment"

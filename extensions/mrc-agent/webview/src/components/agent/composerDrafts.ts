@@ -1,11 +1,12 @@
 import type { OpenCodeSkill } from '../../lib/agent/api';
+import type { ComposerAttachment } from './helpers';
 
 export const COMPOSER_DRAFTS_STORAGE_PREFIX = 'forge-agent-composer-drafts';
 
 export interface ComposerDraft {
   text: string;
   shellMode: boolean;
-  attachFiles: Array<{ uri: string; name: string }>;
+  attachFiles: ComposerAttachment[];
   attachAgents: string[];
   attachSkills: OpenCodeSkill[];
 }
@@ -32,9 +33,10 @@ function normalizeDraft(value: unknown): ComposerDraft | null {
           return {
             uri: file.uri,
             name: typeof file.name === 'string' ? file.name : file.uri,
+            ...(file.directory === true ? { directory: true } : {}),
           };
         })
-        .filter((item): item is { uri: string; name: string } => Boolean(item))
+        .filter((item): item is ComposerAttachment => Boolean(item))
     : [];
   const attachAgents = Array.isArray(record.attachAgents)
     ? record.attachAgents.filter((item): item is string => typeof item === 'string' && !!item)

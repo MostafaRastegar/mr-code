@@ -91,13 +91,16 @@ import {
   type AgentProfile,
   type BtwEntry,
   type ChatItem,
+  type ComposerAttachment,
+  type ComposerMentionEntry,
   type ComposerSuggestion,
   type ComposerTrigger,
   buildChatItems,
+  buildFileAttachment,
   cloneAgentProfile,
   cloneModelRef,
   DRAFT_SESSION_KEY,
-  extractSearchPath,
+  extractSearchEntry,
   fileNameFromPath,
   formatAgentActionComposerPrompt,
   formatSelectionForComposer,
@@ -234,7 +237,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   const [modelSearch, setModelSearch] = useState('');
   const [composerTrigger, setComposerTrigger] = useState<ComposerTrigger | null>(null);
   const [suggestionIndex, setSuggestionIndex] = useState(0);
-  const [mentionFiles, setMentionFiles] = useState<string[]>([]);
+  const [mentionFiles, setMentionFiles] = useState<ComposerMentionEntry[]>([]);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const lastPromptRef = useRef<{ sessionId: string | null; text: string }>({
     sessionId: null,
@@ -250,7 +253,7 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
   const composerRootRef = useRef<HTMLDivElement | null>(null);
   const draftHydratedRef = useRef<string | null>(null);
   const draftKeyRef = useRef<string | null>(null);
-  const [attachFiles, setAttachFiles] = useState<Array<{ uri: string; name: string }>>([]);
+  const [attachFiles, setAttachFiles] = useState<ComposerAttachment[]>([]);
   const [attachAgents, setAttachAgents] = useState<string[]>([]);
   const [attachSkills, setAttachSkills] = useState<import('../lib/agent/api').OpenCodeSkill[]>([]);
   const [skills, setSkills] = useState<import('../lib/agent/api').OpenCodeSkill[]>([]);
@@ -538,15 +541,18 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
         description: skill.description ?? 'Skill',
         skill,
       }));
-    const mentionFileItems = mentionFiles.map<ComposerSuggestion>((path) => ({
-      key: `file:${path}`,
-      group: 'Files',
-      kind: 'file',
-      name: fileNameFromPath(path),
-      label: fileNameFromPath(path),
-      description: path,
-      path,
-    }));
+    const mentionFileItems = mentionFiles.map<ComposerSuggestion>((entry) => {
+      const name = fileNameFromPath(entry.path);
+      return {
+        key: `${entry.directory ? 'folder' : 'file'}:${entry.path}`,
+        group: entry.directory ? 'Folders' : 'Files',
+        kind: entry.directory ? 'directory' : 'file',
+        name,
+        label: entry.directory ? `${name}/` : name,
+        description: entry.path,
+        path: entry.path,
+      };
+    });
     return [...mentionTerminal, ...mentionAgents, ...mentionSkills, ...mentionFileItems];
   }, [composerTrigger, shellMode, activeTab, commands, agents, skills, mentionFiles]);
 
@@ -604,11 +610,17 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     let cancelled = false;
     const timer = window.setTimeout(
       () => {
-        void searchAgentFiles(mentionQuery, 'file')
-          .then((items) => {
-            if (!cancelled) {
-              setMentionFiles(items.map(extractSearchPath).filter(Boolean).slice(0, 20));
-            }
+        void Promise.all([
+          searchAgentFiles(mentionQuery, 'directory'),
+          searchAgentFiles(mentionQuery, 'file'),
+        ])
+          .then(([directories, files]) => {
+            if (cancelled) return;
+            const entries = [
+              ...directories.map((item) => extractSearchEntry(item, true)),
+              ...files.map((item) => extractSearchEntry(item, false)),
+            ].filter((entry): entry is ComposerMentionEntry => Boolean(entry));
+            setMentionFiles(entries.slice(0, 20));
           })
           .catch(() => {
             if (!cancelled) setMentionFiles([]);
@@ -1117,14 +1129,14 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
           : Array.isArray(selected)
             ? selected.filter((item): item is string => typeof item === 'string')
             : [];
-      const next = paths.map((path) => ({
-        uri: path.startsWith('file://') ? path : (() => {
-          const normalized = path.replace(/\\/g, '/');
-          const encoded = normalized.split('/').map((part) => encodeURIComponent(part)).join('/');
-          return normalized.startsWith('/') ? `file://${encoded}` : `file:///${encoded}`;
-        })(),
-        name: path.replace(/\\/g, '/').split('/').pop() || path,
-      }));
+      const next = paths
+        .map((path) => {
+          if (path.startsWith('file://')) {
+            return { uri: path, name: fileNameFromPath(path) };
+          }
+          return buildFileAttachment(path, rootPath);
+        })
+        .filter((item): item is ComposerAttachment => Boolean(item));
       setAttachFiles((current) => [
         ...current,
         ...next.filter((item) => !current.some((existing) => existing.uri === item.uri)),
@@ -1213,19 +1225,11 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
     return true;
   }
 
-  function addFileAttachment(path: string) {
-    const absolute =
-      path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)
-        ? path
-        : rootPath
-          ? `${rootPath.replace(/[\\/]+$/, '')}/${path.replace(/^[\\/]+/, '')}`
-          : path;
-    const name = path.replace(/\\/g, '/').split('/').pop() || path;
-    const uri = path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)
-      ? path
-      : `file:///${absolute.replace(/\\/g, '/').split('/').map((p) => encodeURIComponent(p)).join('/')}`;
+  function addFileAttachment(path: string, options?: { directory?: boolean }) {
+    const attachment = buildFileAttachment(path, rootPath, options);
+    if (!attachment) return;
     setAttachFiles((current) =>
-      current.some((item) => item.uri === uri) ? current : [...current, { uri, name }]
+      current.some((item) => item.uri === attachment.uri) ? current : [...current, attachment]
     );
   }
 
@@ -1351,8 +1355,8 @@ export default function AgentView({ initialFullscreen = false }: { initialFullsc
       replaceComposerRange(trigger.start, trigger.end, `@${item.name} `);
       return;
     }
-    if (item.kind === 'file' && item.path) {
-      addFileAttachment(item.path);
+    if ((item.kind === 'file' || item.kind === 'directory') && item.path) {
+      addFileAttachment(item.path, { directory: item.kind === 'directory' });
       replaceComposerRange(trigger.start, trigger.end, `@${item.path} `);
     }
   }

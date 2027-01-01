@@ -36,12 +36,23 @@ export interface ComposerTrigger {
 export interface ComposerSuggestion {
   key: string;
   group: string;
-  kind: 'builtin' | 'command' | 'agent' | 'skill' | 'file' | 'terminal';
+  kind: 'builtin' | 'command' | 'agent' | 'skill' | 'file' | 'directory' | 'terminal';
   name: string;
   label: string;
   description?: string;
   path?: string;
   skill?: OpenCodeSkill;
+}
+
+export interface ComposerMentionEntry {
+  path: string;
+  directory: boolean;
+}
+
+export interface ComposerAttachment {
+  uri: string;
+  name: string;
+  directory?: boolean;
 }
 
 export interface ChatItem {
@@ -620,15 +631,47 @@ export function pathToFileUri(path: string): string {
   const normalized = path.replace(/\\/g, '/');
   const encoded = normalized
     .split('/')
-    .map((part) => encodeURIComponent(part))
+    .map((part, index) =>
+      index === 0 && /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part)
+    )
     .join('/');
   return normalized.startsWith('/') ? `file://${encoded}` : `file:///${encoded}`;
 }
 
 export function fileNameFromPath(path: string): string {
-  const normalized = path.replace(/\\/g, '/');
+  const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '');
   const parts = normalized.split('/');
   return parts[parts.length - 1] || normalized;
+}
+
+export function buildFileAttachment(
+  path: string,
+  rootPath: string | null,
+  options?: { directory?: boolean }
+): ComposerAttachment | null {
+  const trimmed = path.trim();
+  if (!trimmed) return null;
+  const normalizedInput = trimmed.replace(/\\/g, '/');
+  const isAbsolute =
+    normalizedInput.startsWith('/') || /^[A-Za-z]:\//.test(normalizedInput);
+  const directory = options?.directory ?? normalizedInput.endsWith('/');
+  const normalizedRoot = rootPath ? rootPath.replace(/\\/g, '/').replace(/\/+$/, '') : '';
+  let absolute = isAbsolute
+    ? normalizedInput
+    : normalizedRoot
+      ? `${normalizedRoot}/${normalizedInput.replace(/^\/+/, '')}`
+      : normalizedInput;
+  if (directory) {
+    if (!absolute.endsWith('/')) absolute = `${absolute}/`;
+  } else {
+    absolute = absolute.replace(/\/+$/, '') || '/';
+  }
+  const name = fileNameFromPath(absolute);
+  return {
+    uri: pathToFileUri(absolute),
+    name,
+    ...(directory ? { directory: true } : {}),
+  };
 }
 
 export interface AgentActionDiagnostic {
@@ -823,10 +866,24 @@ export function replaceTerminalMentions(text: string, block: string): string {
 }
 
 export function extractSearchPath(item: unknown): string {
-  if (typeof item === 'string') return item;
+  return extractSearchEntry(item)?.path ?? '';
+}
+
+export function extractSearchEntry(
+  item: unknown,
+  fallbackDirectory = false
+): ComposerMentionEntry | null {
+  if (typeof item === 'string') {
+    if (!item) return null;
+    const directory = fallbackDirectory || item.endsWith('/');
+    return { path: directory && !item.endsWith('/') ? `${item}/` : item, directory };
+  }
   const record = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
-  const path = record.path ?? record.file ?? record.uri ?? record.absolute ?? record.relative;
-  return typeof path === 'string' ? path : '';
+  const raw = record.path ?? record.file ?? record.uri ?? record.absolute ?? record.relative;
+  if (typeof raw !== 'string' || !raw) return null;
+  const directory =
+    fallbackDirectory || record.type === 'directory' || raw.endsWith('/');
+  return { path: directory && !raw.endsWith('/') ? `${raw}/` : raw, directory };
 }
 
 export function isSessionBusy(session: AgentSession): boolean {

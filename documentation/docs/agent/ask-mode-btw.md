@@ -31,7 +31,7 @@ While Ask mode is active, the following composer features are disabled:
 | Disabled control | Reason |
 |---|---|
 | **Attachments** | Side questions do not add context to the session |
-| **Mentions (`@`)** | Same — no new file/skill/agent references |
+| **Mentions (`@`)** | Same — no new file/folder/skill/agent references |
 | **Shell mode** | Ask mode only answers questions |
 | **Model / reasoning effort** | The side question uses the current session model |
 | **Compact session** | Compacting changes the main session context |
