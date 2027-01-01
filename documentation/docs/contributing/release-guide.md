@@ -170,10 +170,12 @@ Versions are bumped automatically from conventional commits by `scripts/semantic
 
 ### Automatic (git hook)
 
-Enable once per clone:
+The root `prepare` script (`npm install` / `npm ci`) installs the hook automatically via `scripts/install-hooks.mjs`. To enable or repair it manually in an existing clone:
 
 ```bash
 npm run hooks:install
+git config core.hooksPath
+# should print: .githooks
 ```
 
 Then commit normally with a conventional message:
@@ -186,7 +188,7 @@ The `.githooks/post-commit` hook runs the release script after a commit and crea
 
 - `feat` → minor, `fix`/`perf`/`refactor`/`revert` → patch, `!`/`BREAKING CHANGE:` → major, `docs`/`chore`/`build`/`test`/`ci` → no release.
 - `mrcode` updates `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `Cargo.toml` (workspace), `src-tauri/Cargo.toml`, path dependency pins, and `Cargo.lock`.
-- Each extension in `extensions/*` updates its `package.json` and `package-lock.json` and writes `extensions/<name>/CHANGELOG.md`.
+- Each extension in `extensions/*`, including nested extension manifests such as `extensions/board/extensions/mrc-board/package.json`, updates its `package.json` and `package-lock.json` and writes its `CHANGELOG.md`.
 - `extension-host`, `monaco-wasm`, `packages/npm`, and `packages/pypi` are handled the same way.
 - A commit scope such as `mrc-agent` restricts the bump to that package; otherwise changed paths decide.
 - The release commit only includes the managed version/changelog files; unrelated staged changes are untouched.

@@ -40,10 +40,14 @@ MRCode and every extension in `extensions/*` use a local, dependency-free semant
 
 ### Enable the hook (fresh clone)
 
+The root `prepare` script (`npm install` / `npm ci`) sets `core.hooksPath` to `.githooks` automatically through `scripts/install-hooks.mjs`. You can also run it explicitly at any time:
+
 ```bash
 npm run hooks:install
 # equivalent to: git config core.hooksPath .githooks
 ```
+
+Verify it with `git config core.hooksPath` (should print `.githooks`). If it prints nothing, commits are not being analyzed for version bumps.
 
 ### Commit → bump rules
 
@@ -61,7 +65,7 @@ A commit scope that matches a package (`feat(mrc-agent)`) restricts the bump to 
 | Package | Manifest | Version files | Paths |
 |---|---|---|---|
 | `mrcode` | `package.json` | `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `Cargo.toml` (workspace), `src-tauri/Cargo.toml`, path-dep pins, `Cargo.lock` | `src/`, `src-tauri/`, `crates/`, `public/`, `resources/`, `scripts/`, root config |
-| extension | `extensions/<name>/package.json` | `package.json`, `package-lock.json`, `CHANGELOG.md` | `extensions/<name>/` |
+| extension | `extensions/<name>/package.json` and nested extension manifests such as `extensions/board/extensions/mrc-board/package.json` | `package.json`, `package-lock.json`, `CHANGELOG.md` | `extensions/<name>/` |
 | `extension-host` | `extension-host/package.json` | `package.json`, `package-lock.json` | `extension-host/` |
 | `monaco-wasm` | `monaco-wasm/package.json` | `package.json`, `Cargo.toml` | `monaco-wasm/` |
 | `mrcode-app-npm` | `packages/npm/package.json` | `package.json` | `packages/npm/` |

@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- automatic semantic versioning now discovers nested extension manifests such as `extensions/board/extensions/mrc-board/package.json`, matches scopes by exact package id before name, and attributes per-commit files in `--since` mode so changelogs only list changes for that package; the git hook is installed automatically by the root `prepare` script (`scripts/install-hooks.mjs`), and missed versions were backfilled (mrc-agent 1.7.0, mrc-board extension 0.2.0, board app 0.2.0)
+- newly installed extensions are now enabled and activated automatically instead of staying inactive until you click **Enable** manually
 - mrc-board now starts in MRCode: the bundled extension-host Node.js runtime was upgraded from v20.19.0 to v22.24.0, which provides the built-in `node:sqlite` module the board server and MCP server require (previously every board API request returned HTTP 500 and extension activation timed out)
 - clicking the **mrc-board** Activity Bar icon now opens the board in a movable editor tab (and focuses the existing tab) instead of opening a sidebar split view in both MRCode and VS Code
 - mrc-agent `@terminal` / `/terminal` now keep chat messages compact by inserting a live terminal reference instead of pasting the terminal buffer; `read_terminal` accepts `waitSeconds` (up to 30) to wait for new output while following logs

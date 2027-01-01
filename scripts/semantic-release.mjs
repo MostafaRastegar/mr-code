@@ -163,6 +163,27 @@ function jsonFilesFor(manifest) {
   return files;
 }
 
+const EXTENSION_SCAN_SKIP = new Set([
+  ...SKIP_DIRS,
+  'server',
+  'build',
+  'coverage',
+  '.turbo',
+  '.vscode-test',
+]);
+
+function collectPackageManifests(dir, acc = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (EXTENSION_SCAN_SKIP.has(entry.name)) continue;
+      collectPackageManifests(join(dir, entry.name), acc);
+    } else if (entry.name === 'package.json') {
+      acc.push(toPosix(relative(ROOT, join(dir, entry.name))));
+    }
+  }
+  return acc;
+}
+
 function buildPackages() {
   const packages = [
     {
@@ -231,20 +252,41 @@ function buildPackages() {
 
   const extensionsDir = join(ROOT, 'extensions');
   if (existsSync(extensionsDir)) {
-    for (const entry of readdirSync(extensionsDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const manifest = `extensions/${entry.name}/package.json`;
-      if (!existsSync(join(ROOT, manifest))) continue;
+    const registered = new Set();
+    const addExtensionPackage = (manifest, directId) => {
+      if (registered.has(manifest)) return;
+      const segments = manifest.split('/');
+      const isNested = segments.length > 3;
+      const data = readJson(manifest);
+      if (isNested && !data.engines?.vscode) return;
+      const dir = manifest.slice(0, -'/package.json'.length);
+      const dirName = segments[segments.length - 2];
+      let id = isNested ? data.name || dirName : directId;
+      if (packages.some((pkg) => pkg.id === id)) {
+        id = dir.replace(/^extensions\//, '').replace(/\//g, '-');
+      }
       packages.push({
-        id: entry.name,
-        name: entry.name,
+        id,
+        name: data.name || id,
         kind: 'npm',
         manifest,
-        changelog: `extensions/${entry.name}/CHANGELOG.md`,
-        aliases: entry.name === 'mrc-agent' ? ['agent'] : [],
-        prefixes: [`extensions/${entry.name}/`],
+        changelog: `${dir}/CHANGELOG.md`,
+        aliases: id === 'mrc-agent' ? ['agent'] : [],
+        prefixes: [`${dir}/`],
         files: [],
       });
+      registered.add(manifest);
+    };
+
+    for (const entry of readdirSync(extensionsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const rootManifest = `extensions/${entry.name}/package.json`;
+      if (existsSync(join(ROOT, rootManifest))) {
+        addExtensionPackage(rootManifest, entry.name);
+      }
+      for (const manifest of collectPackageManifests(join(extensionsDir, entry.name))) {
+        if (manifest !== rootManifest) addExtensionPackage(manifest);
+      }
     }
   }
 
@@ -292,19 +334,17 @@ function packagesForCommit(files, commit) {
     const candidates = scope.split(/[,\/]/).map((part) => part.trim()).filter(Boolean);
     const matched = new Set();
     for (const candidate of candidates) {
-      for (const pkg of PACKAGES) {
-        if (
-          pkg.id.toLowerCase() === candidate ||
-          pkg.name.toLowerCase() === candidate ||
-          pkg.aliases.includes(candidate)
-        ) {
-          matched.add(pkg);
-        }
+      let hits = PACKAGES.filter((pkg) => pkg.id.toLowerCase() === candidate);
+      if (hits.length === 0) {
+        hits = PACKAGES.filter(
+          (pkg) => pkg.name.toLowerCase() === candidate || pkg.aliases.includes(candidate)
+        );
       }
+      for (const pkg of hits) matched.add(pkg);
     }
     if (matched.size > 0) return Array.from(matched);
   }
-  return detectPackagesFromFiles(files);
+  return detectPackagesFromFiles(commit.files ?? files);
 }
 
 function parseCommitMessage(rawMessage) {
@@ -520,8 +560,9 @@ function collectCommitEntries(options) {
   const revs = git(['rev-list', '--reverse', `${options.since}..HEAD`], { allowFailure: true });
   for (const rev of revs ? revs.split(/\r?\n/).filter(Boolean) : []) {
     const message = git(['log', '-1', '--format=%B', rev]);
-    commits.push({ ...parseCommitMessage(message), rev });
-    for (const file of commitFiles(rev)) files.add(file);
+    const revFiles = commitFiles(rev);
+    commits.push({ ...parseCommitMessage(message), rev, files: revFiles });
+    for (const file of revFiles) files.add(file);
   }
   return { commits, files: Array.from(files) };
 }
@@ -761,7 +802,7 @@ function updateChangelog(pkg, newVersion, commits) {
   }
   const content = readFileSync(absolute, 'utf8');
   if (content.includes(`## [${newVersion}]`)) return [];
-  const match = /^## \[/m.exec(content);
+  const match = /^## \[(?!Unreleased\])/m.exec(content);
   let next;
   if (match) {
     const index = match.index;
@@ -830,9 +871,7 @@ function main() {
     for (const commit of relevantCommits) {
       const bump = options.bump ?? bumpForCommit(commit);
       if (!bump) continue;
-      const pkgMatches =
-        options.packages ||
-        packagesForCommit(files, commit).some((match) => match.id === pkg.id);
+      const pkgMatches = packagesForCommit(files, commit).some((match) => match.id === pkg.id);
       if (!pkgMatches) continue;
       commitBumps.push(bump);
     }
@@ -866,10 +905,8 @@ function main() {
     }
 
     const nextVersion = options.setVersion ?? bumpSemver(currentVersion, bump);
-    const packageCommits = relevantCommits.filter(
-      (commit) =>
-        options.packages ||
-        packagesForCommit(files, commit).some((match) => match.id === pkg.id)
+    const packageCommits = relevantCommits.filter((commit) =>
+      packagesForCommit(files, commit).some((match) => match.id === pkg.id)
     );
     plan.push({
       pkg,
