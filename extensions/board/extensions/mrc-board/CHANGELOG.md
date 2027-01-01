@@ -2,16 +2,16 @@
 
 All notable changes to mrc-board will be documented in this file.
 
-## [Unreleased]
+## [0.2.0] - 2027-01-01
+
+### Added
+
+- stable short card IDs (`C-1`, `C-2`, …) stored in SQLite, returned as `shortId` by the HTTP API and MCP tools, accepted anywhere `cardId` is passed, searchable, and shown on cards and in the card modal with a one-click copy-to-clipboard button; added the `get_card` MCP tool
 
 ### Changed
 
 - reduced VSIX size by pruning unused standalone artifacts (sharp/@img image-optimization binaries, font metrics, `.nft.json` trace files, source maps and type declarations)
 - aligned extension packaging with the MRCode extension guidelines: esbuild CJS bundle, `npm run typecheck` / `npm run build` / `npm run package` scripts, marketplace metadata, and LICENSE/CHANGELOG/icon included in the VSIX
-
-### Added
-
-- stable short card IDs (`C-1`, `C-2`, …) stored in SQLite, returned as `shortId` by the HTTP API and MCP tools, accepted anywhere `cardId` is passed, searchable, and shown on cards and in the card modal with a one-click copy-to-clipboard button; added the `get_card` MCP tool
 
 ### Fixed
 

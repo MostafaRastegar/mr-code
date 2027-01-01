@@ -2,7 +2,7 @@
   "name": "mrc-board",
   "displayName": "MRCode Board — Project Task & Bug Board",
   "description": "Local kanban for this project: tasks, bugs and ideas in .opencode/mrc-board/board.db. View it in VS Code or the browser, and let AI agents (mrc-agent / OpenCode) read and change it through MCP.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "MostafaRastegar",
   "license": "MIT",
   "icon": "media/icon.png",

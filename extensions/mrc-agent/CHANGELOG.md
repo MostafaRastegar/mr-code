@@ -2,22 +2,21 @@
 
 All notable changes to mrc-agent will be documented in this file.
 
-## [Unreleased]
+## [1.7.0] - 2027-01-01
 
 ### Added
 
 - `@` mentions now search and insert workspace folders as well as files; selecting a folder attaches its path (`file://` directory URI) instead of its contents and shows it with a folder chip
 - live terminal viewing: composer **Reference terminal** action, `/terminal` slash command, `@terminal` live reference resolved at send time, **Add Terminal Output to Chat** command, and bundled OpenCode `read_terminal` tool backed by the active terminal buffer in MRCode and Visual Studio Code; `read_terminal` supports `waitSeconds` to wait for new output
+- command quick actions insert `/mrc-debug` and `/mrc-deep-plan` into the composer even when the skill list is not loaded
 
 ### Fixed
 
 - terminal references stay compact in the chat instead of pasting large terminal buffers into user messages; the agent reads terminal content on demand through `read_terminal`
-
-### Fixed
-
 - extension contributions now parse leniently (string icons and per-field fallback) and the VSIX packages `builtin/opencode/plugins/mrc-terminal.ts`, fixing missing MRCode Agent view/tool after install
 - live terminal output now shows unavailable/empty state notifications in the webview instead of failing silently, keeps typed `/terminal` text intact when no snapshot is available, and disables the terminal bridge in VS Code so it cannot overwrite MRCode's bridge descriptor
 - Operations panel is now isolated per session: running shells keep their session ID from shell events and metadata, and shells from other sessions no longer appear in the active session
+- commit message generation now handles large diffs without dropping or truncating context
 
 ## [1.6.0] - 2026-12-31
 
