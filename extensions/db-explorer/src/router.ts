@@ -145,17 +145,15 @@ export function createHandlers(deps: RouterDependencies): RpcHandlers {
 
       if (parentKind === 'root') {
         if (engine === 'sqlite') {
-          const objects = await session.listObjects();
-          return objects.map<TreeNode>((object) => ({
-            id: nodeId(profileId, ['object', object.name]),
-            kind: object.objectType === 'view' ? 'view' : 'table',
-            label: object.name,
-            database: 'main',
-            schema: 'main',
-            table: object.name,
-            objectType: object.objectType,
-            hasChildren: true,
-          }));
+          return [
+            {
+              id: nodeId(profileId, ['database', 'main']),
+              kind: 'database',
+              label: 'main',
+              database: 'main',
+              hasChildren: true,
+            } as TreeNode,
+          ];
         }
         const databases = await session.listDatabases();
         return databases.map<TreeNode>((name) => ({
@@ -185,6 +183,7 @@ export function createHandlers(deps: RouterDependencies): RpcHandlers {
           kind: object.objectType === 'view' ? 'view' : 'table',
           label: object.name,
           database,
+          schema: engine === 'sqlite' ? 'main' : undefined,
           table: object.name,
           objectType: object.objectType,
           hasChildren: true,

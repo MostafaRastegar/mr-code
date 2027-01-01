@@ -12,9 +12,11 @@ import { QueryTab } from './QueryTab';
 import { RedisTab } from './RedisTab';
 import { ErTab } from './ErTab';
 import { DashboardTab } from './DashboardTab';
+import { DatabaseBrowser, type BrowserTableTarget } from './DatabaseBrowser';
 import {
   IconCode,
   IconDashboard,
+  IconDatabase,
   IconGraph,
   IconKey,
   IconLock,
@@ -75,6 +77,24 @@ function tabIcon(tab: WorkTab) {
   return <IconDashboard size={12} />;
 }
 
+function quoteBrowserIdentifier(engine: DbProfile['engine'], name: string): string {
+  const quote = engine === 'clickhouse' ? '`' : '"';
+  return `${quote}${name.replaceAll(quote, `${quote}${quote}`)}${quote}`;
+}
+
+function buildPreviewQuery(profile: DbProfile, target: BrowserTableTarget): string {
+  const table = quoteBrowserIdentifier(profile.engine, target.table);
+  if (profile.engine === 'postgres') {
+    const schema = quoteBrowserIdentifier(profile.engine, target.schema || 'public');
+    return `SELECT * FROM ${schema}.${table} LIMIT 100;`;
+  }
+  if (profile.engine === 'clickhouse') {
+    const database = target.database || profile.database;
+    return database ? `SELECT * FROM ${quoteBrowserIdentifier(profile.engine, database)}.${table} LIMIT 100;` : `SELECT * FROM ${table} LIMIT 100;`;
+  }
+  return `SELECT * FROM ${table} LIMIT 100;`;
+}
+
 export function WorkbenchApp({ profileId }: WorkbenchAppProps) {
   const [profile, setProfile] = useState<DbProfile | null>(null);
   const [config, setConfig] = useState<ExtensionConfig>({ defaultPageSize: 100, maxRows: 5000, confirmDestructive: true });
@@ -86,6 +106,7 @@ export function WorkbenchApp({ profileId }: WorkbenchAppProps) {
   const [dashboard, setDashboard] = useState<ChartWidget[]>([]);
   const [tabs, setTabs] = useState<WorkTab[]>([]);
   const [activeTabId, setActiveTabId] = useState('');
+  const [browserOpen, setBrowserOpen] = useState(true);
   const tabsRef = useRef<WorkTab[]>([]);
   tabsRef.current = tabs;
   const activeTabRef = useRef('');
@@ -243,6 +264,14 @@ export function WorkbenchApp({ profileId }: WorkbenchAppProps) {
     await rpc.request('dashboard.save', { profileId, widgets });
   }, [profileId]);
 
+  const openTableQuery = useCallback(
+    (target: BrowserTableTarget) => {
+      if (!profile) return;
+      addQueryTab(buildPreviewQuery(profile, target), target.database, target.schema);
+    },
+    [profile, addQueryTab]
+  );
+
   const handleReconnect = async () => {
     const ok = await connectToProfile();
     if (ok && !anyTabAddedRef.current) {
@@ -250,6 +279,12 @@ export function WorkbenchApp({ profileId }: WorkbenchAppProps) {
       else addQueryTab();
     }
   };
+
+  const activeTab = tabs.find((tab) => tab.id === activeTabId) || null;
+  const activeTableTarget =
+    activeTab && activeTab.kind === 'table'
+      ? { database: activeTab.database, schema: activeTab.schema, table: activeTab.table }
+      : null;
 
   if (bootError) {
     return (
@@ -293,6 +328,13 @@ export function WorkbenchApp({ profileId }: WorkbenchAppProps) {
         <div className="wb-header-actions">
           {!isRedis ? (
             <>
+              <button
+                className={`db-btn secondary small${browserOpen ? ' active' : ''}`}
+                onClick={() => setBrowserOpen((open) => !open)}
+                title={browserOpen ? 'Hide database browser' : 'Show database browser'}
+              >
+                <IconDatabase size={12} /> Explorer
+              </button>
               <button className="db-btn small" onClick={() => addQueryTab()} title="Open a new SQL query tab">
                 <IconPlus size={12} /> New Query
               </button>
@@ -320,6 +362,18 @@ export function WorkbenchApp({ profileId }: WorkbenchAppProps) {
         </div>
       </header>
 
+      <div className="wb-body">
+        {!isRedis && browserOpen ? (
+          <aside className="wb-browser-pane">
+            <DatabaseBrowser
+              profile={profile}
+              activeTable={activeTableTarget}
+              onOpenTable={addTableTab}
+              onOpenQuery={openTableQuery}
+            />
+          </aside>
+        ) : null}
+        <div className="wb-main">
       <nav className="wb-tabs">
         {tabs.map((tab) => (
           <div
@@ -402,6 +456,8 @@ export function WorkbenchApp({ profileId }: WorkbenchAppProps) {
             </div>
           </div>
         ) : null}
+      </div>
+        </div>
       </div>
     </div>
   );
