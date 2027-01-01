@@ -9,15 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- db-explorer README and documentation site now include screenshots of the connections/schema tree, workbench database browser and table data, SQL editor, ER diagram, dashboard, and Redis browser (using absolute raw GitHub URLs in the extension README, matching mrc-board)
+- db-explorer workbench now has a toggleable **Explorer** pane that lists databases, PostgreSQL schemas, and tables/views without writing SQL; clicking a table opens its data tab and a per-table query action opens a prefilled `SELECT ... LIMIT 100` query, and SQLite now shows a `main` database node above its tables in the sidebar and workbench
+- image, SVG and CSV/TSV previews in the editor: raster images (`png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `ico`, `avif`, `apng`, `tif`, `tiff`) open in a zoomable image preview; SVG opens as highlighted XML with a rendered preview toggle; CSV/TSV opens with distinct delimiter/header/string/number/text syntax highlighting and a table preview toggle (Ctrl+Shift+V); added `read_file_data_url` for Tauri, remote server, and browser mode
+- mrc-agent `@` mentions now include workspace folders and attach the selected folder path (`file://` directory URI) instead of its contents, with a folder chip in the composer
 - mrc-board extension package is much smaller: the standalone server bundle now prunes unused sharp/@img binaries, font metrics, `.nft.json` traces, source maps and type declarations
 - mrc-board cards now have stable short IDs (`C-1`, `C-2`, …) shown on every card and in the card modal with a one-click copy-to-clipboard button; search, HTTP API and MCP tools accept the short ID or full UUID, plus a new `get_card` MCP tool
 - mrc-board extension packaging follows the MRCode extension guidelines: esbuild CJS bundle, `npm run typecheck` / `npm run build` / `npm run package` scripts, Marketplace metadata (repository, icon, banner), and LICENSE/CHANGELOG included in the VSIX
+- mrc-board extension README now includes board screenshots using absolute raw GitHub URLs (same addressing convention as mrc-agent), so images render in the published Marketplace description
 - responsive mobile layout for narrow viewports: bottom Activity Bar, slide-over sidebars, bottom panel sheet, touch-friendly controls, full-screen dialogs, and stacked split columns
 - VS Code-style **Reveal in File Manager** and **Open Workspace Folder in File Manager** context-menu actions, **Copy Path** / **Copy Relative Path** in the editor context menu, and the `File: Reveal Active File in File Manager` command palette entry
 - mrc-agent live terminal viewing: read the active MRCode terminal buffer through the composer **Add terminal output** action, `/terminal`, the **Add Terminal Output to Chat** command, and the OpenCode `read_terminal` tool
 
 ### Fixed
 
+- mrc-board now starts in MRCode: the bundled extension-host Node.js runtime was upgraded from v20.19.0 to v22.24.0, which provides the built-in `node:sqlite` module the board server and MCP server require (previously every board API request returned HTTP 500 and extension activation timed out)
 - clicking the **mrc-board** Activity Bar icon now opens the board in a movable editor tab (and focuses the existing tab) instead of opening a sidebar split view in both MRCode and VS Code
 - mrc-agent `@terminal` / `/terminal` now keep chat messages compact by inserting a live terminal reference instead of pasting the terminal buffer; `read_terminal` accepts `waitSeconds` (up to 30) to wait for new output while following logs
 - mrc-agent `@terminal` mention now resolves to the latest terminal output at send time, and live terminal reading works in both MRCode and Visual Studio Code (using VS Code terminal copy commands via a separate bridge descriptor)
