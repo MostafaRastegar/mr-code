@@ -82,6 +82,12 @@ To use the terminal, Git, remote workspaces, search, and the Agent from the brow
 
 ---
 
+## Mobile browsers and narrow windows
+
+MRCode's responsive mobile layout works in browser mode as well as the desktop app. At widths of **820px and below**, the Activity Bar moves to the bottom, sidebars open as drawers, the panel docks below the editor, and Settings/Extensions/palette dialogs become full-screen sheets sized for touch. Landscape orientation is recommended for comfortable code editing on phones. Local browser workspaces still require a secure context (`localhost` or HTTPS) for the File System Access API; remote workspaces work through `mrcode-server` as usual. See [Interface Tour → Narrow widths and mobile layout](../user-guide/ui-tour.md#narrow-widths-and-mobile-layout).
+
+---
+
 ## Learn more
 
 - [Remote Server](remote-server.md)

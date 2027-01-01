@@ -17,16 +17,17 @@ All actions open the Agent sidebar and pre-fill a structured prompt with the tar
 
 ## Commands reference
 
-| Command | Palette title | Keybinding | Editor context menu | Explorer context menu |
-|---|---|---|---|---|
-| `mrc-agent.addSelectionToChat` | Add Selection to Chat | ++ctrl+alt+a++ (selection + text focus) | Yes (when a selection exists) | — |
-| `mrc-agent.addFileToChat` | Add File to Chat | ++ctrl+alt+f++ (text focus) | Yes | — |
-| `mrc-agent.fixWithAgent` | Fix with Agent | — | Yes | Yes |
-| `mrc-agent.explainWithAgent` | Explain with Agent | — | Yes | Yes |
-| `mrc-agent.reviewWithAgent` | Review Code with Agent | — | Yes | Yes |
-| `mrc-agent.refactorWithAgent` | Refactor with Agent | — | Yes | Yes |
-| `mrc-agent.debugWithAgent` | Debug with Agent | — | Yes | Yes |
-| `mrc-agent.deepPlanWithAgent` | Deep Plan with Agent | — | Yes | Yes |
+| Command | Palette title | Keybinding | Editor context menu | Explorer context menu | Terminal context menu |
+|---|---|---|---|---|---|
+| `mrc-agent.addSelectionToChat` | Add Selection to Chat | ++ctrl+alt+a++ (selection + text focus) | Yes (when a selection exists) | — | — |
+| `mrc-agent.addFileToChat` | Add File to Chat | ++ctrl+alt+f++ (text focus) | Yes | — | — |
+| `mrc-agent.addTerminalToChat` | Add Terminal Output to Chat | — | — | — | Yes |
+| `mrc-agent.fixWithAgent` | Fix with Agent | — | Yes | Yes | — |
+| `mrc-agent.explainWithAgent` | Explain with Agent | — | Yes | Yes | — |
+| `mrc-agent.reviewWithAgent` | Review Code with Agent | — | Yes | Yes | — |
+| `mrc-agent.refactorWithAgent` | Refactor with Agent | — | Yes | Yes | — |
+| `mrc-agent.debugWithAgent` | Debug with Agent | — | Yes | Yes | — |
+| `mrc-agent.deepPlanWithAgent` | Deep Plan with Agent | — | Yes | Yes | — |
 
 On macOS, use ++cmd+alt+a++ and ++cmd+alt+f++ for the two add-to-chat shortcuts.
 
@@ -48,6 +49,17 @@ Adds the current file to the Agent sidebar.
 - From the Explorer, the file/folder context menu only shows the six agent actions; use the editor command or palette for Add File to Chat.
 - If no file is open, the extension shows **MRCode Agent: open a file to add to chat**.
 
+## Add Terminal Output to Chat
+
+Adds a live reference to the active MRCode integrated terminal so the agent can read logs, build errors, or test output on demand with the `read_terminal` tool. The terminal text is not pasted into your chat message.
+
+- Run **MRCode Agent: Add Terminal Output to Chat** from the Command Palette or the terminal context menu, click the terminal button in the composer tools row, or type `/terminal` or `@terminal` in the composer.
+- The agent calls `read_terminal` to read the active terminal buffer; selected terminal text is included separately when available.
+- The tool returns the most recent 200 lines by default and can request up to 2000 lines. Pass `waitSeconds` to wait for new output, or call it repeatedly to follow a running command.
+- If no terminal is open or its output is unavailable, the extension reports that clearly.
+
+Use `/terminal <question>` to send a question with an `@terminal` reference attached. See [Composer → Live terminal output](composer.md#live-terminal-output).
+
 ## Fix, Explain, Review, Refactor, Debug, Deep Plan
 
 These actions share the same flow:
@@ -62,7 +74,7 @@ These actions share the same flow:
    - the selected snippet when a selection was used
 4. Review the prompt in the composer and send it (or edit it first).
 
-The composer tools row also provides quick-access buttons for **Debug with Agent** and **Deep Plan**, which attach the matching skills without inserting a slash command into the composer.
+The composer tools row also provides quick-access buttons for **Debug with Agent** and **Deep Plan**, which insert `/mrc-debug` or `/mrc-deep-plan` into the composer at the cursor. The slash command runs the matching skill in the background, so no skill file is attached.
 
 !!! note "Folders"
     Explorer actions require a file target. If you run an action on a folder, the extension shows **MRCode Agent: choose a file, not a folder**.

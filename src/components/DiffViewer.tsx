@@ -6,6 +6,7 @@ import { settingsStore } from '../lib/settings-store';
 import { initializeMonaco } from '../lib/monaco-loader';
 import { IconFileDiff } from '@tabler/icons-react';
 import { get } from '../lib/store';
+import { useIsMobileViewport } from '../lib/use-viewport';
 import './DiffViewer.css';
 
 export interface DiffViewerProps {
@@ -39,6 +40,9 @@ export default function DiffViewer({
   const monacoRef = useRef<typeof import('monaco-editor') | null>(null);
   const propsRef = useRef({ originalContent, modifiedContent, language });
   propsRef.current = { originalContent, modifiedContent, language };
+  const isMobile = useIsMobileViewport();
+  const isMobileRef = useRef(isMobile);
+  isMobileRef.current = isMobile;
 
   function updateDiff() {
     const diffEditor = diffEditorRef.current;
@@ -85,13 +89,13 @@ export default function DiffViewer({
       const currentSettings = get(settingsStore);
       const diffEditor = monaco.editor.createDiffEditor(containerRef.current, {
         enableSplitViewResizing: true,
-        renderSideBySide: true,
+        renderSideBySide: !isMobileRef.current,
         readOnly: true,
         automaticLayout: true,
         theme: getMonacoTheme(currentSettings.theme.colorTheme),
         fontFamily: currentSettings.editor.fontFamily,
         fontSize: currentSettings.editor.fontSize,
-        minimap: { enabled: true },
+        minimap: { enabled: !isMobileRef.current },
         scrollBeyondLastLine: false,
       });
       diffEditorRef.current = diffEditor;
@@ -134,6 +138,15 @@ export default function DiffViewer({
       }
     };
   }, []);
+
+  useEffect(() => {
+    const diffEditor = diffEditorRef.current;
+    if (!diffEditor) return;
+    diffEditor.updateOptions({
+      renderSideBySide: !isMobile,
+      minimap: { enabled: !isMobile },
+    });
+  }, [isMobile]);
 
   // Update when props change
   useEffect(() => {

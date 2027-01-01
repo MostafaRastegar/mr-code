@@ -62,6 +62,7 @@ The vertical strip on the left switches the sidebar view. Built-in items, top to
 | **Run and Debug** | Run configurations, variables, call stack, breakpoints | — |
 | **Extensions** | Marketplace and installed extensions | ++ctrl+shift+x++ |
 | **MRCode Agent** | Agent sidebar (extension, when installed) | — |
+| **mrc-board** | Task & bug board in a movable editor tab (extension, when installed) | — |
 
 Activity Bar items can be reordered by dragging, and the location/size is configurable from **Customize Layout**. Extensions can contribute additional Activity Bar containers (the MRCode Agent icon is one).
 
@@ -73,7 +74,7 @@ Activity Bar items can be reordered by dragging, and the location/size is config
 
 The sidebar shows the view for the active Activity Bar item:
 
-- **Explorer** — workspace folders, file tree, file actions (new file/folder, rename, delete, copy/paste, duplicate, refresh, collapse all), **Open Folder**, and the **Remote Server** plug icon in the toolbar.
+- **Explorer** — workspace folders, file tree, file actions (new file/folder, rename, delete, copy/paste, duplicate, refresh, collapse all, reveal in OS file manager), **Open Folder**, and the **Remote Server** plug icon in the toolbar.
 - **Search** — search box, include/exclude patterns, replace, match toggles, and grouped results.
 - **Source Control** — changes list, commit message box, branch switcher, and git actions.
 - **Run and Debug** — run configurations, variables, watch, call stack, breakpoints.
@@ -129,6 +130,25 @@ The status bar along the bottom contains, from left to right:
 - **Feedback** button
 
 ![Status bar close-up](../assets/screenshots/ui/statusbar.png)
+
+---
+
+## Narrow widths and mobile layout
+
+At viewport widths of **820px and below**, MRCode automatically switches to a compact, touch-friendly layout:
+
+- The **Activity Bar** moves to the bottom of the window as a horizontally scrollable navigation bar with larger touch targets.
+- The **Primary Side Bar** and **Secondary Side Bar** open as slide-over drawers above the editor with a backdrop. Opening a file closes the drawer automatically, and tapping the backdrop or the active Activity Bar item closes it too.
+- The **Panel** (Problems, Output, Debug Console, Terminal, Git History) docks under the editor as a bounded bottom sheet; maximize and close controls remain in the panel tab bar.
+- The **Title Bar** keeps the project name, **Customize Layout**, and window controls; layout preset buttons and the new-file/new-window shortcuts collapse to leave room.
+- Editor tabs and the editor toolbar scroll horizontally with larger close targets. The minimap is hidden, the breadcrumb row is compact, and split columns stack vertically so multi-column layouts remain usable.
+- The **Status Bar** scrolls horizontally and drops the zoom controls on the narrowest screens.
+- Dialogs adapt to the viewport: **Settings**, **Extensions**, **Diff Viewer**, **Resource Metrics**, and command/quick-open palettes become full-screen or near-full-screen sheets, Settings tabs become a horizontal strip, and inputs use touch-friendly heights. The diff viewer switches to inline view and disables the minimap on narrow widths.
+- Safe-area insets are respected for bottom navigation, status bars, and full-screen sheets on notched/handheld devices.
+
+<!-- SCREENSHOT: screenshots/ui/mobile-layout.png -->
+!!! screenshot "Narrow viewport (≤820px) → Mobile layout with bottom Activity Bar and Explorer drawer open"
+    Capture the editor with the bottom Activity Bar, the slide-over Explorer drawer and backdrop, and a narrow-width Settings or Extension Gallery sheet. Use a phone-sized viewport.
 
 ---
 

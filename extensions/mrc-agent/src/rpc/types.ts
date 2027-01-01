@@ -1,5 +1,6 @@
 import type { AgentManager } from '../opencode/manager';
 import type { AutoApproveSettings, AutoApproveSettingKey } from '../autoApprove';
+import type { TerminalContentSnapshot, TerminalReadOptions } from '../terminalContent';
 
 export interface AgentModelProfile {
   providerID: string;
@@ -56,6 +57,7 @@ export interface HostDeps {
   syncSessionPermissions(sessionId: string): Promise<void>;
   readFile(path: string): Promise<string>;
   openTextDocument(path: string): Promise<void>;
+  readTerminalContent(options: TerminalReadOptions): Promise<TerminalContentSnapshot>;
   setBinaryPath(path: string): Promise<void>;
   runInTerminal(command: string, title?: string): Promise<void>;
   openExternal(url: string): Promise<void>;

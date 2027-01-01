@@ -572,6 +572,8 @@ export async function browserInvoke<T>(command: string, args?: any): Promise<T> 
       return BUILTIN_MENU_ITEMS.filter((item) => item.location === a.location) as T;
     case 'get_menu_items_filtered':
       return BUILTIN_MENU_ITEMS.filter((item) => item.location === a.location) as T;
+    case 'reveal_in_file_manager':
+      throw new Error('Revealing files in the OS file manager is only available in the desktop app.');
     case 'get_platform':
       return currentPlatform() as T;
     case 'get_resource_metrics':

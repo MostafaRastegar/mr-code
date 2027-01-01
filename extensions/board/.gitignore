@@ -1,0 +1,18 @@
+node_modules
+.next
+out
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+
+# board SQLite side files (the .db itself is meant to be committed with the project)
+*.db-wal
+*.db-shm
+*.db-journal
+*.db.tmp
+
+# generated when building the VS Code extension
+extensions/mrc-board/node_modules
+extensions/mrc-board/dist
+extensions/mrc-board/server
+extensions/mrc-board/mcp

@@ -72,6 +72,7 @@
     "onCommand:mrc-agent.stopCommitGeneration",
     "onCommand:mrc-agent.addSelectionToChat",
     "onCommand:mrc-agent.addFileToChat",
+    "onCommand:mrc-agent.addTerminalToChat",
     "onCommand:mrc-agent.fixWithAgent",
     "onCommand:mrc-agent.explainWithAgent",
     "onCommand:mrc-agent.reviewWithAgent",
@@ -171,6 +172,11 @@
         "category": "MRCode Agent"
       },
       {
+        "command": "mrc-agent.addTerminalToChat",
+        "title": "Add Terminal Output to Chat",
+        "category": "MRCode Agent"
+      },
+      {
         "command": "mrc-agent.fixWithAgent",
         "title": "Fix with Agent",
         "category": "MRCode Agent"
@@ -243,6 +249,13 @@
           "command": "mrc-agent.deepPlanWithAgent",
           "title": "Deep Plan with Agent",
           "group": "6_agent"
+        }
+      ],
+      "terminal/context": [
+        {
+          "command": "mrc-agent.addTerminalToChat",
+          "title": "Add Terminal Output to Chat",
+          "group": "5_chat"
         }
       ],
       "explorer/context": [

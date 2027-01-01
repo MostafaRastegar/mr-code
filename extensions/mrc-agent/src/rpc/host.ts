@@ -6,6 +6,7 @@ import {
 } from './types';
 
 import { detectGitChanges } from '../git-commit';
+import { normalizeTerminalOptions } from '../terminalContent';
 
 
 export const routes: Record<string, RpcRoute> = {
@@ -102,6 +103,10 @@ export const routes: Record<string, RpcRoute> = {
   host_open_text_document: async (args, deps) => {
       await deps.openTextDocument(args.path);
       return null;
+  },
+
+  host_read_terminal: async (args, deps) => {
+      return deps.readTerminalContent(normalizeTerminalOptions(args));
   },
 
   host_run_in_terminal: async (args, deps) => {

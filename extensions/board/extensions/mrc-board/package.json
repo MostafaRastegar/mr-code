@@ -1,0 +1,159 @@
+{
+  "name": "mrc-board",
+  "displayName": "MRCode Board — Project Task & Bug Board",
+  "description": "Local kanban for this project: tasks, bugs and ideas in .opencode/mrc-board/board.db. View it in VS Code or the browser, and let AI agents (mrc-agent / OpenCode) read and change it through MCP.",
+  "version": "0.1.0",
+  "publisher": "MostafaRastegar",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#fff1f7",
+    "theme": "light"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MostafaRastegar/mr-code.git",
+    "directory": "extensions/board/extensions/mrc-board"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "kanban",
+    "board",
+    "tasks",
+    "bugs",
+    "todo",
+    "mcp",
+    "opencode",
+    "mrcode",
+    "mrc-agent"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:mrc-board.view",
+    "onCommand:mrc-board.openBoard",
+    "onCommand:mrc-board.openInBrowser",
+    "onCommand:mrc-board.setupAgent",
+    "onCommand:mrc-board.copyManualSetup",
+    "onCommand:mrc-board.restartServer"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "mrc-board",
+          "title": "mrc-board",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "mrc-board": [
+        {
+          "type": "webview",
+          "id": "mrc-board.view",
+          "name": "Project Board",
+          "contextualTitle": "mrc-board"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "mrc-board.openBoard",
+        "title": "Open Board in Editor Tab",
+        "category": "mrc-board",
+        "icon": "$(layout)"
+      },
+      {
+        "command": "mrc-board.openInBrowser",
+        "title": "Open Board in Browser",
+        "category": "mrc-board",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "mrc-board.setupAgent",
+        "title": "Set up MCP & Skill for Agents",
+        "category": "mrc-board",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "mrc-board.restartServer",
+        "title": "Restart Board Server",
+        "category": "mrc-board",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "mrc-board.copyManualSetup",
+        "title": "Copy Manual MCP Setup Command",
+        "category": "mrc-board"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "mrc-board.openBoard",
+          "when": "view == mrc-board.view",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mrc-board.openInBrowser",
+          "when": "view == mrc-board.view",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mrc-board.restartServer",
+          "when": "view == mrc-board.view",
+          "group": "navigation@3"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "mrc-board",
+      "properties": {
+        "mrc-board.port": {
+          "type": "number",
+          "default": 47123,
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Preferred local port for the board server. If it is taken, the next free port is used."
+        },
+        "mrc-board.network": {
+          "type": "string",
+          "enum": [
+            "loopback",
+            "lan"
+          ],
+          "enumDescriptions": [
+            "Only this computer can open the board (http://127.0.0.1:port).",
+            "Also reachable from other devices on your network. The board has no login — use only on trusted networks."
+          ],
+          "default": "loopback",
+          "description": "Who can reach the local board server."
+        },
+        "mrc-board.autoSetup": {
+          "type": "boolean",
+          "default": true,
+          "description": "On activation, write the mrc-board MCP server and skill into this project's .opencode folder so agents (mrc-agent / OpenCode) can read and change the board."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "package": "npm run build && vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3"
+  }
+}

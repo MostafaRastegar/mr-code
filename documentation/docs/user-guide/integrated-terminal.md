@@ -64,6 +64,22 @@ pub fn list_terminals(
 
 ---
 
+## Agent Access to Terminal Output
+
+MRCode Agent can read the currently open terminal live. The frontend registers each xterm.js instance in the terminal registry (`src/lib/terminal-registry.ts`), and the built-in `mrcode.terminal.getContent` command returns a snapshot of the active terminal's buffer, selection, size, and open terminal list.
+
+Use any of these entry points:
+
+- **MRCode Agent: Add Terminal Output to Chat** from the Command Palette or the terminal context menu
+- The **Reference terminal** button in the Agent composer tools row
+- `/terminal` (or `/terminal <question>`) in the Agent composer
+- `@terminal` in the Agent composer, which stays a compact reference in the chat
+- The bundled OpenCode `read_terminal` tool, which reads the active terminal on demand and accepts `waitSeconds` (up to 30) to wait for new output
+
+Snapshots include the most recent 200 lines by default (the tool can request up to 2000) and clearly mark when output was truncated. If text is selected in the terminal, it is included separately. Terminal text is read on demand by the tool and is not pasted into the user's chat message. Reading terminal output works in both MRCode (from the xterm.js buffer) and Visual Studio Code (from the active terminal buffer).
+
+---
+
 ## Split Terminals
 
 You can split a terminal horizontally to view two terminals side by side within the same panel.

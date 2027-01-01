@@ -7,6 +7,7 @@ import { workspaceStore } from '../stores/workspace';
 import { editorPathToUri, editorStore } from '../stores/editor';
 import { get } from '../lib/store';
 import { resolveLanguageForFile } from '../lib/language-resolver';
+import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { settingsStore } from '../lib/settings-store';
 import { getMonacoInstance } from '../lib/monaco-instance';
 import { showAlertPrompt, showConfirmPrompt } from '../stores/windowPrompt';

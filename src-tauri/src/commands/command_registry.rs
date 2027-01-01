@@ -418,6 +418,14 @@ impl CommandRegistry {
                 when: None,
             },
             CommandInfo {
+                id: "revealFileInOS".to_string(),
+                label: "File: Reveal Active File in File Manager".to_string(),
+                category: Some("File".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: None,
+                when: None,
+            },
+            CommandInfo {
                 id: "editor.action.commentLine".to_string(),
                 label: "Edit: Toggle Line Comment".to_string(),
                 category: Some("Edit".to_string()),

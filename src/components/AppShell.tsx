@@ -2,6 +2,7 @@
 import { getCurrentWindow, invoke } from '../lib/tauri';
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { IconX } from '@tabler/icons-react';
 import ActivityBar from './ActivityBar';
 import Sidebar from './Sidebar';
 import SecondarySidebar, { VIEW_DRAG_MIME } from './SecondarySidebar';
@@ -16,6 +17,8 @@ import { settingsStore } from '../lib/settings-store';
 import { initializeSettingsSync, disposeSettingsSync } from '../lib/settings-sync';
 import '../lib/keybinding-manager';
 import { useStoreSelector, useStoreValue } from '../lib/hooks';
+import { useIsMobileViewport } from '../lib/use-viewport';
+import { WindowEventName } from '../lib/contracts/events';
 import {
   windowPromptStore,
   localInputBoxStore,
@@ -87,6 +90,7 @@ export default function AppShell() {
   const appError = useStoreValue(appErrorStore);
   const phase = useStoreValue(startupPhase);
   const wb = useStoreValue(workbenchLayoutStore);
+  const isMobile = useIsMobileViewport();
 
   const [shellState, setShellState] = useState<AppShellState>(createDefaultAppShellState);
   const shellStateRef = useRef(shellState);
@@ -193,6 +197,21 @@ export default function AppShell() {
   }, []);
 
   useEffect(() => {
+    if (!isMobile) return;
+    const handleCloseMobileOverlays = () => {
+      if (workbenchLayoutStore.getState().primarySidebarVisible) {
+        workbenchLayoutStore.setPrimarySidebarVisible(false);
+      }
+      if (workbenchLayoutStore.getState().secondarySidebarVisible) {
+        workbenchLayoutStore.setSecondarySidebarVisible(false);
+      }
+    };
+    window.addEventListener(WindowEventName.closeMobileOverlays, handleCloseMobileOverlays);
+    return () =>
+      window.removeEventListener(WindowEventName.closeMobileOverlays, handleCloseMobileOverlays);
+  }, [isMobile]);
+
+  useEffect(() => {
     const disposeEditorSession = initializeEditorSessionPersistence();
     const phase = startupPhase.getState();
     if (phase === 'Booting' || phase === 'Mounted' || phase === 'ShellReady') {
@@ -254,15 +273,19 @@ export default function AppShell() {
   );
 
   const zen = wb.zenMode;
-  const showActivityBar = !zen && activityBarLocation !== 'hidden';
-  const activityBarPosition =
-    activityBarLocation === 'top' || activityBarLocation === 'bottom'
+  const showActivityBar = !zen && (isMobile || activityBarLocation !== 'hidden');
+  const activityBarPosition = isMobile
+    ? 'bottom'
+    : activityBarLocation === 'top' || activityBarLocation === 'bottom'
       ? activityBarLocation
       : sideBarLocation === 'right'
         ? 'right'
         : 'left';
-  const activityBarOrientation =
-    activityBarPosition === 'top' || activityBarPosition === 'bottom' ? 'horizontal' : 'vertical';
+  const activityBarOrientation = isMobile
+    ? 'horizontal'
+    : activityBarPosition === 'top' || activityBarPosition === 'bottom'
+      ? 'horizontal'
+      : 'vertical';
   const activityBar = showActivityBar ? (
     <ActivityBar
       sidebarVisible={wb.primarySidebarVisible}
@@ -422,6 +445,149 @@ export default function AppShell() {
     workbenchLayoutStore.setViewLocation(viewId, 'primary');
   };
 
+  const overlays = (
+    <>
+      <ToastContainer />
+      <RemoteDialog />
+
+      <Suspense fallback={null}>
+        {windowPrompt && <WindowPromptModal prompt={windowPrompt} />}
+        {quickPick && <QuickPickModal request={quickPick} />}
+        {inputBox && <InputBoxModal request={inputBox} />}
+        {localInputBox && <LocalInputBoxModal request={localInputBox} />}
+        {diff && <DiffViewerOverlay />}
+        {appError && <ErrorOverlay error={appError} />}
+
+        {shellState.commandPaletteVisible && (
+          <CommandPalette
+            visible
+            onClose={() =>
+              appShellController.setOverlayVisibility('commandPaletteVisible', false)
+            }
+          />
+        )}
+        {shellState.quickOpenVisible && (
+          <QuickOpen
+            visible
+            onClose={() => appShellController.setOverlayVisibility('quickOpenVisible', false)}
+          />
+        )}
+        {shellState.symbolSearchVisible && (
+          <SymbolSearch
+            visible
+            onClose={() => appShellController.setOverlayVisibility('symbolSearchVisible', false)}
+          />
+        )}
+        {shellState.galleryVisible && (
+          <ExtensionGallery
+            visible
+            onClose={() => appShellController.setOverlayVisibility('galleryVisible', false)}
+          />
+        )}
+        {shellState.settingsVisible && (
+          <SettingsModal
+            visible
+            onClose={() => appShellController.setOverlayVisibility('settingsVisible', false)}
+          />
+        )}
+        {shellState.metricsVisible && (
+          <ResourceMetrics
+            visible
+            onVisibleChange={(visible) =>
+              appShellController.setOverlayVisibility('metricsVisible', visible)
+            }
+          />
+        )}
+        <ExtensionWebviewPanels />
+        <ProgressOverlay />
+      </Suspense>
+    </>
+  );
+
+  if (isMobile) {
+    const closeMobileDrawers = () => {
+      if (workbenchLayoutStore.getState().primarySidebarVisible) {
+        workbenchLayoutStore.setPrimarySidebarVisible(false);
+      }
+      if (workbenchLayoutStore.getState().secondarySidebarVisible) {
+        workbenchLayoutStore.setSecondarySidebarVisible(false);
+      }
+    };
+    const editorHiddenByPanel = panelVisible && panelMaximized;
+    return (
+      <main
+        className={`app theme-${theme} mobile-mode${
+          density === 'compact' ? ' density-compact' : ''
+        }${zen ? ' zen-mode' : ''}`}
+      >
+        {!zen && <TitleBar />}
+        <div className="mobile-workbench">
+          <div
+            className="mobile-editor-region"
+            style={editorHiddenByPanel ? { display: 'none' } : undefined}
+          >
+            <div className="editor-container" data-command-focus="editor">
+              <LayoutGrid />
+            </div>
+          </div>
+
+          {panelVisible && (
+            <div
+              className={`mobile-panel-region${panelMaximized ? ' panel-maximized' : ''}`}
+              style={
+                panelMaximized ? undefined : { height: `min(${wb.panelSize}px, 38dvh)` }
+              }
+            >
+              <PanelArea />
+            </div>
+          )}
+
+          {(primaryVisible || secondaryVisible) && (
+            <div className="mobile-drawer-backdrop" onClick={closeMobileDrawers} />
+          )}
+
+          {primaryVisible && (
+            <aside
+              className={`mobile-drawer mobile-primary-drawer ${
+                sideBarLocation === 'right' ? 'right' : 'left'
+              }`}
+              aria-label="Primary sidebar"
+            >
+              <div
+                className={`sidebar-container${sideBarLocation === 'right' ? ' sidebar-right' : ''}`}
+                data-command-focus="sidebar"
+              >
+                <Sidebar />
+              </div>
+            </aside>
+          )}
+
+          {secondaryVisible && (
+            <aside
+              className={`mobile-drawer mobile-secondary-drawer ${
+                sideBarLocation === 'right' ? 'left' : 'right'
+              }`}
+              aria-label="Secondary sidebar"
+            >
+              <button
+                type="button"
+                className="mobile-drawer-close"
+                aria-label="Close secondary sidebar"
+                onClick={closeMobileDrawers}
+              >
+                <IconX size={16} />
+              </button>
+              <SecondarySidebar />
+            </aside>
+          )}
+        </div>
+        {!zen && <StatusBar />}
+        {showActivityBar && activityBar}
+        {overlays}
+      </main>
+    );
+  }
+
   return (
     <main
       className={`app theme-${theme}${density === 'compact' ? ' density-compact' : ''}${
@@ -543,61 +709,7 @@ export default function AppShell() {
       {activityBarPosition === 'bottom' && activityBar}
 
       {!zen && <StatusBar />}
-
-      <ToastContainer />
-      <RemoteDialog />
-
-      <Suspense fallback={null}>
-        {windowPrompt && <WindowPromptModal prompt={windowPrompt} />}
-        {quickPick && <QuickPickModal request={quickPick} />}
-        {inputBox && <InputBoxModal request={inputBox} />}
-        {localInputBox && <LocalInputBoxModal request={localInputBox} />}
-        {diff && <DiffViewerOverlay />}
-        {appError && <ErrorOverlay error={appError} />}
-
-        {shellState.commandPaletteVisible && (
-          <CommandPalette
-            visible
-            onClose={() =>
-              appShellController.setOverlayVisibility('commandPaletteVisible', false)
-            }
-          />
-        )}
-        {shellState.quickOpenVisible && (
-          <QuickOpen
-            visible
-            onClose={() => appShellController.setOverlayVisibility('quickOpenVisible', false)}
-          />
-        )}
-        {shellState.symbolSearchVisible && (
-          <SymbolSearch
-            visible
-            onClose={() => appShellController.setOverlayVisibility('symbolSearchVisible', false)}
-          />
-        )}
-        {shellState.galleryVisible && (
-          <ExtensionGallery
-            visible
-            onClose={() => appShellController.setOverlayVisibility('galleryVisible', false)}
-          />
-        )}
-        {shellState.settingsVisible && (
-          <SettingsModal
-            visible
-            onClose={() => appShellController.setOverlayVisibility('settingsVisible', false)}
-          />
-        )}
-        {shellState.metricsVisible && (
-          <ResourceMetrics
-            visible
-            onVisibleChange={(visible) =>
-              appShellController.setOverlayVisibility('metricsVisible', visible)
-            }
-          />
-        )}
-        <ExtensionWebviewPanels />
-        <ProgressOverlay />
-      </Suspense>
+      {overlays}
     </main>
   );
 }

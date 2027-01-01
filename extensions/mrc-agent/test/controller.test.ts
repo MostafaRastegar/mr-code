@@ -158,6 +158,50 @@ test('rapid idle event does not leave streaming stuck; stop cancels inbox', asyn
   assert.equal(stores.agentStore.getState().runningShells.length, 0);
 
   host.sendEvent({
+    type: 'shell.created',
+    data: {
+      info: {
+        id: 'sh3',
+        status: 'running',
+        command: 'sleep 90',
+        metadata: { sessionID: 's1' },
+        time: { started: Date.now() },
+      },
+    },
+  });
+  assert.equal(stores.agentStore.getState().runningShells.find((shell) => shell.id === 'sh3')?.sessionID, 's1');
+
+  host.sendEvent({
+    type: 'shell.created',
+    data: {
+      info: { id: 'sh3', status: 'running', command: 'sleep 90' },
+    },
+  });
+  assert.equal(stores.agentStore.getState().runningShells.find((shell) => shell.id === 'sh3')?.sessionID, 's1');
+
+  host.sendEvent({
+    type: 'shell.created',
+    data: {
+      info: {
+        id: 'sh4',
+        status: 'running',
+        command: 'sleep 120',
+        metadata: { sessionID: 's2' },
+        time: { started: Date.now() },
+      },
+    },
+  });
+  assert.equal(stores.agentStore.getState().runningShells.find((shell) => shell.id === 'sh4')?.sessionID, 's2');
+  const { shellsForSession } = await import('../webview/src/lib/agent/operations');
+  const liveShells = stores.agentStore.getState().runningShells;
+  assert.deepEqual(shellsForSession(liveShells, 's1').map((shell) => shell.id), ['sh3']);
+  assert.deepEqual(shellsForSession(liveShells, 's2').map((shell) => shell.id), ['sh4']);
+  assert.deepEqual(shellsForSession(liveShells, null), []);
+  host.sendEvent({ type: 'shell.exited', data: { id: 'sh4', exit: 0, status: 'exited' } });
+  host.sendEvent({ type: 'shell.exited', data: { id: 'sh3', exit: 0, status: 'exited' } });
+  assert.equal(stores.agentStore.getState().runningShells.length, 0);
+
+  host.sendEvent({
     type: 'session.created',
     data: {
       info: {

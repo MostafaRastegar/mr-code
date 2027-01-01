@@ -51,7 +51,7 @@ import {
   consumeExplorerFocus,
   explorerFocusRequest,
 } from '../lib/activity-store';
-import { WindowEventName } from '../lib/contracts/events';
+import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { executeCommand } from '../lib/command-dispatcher';
 import { resolveLanguageForFile } from '../lib/language-resolver';
 import { getFileTone } from '../lib/file-tone';
@@ -691,6 +691,7 @@ export default function Sidebar() {
       const content = await invoke<string>('read_file', { path });
       const language = await invoke<string>('get_file_language', { path });
       editorStore.openFile(path, content, resolveLanguageForFile(path, language));
+      dispatchWindowEvent(WindowEventName.closeMobileOverlays);
     } catch (error) {
       console.error('Failed to open file:', error);
     }

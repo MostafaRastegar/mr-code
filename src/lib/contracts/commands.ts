@@ -32,6 +32,7 @@ export const TauriCommandName = {
   movePath: 'move_path',
   trashPath: 'trash_path',
   restoreTrash: 'restore_trash',
+  revealInFileManager: 'reveal_in_file_manager',
   listExtensions: 'list_extensions',
   installExtension: 'install_extension',
   listRepoMarketplace: 'list_repo_marketplace',
@@ -253,5 +254,8 @@ export const systemCommands = {
       backupPath,
       originalPath,
     });
+  },
+  revealInFileManager(path: string) {
+    return invoke<void>(TauriCommandName.revealInFileManager, { path });
   },
 } as const;

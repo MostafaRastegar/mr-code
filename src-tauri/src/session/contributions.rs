@@ -302,7 +302,7 @@ pub struct TerminalProfileContribution {
     pub when: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct IconDefinition {
     #[serde(default)]
@@ -311,12 +311,81 @@ pub struct IconDefinition {
     pub dark: Option<String>,
 }
 
+impl<'de> Deserialize<'de> for IconDefinition {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = Value::deserialize(deserializer)?;
+        match value {
+            Value::String(path) => Ok(Self {
+                light: Some(path.clone()),
+                dark: Some(path),
+            }),
+            Value::Object(map) => Ok(Self {
+                light: map.get("light").and_then(Value::as_str).map(ToString::to_string),
+                dark: map.get("dark").and_then(Value::as_str).map(ToString::to_string),
+            }),
+            _ => Ok(Self::default()),
+        }
+    }
+}
+
 impl ExtensionContributes {
     pub fn from_json(value: &Value) -> Self {
-        if value.is_null() {
+        let Some(object) = value.as_object() else {
             return Self::default();
+        };
+        let mut result = Self::default();
+
+        macro_rules! parse_field {
+            ($key:literal, $field:ident) => {
+                if let Some(field_value) = object.get($key) {
+                    if let Ok(parsed) = serde_json::from_value(field_value.clone()) {
+                        result.$field = parsed;
+                    }
+                }
+            };
         }
-        serde_json::from_value(value.clone()).unwrap_or_default()
+
+        parse_field!("commands", commands);
+        parse_field!("languages", languages);
+        parse_field!("grammars", grammars);
+        parse_field!("themes", themes);
+        parse_field!("iconThemes", icon_themes);
+        parse_field!("keybindings", keybindings);
+        parse_field!("menus", menus);
+        parse_field!("snippets", snippets);
+        parse_field!("configurationDefaults", configuration_defaults);
+        parse_field!("debuggers", debuggers);
+        parse_field!("breakpoints", breakpoints);
+        parse_field!("views", views);
+        parse_field!("viewsContainers", views_containers);
+        parse_field!("viewsWelcome", views_welcome);
+        parse_field!("terminalProfiles", terminal_profiles);
+
+        if let Some(configuration) = object.get("configuration") {
+            result.configuration = match configuration {
+                Value::Null => None,
+                Value::Array(items) => {
+                    let mut merged = ConfigurationContribution::default();
+                    for item in items {
+                        if let Ok(contribution) =
+                            serde_json::from_value::<ConfigurationContribution>(item.clone())
+                        {
+                            if merged.title.is_empty() && !contribution.title.is_empty() {
+                                merged.title = contribution.title;
+                            }
+                            merged.properties.extend(contribution.properties);
+                        }
+                    }
+                    Some(merged)
+                }
+                other => serde_json::from_value(other.clone()).ok(),
+            };
+        }
+
+        result
     }
 
     #[allow(dead_code)]

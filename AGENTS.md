@@ -2,6 +2,16 @@
 
 Project-specific instructions for AI coding assistants.
 
+## Task & Bug Workflow (mrc-board — mandatory)
+
+Every task, bug, refactor, docs change, release chore or agent-proposed idea MUST be tracked on the project board (`.opencode/mrc-board/board.db`) before any work starts. Load and follow `.opencode/skills/mrc-board/SKILL.md`.
+
+- Register first: search (`search_cards` / `get_board` / `get_card`) for duplicates, then `create_card` in `Todo` with description, priority, a primary label and checklist steps when multi-step. Agent-proposed work stays in `Todo` until the user approves it.
+- Cards have a stable short ID like `C-12` (`shortId` in APIs, shown in the UI). Use `get_card({ cardId: "C-12" })` or pass the short ID anywhere a `cardId` is accepted to locate/reference a card, and mention the short ID when referring to a card in comments, handoffs or commits.
+- Every card has exactly one primary label: `story`, `issue`, `bug` or `release`. Use `block` only as an additional label when the card is blocked.
+- Status flow: start → `move_card` to `Doing` (top); finish implementation → tick all checklist items and `move_card` to `Test` for a smoke test; smoke test passes → `move_card` to `Done` and leave a closing comment (what changed, how it was verified, smoke test result, follow-ups); smoke test fails → back to `Doing` with a comment.
+- Comments are the handoff record between agents: read all comments before starting, reply on the card to every open question/note with `add_comment`, and leave context on the card whenever you stop. Unanswered comments are not allowed.
+
 ## Build & Check Commands
 
 ```bash
