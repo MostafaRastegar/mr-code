@@ -9,7 +9,7 @@ import {
 } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
 import { getLayout } from '../stores/layout';
-import { languageFromPath } from './languages';
+import { isImageFile, languageFromPath } from './languages';
 import { resolveLanguageForFile } from './language-resolver';
 import { workspaceSessionKey } from './workspace-session-key';
 import {
@@ -27,6 +27,8 @@ interface PersistedEditorTab {
   isPinned?: boolean;
   markdownPreview?: boolean;
   htmlPreview?: boolean;
+  svgPreview?: boolean;
+  csvPreview?: boolean;
   language: string;
   languageAuto?: boolean;
   state: 'Open' | 'Dirty';
@@ -69,8 +71,9 @@ function buildSnapshot(
   const persistedTabs: PersistedEditorTab[] = fileTabs.map((tab) => {
     const file = state.openFiles.get(tab.path);
     const dirty = tab.isDirty || (file ? isDocumentDirty(file.state) : false);
+    const imageFile = isImageFile(tab.path);
     const includeContent =
-      includeCleanContent || dirty || isVirtualPath(tab.path) || !file;
+      !imageFile && (includeCleanContent || dirty || isVirtualPath(tab.path) || !file);
     return {
       path: tab.path,
       label: tab.label,
@@ -78,7 +81,9 @@ function buildSnapshot(
       isPinned: tab.isPinned,
       markdownPreview: tab.markdownPreview,
       htmlPreview: tab.htmlPreview,
-      language: file?.language || languageFromPath(tab.path),
+      svgPreview: tab.svgPreview,
+      csvPreview: tab.csvPreview,
+      language: imageFile ? 'image' : file?.language || languageFromPath(tab.path),
       languageAuto: file?.languageAuto,
       state: dirty ? 'Dirty' : 'Open',
       ...(includeContent ? { content: file?.content ?? '' } : {}),
@@ -271,17 +276,19 @@ async function hydrateSnapshot(
       if (!entry || typeof entry.path !== 'string' || !entry.path) return null;
       const dirty = entry.state === 'Dirty';
       let content = typeof entry.content === 'string' ? entry.content : '';
+      const imageFile = isImageFile(entry.path);
       if (!dirty && !isVirtualPath(entry.path)) {
         try {
-          content = await invoke<string>('read_file', { path: entry.path });
+          content = imageFile
+            ? await invoke<string>('read_file_data_url', { path: entry.path })
+            : await invoke<string>('read_file', { path: entry.path });
         } catch {
-          content = typeof entry.content === 'string' ? entry.content : '';
+          content = imageFile ? '' : typeof entry.content === 'string' ? entry.content : '';
         }
       }
-      const language = resolveLanguageForFile(
-        entry.path,
-        entry.language || languageFromPath(entry.path)
-      );
+      const language = imageFile
+        ? 'image'
+        : resolveLanguageForFile(entry.path, entry.language || languageFromPath(entry.path));
       return { entry, dirty, content, language };
     })
   );
@@ -301,6 +308,8 @@ async function hydrateSnapshot(
       kind: 'file',
       markdownPreview: entry.markdownPreview === true ? true : undefined,
       htmlPreview: entry.htmlPreview === true ? true : undefined,
+      svgPreview: entry.svgPreview === true ? true : undefined,
+      csvPreview: entry.csvPreview === true ? true : undefined,
     });
     openFiles.push({
       path,

@@ -7,7 +7,7 @@ import { editorStore, editorPathToUri, isDocumentDirty } from '../stores/editor'
 import { settingsStore } from './settings-store';
 import { toastStore } from './error-handler';
 import { canFormatLanguage, formatDocumentText } from './formatters';
-import { languageFromPath } from './languages';
+import { isImageFile, languageFromPath } from './languages';
 import { resolveLanguageForFile } from './language-resolver';
 import { resolveEditorForFile, shouldTrimTrailingWhitespace } from './vscode-settings';
 
@@ -139,6 +139,10 @@ export async function saveTabFile(tabId?: string, contentOverride?: string): Pro
   if (!id) return false;
   const tab = state.tabs.find((item) => item.id === id);
   if (!tab) return false;
+  if (isImageFile(tab.path)) {
+    editorStore.markClean(tab.path);
+    return true;
+  }
   const file = state.openFiles.get(tab.path);
   const editor = getMonacoInstance();
   const settings = get(settingsStore);

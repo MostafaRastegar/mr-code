@@ -48,6 +48,23 @@ describe('editor store preview and limit settings', () => {
     expect(editorStore.getState().tabs.find((tab) => tab.id === '/w/a.ts')?.isPreview).toBe(false);
   });
 
+  it('toggles SVG and CSV previews only for matching files', () => {
+    editorStore.openFile('/w/icon.svg', '<svg />', 'xml');
+    editorStore.openFile('/w/data.csv', 'a,b\n1,2', 'csv');
+    editorStore.openFile('/w/notes.txt', 'plain', 'plaintext');
+
+    editorStore.toggleSvgPreview('/w/icon.svg');
+    editorStore.toggleCsvPreview('/w/data.csv');
+    editorStore.toggleSvgPreview('/w/data.csv');
+    editorStore.toggleCsvPreview('/w/notes.txt');
+
+    const state = editorStore.getState();
+    expect(state.tabs.find((tab) => tab.path === '/w/icon.svg')?.svgPreview).toBe(true);
+    expect(state.tabs.find((tab) => tab.path === '/w/data.csv')?.csvPreview).toBe(true);
+    expect(state.tabs.find((tab) => tab.path === '/w/data.csv')?.svgPreview).toBeUndefined();
+    expect(state.tabs.find((tab) => tab.path === '/w/notes.txt')?.csvPreview).toBeUndefined();
+  });
+
   it('closes oldest clean tabs beyond the configured editor limit', () => {
     const settings = cloneDefaults();
     settings.workbench.editorLimitEnabled = true;

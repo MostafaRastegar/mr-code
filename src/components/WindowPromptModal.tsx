@@ -44,6 +44,15 @@ export default function WindowPromptModal({ prompt }: WindowPromptModalProps) {
     return () => action.destroy();
   }, []);
 
+  const cancelLabel = prompt.cancelLabel || 'Cancel';
+  const showCancel = prompt.actions.length > 0 && prompt.showCancelButton !== false;
+  const visibleActions = showCancel
+    ? prompt.actions.filter((action) => {
+        const normalized = action.trim().toLowerCase();
+        return normalized !== 'cancel' && normalized !== cancelLabel.trim().toLowerCase();
+      })
+    : prompt.actions;
+
   return (
     <div
       ref={overlayRef}
@@ -76,7 +85,7 @@ export default function WindowPromptModal({ prompt }: WindowPromptModalProps) {
               OK
             </button>
           )}
-          {prompt.actions.map((action) => (
+          {visibleActions.map((action) => (
             <button
               key={action}
               ref={primaryButtonRef}
@@ -86,13 +95,14 @@ export default function WindowPromptModal({ prompt }: WindowPromptModalProps) {
               {action}
             </button>
           ))}
-          {prompt.actions.length > 0 && prompt.showCancelButton !== false && (
+          {showCancel && (
             <button
+              ref={visibleActions.length === 0 ? primaryButtonRef : undefined}
               className="secondary"
               onClick={() => choose(prompt.cancelLabel)}
               aria-label="Cancel prompt"
             >
-              {prompt.cancelLabel || 'Cancel'}
+              {cancelLabel}
             </button>
           )}
           {prompt.secondaryLabel && (

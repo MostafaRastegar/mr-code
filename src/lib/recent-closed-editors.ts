@@ -7,7 +7,7 @@ import {
   type OpenFile,
 } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
-import { languageFromPath } from './languages';
+import { isImageFile, languageFromPath } from './languages';
 import { resolveLanguageForFile } from './language-resolver';
 import { toastStore } from './error-handler';
 import { workspaceSessionKey } from './workspace-session-key';
@@ -22,6 +22,8 @@ export interface ClosedEditorEntry {
   groupId?: string;
   markdownPreview?: boolean;
   htmlPreview?: boolean;
+  svgPreview?: boolean;
+  csvPreview?: boolean;
   closedAt: number;
 }
 
@@ -59,6 +61,8 @@ function readClosedEditors(): ClosedEditorEntry[] {
           groupId: typeof record.groupId === 'string' ? record.groupId : undefined,
           markdownPreview: record.markdownPreview === true,
           htmlPreview: record.htmlPreview === true,
+          svgPreview: record.svgPreview === true,
+          csvPreview: record.csvPreview === true,
           closedAt: typeof record.closedAt === 'number' ? record.closedAt : Date.now(),
         };
       })
@@ -99,16 +103,19 @@ function recordRemovedTabs(
     if (tab.kind === 'webview') continue;
     const file = previousOpenFiles.get(tab.path);
     if (!file) continue;
+    const imageFile = isImageFile(tab.path);
     stack.push({
       path: tab.path,
       label: tab.label,
-      content: file.content ?? '',
-      language: file.language || languageFromPath(tab.path),
+      content: imageFile ? '' : file.content ?? '',
+      language: imageFile ? 'image' : file.language || languageFromPath(tab.path),
       languageAuto: file.languageAuto,
       dirty: isDocumentDirty(file.state),
       groupId: tab.groupId,
       markdownPreview: tab.markdownPreview,
       htmlPreview: tab.htmlPreview,
+      svgPreview: tab.svgPreview,
+      csvPreview: tab.csvPreview,
       closedAt: Date.now(),
     });
     changed = true;
@@ -191,9 +198,12 @@ export async function reopenLastClosedEditor(): Promise<boolean> {
     entry.path.startsWith('untitled:') ||
     (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(entry.path) && !entry.path.startsWith('file:'));
   let content = entry.content;
+  const imageFile = isImageFile(entry.path);
   if (!entry.dirty && !isVirtual) {
     try {
-      content = await invoke<string>('read_file', { path: entry.path });
+      content = imageFile
+        ? await invoke<string>('read_file_data_url', { path: entry.path })
+        : await invoke<string>('read_file', { path: entry.path });
     } catch {
       content = entry.content;
     }
@@ -202,10 +212,9 @@ export async function reopenLastClosedEditor(): Promise<boolean> {
     entry.groupId && state.groups.some((group) => group.id === entry.groupId)
       ? entry.groupId
       : undefined;
-  const language = resolveLanguageForFile(
-    entry.path,
-    entry.language || languageFromPath(entry.path)
-  );
+  const language = imageFile
+    ? 'image'
+    : resolveLanguageForFile(entry.path, entry.language || languageFromPath(entry.path));
   editorStore.openFile(
     entry.path,
     content,
@@ -221,6 +230,12 @@ export async function reopenLastClosedEditor(): Promise<boolean> {
   }
   if (entry.htmlPreview) {
     editorStore.toggleHtmlPreview(entry.path);
+  }
+  if (entry.svgPreview) {
+    editorStore.toggleSvgPreview(entry.path);
+  }
+  if (entry.csvPreview) {
+    editorStore.toggleCsvPreview(entry.path);
   }
   if (!isVirtual) {
     workspaceStore.selectFile(entry.path);

@@ -414,9 +414,9 @@ export default function AppShell() {
       className={`grid-cell panel-region panel-position-${wb.panelPosition}${
         panelMaximized ? ' panel-maximized' : ''
       }`}
-      style={style}
+      style={panelVisible ? style : { display: 'none' }}
     >
-      {!panelMaximized && (
+      {panelVisible && !panelMaximized && (
         <div className={`region-resize ${panelHandleClass}`}>
           <ResizeHandle
             direction={panelHorizontal ? 'horizontal' : 'vertical'}
@@ -531,16 +531,18 @@ export default function AppShell() {
             </div>
           </div>
 
-          {panelVisible && (
-            <div
-              className={`mobile-panel-region${panelMaximized ? ' panel-maximized' : ''}`}
-              style={
-                panelMaximized ? undefined : { height: `min(${wb.panelSize}px, 38dvh)` }
-              }
-            >
-              <PanelArea />
-            </div>
-          )}
+          <div
+            className={`mobile-panel-region${panelMaximized ? ' panel-maximized' : ''}`}
+            style={
+              !panelVisible
+                ? { display: 'none' }
+                : panelMaximized
+                  ? undefined
+                  : { height: `min(${wb.panelSize}px, 38dvh)` }
+            }
+          >
+            <PanelArea />
+          </div>
 
           {(primaryVisible || secondaryVisible) && (
             <div className="mobile-drawer-backdrop" onClick={closeMobileDrawers} />
@@ -636,7 +638,7 @@ export default function AppShell() {
           </div>
         )}
 
-        {panelVisible && renderPanelRegion({
+        {renderPanelRegion({
           gridColumn: `${panelSpanStart} / ${panelSpanEnd + 1}`,
           gridRow: panelGridRow,
         })}

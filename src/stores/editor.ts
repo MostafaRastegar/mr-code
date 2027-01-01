@@ -1,7 +1,7 @@
 import { get, writable } from '../lib/store';
 import { getLoadedMonaco } from '../lib/monaco-loader';
 import { getMonacoInstance } from '../lib/monaco-instance';
-import { isHtmlFile, isMarkdownFile } from '../lib/languages';
+import { isCsvFile, isHtmlFile, isMarkdownFile, isSvgFile } from '../lib/languages';
 import { settingsStore } from '../lib/settings-store';
 
 /**
@@ -90,6 +90,8 @@ export interface EditorTab {
   webviewPanelId?: string;
   markdownPreview?: boolean;
   htmlPreview?: boolean;
+  svgPreview?: boolean;
+  csvPreview?: boolean;
 }
 
 export interface EditorGroup {
@@ -561,6 +563,30 @@ function createEditorStore() {
         const file = state.openFiles.get(tab.path);
         if (!isHtmlFile(tab.path, file?.language)) return state;
         tab.htmlPreview = !tab.htmlPreview;
+        return state;
+      });
+    },
+
+    toggleSvgPreview: (tabId?: string) => {
+      update((state) => {
+        const targetId = tabId ?? state.activeTabId;
+        const tab = state.tabs.find((item) => item.id === targetId);
+        if (!tab) return state;
+        const file = state.openFiles.get(tab.path);
+        if (!isSvgFile(tab.path, file?.language)) return state;
+        tab.svgPreview = !tab.svgPreview;
+        return state;
+      });
+    },
+
+    toggleCsvPreview: (tabId?: string) => {
+      update((state) => {
+        const targetId = tabId ?? state.activeTabId;
+        const tab = state.tabs.find((item) => item.id === targetId);
+        if (!tab) return state;
+        const file = state.openFiles.get(tab.path);
+        if (!isCsvFile(tab.path, file?.language)) return state;
+        tab.csvPreview = !tab.csvPreview;
         return state;
       });
     },

@@ -53,7 +53,7 @@ import {
 } from '../lib/activity-store';
 import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { executeCommand } from '../lib/command-dispatcher';
-import { resolveLanguageForFile } from '../lib/language-resolver';
+import { openFileForEditor } from '../lib/file-open';
 import { getFileTone } from '../lib/file-tone';
 import { settingsStore } from '../lib/settings-store';
 import { isExcludedByRules } from '../lib/glob';
@@ -688,9 +688,7 @@ export default function Sidebar() {
 
   async function openFile(path: string) {
     try {
-      const content = await invoke<string>('read_file', { path });
-      const language = await invoke<string>('get_file_language', { path });
-      editorStore.openFile(path, content, resolveLanguageForFile(path, language));
+      await openFileForEditor(path);
       dispatchWindowEvent(WindowEventName.closeMobileOverlays);
     } catch (error) {
       console.error('Failed to open file:', error);

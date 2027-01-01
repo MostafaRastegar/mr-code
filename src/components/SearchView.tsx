@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { workspaceStore } from '../stores/workspace';
 import { editorPathToUri, editorStore } from '../stores/editor';
 import { get } from '../lib/store';
-import { resolveLanguageForFile } from '../lib/language-resolver';
+import { openFileForEditor } from '../lib/file-open';
 import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { settingsStore } from '../lib/settings-store';
 import { getMonacoInstance } from '../lib/monaco-instance';
@@ -221,10 +221,7 @@ export default function SearchView() {
         activeResultIndexRef.current = index;
       }
       const fullPath = `${get(workspaceStore).rootPath}/${result.path}`;
-      const content = await invoke<string>('read_file', { path: fullPath });
-      const language = await invoke<string>('get_file_language', { path: fullPath });
-
-      editorStore.openFile(fullPath, content, resolveLanguageForFile(fullPath, language));
+      await openFileForEditor(fullPath);
 
       const ready = await waitForEditorModel(fullPath);
       if (!ready) return;

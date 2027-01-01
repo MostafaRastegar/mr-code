@@ -8,7 +8,7 @@ import { get } from '../lib/store';
 import { settingsStore } from '../lib/settings-store';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
-import { resolveLanguageForFile } from '../lib/language-resolver';
+import { openFileForEditor } from '../lib/file-open';
 import { WindowEventName, dispatchWindowEvent } from '../lib/contracts/events';
 import { getFileTone } from '../lib/file-tone';
 import { focusTrap } from '../lib/focus-trap';
@@ -120,14 +120,10 @@ export default function QuickOpen({ visible = false, onClose }: QuickOpenProps) 
         }
       }
 
-      const content = await invoke<string>('read_file', { path: file.path });
-      const language = await invoke<string>('get_file_language', { path: file.path });
       const usePreview =
         preview && get(settingsStore).workbench.editorEnablePreviewFromQuickOpen;
 
-      editorStore.openFile(file.path, content, resolveLanguageForFile(file.path, language), undefined, {
-        preview: usePreview,
-      });
+      await openFileForEditor(file.path, { preview: usePreview });
       workspaceStore.selectFile(file.path);
       onCloseRef.current();
     } catch (error) {

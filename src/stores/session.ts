@@ -25,6 +25,7 @@ import {
 } from '../lib/contracts/events';
 import { extensionCommands, sessionCommands } from '../lib/contracts/commands';
 import { executeCommand } from '../lib/command-dispatcher';
+import { openFileForEditor } from '../lib/file-open';
 import { resolveLanguageForFile } from '../lib/language-resolver';
 import { syncExtensionSettingsSources } from '../lib/extension-settings-registry';
 import {
@@ -974,9 +975,7 @@ async function handleOpenFileDialog(): Promise<void> {
     });
 
     if (selected && typeof selected === 'string') {
-      const content = await invoke<string>('read_file', { path: selected });
-      const language = await invoke<string>('get_file_language', { path: selected });
-      editorStore.openFile(selected, content, resolveLanguageForFile(selected, language));
+      await openFileForEditor(selected);
     }
   } catch (error) {
     console.error('[Session] Failed to open file dialog:', error);
@@ -998,6 +997,13 @@ function refreshExtensionRuntimeContributions(): void {
 async function handleShowTextDocument(path: string, options?: any): Promise<void> {
   try {
     const hasProvidedContent = typeof options?.content === 'string';
+    if (!hasProvidedContent && !options?.languageId) {
+      await openFileForEditor(path);
+      if (options?.preserveFocus !== true) {
+        workspaceStore.selectFile(path);
+      }
+      return;
+    }
     const content = hasProvidedContent
       ? options.content
       : await invoke<string>('read_file', { path });

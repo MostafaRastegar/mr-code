@@ -1,4 +1,5 @@
 import { invoke, listen } from './tauri';
+import { isImageFile } from './languages';
 import { get } from './store';
 import { getLoadedMonaco } from './monaco-loader';
 import { editorPathToUri, editorStore, isDocumentDirty } from '../stores/editor';
@@ -50,10 +51,14 @@ async function handleFileChanged(changedPath: string): Promise<void> {
   }
 
   try {
-    const content = await invoke<string>('read_file', { path: changedPath });
+    const imageFile = isImageFile(changedPath);
+    const content = imageFile
+      ? await invoke<string>('read_file_data_url', { path: changedPath })
+      : await invoke<string>('read_file', { path: changedPath });
     if (content === openFile.content) return;
     editorStore.updateContent(changedPath, content);
     editorStore.markClean(changedPath);
+    if (imageFile) return;
 
     const monaco = getLoadedMonaco();
     if (!monaco) return;
