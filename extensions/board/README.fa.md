@@ -14,6 +14,34 @@
 بین ستون‌ها جابه‌جا کنند. بدون اکانت، بدون ابر، و بدون نیاز به نصب Node روی سیستم (الکترون خود VS Code
 هم سرور و هم MCP را اجرا می‌کند).
 
+![برد کانبان mrc-board](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/board-view-light.png)
+
+## تصاویر
+
+### نمای برد (تم روشن)
+
+![نمای برد mrc-board در تم روشن](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/board-view-light.png)
+
+### نمای برد (تم تاریک)
+
+![نمای برد mrc-board در تم تاریک](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/board-view-dark.png)
+
+### جزئیات کارت
+
+![پنجره‌ی جزئیات کارت در mrc-board](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/card-detail.png)
+
+### جستجو و فیلترها
+
+![جستجو و فیلترهای فعال در mrc-board](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/search-filter.png)
+
+### کشوی آرشیو
+
+![کشوی آرشیو mrc-board](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/archive-drawer.png)
+
+### قالب‌های کارت
+
+![پاپ‌اور قالب‌های کارت در mrc-board](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/card-templates.png)
+
 ## دو روش استفاده
 
 ### الف) به‌صورت اکستنشن VS Code (پیشنهادی)

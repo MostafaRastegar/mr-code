@@ -4,6 +4,34 @@ A local kanban board that lives **inside your project** at `.opencode/mrc-board/
 View it in VS Code / MRCode (movable editor tab) or in your browser, and let AI agents
 (`mrc-agent` / OpenCode) read and change it through MCP.
 
+![mrc-board kanban board](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/board-view-light.png)
+
+## Screenshots
+
+### Board view (light)
+
+![mrc-board board view in light theme](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/board-view-light.png)
+
+### Board view (dark)
+
+![mrc-board board view in dark theme](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/board-view-dark.png)
+
+### Card details
+
+![mrc-board card detail modal with labels, checklist, due date, priority and comments](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/card-detail.png)
+
+### Search and filters
+
+![mrc-board search and active filters](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/search-filter.png)
+
+### Archive drawer
+
+![mrc-board archive drawer with restore and delete actions](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/archive-drawer.png)
+
+### Card templates
+
+![mrc-board card templates popover](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/card-templates.png)
+
 ## What happens when you install it
 
 1. On activation the extension starts a bundled local server on `127.0.0.1` (default port

@@ -14,7 +14,19 @@ read the board, add tasks & bugs, comment, tick checklists and move cards betwee
 through the bundled `mrc-board` MCP server. No accounts, no cloud, no Node.js install needed
 on the machine (VS Code's own Electron runs the server and the MCP).
 
-![board](design/previews/11-board-view-phase3-light.png)
+![mrc-board kanban board](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/board-view-light.png)
+
+### Screenshots
+
+![mrc-board board view in dark theme](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/board-view-dark.png)
+
+![mrc-board card detail modal](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/card-detail.png)
+
+![mrc-board search and filters](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/search-filter.png)
+
+![mrc-board archive drawer](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/archive-drawer.png)
+
+![mrc-board card templates](https://raw.githubusercontent.com/MostafaRastegar/mr-code/main/extensions/board/extensions/mrc-board/media/screenshots/card-templates.png)
 
 ## Two ways to use it
 

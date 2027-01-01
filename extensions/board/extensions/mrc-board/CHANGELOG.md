@@ -16,6 +16,7 @@ All notable changes to mrc-board will be documented in this file.
 ### Fixed
 
 - clicking the mrc-board Activity Bar icon now opens the board in a movable editor tab and focuses the existing tab instead of opening a sidebar split view, in both MRCode and VS Code (VS Code redirects the sidebar view to the editor panel)
+- the Marketplace/VSIX README now embeds board screenshots using absolute raw GitHub URLs (matching mrc-agent), so images render in the published extension description instead of being missing
 
 ## [0.1.0] - 2026-12-31
 
