@@ -55,7 +55,7 @@ If there is nothing to commit, the command notifies **No git changes found.** St
 
 - The workspace must be a Git repository.
 - The OpenCode server must be running and a model configured; the extension uses the active agent/model for the generation.
-- Large diffs may take longer or be truncated by the model context; review the generated file lists carefully.
+- Large diffs are truncated by the model context. On very large change sets, only up to 200 files are listed to the model and remaining files are attached automatically to the last suggestion; review the generated file lists carefully.
 
 ![Source Control view with working-tree changes and a generated commit message pasted in the message box](../assets/screenshots/agent/git-commit-source-control.png)
 

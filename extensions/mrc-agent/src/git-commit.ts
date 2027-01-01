@@ -36,8 +36,10 @@ export type CommitGenerationPhase =
   | 'finishing';
 
 const MAX_FILES_WITH_DIFF = 120;
+const MAX_FILES_LISTED = 200;
 const MAX_DIFF_CHARS_PER_FILE = 6000;
 const MAX_TOTAL_DIFF_CHARS = 60000;
+const MAX_GIT_DIFF_CONCURRENCY = 6;
 const GENERATION_TIMEOUT_MS = 180_000;
 const activeGenerationStops = new Set<() => void>();
 
@@ -79,6 +81,38 @@ async function runGit(repoPath: string, args: string[]): Promise<string> {
       return candidate.stdout;
     }
     throw new Error(candidate.message ?? String(error));
+  }
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const index = nextIndex;
+      nextIndex += 1;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index]);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
+async function readFilePrefix(filePath: string, maxBytes: number): Promise<string> {
+  const handle = await fs.open(filePath, 'r');
+  try {
+    const buffer = Buffer.alloc(maxBytes + 1);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    const truncated = bytesRead > maxBytes;
+    const text = buffer.subarray(0, Math.min(bytesRead, maxBytes)).toString('utf8');
+    return truncated ? `${text}\n... [truncated]` : text;
+  } finally {
+    await handle.close();
   }
 }
 
@@ -154,28 +188,36 @@ async function buildCommitPrompt(
   }
   const changes = Array.from(uniqueChanges.entries());
   const detailedChanges = changes.slice(0, MAX_FILES_WITH_DIFF);
-  const diffs = await Promise.all(
-    detailedChanges.map(async ([normalizedPath, change]) => {
+  const diffs = await mapWithConcurrency(
+    detailedChanges,
+    MAX_GIT_DIFF_CONCURRENCY,
+    async ([normalizedPath, change]) => {
       const parts: string[] = [];
-      for (const staged of [true, false]) {
-        try {
-          const diff = await runGit(input.repoPath, [
-            'diff',
-            ...(staged ? ['--cached'] : []),
-            '--',
-            change.path,
-          ]);
-          const text = diff.trim();
-          if (text) parts.push(`[${staged ? 'staged' : 'unstaged'} diff]\n${text}`);
-        } catch {
-          // ignore missing diff
+      try {
+        const diff = await runGit(input.repoPath, ['diff', 'HEAD', '--', change.path]);
+        const text = diff.trim();
+        if (text) parts.push(`[diff]\n${text}`);
+      } catch {
+        for (const staged of [true, false]) {
+          try {
+            const diff = await runGit(input.repoPath, [
+              'diff',
+              ...(staged ? ['--cached'] : []),
+              '--',
+              change.path,
+            ]);
+            const text = diff.trim();
+            if (text) parts.push(`[${staged ? 'staged' : 'unstaged'} diff]\n${text}`);
+          } catch {
+            // ignore missing diff
+          }
         }
       }
       if (parts.length === 0 && (change.status === 'added' || change.status === 'untracked')) {
         try {
-          const content = await fs.readFile(
+          const content = await readFilePrefix(
             `${input.repoPath.replace(/[\\/]+$/, '')}/${change.path.replace(/^[\\/]+/, '')}`,
-            'utf8'
+            MAX_DIFF_CHARS_PER_FILE
           );
           if (content.trim()) parts.push(`[new file content]\n${content}`);
         } catch {
@@ -183,7 +225,7 @@ async function buildCommitPrompt(
         }
       }
       return { path: normalizedPath, change, text: parts.join('\n\n') };
-    })
+    }
   );
 
   const diffSections: string[] = [];
@@ -207,17 +249,22 @@ async function buildCommitPrompt(
     );
   }
 
-  const filesList = changes
+  const listedChanges = changes.slice(0, MAX_FILES_LISTED);
+  const filesList = listedChanges
     .map(
       ([normalizedPath, change]) =>
         `- ${normalizedPath} [${change.status}${change.staged ? ', staged' : ''}]`
     )
     .join('\n');
   const skippedDiffs = changes.length - detailedChanges.length;
+  const skippedFiles = changes.length - listedChanges.length;
   const truncationNote =
-    skippedDiffs > 0
+    (skippedDiffs > 0
       ? `\n(Diffs for ${skippedDiffs} additional files were omitted due to size; rely on their paths and statuses.)\n`
-      : '';
+      : '') +
+    (skippedFiles > 0
+      ? `\n(${skippedFiles} more changed files are not listed. Only include the listed file paths in your JSON; unlisted files are assigned automatically.)\n`
+      : '');
 
   const instruction = singleCommit
     ? `You are writing a git commit message for the repository on branch "${input.branch}".
@@ -247,7 +294,7 @@ IMPORTANT RULES:
 
   return `${instruction}
 
-Changed files (${changes.length}):
+Changed files (${changes.length}${listedChanges.length < changes.length ? `, showing ${listedChanges.length}` : ''}):
 ${filesList}
 ${truncationNote}
 Diffs:
