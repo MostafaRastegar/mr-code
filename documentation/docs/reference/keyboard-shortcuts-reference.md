@@ -250,6 +250,24 @@ This page lists all default keyboard shortcuts in MRCode. Shortcuts follow the s
 
 ---
 
+## Preview Toggles
+
+<div class="shortcut-table" markdown>
+
+| Action | macOS | Linux / Windows |
+|---|---|---|
+| Toggle Markdown Preview | ++cmd+shift+v++ | ++ctrl+shift+v++ |
+| Toggle HTML Live Preview | ++cmd+shift+v++ | ++ctrl+shift+v++ |
+| Toggle SVG Preview | ++cmd+shift+v++ | ++ctrl+shift+v++ |
+| Toggle CSV Preview | ++cmd+shift+v++ | ++ctrl+shift+v++ |
+
+</div>
+
+!!! note
+    The preview shortcut is context-aware: it applies to the active file type (Markdown, HTML, SVG or CSV/TSV).
+
+---
+
 ## Integrated Terminal
 
 <div class="shortcut-table" markdown>

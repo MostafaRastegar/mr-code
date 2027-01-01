@@ -379,6 +379,22 @@ impl KeybindingRegistry {
                 owner: "__builtin__".to_string(),
                 args: None,
             },
+            Keybinding {
+                command: "svg.togglePreview".to_string(),
+                key: format!("{}+Shift+V", modifier),
+                when: Some("resourceExtname == .svg".to_string()),
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
+            Keybinding {
+                command: "csv.togglePreview".to_string(),
+                key: format!("{}+Shift+V", modifier),
+                when: Some("activeEditorLangId == csv".to_string()),
+                platform: None,
+                owner: "__builtin__".to_string(),
+                args: None,
+            },
             // Command palette and quick open
             Keybinding {
                 command: "workbench.action.showCommands".to_string(),

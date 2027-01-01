@@ -111,6 +111,8 @@ async function initializeMonacoInternal(): Promise<MonacoModule> {
   const monaco = await loadMonaco();
   const { registerReactLanguageSupport } = await import('./monaco-react');
   registerReactLanguageSupport(monaco);
+  const { registerCsvLanguageSupport } = await import('./monaco-csv');
+  registerCsvLanguageSupport(monaco);
   const { registerBuiltInFormatters } = await import('./formatters/monaco');
   registerBuiltInFormatters();
   return monaco;

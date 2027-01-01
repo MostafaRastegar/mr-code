@@ -1,0 +1,110 @@
+.csv-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--editor-bg);
+  color: var(--editor-fg, var(--color-text));
+}
+
+.csv-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 32px;
+  padding: 0 10px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+}
+
+.csv-preview-summary {
+  font-variant-numeric: tabular-nums;
+}
+
+.csv-preview-meta {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+}
+
+.csv-preview-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.csv-preview-table {
+  border-collapse: collapse;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  font-family: var(--font-mono, monospace);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.csv-preview-table th,
+.csv-preview-table td {
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  text-align: start;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 360px;
+}
+
+.csv-preview-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-bg-tertiary);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.csv-preview-table tbody tr:nth-child(2n) td {
+  background: color-mix(in srgb, var(--color-bg-tertiary) 45%, transparent);
+}
+
+.csv-preview-table tbody tr:hover td {
+  background: var(--color-surface-hover);
+}
+
+.csv-preview-table .csv-preview-row-number {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 42px;
+  color: var(--color-text-tertiary, var(--color-text-secondary));
+  text-align: end;
+  background: var(--color-bg-secondary);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.csv-preview-table thead .csv-preview-row-number {
+  z-index: 3;
+  background: var(--color-bg-tertiary);
+}
+
+.csv-preview-empty {
+  padding: 24px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.csv-preview-truncated {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+}

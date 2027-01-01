@@ -295,7 +295,9 @@
   color: var(--color-accent);
 }
 
-.editor-markdown-preview {
+.editor-markdown-preview,
+.editor-image-preview,
+.editor-csv-preview {
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;

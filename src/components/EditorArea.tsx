@@ -19,6 +19,7 @@ import {
   IconEye,
   IconFile,
   IconFileCode,
+  IconFileSpreadsheet,
   IconFileText,
   IconLock,
   IconPin,
@@ -33,7 +34,14 @@ import {
 } from '../lib/monaco-models';
 import { saveAllTabs, saveTabFile } from '../lib/editor-save';
 import { formatEditorDocument } from '../lib/formatters';
-import { detectLanguageFromContent, isHtmlFile, isMarkdownFile } from '../lib/languages';
+import {
+  detectLanguageFromContent,
+  isCsvFile,
+  isHtmlFile,
+  isImageFile,
+  isMarkdownFile,
+  isSvgFile,
+} from '../lib/languages';
 import { executeCommand as dispatchCommand } from '../lib/command-dispatcher';
 import { layoutStore, notifyLayoutDragEnd, notifyLayoutDragStart } from '../stores/layout';
 import ContextMenu from './ContextMenu';
@@ -47,6 +55,8 @@ import './EditorArea.css';
 
 const MarkdownPreview = lazy(() => import('./MarkdownPreview'));
 const HtmlPreview = lazy(() => import('./HtmlPreview'));
+const ImagePreview = lazy(() => import('./ImagePreview'));
+const CsvPreview = lazy(() => import('./CsvPreview'));
 
 function getMonacoTheme(theme: string): string {
   switch (theme) {
@@ -265,6 +275,22 @@ function buildMonacoThemeColors(
   return colors;
 }
 
+function buildCsvTokenRules(palette: {
+  delimiter: string;
+  header: string;
+  string: string;
+  number: string;
+  text: string;
+}): Array<{ token: string; foreground: string; fontStyle?: string }> {
+  return [
+    { token: 'csv.delimiter', foreground: palette.delimiter },
+    { token: 'csv.header', foreground: palette.header, fontStyle: 'bold' },
+    { token: 'csv.string', foreground: palette.string },
+    { token: 'csv.number', foreground: palette.number },
+    { token: 'csv.text', foreground: palette.text },
+  ];
+}
+
 function defineMonacoThemes(
   monaco: any,
   colorCustomizations: Record<string, string> = {},
@@ -274,19 +300,46 @@ function defineMonacoThemes(
   monaco.editor.defineTheme('mrcode-dark', {
     base: 'vs-dark',
     inherit: true,
-    rules,
+    rules: [
+      ...rules,
+      ...buildCsvTokenRules({
+        delimiter: 'e06c75',
+        header: '61afef',
+        string: '98c379',
+        number: 'd19a66',
+        text: 'abb2bf',
+      }),
+    ],
     colors: buildMonacoThemeColors('#13171d', colorCustomizations),
   });
   monaco.editor.defineTheme('mrcode-light', {
     base: 'vs',
     inherit: true,
-    rules,
+    rules: [
+      ...rules,
+      ...buildCsvTokenRules({
+        delimiter: 'd73a49',
+        header: '005cc5',
+        string: '22863a',
+        number: 'b31d28',
+        text: '24292e',
+      }),
+    ],
     colors: buildMonacoThemeColors('#f7f8fa', colorCustomizations),
   });
   monaco.editor.defineTheme('mrcode-high-contrast', {
     base: 'hc-black',
     inherit: true,
-    rules,
+    rules: [
+      ...rules,
+      ...buildCsvTokenRules({
+        delimiter: 'ff7b72',
+        header: '79c0ff',
+        string: '7ee787',
+        number: 'ffa657',
+        text: 'ffffff',
+      }),
+    ],
     colors: buildMonacoThemeColors('#050505', colorCustomizations),
   });
 }
@@ -480,6 +533,7 @@ function getFileIcon(label: string) {
   }
   if (label.endsWith('.json')) return IconBraces;
   if (label.endsWith('.md')) return IconFileText;
+  if (/\.(csv|tsv)$/i.test(label)) return IconFileSpreadsheet;
   return IconFile;
 }
 
@@ -550,13 +604,27 @@ export default function EditorArea({
     activeTab && !activeIsWebview && isHtmlFile(activeTab.path, activeFile?.language)
   );
   const htmlPreviewActive = activeIsHtml && Boolean(activeTab?.htmlPreview);
+  const activeIsImage = Boolean(
+    activeTab && !activeIsWebview && isImageFile(activeTab.path)
+  );
+  const activeIsSvg = Boolean(
+    activeTab && !activeIsWebview && isSvgFile(activeTab.path, activeFile?.language)
+  );
+  const svgPreviewActive = activeIsSvg && Boolean(activeTab?.svgPreview);
+  const activeIsCsv = Boolean(
+    activeTab && !activeIsWebview && isCsvFile(activeTab.path, activeFile?.language)
+  );
+  const csvPreviewActive = activeIsCsv && Boolean(activeTab?.csvPreview);
+  const hasPreviewToggle = activeIsMarkdown || activeIsHtml || activeIsSvg || activeIsCsv;
+  const previewToggleActive =
+    markdownPreviewActive || htmlPreviewActive || svgPreviewActive || csvPreviewActive;
   const workspaceRootPath = useStoreSelector(workspaceStore, (state) => state.rootPath);
   const breadcrumbs =
     activeTab && !activeIsWebview ? activeTab.path.split('/').filter(Boolean) : [];
 
   useEffect(() => {
     const language = activeFile?.language;
-    if (!language) return;
+    if (!language || language === 'image') return;
     void extensionCommands.triggerActivation('onLanguage', language).catch(() => {});
   }, [activeTab?.path, activeFile?.language]);
 
@@ -1389,7 +1457,7 @@ export default function EditorArea({
     if (!editor || !monaco || monacoLoading) return;
 
     const targetModel =
-      activeTab && activeFile
+      activeTab && activeFile && !activeIsImage
         ? getOrCreateEditorModel(activeTab.path, activeFile.content, activeFile.language)
         : null;
     const currentModel = editor.getModel();
@@ -1421,18 +1489,18 @@ export default function EditorArea({
     if (currentModel) {
       disposeModelIfOrphaned(currentModel);
     }
-  }, [activeTabId, activeTab?.path, activeFile?.language, activeFile?.content, monacoLoading]);
+  }, [activeTabId, activeTab?.path, activeFile?.language, activeFile?.content, activeIsImage, monacoLoading]);
 
   useEffect(() => {
     const editor = editorRef.current;
     const monaco = monacoRef.current;
-    if (!editor || !monaco || !activeTab || !activeFile) return;
+    if (!editor || !monaco || !activeTab || !activeFile || activeIsImage) return;
     try {
       applyEditorSettings(editor, monaco, get(settingsStore), activeTab.path, activeFile.language);
     } catch (error) {
       console.warn('[EditorArea] Failed to apply editor settings:', error);
     }
-  }, [activeTabId, activeTab?.path, activeFile?.language, monacoLoading]);
+  }, [activeTabId, activeTab?.path, activeFile?.language, activeIsImage, monacoLoading]);
 
   useEffect(() => {
     const handleThemeApplied = () => {
@@ -1479,7 +1547,7 @@ export default function EditorArea({
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor || monacoLoading) return;
-    const currentPath = activeIsWebview ? null : activeTab?.path ?? null;
+    const currentPath = activeIsWebview || activeIsImage ? null : activeTab?.path ?? null;
     if (currentPath !== lastActivePathRef.current) {
       lastActivePathRef.current = currentPath;
       if (currentPath) {
@@ -1487,7 +1555,7 @@ export default function EditorArea({
         applyBreakpointsForPath(currentPath);
       }
     }
-  }, [activeTab?.path, activeIsWebview, monacoLoading]);
+  }, [activeTab?.path, activeIsWebview, activeIsImage, monacoLoading]);
 
   useEffect(() => {
     if (!activeTabId || !editorTabsContainerRef.current) return;
@@ -1653,7 +1721,7 @@ export default function EditorArea({
         )}
         </div>
 
-        {activeTab && !activeIsWebview && activeFile && (
+        {activeTab && !activeIsWebview && !activeIsImage && activeFile && (
           <EditorToolbar languageId={activeFile.language} resourcePath={activeTab.path} />
         )}
 
@@ -1671,31 +1739,35 @@ export default function EditorArea({
                 </Fragment>
               ))}
             </div>
-            {(activeIsMarkdown || activeIsHtml) && activeTab && (
+            {hasPreviewToggle && activeTab && (
               <button
                 type="button"
-                className={`markdown-preview-toggle${markdownPreviewActive || htmlPreviewActive ? ' active' : ''}`}
-                aria-pressed={markdownPreviewActive || htmlPreviewActive}
+                className={`markdown-preview-toggle${previewToggleActive ? ' active' : ''}`}
+                aria-pressed={previewToggleActive}
                 title={
-                  markdownPreviewActive || htmlPreviewActive
-                    ? `Show ${activeIsHtml ? 'HTML' : 'Markdown'} Source (Ctrl+Shift+V)`
-                    : `Open ${activeIsHtml ? 'HTML Live Preview' : 'Markdown Preview'} (Ctrl+Shift+V)`
+                  previewToggleActive
+                    ? `Show ${activeIsHtml ? 'HTML' : activeIsSvg ? 'SVG' : activeIsCsv ? 'CSV' : 'Markdown'} Source (Ctrl+Shift+V)`
+                    : `Open ${activeIsHtml ? 'HTML Live Preview' : activeIsSvg ? 'SVG Preview' : activeIsCsv ? 'CSV Preview' : 'Markdown Preview'} (Ctrl+Shift+V)`
                 }
                 onClick={(event) => {
                   event.stopPropagation();
                   if (activeIsHtml) {
                     editorStore.toggleHtmlPreview(activeTab.id);
+                  } else if (activeIsSvg) {
+                    editorStore.toggleSvgPreview(activeTab.id);
+                  } else if (activeIsCsv) {
+                    editorStore.toggleCsvPreview(activeTab.id);
                   } else {
                     editorStore.toggleMarkdownPreview(activeTab.id);
                   }
                 }}
               >
-                {markdownPreviewActive || htmlPreviewActive ? (
+                {previewToggleActive ? (
                   <IconCode size={13} />
                 ) : (
                   <IconEye size={13} />
                 )}
-                <span>{markdownPreviewActive || htmlPreviewActive ? 'Source' : 'Preview'}</span>
+                <span>{previewToggleActive ? 'Source' : 'Preview'}</span>
               </button>
             )}
           </div>
@@ -1705,7 +1777,7 @@ export default function EditorArea({
           className="editor-container"
           ref={editorContainerRef}
           style={
-            activeIsWebview || markdownPreviewActive || htmlPreviewActive
+            activeIsWebview || activeIsImage || previewToggleActive
               ? { display: 'none' }
               : undefined
           }
@@ -1749,6 +1821,56 @@ export default function EditorArea({
                 content={activeFile.content}
                 rootPath={workspaceRootPath}
               />
+            </Suspense>
+          </div>
+        )}
+
+        {activeIsSvg && svgPreviewActive && activeTab && activeFile && (
+          <div className="editor-image-preview">
+            <Suspense
+              fallback={
+                <div className="editor-loading">
+                  <div className="loading-spinner"></div>
+                  <p>Loading preview...</p>
+                </div>
+              }
+            >
+              <ImagePreview
+                key={activeTab.id}
+                path={activeTab.path}
+                content={activeFile.content}
+                isSvg
+              />
+            </Suspense>
+          </div>
+        )}
+
+        {activeIsCsv && csvPreviewActive && activeTab && activeFile && (
+          <div className="editor-csv-preview">
+            <Suspense
+              fallback={
+                <div className="editor-loading">
+                  <div className="loading-spinner"></div>
+                  <p>Loading preview...</p>
+                </div>
+              }
+            >
+              <CsvPreview key={activeTab.id} path={activeTab.path} content={activeFile.content} />
+            </Suspense>
+          </div>
+        )}
+
+        {activeIsImage && activeTab && activeFile && (
+          <div className="editor-image-preview">
+            <Suspense
+              fallback={
+                <div className="editor-loading">
+                  <div className="loading-spinner"></div>
+                  <p>Loading image...</p>
+                </div>
+              }
+            >
+              <ImagePreview key={activeTab.id} path={activeTab.path} content={activeFile.content} />
             </Suspense>
           </div>
         )}

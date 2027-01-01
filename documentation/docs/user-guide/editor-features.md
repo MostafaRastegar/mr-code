@@ -10,8 +10,28 @@ Monaco provides syntax highlighting for **200+ languages** out of the box, inclu
 
 MRCode extends Monaco's built-in tokenization with a WASM-based TextMate grammar engine (`wasm-tokenizer.ts`) that loads `.tmLanguage` grammars from installed extensions, giving you the same accurate, scope-based highlighting you expect from VS Code.
 
+CSV and TSV files use a dedicated highlighter that colors delimiters, the header row, quoted strings, numbers and plain cell text differently so columns are easy to distinguish. SVG files open as XML source with full tag and attribute highlighting.
+
 !!! tip
     If a language does not appear to be highlighted correctly, check whether an extension providing a TextMate grammar for that language is installed. Open the Extensions view from the Activity Bar to browse and install language packs.
+
+---
+
+## Image, SVG and CSV Previews
+
+MRCode can preview image files directly in the editor tab:
+
+- **Raster images** (`png`, `jpg`, `jpeg`, `jfif`, `gif`, `webp`, `bmp`, `ico`, `avif`, `apng`, `tif`, `tiff`) open in an image preview with zoom in, zoom out, reset view and a checkerboard background for transparency. Images are read as data URLs and are not editable.
+- **SVG files** open as highlighted XML source by default. Use the **Preview** toggle in the breadcrumb bar (or ++ctrl+shift+v++) to render the SVG in the image preview, and **Source** to return to the highlighted markup. The SVG preview is rendered through an image element, so scripts inside the file are not executed.
+- **CSV and TSV files** open as highlighted text by default. Use the **Preview** toggle in the breadcrumb bar (or ++ctrl+shift+v++) to view a scrollable table with a sticky header, row numbers, column/delimiter summary and quoted-cell parsing. Very large files are capped at 2,000 preview rows; switch back to **Source** to inspect all rows.
+
+<!-- SCREENSHOT: screenshots/user-guide/editor-csv-preview.png -->
+!!! screenshot "Editor → data.csv → Preview toggle in the breadcrumb bar"
+    Capture the CSV table preview with a sticky header row, row numbers, colored source tab, and the Source/Preview toggle visible.
+
+<!-- SCREENSHOT: screenshots/user-guide/editor-image-preview.png -->
+!!! screenshot "Editor → image file (PNG or SVG Preview) → zoom toolbar"
+    Capture the image preview with the zoom controls, checkerboard background, and the tab icon in the editor tab bar.
 
 ---
 

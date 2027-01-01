@@ -17,7 +17,7 @@ import { resetZoom, zoomIn, zoomOut } from './zoom';
 import { resetAllToolbarMenus } from './toolbar-actions';
 import { editorStore } from '../stores/editor';
 import { workspaceStore } from '../stores/workspace';
-import { resolveLanguageForFile } from './language-resolver';
+import { openFileForEditor } from './file-open';
 import { showAlertPrompt, showConfirmPrompt, showLocalInputBox } from '../stores/windowPrompt';
 import { toastStore } from './error-handler';
 import {
@@ -565,10 +565,8 @@ async function moveWithHistory(
 
 async function openWorkspaceFile(path: string) {
   try {
-    const content = await invoke<string>('read_file', { path });
-    const language = await invoke<string>('get_file_language', { path });
     workspaceStore.selectFile(path);
-    editorStore.openFile(path, content, resolveLanguageForFile(path, language));
+    await openFileForEditor(path);
   } catch (error) {
     console.error('Failed to open created file:', error);
   }
@@ -1287,6 +1285,16 @@ const builtinCommandHandlers: Record<string, CommandHandler> = {
     const state = get(editorStore);
     if (!state.activeTabId) return;
     editorStore.toggleHtmlPreview(state.activeTabId);
+  },
+  'svg.togglePreview': () => {
+    const state = get(editorStore);
+    if (!state.activeTabId) return;
+    editorStore.toggleSvgPreview(state.activeTabId);
+  },
+  'csv.togglePreview': () => {
+    const state = get(editorStore);
+    if (!state.activeTabId) return;
+    editorStore.toggleCsvPreview(state.activeTabId);
   },
   'actions.find': () => runEditorAction('actions.find'),
   'workbench.action.showCommands': () => dispatchWindowEvent(WindowEventName.showCommandPalette),
