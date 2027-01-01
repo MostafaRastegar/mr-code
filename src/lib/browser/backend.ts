@@ -8,6 +8,7 @@ import {
   browserMovePath,
   browserReadDirectory,
   browserReadFile,
+  browserReadFileDataUrl,
   browserRenamePath,
   browserReplaceInFiles,
   browserSaveFileDialog,
@@ -226,6 +227,8 @@ async function handleLocalFileCommand(command: string, args: any): Promise<unkno
   switch (command) {
     case 'read_file':
       return browserReadFile(requireLocalPath(args?.path, command));
+    case 'read_file_data_url':
+      return browserReadFileDataUrl(requireLocalPath(args?.path, command));
     case 'write_file': {
       const path = requireLocalPath(args?.path, command);
       await browserWriteFile(path, args?.content ?? '');
@@ -376,6 +379,7 @@ function localPathForCommand(command: string, args: any): string | null {
 
 const LOCAL_FILE_COMMANDS = new Set([
   'read_file',
+  'read_file_data_url',
   'write_file',
   'read_directory',
   'create_file',

@@ -63,7 +63,7 @@ Reading, writing, watching, and managing files and directories.
 
 | Module | Description |
 |---|---|
-| `file_ops` | Core file operations -- reading file contents, writing files, creating files and folders, deleting, renaming, and copying paths |
+| `file_ops` | Core file operations -- reading text file contents, reading image files as data URLs (`read_file_data_url`), writing files, creating files and folders, deleting, renaming, copying paths, and language detection (including CSV/TSV and SVG) |
 | `filesystem_registry` | File system watcher registration -- manages watchers for file change notifications sent to the frontend and extension host |
 | `filesystem_registry_ops` | Operations on registered file system watchers -- add, remove, and query active watchers and their glob patterns |
 
@@ -222,6 +222,9 @@ The following commands are defined in `src/lib/contracts/commands.ts` and are di
 
 | Command | Parameters | Return Type | Description |
 |---|---|---|---|
+| `read_file` | `path: string` | `string` | Read a UTF-8 text file |
+| `read_file_data_url` | `path: string` | `string` | Read a binary image file and return a `data:<mime>;base64,...` URL for preview |
+| `get_file_language` | `path: string` | `string` | Detect the Monaco language identifier for a path (including `csv` for CSV/TSV and `xml` for SVG) |
 | `write_file` | `path: string, content: string` | `void` | Write string content to a file, creating it if it does not exist |
 | `create_file` | `path: string` | `void` | Create an empty file at the specified path |
 | `create_folder` | `path: string` | `void` | Create a directory (and parent directories) at the specified path |

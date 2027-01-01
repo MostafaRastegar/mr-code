@@ -109,7 +109,7 @@ curl -X POST http://127.0.0.1:7331/rpc \
 - **Terminal:** `create_terminal`, `terminal_ready`, `write_to_terminal`, `resize_terminal`, `close_terminal`, `list_terminals`, terminal profile commands
 - **Git:** `git_status`, `git_get_diff`, `git_get_file_at_head`, `git_stage_file`, `git_stage_all`, `git_unstage_file`, `git_commit`, `git_push`, `git_pull`, `git_fetch`, `git_discard_file`, `git_discard_all`, `git_log`, branch commands, stash commands
 - **Agent:** all `agent_*` commands used by the frontend (requires `opencode` >= 2.6.0 on the server)
-- **Filesystem/search:** `read_file`, `write_file`, `read_directory`, `read_directory_tree`, `list_directory`, `create_file`, `create_folder`, `delete_file`, `delete_folder`, `rename_path`, `copy_path`, `get_file_language`, `search_files`, `search_in_files`, `replace_in_files`, `workspace_find_files`, `workspace_find_text`
+- **Filesystem/search:** `read_file`, `read_file_data_url`, `write_file`, `read_directory`, `read_directory_tree`, `list_directory`, `create_file`, `create_folder`, `delete_file`, `delete_folder`, `rename_path`, `copy_path`, `get_file_language`, `search_files`, `search_in_files`, `replace_in_files`, `workspace_find_files`, `workspace_find_text`
 - **Server:** `server_info`, `get_platform`, `get_app_version`, `get_resource_metrics`
 
 See [Browser Mode and Remote Backend](../architecture/remote-development.md) for the protocol, event names, and security model.

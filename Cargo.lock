@@ -3247,6 +3247,7 @@ dependencies = [
 name = "mrcode-remote"
 version = "1.2.0"
 dependencies = [
+ "base64 0.22.1",
  "git2",
  "globset",
  "ignore",

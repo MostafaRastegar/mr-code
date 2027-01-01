@@ -199,7 +199,7 @@ All `agent_*` commands used by the frontend, including status/detection, start/s
 
 #### Filesystem and workspace
 
-`read_file`, `write_file`, `read_directory`, `read_directory_tree`, `list_directory`, `create_file`, `create_folder`, `delete_file`, `delete_folder`, `rename_path`, `copy_path`, `get_file_language`, `search_files`, `search_in_files`, `replace_in_files`, `workspace_find_files`, `workspace_find_text`, plus `server_info` and `get_platform`.
+`read_file`, `read_file_data_url`, `write_file`, `read_directory`, `read_directory_tree`, `list_directory`, `create_file`, `create_folder`, `delete_file`, `delete_folder`, `rename_path`, `copy_path`, `get_file_language`, `search_files`, `search_in_files`, `replace_in_files`, `workspace_find_files`, `workspace_find_text`, plus `server_info` and `get_platform`.
 
 ### Browser connection flow
 

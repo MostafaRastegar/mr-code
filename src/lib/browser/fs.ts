@@ -1,3 +1,5 @@
+import { imageMimeForPath } from '../languages';
+
 export const BROWSER_PREFIX = '/browser/';
 export const OPFS_ROOT_ID = 'BrowserWorkspace';
 export const OPFS_ROOT_PATH = `${BROWSER_PREFIX}${OPFS_ROOT_ID}`;
@@ -264,6 +266,24 @@ export async function browserReadFile(path: string): Promise<string> {
   if (!path.startsWith(BROWSER_PREFIX)) throw new Error(`Invalid browser path: ${path}`);
   const handle = await getFileHandleForPath(path, false);
   return readFileHandleText(handle);
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+export async function browserReadFileDataUrl(path: string): Promise<string> {
+  if (!path.startsWith(BROWSER_PREFIX)) throw new Error(`Invalid browser path: ${path}`);
+  const handle = await getFileHandleForPath(path, false);
+  const file = await handle.getFile();
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const mime = imageMimeForPath(path) || file.type || 'application/octet-stream';
+  return `data:${mime};base64,${bytesToBase64(bytes)}`;
 }
 
 export async function browserWriteFile(path: string, content: string): Promise<void> {
@@ -776,7 +796,7 @@ async function importFileViaInput(): Promise<string | null> {
         const safeName = file.name || 'imported-file';
         const targetPath = joinPath(joinPath(rootPathFor(rootId), 'imported'), safeName);
         const bytes = new Uint8Array(await file.arrayBuffer());
-        if (bytes.some((b) => b === 0) || /\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|tar|wasm)$/i.test(safeName)) {
+        if (bytes.some((b) => b === 0) || /\.(png|jpe?g|gif|webp|bmp|ico|avif|apng|tiff?|pdf|zip|gz|tar|wasm)$/i.test(safeName)) {
           const handle = await getFileHandleForPath(targetPath, true);
           const writable = await handle.createWritable();
           await writable.write(bytes);

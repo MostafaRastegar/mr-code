@@ -56,7 +56,7 @@ These modules handle fundamental application operations that do not use the regi
 
 | Module | Type | Description |
 |---|---|---|
-| `file_ops.rs` | Ops | File system operations: read, write, create, delete, rename, directory listing, directory tree, language detection |
+| `file_ops.rs` | Ops | File system operations: read, read image data URLs, write, create, delete, rename, directory listing, directory tree, language detection (including CSV/TSV and SVG) |
 | `git_ops.rs` | Ops | Git operations via `git2`: status, commit, stage, unstage, push, pull, fetch, branch management, stash, log, diff, discard |
 | `app.rs` | Ops | Application-level commands: version info, platform detection |
 | `extension_ops.rs` | Ops | Extension management: install, uninstall, list, get contributions, marketplace search, tree view integration |

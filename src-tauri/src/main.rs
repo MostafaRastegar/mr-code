@@ -42,6 +42,7 @@ fn main() {
             read_clipboard_text,
             write_clipboard_text,
             read_file,
+            read_file_data_url,
             write_file,
             list_directory,
             read_directory_tree,

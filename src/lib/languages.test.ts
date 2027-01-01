@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { detectLanguageFromContent, isMarkdownFile, languageFromPath } from './languages';
+import {
+  detectLanguageFromContent,
+  imageMimeForPath,
+  isCsvFile,
+  isImageFile,
+  isMarkdownFile,
+  isSvgFile,
+  languageFromPath,
+} from './languages';
 
 describe('languageFromPath', () => {
   it('detects Dockerfile variants', () => {
@@ -34,6 +42,38 @@ describe('languageFromPath', () => {
     expect(languageFromPath('/repo/App.jsx')).toBe('javascriptreact');
   });
 
+  it('maps CSV/TSV and SVG files to highlighted languages', () => {
+    expect(languageFromPath('/repo/data.csv')).toBe('csv');
+    expect(languageFromPath('/repo/data.tsv')).toBe('csv');
+    expect(languageFromPath('/repo/icon.svg')).toBe('xml');
+  });
+
+});
+
+describe('image and preview file detection', () => {
+  it('detects raster images separately from SVG', () => {
+    expect(isImageFile('/repo/photo.png')).toBe(true);
+    expect(isImageFile('/repo/photo.JPEG')).toBe(true);
+    expect(isImageFile('/repo/photo.webp')).toBe(true);
+    expect(isImageFile('/repo/icon.svg')).toBe(false);
+    expect(isSvgFile('/repo/icon.svg')).toBe(true);
+    expect(isSvgFile('/repo/notes.txt')).toBe(false);
+  });
+
+  it('maps image extensions to MIME types', () => {
+    expect(imageMimeForPath('/repo/photo.png')).toBe('image/png');
+    expect(imageMimeForPath('/repo/photo.jpg')).toBe('image/jpeg');
+    expect(imageMimeForPath('/repo/photo.gif')).toBe('image/gif');
+    expect(imageMimeForPath('/repo/photo.avif')).toBe('image/avif');
+    expect(imageMimeForPath('/repo/notes.txt')).toBeNull();
+  });
+
+  it('detects CSV and TSV files', () => {
+    expect(isCsvFile('/repo/data.csv')).toBe(true);
+    expect(isCsvFile('/repo/data.tsv')).toBe(true);
+    expect(isCsvFile('untitled:Untitled-1', 'csv')).toBe(true);
+    expect(isCsvFile('/repo/data.json')).toBe(false);
+  });
 });
 
 describe('isMarkdownFile', () => {

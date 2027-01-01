@@ -180,6 +180,7 @@ fn dispatch(state: &ServerState, command: &str, args: &Value) -> Result<Value, S
         | "list_terminal_profiles" => dispatch_terminal(state, command, args),
         _ => match command {
             "read_file" => fs_ops::read_file(args),
+            "read_file_data_url" => fs_ops::read_file_data_url(args),
             "write_file" => fs_ops::write_file(args),
             "read_directory" => fs_ops::read_directory(args),
             "read_directory_tree" => fs_ops::read_directory_tree(args),

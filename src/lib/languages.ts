@@ -32,6 +32,9 @@ const EXTENSION_LANGUAGES: Record<string, string> = {
   json: 'json',
   jsonc: 'json',
   xml: 'xml',
+  svg: 'xml',
+  csv: 'csv',
+  tsv: 'csv',
   html: 'html',
   htm: 'html',
   css: 'css',
@@ -118,6 +121,42 @@ export function isHtmlFile(path: string, language?: string): boolean {
   return /\.(html?|xhtml)$/i.test(path);
 }
 
+const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  jfif: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  avif: 'image/avif',
+  apng: 'image/apng',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+};
+
+export function imageMimeForPath(path: string): string | null {
+  const name = path.split(/[\\/]/).pop() ?? path;
+  const dot = name.lastIndexOf('.');
+  if (dot === -1) return null;
+  return IMAGE_MIME_BY_EXTENSION[name.slice(dot + 1).toLowerCase()] ?? null;
+}
+
+export function isImageFile(path: string): boolean {
+  return imageMimeForPath(path) !== null && !/\.svg$/i.test(path);
+}
+
+export function isSvgFile(path: string, language?: string): boolean {
+  if (/\.svg$/i.test(path)) return true;
+  return language === 'svg';
+}
+
+export function isCsvFile(path: string, language?: string): boolean {
+  if (language === 'csv') return true;
+  return /\.(csv|tsv)$/i.test(path);
+}
+
 export interface LanguageOption {
   id: string;
   label: string;
@@ -129,6 +168,7 @@ export const AVAILABLE_LANGUAGES: LanguageOption[] = [
   { id: 'cpp', label: 'C++' },
   { id: 'csharp', label: 'C#' },
   { id: 'css', label: 'CSS' },
+  { id: 'csv', label: 'CSV / TSV' },
   { id: 'dockerfile', label: 'Dockerfile' },
   { id: 'go', label: 'Go' },
   { id: 'html', label: 'HTML' },

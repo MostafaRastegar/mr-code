@@ -1,3 +1,4 @@
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use ignore::WalkBuilder;
 use regex::RegexBuilder;
 use serde_json::{json, Value};
@@ -49,6 +50,38 @@ fn walk_root(root: &Path, include_hidden: bool) -> Vec<PathBuf> {
 pub fn read_file(args: &Value) -> Result<Value, String> {
     let path = arg_str(args, "path")?;
     fs::read_to_string(&path).map(Value::String).map_err(|e| e.to_string())
+}
+
+fn image_mime_for_path(path: &str) -> &'static str {
+    let extension = Path::new(path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" | "jfif" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        "avif" => "image/avif",
+        "apng" => "image/apng",
+        "tif" | "tiff" => "image/tiff",
+        "svg" => "image/svg+xml",
+        _ => "application/octet-stream",
+    }
+}
+
+pub fn read_file_data_url(args: &Value) -> Result<Value, String> {
+    let path = arg_str(args, "path")?;
+    let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+    let mime = image_mime_for_path(&path);
+    Ok(Value::String(format!(
+        "data:{};base64,{}",
+        mime,
+        BASE64.encode(bytes)
+    )))
 }
 
 pub fn write_file(args: &Value) -> Result<Value, String> {
@@ -172,6 +205,8 @@ pub fn get_file_language(args: &Value) -> Result<Value, String> {
         "sh" | "bash" | "zsh" => "shell",
         "json" | "jsonc" => "json",
         "xml" => "xml",
+        "svg" => "xml",
+        "csv" | "tsv" => "csv",
         "html" | "htm" => "html",
         "css" => "css",
         "scss" | "sass" => "scss",

@@ -481,6 +481,22 @@ impl CommandRegistry {
                 keybinding: Some("Ctrl+Shift+V".to_string()),
                 when: Some("activeEditorLangId == html".to_string()),
             },
+            CommandInfo {
+                id: "svg.togglePreview".to_string(),
+                label: "SVG: Toggle Preview".to_string(),
+                category: Some("SVG".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: Some("Ctrl+Shift+V".to_string()),
+                when: Some("resourceExtname == .svg".to_string()),
+            },
+            CommandInfo {
+                id: "csv.togglePreview".to_string(),
+                label: "CSV: Toggle Preview".to_string(),
+                category: Some("CSV".to_string()),
+                owner: "__builtin__".to_string(),
+                keybinding: Some("Ctrl+Shift+V".to_string()),
+                when: Some("activeEditorLangId == csv".to_string()),
+            },
         ];
 
         let mut commands = self.commands.write().unwrap_or_else(|e| {

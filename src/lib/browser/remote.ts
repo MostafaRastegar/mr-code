@@ -310,6 +310,7 @@ export function resetAutoConnectForTests(): void {
 
 const REMOTE_FILE_COMMANDS = new Set([
   'read_file',
+  'read_file_data_url',
   'write_file',
   'read_directory',
   'create_file',

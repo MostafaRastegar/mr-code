@@ -1,3 +1,4 @@
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use ignore::WalkBuilder;
 use mrcode_core::CoreError;
 use mrcode_extension_host::PathValidator;
@@ -38,6 +39,45 @@ pub async fn read_file(
     drop(validator);
     tokio::task::spawn_blocking(move || {
         fs::read_to_string(&path_str).map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
+}
+
+fn image_mime_for_path(path: &str) -> &'static str {
+    let extension = Path::new(path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" | "jfif" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        "avif" => "image/avif",
+        "apng" => "image/apng",
+        "tif" | "tiff" => "image/tiff",
+        "svg" => "image/svg+xml",
+        _ => "application/octet-stream",
+    }
+}
+
+#[tauri::command]
+pub async fn read_file_data_url(
+    path: String, path_validator: tauri::State<'_, Arc<RwLock<PathValidator>>>,
+) -> Result<String, String> {
+    let validator = path_validator.read().await;
+    let validated = validate_path_sync(&path, &validator).map_err(|e| e.to_string())?;
+    let path_str = validated.to_string_lossy().to_string();
+    drop(validator);
+    let mime = image_mime_for_path(&path_str);
+    tokio::task::spawn_blocking(move || {
+        let bytes = fs::read(&path_str)
+            .map_err(|e| PathValidator::sanitize_error(&format!("{}", e)))?;
+        Ok(format!("data:{};base64,{}", mime, BASE64.encode(bytes)))
     })
     .await
     .map_err(|e| format!("Task failed: {}", e))?
@@ -229,6 +269,8 @@ pub async fn get_file_language(path: String) -> Result<String, String> {
         "sh" | "bash" | "zsh" => "shell",
         "json" | "jsonc" => "json",
         "xml" => "xml",
+        "svg" => "xml",
+        "csv" | "tsv" => "csv",
         "html" | "htm" => "html",
         "css" => "css",
         "scss" | "sass" => "scss",
