@@ -19,6 +19,8 @@ Each installed extension row has an action button on the right:
 - **Enable** — activates an inactive extension again and registers its contributions.
 - The **gear** button opens the extension's settings section.
 
+Newly installed extensions are enabled and activated automatically; no manual **Enable** click is needed after installation.
+
 !!! tip
     Disabling an extension is faster than uninstalling when you are troubleshooting a conflict. Reload the window after toggling extensions that register language servers or debug adapters.
 

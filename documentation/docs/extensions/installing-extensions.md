@@ -47,7 +47,7 @@ Use this for locally built extensions, internal packages, and the repository's o
 1. Open the Extensions view and switch to the **Installed** tab.
 2. Click **Install from VSIX…** in the toolbar.
 3. Pick a `.vsix` file in the file dialog.
-4. MRCode extracts the package into the extensions directory and activates it according to its activation events.
+4. MRCode extracts the package into the extensions directory, enables it, and activates it according to its activation events. Extensions installed from the Marketplace follow the same flow; you can disable any of them later from the **Installed** tab.
 
 !!! tip "Installing MRCode Agent"
     The MRCode Agent extension ships in this repository as `extensions/mrc-agent/mrc-agent-1.1.0.vsix`. See the dedicated guide: [Installing MRCode Agent](../agent/installation.md).

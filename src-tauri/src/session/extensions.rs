@@ -966,6 +966,9 @@ impl SessionManager {
         }
 
         self.reload_extensions_after_install().await?;
+        if let Err(err) = self.load_extension(&installed.id).await {
+            warn!("[Extensions] Installed {} but failed to activate it: {}", installed.id, err);
+        }
         self.emit_event(SessionEvent::ExtensionInstalled { extension_id: installed.id.clone() });
 
         Ok(installed)
