@@ -6,6 +6,7 @@ All notable changes to mrc-agent will be documented in this file.
 
 ### Added
 
+- `@` mentions now search and insert workspace folders as well as files; selecting a folder attaches its path (`file://` directory URI) instead of its contents and shows it with a folder chip
 - live terminal viewing: composer **Reference terminal** action, `/terminal` slash command, `@terminal` live reference resolved at send time, **Add Terminal Output to Chat** command, and bundled OpenCode `read_terminal` tool backed by the active terminal buffer in MRCode and Visual Studio Code; `read_terminal` supports `waitSeconds` to wait for new output
 
 ### Fixed
